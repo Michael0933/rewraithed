@@ -21,9 +21,9 @@ enum { MOVIES_PSX, MOVIES_PC, MOVIES_DC };
  * screen shows it */
 enum { BLEND_ORIGINAL, BLEND_PSX, BLEND_COUNT };
 
-/* which game the launcher starts: the July 14 prototype (rewraithed.exe) or
- * the US release (rewraithed-retail.exe) */
-enum { GAME_JULY14, GAME_RETAIL };
+/* which game the launcher starts: the US release (rewraithed.exe) or
+ * the July 14 prototype (rewraithed-jly14.exe), in the launcher's order */
+enum { GAME_RETAIL, GAME_JULY14 };
 
 /* PSX pad buttons, in the order of the keyboard bindings */
 enum

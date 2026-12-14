@@ -583,34 +583,85 @@ static int write_file(const char *folder, const char *path, const char *kind, FI
     return ok;
 }
 
-/* the July build's objects, from the game's own disc (for leaving out of
- * converted maps the objects it lacks) */
-static int july_has_object(void *ctx, const char *name)
+/* The games' discs next to the launcher (disc\\retail, disc\\proto, and disc
+ * itself, where the July 14 prototype was before): a converted map keeps
+ * only the objects every one of them has, so it loads in either game. */
+#define MAX_GAME_DISCS 3
+
+typedef struct
 {
+    ProtoBigFile *discs[MAX_GAME_DISCS];
+    int count;
+} GameDiscs;
+
+static int games_have_object(void *ctx, const char *name)
+{
+    GameDiscs *g = (GameDiscs *)ctx;
     char path[MAX_PATH];
+    int i;
 
     snprintf(path, sizeof(path), "\\kain2\\object\\%s\\%s.drm", name, name);
 
-    return proto_bigfile_has((ProtoBigFile *)ctx, path);
+    for (i = 0; i < g->count; i++)
+    {
+        if (!proto_bigfile_has(g->discs[i], path))
+        {
+            return 0;
+        }
+    }
+
+    return 1;
 }
 
-static ProtoBigFile *open_july_disc(void)
+static void open_game_discs(GameDiscs *g)
 {
+    static const char *const folders[] = { "disc\\retail", "disc\\proto", "disc" };
     char folder[MAX_PATH];
     char image[MAX_PATH];
     char *slash;
+    int hasProto = 0;
+    int i;
 
+    g->count = 0;
     proto_disc_folder(folder, sizeof(folder));
     slash = strrchr(folder, '\\');
 
     if (slash == NULL)
     {
-        return NULL;
+        return;
     }
 
-    strcpy(slash + 1, "disc");
+    for (i = 0; i < MAX_GAME_DISCS; i++)
+    {
+        ProtoBigFile *bf;
 
-    return proto_disc_image_in(folder, image, sizeof(image)) ? proto_bigfile_open(image) : NULL;
+        /* disc itself only when disc\\proto has none */
+        if ((i == 2) && hasProto)
+        {
+            break;
+        }
+
+        strcpy(slash + 1, folders[i]);
+        bf = proto_disc_image_in(folder, image, sizeof(image)) ? proto_bigfile_open(image) : NULL;
+
+        if (bf != NULL)
+        {
+            g->discs[g->count++] = bf;
+            hasProto |= (i == 1);
+        }
+    }
+}
+
+static void close_game_discs(GameDiscs *g)
+{
+    int i;
+
+    for (i = 0; i < g->count; i++)
+    {
+        proto_bigfile_close(g->discs[i]);
+    }
+
+    g->count = 0;
 }
 
 /* one file of the prototype's bigfile into the areas folder, and its index line */
@@ -668,12 +719,14 @@ static int extract_maps(const char *date, const char *image, ProtoAreasProgress 
     UnitSearch *s = (UnitSearch *)calloc(1, sizeof(UnitSearch));
     ProtoBigFile *bf = proto_bigfile_open(image);
     FILE *index;
-    ProtoBigFile *july = NULL;
+    GameDiscs games;
     int format = 1;
     int convert;
     int left = 0;
     int done;
     int i;
+
+    games.count = 0;
 
     if ((s == NULL) || (bf == NULL))
     {
@@ -744,7 +797,7 @@ static int extract_maps(const char *date, const char *image, ProtoAreasProgress 
 
     if (convert)
     {
-        july = open_july_disc();
+        open_game_discs(&games);
     }
     else if (proto_bigfile_early(bf))
     {
@@ -779,8 +832,8 @@ static int extract_maps(const char *date, const char *image, ProtoAreasProgress 
 
             unit_path(s->units[i], "crm", crmPath, sizeof(crmPath));
             crm = proto_bigfile_read(bf, crmPath, &crmSize);
-            converted = proto_convert_level(date, level, size, crm, crmSize, (july != NULL) ? july_has_object : NULL,
-                july, &fresh);
+            converted = proto_convert_level(date, level, size, crm, crmSize, (games.count > 0) ? games_have_object : NULL,
+                &games, &fresh);
             free(crm);
             free(level);
 
@@ -816,7 +869,7 @@ static int extract_maps(const char *date, const char *image, ProtoAreasProgress 
         }
     }
 
-    proto_bigfile_close(july);
+    close_game_discs(&games);
 
     /* the objects the maps name, for those the July build lacks (the
      * prototypes' up to February have another layout and are left out) */

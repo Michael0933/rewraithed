@@ -36,14 +36,14 @@ endif()
 include(cmake/Dependencies.cmake)
 include(cmake/Hasm.cmake)
 
-# The game, once per version: rewraithed.exe plays the July 14 prototype,
-# rewraithed-retail.exe the US release. Game.cmake also prepares the patched
+# The game, once per version: rewraithed.exe plays the US release,
+# rewraithed-jly14.exe the July 14 prototype. Game.cmake also prepares the patched
 # PsyCross files.
 set(GAME_VERSION JLY14)
-set(GAME_TARGET rewraithed)
+set(GAME_TARGET rewraithed-jly14)
 include(cmake/Game.cmake)
 set(GAME_VERSION RETAIL)
-set(GAME_TARGET rewraithed-retail)
+set(GAME_TARGET rewraithed)
 include(cmake/Game.cmake)
 
 include(cmake/PsyCross.cmake)

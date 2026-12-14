@@ -90,10 +90,10 @@ void port_settings_defaults(PortSettings *s)
     s->pgxp = 0;
     s->antialiasing = 0;
 
-    s->gameVersion = GAME_JULY14;
+    s->gameVersion = GAME_RETAIL;
     s->skipIntros = SKIP_NONE;
     s->dithering = 0;
-    s->blendDistances = BLEND_PSX;
+    s->blendDistances = BLEND_ORIGINAL;
     s->preloadChunks = 0;
     s->debugMenu = 1;
     s->logging = 1;
@@ -352,12 +352,12 @@ int port_settings_load(PortSettings *s, const char *path)
         }
         else if (_stricmp(key, "GameVersion") == 0)
         {
-            s->gameVersion = (_stricmp(value, "Retail") == 0) ? GAME_RETAIL : GAME_JULY14;
+            s->gameVersion = (_stricmp(value, "July14") == 0) ? GAME_JULY14 : GAME_RETAIL;
         }
         else if (_stricmp(key, "Dithering") == 0)       s->dithering = yes(value);
         else if (_stricmp(key, "BlendDistances") == 0)
         {
-            s->blendDistances = (_stricmp(value, "Original") == 0) ? BLEND_ORIGINAL : BLEND_PSX;
+            s->blendDistances = (_stricmp(value, "PSX") == 0) ? BLEND_PSX : BLEND_ORIGINAL;
         }
         else if (_stricmp(key, "PreloadChunks") == 0)   s->preloadChunks = yes(value);
         else if (_stricmp(key, "DebugMenu") == 0)       s->debugMenu = yes(value);

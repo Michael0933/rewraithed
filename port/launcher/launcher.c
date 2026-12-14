@@ -1,7 +1,7 @@
 /*
  * Rewraithed launcher: edits rewraithed.ini (shared with the game, see
  * port/shared/settings.c) and starts the game from the same folder:
- * rewraithed.exe (July 14) or rewraithed-retail.exe (Retail), as Game
+ * rewraithed.exe (Retail) or rewraithed-jly14.exe (July 14), as Game
  * Version says.
  *
  * Left panel: video options. Right panel: game options and the Controls
@@ -379,8 +379,8 @@ static void build_ui(HWND hwnd)
 
     /* last row of the box, just above Extract Earlier Areas */
     combo_row(hwnd, L"Game Version", 24, 408, 96, 124, 176, ID_GAME_VERSION,
-        L"Which game Play starts. July 14: the prototype of July 14, 1999, from its disc image in disc\\proto "
-        L"next to the game. Retail: the game as released in the US, from its disc image in disc\\retail.");
+        L"Which game Play starts. Retail: the game as released in the US, from its disc image in disc\\retail "
+        L"next to the game. July 14: the prototype of July 14, 1999, from its disc image in disc\\proto.");
 
     /* --- right: game --- */
     control(hwnd, L"BUTTON", L"Game", BS_GROUPBOX, 324, 18, 316, 434, 0);
@@ -546,8 +546,8 @@ static void build_ui(HWND hwnd)
     combo_add(ID_DITHER, L"On");
 
     /* in GAME_* order */
-    combo_add(ID_GAME_VERSION, L"July 14");
     combo_add(ID_GAME_VERSION, L"Retail");
+    combo_add(ID_GAME_VERSION, L"July 14");
 
     /* in BLEND_* order */
     combo_add(ID_BLEND, L"Original");
@@ -754,7 +754,7 @@ static void read_settings(void)
     settings.skipIntros = combo_get(ID_SKIP);
     settings.dithering = combo_get(ID_DITHER) == 1;
     settings.blendDistances = combo_get(ID_BLEND);
-    settings.gameVersion = (combo_get(ID_GAME_VERSION) == GAME_RETAIL) ? GAME_RETAIL : GAME_JULY14;
+    settings.gameVersion = (combo_get(ID_GAME_VERSION) == GAME_JULY14) ? GAME_JULY14 : GAME_RETAIL;
     settings.preloadChunks = 0;
 #ifndef NDEBUG
     settings.debugMenu = yes_no_get(ID_DEBUG_YES);  /* a Release launcher keeps it as saved */
@@ -850,7 +850,7 @@ static void focus_game_window(const PROCESS_INFORMATION *pi)
 /* the game the Game Version list picks (cmake/Game.cmake builds both) */
 static const wchar_t *game_exe_name(void)
 {
-    return (settings.gameVersion == GAME_RETAIL) ? L"rewraithed-retail.exe" : L"rewraithed.exe";
+    return (settings.gameVersion == GAME_RETAIL) ? L"rewraithed.exe" : L"rewraithed-jly14.exe";
 }
 
 static int play(void)

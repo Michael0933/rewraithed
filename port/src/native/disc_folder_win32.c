@@ -1,6 +1,6 @@
 /*
- * The designated disc folder: "disc\proto" (the July 14 prototype,
- * rewraithed.exe) or "disc\retail" (the US release, rewraithed-retail.exe)
+ * The designated disc folder: "disc\retail" (the US release, rewraithed.exe)
+ * or "disc\proto" (the July 14 prototype, rewraithed-jly14.exe)
  * next to the exe. The prototype is also still found in "disc" itself, where
  * earlier versions of the port wanted it.
  *
