@@ -25,7 +25,7 @@
 #include "lost_levels.h"
 
 #define INDEX_NAME      "index.txt"
-#define INDEX_VERSION   1
+#define INDEX_VERSION   5       /* 2: the Undercity's warp gate room, 3: its pads */
 
 const LostLevel lost_levels[LOST_LEVEL_COUNT] = {
     { "Undercity", "Main Chamber", "undrct1" },
@@ -496,6 +496,7 @@ typedef struct
     int box[4];             /* x0 y0 x1 y1 on the page */
     Region *region;
     int regionBox[4];       /* the unit's merged box it is part of */
+    int done;               /* pointed already (the gate room's, prepare_gate) */
 } Entry;
 
 typedef struct
@@ -550,6 +551,11 @@ typedef struct
     int tableCount;
     uint64_t (*occupied)[BLOCK_H][BLOCK_WORDS];
     char error[256];
+    /* the Undercity's warp gate room (prepare_gate): its unit, its block
+     * as it starts, and the places taken in it before the layout */
+    int gateUnit;
+    uint16_t *gateImage;
+    uint64_t (*preset)[BLOCK_H][BLOCK_WORDS];
 } Group;
 
 static int compare_u16(const void *a, const void *b)
@@ -761,6 +767,12 @@ static int make_regions(Group *g)
             Entry *e = &u->entries[i];
             int b[4] = { e->box[0], e->box[1], e->box[2], e->box[3] };
             int merged = 1;
+
+            if (e->done)
+            {
+                of[i] = -1;
+                continue;
+            }
 
             while (merged)
             {
@@ -1363,7 +1375,14 @@ static int layout(Group *g, int *noRoom)
     Region **order = (Region **)malloc(sizeof(Region *) * (size_t)g->regionCount);
     int i, n;
 
-    memset(g->occupied, 0, sizeof(*g->occupied) * (size_t)g->unitCount);
+    if (g->preset != NULL)
+    {
+        memcpy(g->occupied, g->preset, sizeof(*g->occupied) * (size_t)g->unitCount);
+    }
+    else
+    {
+        memset(g->occupied, 0, sizeof(*g->occupied) * (size_t)g->unitCount);
+    }
 
     for (i = 0; i < g->regionCount; i++)
     {
@@ -1639,6 +1658,839 @@ static const unsigned char crm_header[36] = {
     0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
 };
 
+/* --- the Undercity's warp gate room (undrct23) ---
+ * The game draws a warp gate's destination room with the textures of the
+ * room it is in: every gate room of the disc has the same block where any of
+ * them points (one atlas with the gate room's textures and every gate's
+ * emblem), and the destination's own .crm is never loaded. So undrct23 points
+ * its textures into that atlas (the Remaster's are the same pictures), and
+ * its block holds the whole atlas, for the other gates seen from it. Its
+ * emblem, the one texture the atlas lacks, goes where no gate room of the
+ * disc nor any unit next to one has textures: index.txt lists those places
+ * ("gate_vram x y w h", in the block) and the game copies them from
+ * undrct23's .crm when another gate shows the Undercity (warpgate_hooks.c).
+ * Without the retail disc none of this is done: the gate works, but the
+ * Undercity looks wrong through the other gates. */
+
+#include "proto_disc.h"
+
+#define GATE_UNIT       "undrct23"
+#define GATE_TOLERANCE  6       /* of 31, per channel */
+#define MAX_GATE_TILES  256
+#define MAX_GATE_RECTS  8
+
+static const char *const gate_rooms[] = {
+    "under3", "clfpil3", "huba8", "out10", "city6", "cathy58", "cathy62",
+    "stone15", "add6", "aluka43", "fill3", "hubb4", "oracle1", "chrono17",
+};
+
+typedef struct
+{
+    int tpage;              /* without its blending bits */
+    int clut;
+    int box[4];             /* texels in the tpage */
+    int w, h;
+    uint16_t *img;          /* the colours */
+} GateTile;
+
+typedef struct
+{
+    uint16_t vram[BLOCK_W * BLOCK_H];   /* a gate room's block */
+    unsigned char used[BLOCK_W * BLOCK_H];  /* a gate room points there */
+    unsigned char busy[BLOCK_W * BLOCK_H];  /* a gate room or a unit next to one */
+    GateTile tiles[MAX_GATE_TILES];
+    int tileCount;
+    int rects[MAX_GATE_RECTS][4];
+    int rectCount;
+} GateAtlas;
+
+static GateAtlas *gate_atlas;
+
+static void area_path(const char *unit, const char *ext, char *out, size_t size)
+{
+    size_t n = strcspn(unit, "0123456789");
+
+    snprintf(out, size, "\\kain2\\area\\%.*s\\bin\\%s.%s", (int)n, unit, unit, ext);
+}
+
+/* the texels and colour table an entry points at, as used/busy */
+static void mark_entry(unsigned char *map, const unsigned char *p)
+{
+    int us[3] = { p[0], p[4], p[8] }, vs[3] = { p[1], p[5], p[9] };
+    int clut = p[2] | (p[3] << 8), tpage = p[6] | (p[7] << 8);
+    int mode = (tpage >> 7) & 3, bx = (tpage & 15) * 64 - 512, per = per_word(mode < 3 ? mode : 2);
+    int u0 = min(us[0], min(us[1], us[2])), u1 = max(us[0], max(us[1], us[2]));
+    int v0 = min(vs[0], min(vs[1], vs[2])), v1 = max(vs[0], max(vs[1], vs[2]));
+    int u, v;
+
+    if ((bx < 0) || (bx >= BLOCK_W))
+    {
+        return;
+    }
+
+    for (v = v0; v <= v1; v++)
+    {
+        for (u = u0 / per; u <= u1 / per; u++)
+        {
+            if (bx + u < BLOCK_W)
+            {
+                map[v * BLOCK_W + bx + u] = 1;
+            }
+        }
+    }
+
+    if (mode < 2)
+    {
+        int cx = (clut & 63) * 16 - 512, cy = (clut >> 6) & 511, k;
+
+        for (k = 0; k < ((mode == 0) ? 16 : 256); k++)
+        {
+            if ((cx + k >= 0) && (cx + k < BLOCK_W) && (cy < BLOCK_H))
+            {
+                map[cy * BLOCK_W + cx + k] = 1;
+            }
+        }
+    }
+}
+
+/* a unit's texture entries: count, and where they start in `data` */
+static int unit_entries(const unsigned char *d, long size, const unsigned char **start, const unsigned char **portals, int *portalCount)
+{
+    long body, terrain;
+    uint32_t ts, te, su;
+
+    if (size < 16)
+    {
+        return 0;
+    }
+
+    body = (long)(((le32(d) + 512) / 512) * 512 * 4);
+
+    if (body + 0x100 > size)
+    {
+        return 0;
+    }
+
+    terrain = (long)le32(d + body);
+    su = le32(d + body + terrain + 0x30);
+    ts = le32(d + body + terrain + 0x34);
+    te = le32(d + body + terrain + 0x38);
+
+    if ((te < ts) || (body + (long)te > size) || (body + (long)su + 4 > size))
+    {
+        return 0;
+    }
+
+    *start = d + body + ts;
+
+    if (portals != NULL)
+    {
+        *portals = d + body + su + 4;
+        *portalCount = (int)le32(d + body + su);
+    }
+
+    return (int)((te - ts) / 12);
+}
+
+static uint16_t atlas_texel(const GateAtlas *a, int tpage, int clut, int u, int v)
+{
+    int mode = (tpage >> 7) & 3, bx = (tpage & 15) * 64 - 512;
+
+    if (mode == 2)
+    {
+        return a->vram[v * BLOCK_W + bx + u];
+    }
+    else
+    {
+        int per = per_word(mode), bits = 16 / per;
+        uint16_t w = a->vram[v * BLOCK_W + bx + u / per];
+        int index = (w >> ((u % per) * bits)) & ((1 << bits) - 1);
+        int cx = (clut & 63) * 16 - 512, cy = (clut >> 6) & 511;
+
+        return a->vram[cy * BLOCK_W + cx + index];
+    }
+}
+
+static void free_gate_atlas(void)
+{
+    int i;
+
+    if (gate_atlas == NULL)
+    {
+        return;
+    }
+
+    for (i = 0; i < gate_atlas->tileCount; i++)
+    {
+        free(gate_atlas->tiles[i].img);
+    }
+
+    free(gate_atlas);
+    gate_atlas = NULL;
+}
+
+/* the atlas, from the retail disc in the disc folder; NULL without it */
+static GateAtlas *load_gate_atlas(void)
+{
+    char folder[MAX_PATH];
+    char image[MAX_PATH];
+    char *slash;
+    ProtoBigFile *bf;
+    GateAtlas *a;
+    int r, have = 0;
+
+    proto_disc_folder(folder, sizeof(folder));
+    slash = strrchr(folder, '\\');
+
+    if (slash == NULL)
+    {
+        return NULL;
+    }
+
+    strcpy(slash + 1, "disc");
+
+    if (!proto_disc_image_in(folder, image, sizeof(image)) || ((bf = proto_bigfile_open(image)) == NULL))
+    {
+        return NULL;
+    }
+
+    a = (GateAtlas *)calloc(1, sizeof(GateAtlas));
+
+    for (r = 0; (a != NULL) && (r < (int)(sizeof(gate_rooms) / sizeof(gate_rooms[0]))); r++)
+    {
+        char path[MAX_PATH];
+        long size = 0, crmSize = 0;
+        unsigned char *d, *c;
+        const unsigned char *e, *portals;
+        int count, portalCount = 0, i;
+
+        area_path(gate_rooms[r], "drm", path, sizeof(path));
+        d = proto_bigfile_read(bf, path, &size);
+        area_path(gate_rooms[r], "crm", path, sizeof(path));
+        c = proto_bigfile_read(bf, path, &crmSize);
+
+        if ((d == NULL) || (c == NULL) || (crmSize != 36 + BLOCK_W * BLOCK_H * 2) ||
+            ((count = unit_entries(d, size, &e, &portals, &portalCount)) == 0))
+        {
+            free(d);
+            free(c);
+            continue;
+        }
+
+        if (!have)
+        {
+            memcpy(a->vram, c + 36, sizeof(a->vram));
+            have = 1;
+        }
+
+        for (i = 0; i < count; i++)
+        {
+            const unsigned char *p = e + i * 12;
+            int tpage = (p[6] | (p[7] << 8)) & ~0x60;
+            int clut = p[2] | (p[3] << 8);
+            int b[4] = { min(p[0], min(p[4], p[8])), min(p[1], min(p[5], p[9])),
+                max(p[0], max(p[4], p[8])), max(p[1], max(p[5], p[9])) };
+            int t, merged = 1;
+
+            mark_entry(a->used, p);
+            mark_entry(a->busy, p);
+
+            /* the tiles: boxes per tpage and colour table, merged */
+            while (merged)
+            {
+                merged = 0;
+
+                for (t = 0; t < a->tileCount; t++)
+                {
+                    int *o = a->tiles[t].box;
+
+                    if ((a->tiles[t].tpage == tpage) && (a->tiles[t].clut == clut) &&
+                        !((b[2] < o[0]) || (o[2] < b[0]) || (b[3] < o[1]) || (o[3] < b[1])))
+                    {
+                        b[0] = min(b[0], o[0]);
+                        b[1] = min(b[1], o[1]);
+                        b[2] = max(b[2], o[2]);
+                        b[3] = max(b[3], o[3]);
+                        a->tiles[t] = a->tiles[--a->tileCount];
+                        merged = 1;
+                        break;
+                    }
+                }
+            }
+
+            if (a->tileCount < MAX_GATE_TILES)
+            {
+                GateTile *tile = &a->tiles[a->tileCount++];
+
+                tile->tpage = tpage;
+                tile->clut = clut;
+                memcpy(tile->box, b, sizeof(b));
+            }
+        }
+
+        /* the units next to it: where they point is taken too */
+        for (i = 0; i < portalCount; i++)
+        {
+            char name[17];
+            unsigned char *nd;
+            long ns = 0;
+            const unsigned char *ne;
+            int nc, k;
+
+            if (portals + (i + 1) * 0x5C > d + size)
+            {
+                break;
+            }
+
+            memcpy(name, portals + i * 0x5C, 16);
+            name[16] = '\0';
+            name[strcspn(name, ",")] = '\0';
+            _strlwr(name);
+            area_path(name, "drm", path, sizeof(path));
+            nd = proto_bigfile_read(bf, path, &ns);
+
+            if ((nd != NULL) && ((nc = unit_entries(nd, ns, &ne, NULL, NULL)) > 0))
+            {
+                for (k = 0; k < nc; k++)
+                {
+                    mark_entry(a->busy, ne + k * 12);
+                }
+            }
+
+            free(nd);
+        }
+
+        free(d);
+        free(c);
+    }
+
+    proto_bigfile_close(bf);
+
+    if ((a == NULL) || !have)
+    {
+        free(a);
+        return NULL;
+    }
+
+    /* the tiles' pictures */
+    for (r = 0; r < a->tileCount; r++)
+    {
+        GateTile *t = &a->tiles[r];
+        int u, v;
+
+        t->w = t->box[2] - t->box[0] + 1;
+        t->h = t->box[3] - t->box[1] + 1;
+        t->img = (uint16_t *)malloc((size_t)t->w * t->h * 2);
+
+        for (v = 0; v < t->h; v++)
+        {
+            for (u = 0; u < t->w; u++)
+            {
+                t->img[v * t->w + u] = atlas_texel(a, t->tpage, t->clut, t->box[0] + u, t->box[1] + v);
+            }
+        }
+    }
+
+    return a;
+}
+
+static int near_colour(uint16_t a, uint16_t b)
+{
+    int k;
+
+    if ((a == 0) != (b == 0))
+    {
+        return 0;
+    }
+
+    for (k = 0; k < 15; k += 5)
+    {
+        if (abs(((a >> k) & 31) - ((b >> k) & 31)) > GATE_TOLERANCE)
+        {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+/* where the atlas has the picture `img` (w x h): its tile and offset */
+static int find_in_atlas(const GateAtlas *a, const uint16_t *img, int w, int h, int *tileOut, int *oxOut, int *oyOut)
+{
+    int samples[25][2];
+    int s, t;
+    long bestScore = -1;
+
+    for (s = 0; s < 25; s++)
+    {
+        samples[s][0] = ((s % 5) * 2 + 1) * w / 10;
+        samples[s][1] = ((s / 5) * 2 + 1) * h / 10;
+    }
+
+    for (t = 0; t < a->tileCount; t++)
+    {
+        const GateTile *tile = &a->tiles[t];
+        int ox, oy;
+
+        if ((tile->w < w) || (tile->h < h))
+        {
+            continue;
+        }
+
+        for (oy = 0; oy + h <= tile->h; oy++)
+        {
+            for (ox = 0; ox + w <= tile->w; ox++)
+            {
+                long score = 0;
+                int x, y;
+
+                for (s = 0; s < 25; s++)
+                {
+                    if (!near_colour(img[samples[s][1] * w + samples[s][0]], tile->img[(oy + samples[s][1]) * tile->w + ox + samples[s][0]]))
+                    {
+                        break;
+                    }
+                }
+
+                if (s < 25)
+                {
+                    continue;
+                }
+
+                for (y = 0; y < h; y++)
+                {
+                    for (x = 0; x < w; x++)
+                    {
+                        score += near_colour(img[y * w + x], tile->img[(oy + y) * tile->w + ox + x]);
+                    }
+                }
+
+                if ((score * 100 >= (long)w * h * 97) && (score > bestScore))
+                {
+                    bestScore = score;
+                    *tileOut = t;
+                    *oxOut = ox;
+                    *oyOut = oy;
+                }
+            }
+        }
+    }
+
+    return bestScore >= 0;
+}
+
+/* a free place in the atlas's block for w x h words (within one 64-word
+ * column, `w` a multiple of 4 from x), taking it */
+static int atlas_place(GateAtlas *a, int w, int h, int column, int step, int *xOut, int *yOut)
+{
+    int x, y;
+
+    for (y = BLOCK_H - h; y >= 0; y--)
+    {
+        for (x = 0; x + w <= BLOCK_W; x += step)
+        {
+            int xx, yy, ok = 1;
+
+            if (column && ((x % 64) + w > 64))
+            {
+                continue;
+            }
+
+            for (yy = 0; (yy < h) && ok; yy++)
+            {
+                for (xx = 0; (xx < w) && ok; xx++)
+                {
+                    ok = !a->busy[(y + yy) * BLOCK_W + x + xx];
+                }
+            }
+
+            if (ok)
+            {
+                for (yy = 0; yy < h; yy++)
+                {
+                    memset(a->busy + (y + yy) * BLOCK_W + x, 1, (size_t)w);
+                }
+
+                *xOut = x;
+                *yOut = y;
+                return 1;
+            }
+        }
+    }
+
+    return 0;
+}
+
+static void gate_rect(GateAtlas *a, int x, int y, int w, int h)
+{
+    if (a->rectCount < MAX_GATE_RECTS)
+    {
+        a->rects[a->rectCount][0] = x;
+        a->rects[a->rectCount][1] = y;
+        a->rects[a->rectCount][2] = w;
+        a->rects[a->rectCount][3] = h;
+        a->rectCount++;
+    }
+}
+
+static void take_preset(Group *g, int unit, int x, int y, int w, int h)
+{
+    int yy, xx;
+
+    for (yy = y; yy < y + h; yy++)
+    {
+        for (xx = x; xx < x + w; xx++)
+        {
+            g->preset[unit][yy][xx / 64] |= (uint64_t)1 << (xx % 64);
+        }
+    }
+}
+
+/* The gate's pads: Raziel uses a gate from a pad ("warpg", within 256 of it,
+ * RAZIEL/SENSES.c). The disc's gate rooms have one on each circle, either
+ * side of the gate; undrct23 has one in the middle of the gate, which he
+ * can't stand near enough, so the gate lights up but can't be used. Its pad
+ * goes to the near circle and a copy, turned round, to the far one, as the
+ * disc's two. The intro list moves to the end of the file to take the copy;
+ * the pointers in it (campaths' data) move with it, in the relocations. */
+static void fix_gate_pad(Unit *u)
+{
+    unsigned char *t = u->data + u->body + u->terrain;
+    int count = (int)le32(t + 8);
+    uint32_t list = le32(t + 12);
+    uint32_t n = le32(u->data);
+    uint32_t moved, maxID = 0, r;
+    long newSize;
+    unsigned char *d, *pad = NULL, *copy;
+    int i;
+
+    if ((count <= 0) || (u->body + (long)list + (long)count * 0x4C > u->size))
+    {
+        return;
+    }
+
+    for (i = 0; i < count; i++)
+    {
+        unsigned char *intro = u->data + u->body + list + i * 0x4C;
+
+        if (le32(intro + 20) > maxID)
+        {
+            maxID = le32(intro + 20);
+        }
+
+        /* position (x, y, z) at 32: the middle of the gate, y -6729 */
+        if ((memcmp(intro, "warpg", 6) == 0) && ((short)(intro[34] | (intro[35] << 8)) == -6729))
+        {
+            pad = intro;
+        }
+    }
+
+    if (pad == NULL)
+    {
+        return;
+    }
+
+    pad[34] = (unsigned char)(short)-6075;
+    pad[35] = (unsigned char)((unsigned short)(short)-6075 >> 8);
+
+    moved = (uint32_t)((u->size - u->body + 3) & ~3L);
+    newSize = u->body + (long)moved + (long)(count + 1) * 0x4C;
+    d = (unsigned char *)realloc(u->data, (size_t)newSize);
+
+    if (d == NULL)
+    {
+        return;
+    }
+
+    memset(d + u->size, 0, (size_t)(newSize - u->size));
+    u->data = d;
+    t = d + u->body + u->terrain;
+    memcpy(d + u->body + moved, d + u->body + list, (size_t)count * 0x4C);
+    for (i = 0; i < count; i++)
+    {
+        unsigned char *intro = d + u->body + moved + i * 0x4C;
+
+        if ((memcmp(intro, "warpg", 6) == 0) && ((short)(intro[34] | (intro[35] << 8)) == -6075))
+        {
+            pad = intro;
+        }
+    }
+
+    copy = d + u->body + moved + count * 0x4C;
+    memcpy(copy, pad, 0x4C);
+    copy[16] = 2;                                   /* intronum, as the disc's far pad's other */
+    copy[17] = copy[18] = copy[19] = 0;
+    maxID++;
+    copy[20] = (unsigned char)maxID;                /* UniqueID */
+    copy[21] = (unsigned char)(maxID >> 8);
+    copy[22] = (unsigned char)(maxID >> 16);
+    copy[23] = (unsigned char)(maxID >> 24);
+    copy[28] = (unsigned char)(short)-2048;         /* rotation z: turned round */
+    copy[29] = (unsigned char)((unsigned short)(short)-2048 >> 8);
+    copy[34] = (unsigned char)(short)-7357;         /* y: the far circle */
+    copy[35] = (unsigned char)((unsigned short)(short)-7357 >> 8);
+
+    for (r = 0; r < n; r++)
+    {
+        unsigned char *e = d + 4 + r * 4;
+        uint32_t off = le32(e);
+
+        if ((off >= list) && (off < list + (uint32_t)count * 0x4C))
+        {
+            off = off - list + moved;
+            e[0] = (unsigned char)off;
+            e[1] = (unsigned char)(off >> 8);
+            e[2] = (unsigned char)(off >> 16);
+            e[3] = (unsigned char)(off >> 24);
+        }
+    }
+
+    /* the terrain's numIntros and introList (8, 12), and the level's own
+     * (0x78, 0x7C), which some of the game reads instead */
+    for (i = 0; i < 2; i++)
+    {
+        unsigned char *f = (i == 0) ? t + 8 : d + u->body + 0x78;
+
+        if ((le32(f) == (uint32_t)count) && (le32(f + 4) == list))
+        {
+            f[0] = (unsigned char)(count + 1);
+            f[1] = f[2] = f[3] = 0;
+            f[4] = (unsigned char)moved;
+            f[5] = (unsigned char)(moved >> 8);
+            f[6] = (unsigned char)(moved >> 16);
+            f[7] = (unsigned char)(moved >> 24);
+        }
+    }
+
+    u->size = newSize;
+}
+
+/* undrct23's entries pointed into the atlas (done), its block started
+ * (g->gateImage, with the places taken in g->preset); 0 if it can't be */
+static int prepare_gate(Group *g)
+{
+    GateAtlas *a = gate_atlas;
+    Unit *u = NULL;
+    int gu, i, k;
+    int *group;
+
+    for (gu = 0; gu < g->unitCount; gu++)
+    {
+        if (strcmp(g->units[gu].name, GATE_UNIT) == 0)
+        {
+            u = &g->units[gu];
+            break;
+        }
+    }
+
+    if (u != NULL)
+    {
+        fix_gate_pad(u);
+    }
+
+    if ((u == NULL) || (a == NULL))
+    {
+        return 1;
+    }
+
+    g->gateUnit = gu;
+    g->gateImage = (uint16_t *)calloc(BLOCK_W * BLOCK_H, 2);
+    g->preset = calloc((size_t)g->unitCount, sizeof(*g->preset));
+    group = (int *)malloc(sizeof(int) * (size_t)(u->entryCount + 1));
+
+    /* the whole atlas */
+    for (i = 0; i < BLOCK_W * BLOCK_H; i++)
+    {
+        if (a->used[i])
+        {
+            g->gateImage[i] = a->vram[i];
+            take_preset(g, gu, i % BLOCK_W, i / BLOCK_W, 1, 1);
+        }
+    }
+
+    for (i = 0; i < u->entryCount; i++)
+    {
+        group[i] = -1;
+    }
+
+    /* the entries, a box (the boxes on one page that overlap) at a time */
+    for (i = 0; i < u->entryCount; i++)
+    {
+        Entry *e = &u->entries[i];
+        int b[4] = { e->box[0], e->box[1], e->box[2], e->box[3] };
+        int grown = 1, w, h, tile, ox, oy, x, y;
+        const uint16_t *px;
+        uint16_t *img;
+
+        if (group[i] >= 0)
+        {
+            continue;
+        }
+
+        group[i] = i;
+
+        while (grown)
+        {
+            grown = 0;
+
+            for (k = i + 1; k < u->entryCount; k++)
+            {
+                Entry *o = &u->entries[k];
+
+                if ((group[k] < 0) && (o->page == e->page) &&
+                    !((b[2] < o->box[0]) || (o->box[2] < b[0]) || (b[3] < o->box[1]) || (o->box[3] < b[1])))
+                {
+                    b[0] = min(b[0], o->box[0]);
+                    b[1] = min(b[1], o->box[1]);
+                    b[2] = max(b[2], o->box[2]);
+                    b[3] = max(b[3], o->box[3]);
+                    group[k] = i;
+                    grown = 1;
+                }
+            }
+        }
+
+        px = page(e->page);
+
+        if (px == NULL)
+        {
+            snprintf(g->error, sizeof(g->error), "%s: texture page %d is missing", GATE_UNIT, e->page);
+            free(group);
+            return 0;
+        }
+
+        w = b[2] - b[0] + 1;
+        h = b[3] - b[1] + 1;
+        img = (uint16_t *)malloc((size_t)w * h * 2);
+
+        for (y = 0; y < h; y++)
+        {
+            memcpy(img + y * w, px + (b[1] + y) * 256 + b[0], (size_t)w * 2);
+        }
+
+        if (find_in_atlas(a, img, w, h, &tile, &ox, &oy))
+        {
+            const GateTile *t = &a->tiles[tile];
+
+            for (k = i; k < u->entryCount; k++)
+            {
+                Entry *o = &u->entries[k];
+                unsigned char *p = u->data + u->body + o->off;
+                int tpage = t->tpage | (o->tpage & 0x60);
+                int n;
+
+                if (group[k] != i)
+                {
+                    continue;
+                }
+
+                for (n = 0; n < 3; n++)
+                {
+                    p[n * 4] = (unsigned char)(o->us[n] - b[0] + t->box[0] + ox);
+                    p[n * 4 + 1] = (unsigned char)(o->vs[n] - b[1] + t->box[1] + oy);
+                }
+
+                p[2] = (unsigned char)t->clut;
+                p[3] = (unsigned char)(t->clut >> 8);
+                p[6] = (unsigned char)tpage;
+                p[7] = (unsigned char)(tpage >> 8);
+                o->done = 1;
+            }
+        }
+        else
+        {
+            /* the emblem: 16 colours, in a free place, with its table */
+            Region r;
+            int pw = (w + 3) / 4, cx, cy, yAt, base, clut, n;
+
+            memset(&r, 0, sizeof(r));
+            r.pix = img;
+            r.tw = w;
+            r.th = h;
+            region_colours(&r);
+            r.mode = (r.colourCount <= 16) ? 0 : ((r.colourCount <= 256) ? 1 : 2);
+
+            while (r.mode > 0)
+            {
+                reduce(&r);
+            }
+
+            img = r.pix;
+
+            if (!atlas_place(a, pw, h, 1, 4, &x, &yAt) || !atlas_place(a, 16, 1, 0, 16, &cx, &cy))
+            {
+                snprintf(g->error, sizeof(g->error), "%s: no room for its emblem", GATE_UNIT);
+                free(r.colours);
+                free(img);
+                free(group);
+                return 0;
+            }
+
+            for (n = 0; n < r.colourCount; n++)
+            {
+                g->gateImage[cy * BLOCK_W + cx + n] = r.colours[n];
+            }
+
+            for (y = 0; y < h; y++)
+            {
+                for (k = 0; k < pw; k++)
+                {
+                    uint16_t word = 0;
+
+                    for (n = 0; (n < 4) && (k * 4 + n < w); n++)
+                    {
+                        const uint16_t *found = (const uint16_t *)bsearch(&img[y * w + k * 4 + n], r.colours,
+                            (size_t)r.colourCount, 2, compare_u16);
+
+                        word |= (uint16_t)((found - r.colours) << (n * 4));
+                    }
+
+                    g->gateImage[(yAt + y) * BLOCK_W + x + k] = word;
+                }
+            }
+
+            take_preset(g, gu, x, yAt, pw, h);
+            take_preset(g, gu, cx, cy, 16, 1);
+            gate_rect(a, x, yAt, pw, h);
+            gate_rect(a, cx, cy, 16, 1);
+
+            base = (x / 64) * 64;
+            clut = (cy << 6) | ((512 + cx) >> 4);
+
+            for (k = i; k < u->entryCount; k++)
+            {
+                Entry *o = &u->entries[k];
+                unsigned char *p = u->data + u->body + o->off;
+                int tpage = (o->tpage & 0x60) | ((512 + base) >> 6);
+
+                if (group[k] != i)
+                {
+                    continue;
+                }
+
+                for (n = 0; n < 3; n++)
+                {
+                    p[n * 4] = (unsigned char)(o->us[n] - b[0] + (x - base) * 4);
+                    p[n * 4 + 1] = (unsigned char)(o->vs[n] - b[1] + yAt);
+                }
+
+                p[2] = (unsigned char)clut;
+                p[3] = (unsigned char)(clut >> 8);
+                p[6] = (unsigned char)tpage;
+                p[7] = (unsigned char)(tpage >> 8);
+                o->done = 1;
+            }
+
+            free(r.colours);
+        }
+
+        free(img);
+    }
+
+    free(group);
+    return 1;
+}
+
 static int convert_group(Group *g, const char *lost, int *reducedOut)
 {
     int reduced = 0;
@@ -1647,6 +2499,12 @@ static int convert_group(Group *g, const char *lost, int *reducedOut)
     int i, a;
 
     link_neighbours(g);
+    g->gateUnit = -1;
+
+    if (!prepare_gate(g))
+    {
+        return 0;
+    }
 
     if (!make_regions(g))
     {
@@ -1761,7 +2619,14 @@ static int convert_group(Group *g, const char *lost, int *reducedOut)
             char path[MAX_PATH];
             int t;
 
-            memset(image, 0, BLOCK_W * BLOCK_H * 2);
+            if ((a == g->gateUnit) && (g->gateImage != NULL))
+            {
+                memcpy(image, g->gateImage, BLOCK_W * BLOCK_H * 2);
+            }
+            else
+            {
+                memset(image, 0, BLOCK_W * BLOCK_H * 2);
+            }
 
             for (i = 0; i < g->regionCount; i++)
             {
@@ -1823,6 +2688,11 @@ static int convert_group(Group *g, const char *lost, int *reducedOut)
             /* the entries */
             for (i = 0; i < u->entryCount; i++)
             {
+                if (u->entries[i].done)
+                {
+                    continue;
+                }
+
                 Entry *e = &u->entries[i];
                 Region *r = e->region;
                 unsigned char *p = u->data + u->body + e->off;
@@ -1918,6 +2788,8 @@ static void free_group(Group *g)
     free(g->regions);
     free(g->tables);
     free(g->occupied);
+    free(g->gateImage);
+    free(g->preset);
     memset(g, 0, sizeof(*g));
 }
 
@@ -2055,6 +2927,9 @@ int lost_levels_extract(const char *remaster, LostLevelsProgress progress, void 
 
     fprintf(units, "# The Lost Levels' units the disc lacks borrow %s's bigfile directory\n", BORROWED_UNIT);
 
+    say(progress, ctx, "Reading the warp gate rooms from the game's disc...");
+    gate_atlas = load_gate_atlas();
+
     for (gi = 0; (gi < (int)(sizeof(groups) / sizeof(groups[0]))) && ok; gi++)
     {
         Group *g = (Group *)calloc(1, sizeof(Group));
@@ -2115,7 +2990,17 @@ int lost_levels_extract(const char *remaster, LostLevelsProgress progress, void 
 
         if (index != NULL)
         {
+            int r;
+
             fprintf(index, "objects %d\nversion %d\n", objects, INDEX_VERSION);
+
+            /* the Undercity's emblem, for the other warp gates */
+            for (r = 0; (gate_atlas != NULL) && (r < gate_atlas->rectCount); r++)
+            {
+                fprintf(index, "gate_vram %d %d %d %d\n", gate_atlas->rects[r][0], gate_atlas->rects[r][1],
+                    gate_atlas->rects[r][2], gate_atlas->rects[r][3]);
+            }
+
             fclose(index);
         }
         else
@@ -2123,6 +3008,8 @@ int lost_levels_extract(const char *remaster, LostLevelsProgress progress, void 
             ok = 0;
         }
     }
+
+    free_gate_atlas();
 
     return ok;
 }

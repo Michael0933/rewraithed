@@ -111,6 +111,12 @@ static int have_mod_file(const char *game_path)
     return 0;
 }
 
+/* for the port's own checks (warpgate_hooks.c): 1 if a mods file serves it */
+int port_mod_has_file(const char *game_path)
+{
+    return have_mod_file(game_path);
+}
+
 static void add_mod_file(const char *game_path, const char *disk_path, void *ctx)
 {
     unsigned char *bytes;
@@ -736,6 +742,53 @@ static void add_earlier_areas(void)
     printf("[rewraithed] earlier areas: %d maps of the %s prototype\n", earlier_unit_count, earlier_date);
 }
 
+/* With -uncut, the Lost Levels' units the disc lacks (the Undercity's warp
+ * gate leads to one, warpgate_hooks.c), when they are converted and none
+ * were chosen to start in: their files, units.txt and objects, but not the
+ * units the disc has (the Remaster's city4 is the Spirit Forge's). */
+int port_has_flag(const char *name);
+
+static void add_lost_new_unit_file(const char *game_path, const char *disk_path, void *ctx)
+{
+    const char *bin = strstr(game_path, "\\bin\\");
+
+    if ((_strnicmp(game_path, "\\kain2\\area\\", 12) == 0) && (bin != NULL))
+    {
+        char unit[PROTO_UNIT_SIZE];
+        short id;
+        long d;
+
+        snprintf(unit, sizeof(unit), "%.*s", (int)strcspn(bin + 5, "."), bin + 5);
+        id = (short)LOAD_HashUnit(unit);
+
+        for (d = 0; d < disc_dir_count; d++)
+        {
+            if (disc_dir_ids[d] == id)
+            {
+                return;
+            }
+        }
+    }
+
+    add_mod_file(game_path, disk_path, ctx);
+}
+
+static void add_uncut_lost_units(void)
+{
+    char folder[MAX_PATH_LENGTH];
+
+    if (!port_has_flag("-uncut") || (_stricmp(port_settings.earlierAreas, "lost") == 0) ||
+        ((port_arg("-earlierareas") != NULL) && (_stricmp(port_arg("-earlierareas"), "lost") == 0)) || !lost_levels_ready())
+    {
+        return;
+    }
+
+    read_disc_directories();
+    lost_levels_folder(folder, sizeof(folder));
+    port_scan_folder(folder, add_lost_new_unit_file, NULL);
+    printf("[rewraithed] -uncut: the Lost Levels' own units, from %s\n", folder);
+}
+
 /* For LOAD_ChangeDirectoryByID: the index in the directory table that stands
  * in for an earlier map's missing directory, or -1. Another map of its area
  * (the same name up to the number) if the disc has one, else the first map's. */
@@ -908,6 +961,7 @@ void LOAD_InitCdLoader(char *bigFileName, char *voiceFileName)
          * directory is the current one) */
         read_disc_directories();
         add_earlier_areas();
+        add_uncut_lost_units();
         add_mod_folders();
         port_scan_mods_folder(add_mod_file, NULL);
         add_proto_assets();
