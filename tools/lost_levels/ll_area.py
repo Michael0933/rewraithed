@@ -51,7 +51,10 @@ def page(n):
                 count = struct.unpack('<H', f.read(4)[2:4])[0]
                 if i < count:
                     f.seek(4096 + i * 131072)
-                    px = struct.unpack('<65536H', f.read(131072))
+                    # the Remaster's pages have red in the top bits and blue
+                    # in the bottom ones (A1R5G5B5); the PSX the other way
+                    px = [(c & 0x83E0) | ((c & 31) << 10) | ((c >> 10) & 31)
+                          for c in struct.unpack('<65536H', f.read(131072))]
                     _pages[n] = [px[y * 256:(y + 1) * 256] for y in range(256)]
                     break
             i -= count - 2
