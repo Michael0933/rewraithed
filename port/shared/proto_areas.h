@@ -1,7 +1,7 @@
 /*
  * Earlier areas: the maps (stream units) of the prototypes of the game.
  *
- * The launcher's "Extract Earlier Areas" unpacks each prototype's archive
+ * The launcher's "Load Earlier Areas" unpacks each prototype's archive
  * (.7z or .zip, named with its date) in the proto folder next to the game into
  * a folder named by that date (proto\1999-06-18), then copies every map of its
  * disc's BIGFILE.DAT to proto\<date>\areas\kain2\area\<area>\bin\<unit>.drm

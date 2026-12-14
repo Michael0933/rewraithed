@@ -22,13 +22,14 @@ add_executable(rewraithed-launcher WIN32
     "${PORT_DIR}/shared/mod_list.c"
     "${PORT_DIR}/shared/mod_folders.c"
     "${PORT_DIR}/shared/sr2_disc.c"
+    "${PORT_DIR}/shared/lost_levels.c"
     "${PORT_DIR}/res/launcher.rc"
 )
 
 target_include_directories(rewraithed-launcher PRIVATE "${PORT_DIR}/shared" "${PORT_DIR}/launcher")
 target_compile_definitions(rewraithed-launcher PRIVATE _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE
     REWRAITHED_VERSION=L"${REWRAITHED_VERSION}")
-target_link_libraries(rewraithed-launcher PRIVATE comctl32 winhttp advapi32)
+target_link_libraries(rewraithed-launcher PRIVATE comctl32 winhttp advapi32 shell32 ole32)
 
 # the game and the launcher go together
 add_dependencies(rewraithed-launcher rewraithed rewraithed-jly14)

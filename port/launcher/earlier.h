@@ -1,7 +1,9 @@
 /*
- * The launcher's earlier areas: Extract Earlier Areas unpacks the prototypes
- * in the proto folder and extracts their maps; Load Earlier Areas picks a
- * prototype and one of its maps to start in (port/shared/proto_areas.h).
+ * The launcher's earlier areas: Load Earlier Areas unpacks the prototypes in
+ * the proto folder and extracts their maps (those not done yet), then picks
+ * a prototype and one of its maps to start in (port/shared/proto_areas.h).
+ * Load Lost Levels converts the Remaster's Lost Levels once, then picks one
+ * (port/shared/lost_levels.h).
  */
 #ifndef REWRAITHED_LAUNCHER_EARLIER_H
 #define REWRAITHED_LAUNCHER_EARLIER_H
@@ -11,13 +13,13 @@
 
 #include "settings.h"
 
-/* Modal while it works, then tells what it did. */
-void earlier_extract_dialog(HWND owner, HFONT font, int dpi);
-
 /* Modal; returns 1 and sets s->earlierAreas and s->area on Load, 0 on Cancel. */
 int earlier_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi);
 
-/* "Jun 18, 1999" for "1999-06-18" */
+/* The same for the Lost Levels: s->earlierAreas becomes "lost" */
+int lost_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi);
+
+/* "Jun 18, 1999" for "1999-06-18", "Lost Levels" for "lost" */
 void earlier_date_text(const char *date, wchar_t *out, int size);
 
 #endif

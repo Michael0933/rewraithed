@@ -52,8 +52,8 @@ static long bigfile_base_lba;
 
 /* New units, from units.txt in the mods folder: lines "<new unit> = <unit>",
  * the second being an existing unit whose bigfile directory the new one
- * copies (its object and sound files). */
-#define MAX_NEW_UNITS 32
+ * copies (its object and sound files). The Lost Levels add 70. */
+#define MAX_NEW_UNITS 128
 static char new_unit_name[MAX_NEW_UNITS][16];
 static char new_unit_source[MAX_NEW_UNITS][16];
 static int new_unit_count;
@@ -526,6 +526,7 @@ static void add_proto_assets(void)
  * has is looked up in every directory of the disc. An object the disc lacks
  * altogether comes from the prototype. */
 #include "proto_areas.h"
+#include "lost_levels.h"
 
 const char *port_arg(const char *name);   /* port/src/pc_main.c */
 
@@ -671,6 +672,24 @@ static void add_earlier_areas(void)
 
     if ((date == NULL) || (date[0] == '\0'))
     {
+        return;
+    }
+
+    /* the Lost Levels (Load Lost Levels in the launcher, port/shared/
+     * lost_levels.h): the lost folder, as a mods folder that comes first
+     * (its units.txt adds the units the disc lacks) */
+    if (_stricmp(date, "lost") == 0)
+    {
+        if (!lost_levels_ready())
+        {
+            printf("[rewraithed] lost levels: not converted yet (Load Lost Levels in the launcher)\n");
+            return;
+        }
+
+        lost_levels_folder(earlier_folder, sizeof(earlier_folder));
+        port_scan_folder(earlier_folder, add_mod_file, NULL);
+        printf("[rewraithed] lost levels: from %s\n", earlier_folder);
+        earlier_folder[0] = '\0';
         return;
     }
 

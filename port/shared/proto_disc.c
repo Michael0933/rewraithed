@@ -674,7 +674,7 @@ static int is_april_disc(const char *image, void *ctx)
     return (size == 8228) && is_april_glyph_object(image);
 }
 
-/* in the proto folder, or one of its folders (Extract Earlier Areas puts each
+/* in the proto folder, or one of its folders (Load Earlier Areas puts each
  * prototype in a folder named by its date) */
 int proto_disc_locate(char *image, size_t imageSize, char *problem, size_t problemSize)
 {

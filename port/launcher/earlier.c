@@ -1,15 +1,17 @@
 /*
- * Earlier areas windows (earlier.h).
+ * Earlier areas and Lost Levels windows (earlier.h).
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "earlier.h"
+#include "lost_levels.h"
 #include "proto_areas.h"
 #include "proto_disc.h"
 
 #include <commctrl.h>
+#include <shlobj.h>
 
 #define MAX_DATES   32
 #define MAX_UNITS   1024
@@ -24,7 +26,11 @@ void earlier_date_text(const char *date, wchar_t *out, int size)
     };
     int y, m, d;
 
-    if ((sscanf(date, "%d-%d-%d", &y, &m, &d) == 3) && (m >= 1) && (m <= 12))
+    if (strcmp(date, "lost") == 0)
+    {
+        _snwprintf(out, size, L"Lost Levels");
+    }
+    else if ((sscanf(date, "%d-%d-%d", &y, &m, &d) == 3) && (m >= 1) && (m <= 12))
     {
         _snwprintf(out, size, L"%s %d, %d", months[m - 1], d, y);
     }
@@ -107,45 +113,47 @@ static void modal_loop(HWND owner, HWND hwnd, volatile int *done, int escapeClos
     SetForegroundWindow(owner);
 }
 
-/* --- Extract Earlier Areas --- */
+/* --- a window while something works (it can't be stopped halfway) --- */
+
+typedef int (*Work)(ProtoAreasProgress progress, void *ctx, char *report, size_t reportSize);
 
 typedef struct
 {
     HWND window;
     HWND status;
     volatile int done;
-    int count;
+    Work work;
+    int result;
     char report[4096];
-} ExtractState;
+} WorkState;
 
-static ExtractState *xs;
+static WorkState *ws;
 
-static void extract_progress(void *ctx, const char *text)
+static void work_progress(void *ctx, const char *text)
 {
-    ExtractState *state = (ExtractState *)ctx;
+    WorkState *state = (WorkState *)ctx;
 
     SetWindowTextA(state->status, text);
 }
 
-static DWORD WINAPI extract_thread(void *param)
+static DWORD WINAPI work_thread(void *param)
 {
-    ExtractState *state = (ExtractState *)param;
+    WorkState *state = (WorkState *)param;
 
-    state->count = proto_areas_extract(extract_progress, state, state->report, sizeof(state->report));
+    state->result = state->work(work_progress, state, state->report, sizeof(state->report));
     PostMessageW(state->window, WM_APP_DONE, 0, 0);
 
     return 0;
 }
 
-static LRESULT CALLBACK extract_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+static LRESULT CALLBACK work_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
     if (msg == WM_APP_DONE)
     {
-        xs->done = 1;
+        ws->done = 1;
         return 0;
     }
 
-    /* it can't be stopped halfway */
     if (msg == WM_CLOSE)
     {
         return 0;
@@ -154,62 +162,43 @@ static LRESULT CALLBACK extract_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
-void earlier_extract_dialog(HWND owner, HFONT font, int dpi)
+/* Runs `work` on a thread with a window that shows its progress; its result,
+ * and its report in `report` */
+static int run_work(HWND owner, const wchar_t *title, const wchar_t *intro, const wchar_t *first, Work work,
+    char *report, size_t reportSize, HFONT font, int dpi)
 {
-    static ExtractState state;
+    static WorkState state;
     HINSTANCE inst = GetModuleHandleW(NULL);
-    char proto[MAX_PATH];
-    wchar_t text[4500];
     HANDLE thread;
     HWND hwnd;
     HWND c;
 
     memset(&state, 0, sizeof(state));
-    xs = &state;
+    ws = &state;
+    state.work = work;
 
-    hwnd = popup(owner, L"RewraithedExtract", extract_proc, L"Extract Earlier Areas", 420, 96, dpi);
+    hwnd = popup(owner, L"RewraithedWork", work_proc, title, 420, 96, dpi);
     state.window = hwnd;
 
-    c = CHILD(L"STATIC", L"This can take some minutes the first time: each prototype's disc is unpacked, "
-        L"then its maps are copied out.", 0, 16, 12, 388, 36, 0);
+    c = CHILD(L"STATIC", intro, 0, 16, 12, 388, 36, 0);
     FONT(c);
-    state.status = CHILD(L"STATIC", L"Looking at the proto folder...", SS_ENDELLIPSIS, 16, 56, 388, 24, 0);
+    state.status = CHILD(L"STATIC", first, SS_ENDELLIPSIS, 16, 56, 388, 24, 0);
     FONT(state.status);
 
-    thread = CreateThread(NULL, 0, extract_thread, &state, 0, NULL);
+    thread = CreateThread(NULL, 0, work_thread, &state, 0, NULL);
 
     if (thread == NULL)
     {
         DestroyWindow(hwnd);
-        return;
+        return 0;
     }
 
     modal_loop(owner, hwnd, &state.done, 0);
     WaitForSingleObject(thread, INFINITE);
     CloseHandle(thread);
+    snprintf(report, reportSize, "%s", state.report);
 
-    proto_disc_folder(proto, sizeof(proto));
-
-    if (state.count == 0)
-    {
-        _snwprintf(text, 4500,
-            L"No prototype maps were found.\n\nPut the prototypes' archives (.7z or .zip, with the date in their names, "
-            L"like \"Legacy of Kain - Soul Reaver (Jun 18, 1999 prototype).7z\"), or their disc images in folders named "
-            L"by date (like 1999-06-18), in:\n%hs\n\n%hs",
-            proto, state.report);
-    }
-    else if (state.report[0] == '\0')
-    {
-        _snwprintf(text, 4500, L"The maps of %d prototypes are ready. Choose one with Load Earlier Areas.", state.count);
-    }
-    else
-    {
-        _snwprintf(text, 4500, L"The maps of %d prototypes are ready. Choose one with Load Earlier Areas.\n\n%hs",
-            state.count, state.report);
-    }
-
-    text[4499] = L'\0';
-    MessageBoxW(owner, text, L"Extract Earlier Areas", (state.count == 0) ? MB_ICONINFORMATION : MB_OK);
+    return state.result;
 }
 
 /* --- Load Earlier Areas --- */
@@ -301,7 +290,7 @@ static void show_maps(const char *select)
     if (ls->formats[ls->date] != 1)
     {
         SetWindowTextW(ls->note, L"This prototype's maps are in an older level format than the game's, "
-            L"so the game can't load them. Press Extract Earlier Areas again to convert them.");
+            L"so the game can't load them.");
     }
 
     update_load_button();
@@ -356,26 +345,52 @@ int earlier_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     HWND c;
     int i;
     int result = 0;
+    int chosen = 0;
 
     if (state == NULL)
     {
         return 0;
     }
 
-    ls = state;
-    state->dateCount = proto_areas_dates(state->dates, MAX_DATES);
-
-    if (state->dateCount > MAX_DATES)
+    /* the prototypes not extracted yet first (the others are skipped) */
     {
-        state->dateCount = MAX_DATES;
-    }
+        char report[4096];
+        char proto[MAX_PATH];
+        wchar_t text[4500];
 
-    if (state->dateCount == 0)
-    {
-        MessageBoxW(owner, L"No prototype's maps are extracted yet: put the prototypes' archives in the proto folder "
-            L"next to the game, then press Extract Earlier Areas.", L"Load Earlier Areas", MB_ICONINFORMATION);
-        free(state);
-        return 0;
+        run_work(owner, L"Load Earlier Areas", L"Looking for prototypes to extract. This can take some minutes "
+            L"the first time: each prototype's disc is unpacked, then its maps are copied out.",
+            L"Looking at the proto folder...", proto_areas_extract, report, sizeof(report), font, dpi);
+        proto_disc_folder(proto, sizeof(proto));
+
+        ls = state;
+        state->dateCount = proto_areas_dates(state->dates, MAX_DATES);
+
+        if (state->dateCount > MAX_DATES)
+        {
+            state->dateCount = MAX_DATES;
+        }
+
+        if (state->dateCount == 0)
+        {
+            _snwprintf(text, 4500,
+                L"No prototype maps were found.\n\nPut the prototypes' archives (.7z or .zip, with the date in their names, "
+                L"like \"Legacy of Kain - Soul Reaver (Jun 18, 1999 prototype).7z\"), or their disc images in folders named "
+                L"by date (like 1999-06-18), in:\n%hs\n\n%hs",
+                proto, report);
+            text[4499] = L'\0';
+            MessageBoxW(owner, text, L"Load Earlier Areas", MB_ICONINFORMATION);
+            free(state);
+            ls = NULL;
+            return 0;
+        }
+
+        if (report[0] != '\0')
+        {
+            _snwprintf(text, 4500, L"Some prototypes couldn't be extracted:\n\n%hs", report);
+            text[4499] = L'\0';
+            MessageBoxW(owner, text, L"Load Earlier Areas", MB_ICONWARNING);
+        }
     }
 
     hwnd = popup(owner, L"RewraithedEarlier", load_proc, L"Load Earlier Areas", 340, 444, dpi);
@@ -415,17 +430,18 @@ int earlier_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
         if (strcmp(state->dates[i], s->earlierAreas) == 0)
         {
             state->date = i;
+            chosen = 1;
         }
     }
 
     /* the newest, unless one is chosen already */
-    if (s->earlierAreas[0] == '\0')
+    if (!chosen)
     {
         state->date = state->dateCount - 1;
     }
 
     SendMessageW(state->dateList, CB_SETCURSEL, state->date, 0);
-    show_maps(s->earlierAreas[0] ? s->area : NULL);
+    show_maps(chosen ? s->area : NULL);
 
     modal_loop(owner, hwnd, &state->done, 1);
 
@@ -445,6 +461,202 @@ int earlier_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     ls = NULL;
 
     return result;
+}
+
+/* --- Load Lost Levels --- */
+
+static char remaster_folder[MAX_PATH];
+
+static int convert_lost_levels(ProtoAreasProgress progress, void *ctx, char *report, size_t reportSize)
+{
+    return lost_levels_extract(remaster_folder, progress, ctx, report, reportSize);
+}
+
+/* the Remaster's folder, from Steam or chosen by hand */
+static int find_remaster(HWND owner)
+{
+    BROWSEINFOW bi;
+    PIDLIST_ABSOLUTE list;
+    wchar_t chosen[MAX_PATH];
+    char folder[MAX_PATH];
+
+    if (lost_levels_find_remaster(remaster_folder, sizeof(remaster_folder)))
+    {
+        return 1;
+    }
+
+    if (MessageBoxW(owner, L"Soul Reaver 1 & 2 Remastered wasn't found in Steam's libraries. The Lost Levels come from "
+        L"its files.\n\nChoose the folder it is installed in (Soul Reaver I-II)?", L"Load Lost Levels",
+        MB_ICONQUESTION | MB_YESNO) != IDYES)
+    {
+        return 0;
+    }
+
+    memset(&bi, 0, sizeof(bi));
+    bi.hwndOwner = owner;
+    bi.lpszTitle = L"The folder Soul Reaver 1 & 2 Remastered is installed in (Soul Reaver I-II)";
+    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+    CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    list = SHBrowseForFolderW(&bi);
+
+    if (list == NULL)
+    {
+        return 0;
+    }
+
+    SHGetPathFromIDListW(list, chosen);
+    CoTaskMemFree(list);
+    WideCharToMultiByte(CP_ACP, 0, chosen, -1, folder, sizeof(folder), NULL, NULL);
+
+    if (!lost_levels_check_remaster(folder, remaster_folder, sizeof(remaster_folder)))
+    {
+        MessageBoxW(owner, L"That folder doesn't have the Remaster's files (TEXTURES.BIG and the AREA folder, "
+            L"in Soul Reaver I-II\\1).", L"Load Lost Levels", MB_ICONWARNING);
+        return 0;
+    }
+
+    return 1;
+}
+
+typedef struct
+{
+    HWND list;
+    HWND load;
+    int chosen;
+    volatile int done;
+} LostState;
+
+static LostState *lst;
+
+static LRESULT CALLBACK lost_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    if (msg == WM_COMMAND)
+    {
+        int id = LOWORD(wp);
+        int code = HIWORD(wp);
+        int sel = (int)SendMessageW(lst->list, LB_GETCURSEL, 0, 0);
+        int level = (sel >= 0) ? (int)SendMessageW(lst->list, LB_GETITEMDATA, sel, 0) : -1;
+
+        if ((id == ID_MAPS) && (code == LBN_SELCHANGE))
+        {
+            EnableWindow(lst->load, level >= 0);
+        }
+        else if (((id == ID_MAPS) && (code == LBN_DBLCLK)) || (id == ID_LOAD))
+        {
+            if (level >= 0)
+            {
+                lst->chosen = level;
+                lst->done = 1;
+            }
+        }
+        else if (id == ID_CANCEL)
+        {
+            lst->done = -1;
+        }
+
+        return 0;
+    }
+
+    if (msg == WM_CLOSE)
+    {
+        lst->done = -1;
+        return 0;
+    }
+
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+int lost_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
+{
+    HINSTANCE inst = GetModuleHandleW(NULL);
+    LostState state;
+    const char *group = "";
+    HWND hwnd;
+    HWND c;
+    int i;
+
+    if (!lost_levels_ready())
+    {
+        char report[4096];
+
+        if (!find_remaster(owner))
+        {
+            return 0;
+        }
+
+        if (!run_work(owner, L"Load Lost Levels", L"Converting the Lost Levels from Soul Reaver 1 & 2 Remastered, "
+            L"once: their textures are laid out as the PlayStation's. This can take a minute or two.",
+            L"Reading the Remaster's areas...", convert_lost_levels, report, sizeof(report), font, dpi))
+        {
+            wchar_t text[4300];
+
+            _snwprintf(text, 4300, L"The Lost Levels couldn't be converted.\n\n%hs", report);
+            text[4299] = L'\0';
+            MessageBoxW(owner, text, L"Load Lost Levels", MB_ICONWARNING);
+            return 0;
+        }
+    }
+
+    memset(&state, 0, sizeof(state));
+    state.chosen = -1;
+    lst = &state;
+
+    hwnd = popup(owner, L"RewraithedLost", lost_proc, L"Load Lost Levels", 340, 444, dpi);
+
+    c = CHILD(L"STATIC", L"The areas cut from the game that Soul Reaver 1 & 2 Remastered brings back. "
+        L"Choose one to start in:", 0, 16, 12, 308, 36, 0);
+    FONT(c);
+    state.list = CHILD(L"LISTBOX", L"", LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_BORDER | WS_TABSTOP,
+        16, 54, 308, 292, ID_MAPS);
+    FONT(state.list);
+
+    c = CHILD(L"STATIC", L"Not done yet: the textures of their own objects (doors, levers, bosses), animated "
+        L"textures, and sound.", 0, 16, 352, 308, 44, ID_NOTE);
+    FONT(c);
+
+    state.load = CHILD(L"BUTTON", L"Load", WS_TABSTOP | BS_DEFPUSHBUTTON, 148, 404, 84, 30, ID_LOAD);
+    FONT(state.load);
+    c = CHILD(L"BUTTON", L"Cancel", WS_TABSTOP | BS_PUSHBUTTON, 240, 404, 84, 30, ID_CANCEL);
+    FONT(c);
+
+    /* the group as a heading, then its levels */
+    for (i = 0; i < LOST_LEVEL_COUNT; i++)
+    {
+        wchar_t text[96];
+        int row;
+
+        if (strcmp(group, lost_levels[i].group) != 0)
+        {
+            group = lost_levels[i].group;
+            _snwprintf(text, 96, L"%hs", group);
+            text[95] = L'\0';
+            row = (int)SendMessageW(state.list, LB_ADDSTRING, 0, (LPARAM)text);
+            SendMessageW(state.list, LB_SETITEMDATA, row, (LPARAM)-1);
+        }
+
+        _snwprintf(text, 96, L"      %hs", lost_levels[i].name);
+        text[95] = L'\0';
+        row = (int)SendMessageW(state.list, LB_ADDSTRING, 0, (LPARAM)text);
+        SendMessageW(state.list, LB_SETITEMDATA, row, (LPARAM)i);
+
+        if ((strcmp(s->earlierAreas, "lost") == 0) && (_stricmp(s->area, lost_levels[i].unit) == 0))
+        {
+            SendMessageW(state.list, LB_SETCURSEL, row, 0);
+        }
+    }
+
+    EnableWindow(state.load, SendMessageW(state.list, LB_GETCURSEL, 0, 0) >= 0);
+    modal_loop(owner, hwnd, &state.done, 1);
+    lst = NULL;
+
+    if ((state.done == 1) && (state.chosen >= 0))
+    {
+        snprintf(s->earlierAreas, sizeof(s->earlierAreas), "lost");
+        snprintf(s->area, sizeof(s->area), "%s", lost_levels[state.chosen].unit);
+        return 1;
+    }
+
+    return 0;
 }
 
 #undef FONT

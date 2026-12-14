@@ -22,6 +22,7 @@
 #include "joystick.h"
 #include "qols.h"
 #include "earlier.h"
+#include "lost_levels.h"
 #include "mods_window.h"
 #include "update.h"
 
@@ -34,7 +35,7 @@ enum
     ID_FILTERING, ID_AA, ID_AREA,
     ID_SKIP, ID_DITHER, ID_PRELOAD_YES, ID_PRELOAD_NO, ID_DEBUG_YES, ID_DEBUG_NO,
     ID_LOG_YES, ID_LOG_NO, ID_DISCORD_YES, ID_DISCORD_NO, ID_DC_YES, ID_DC_NO, ID_PROTO_YES, ID_PROTO_NO, ID_MOV_DC, ID_MOV_PC, ID_MOV_PSX, ID_NOLB_YES, ID_NOLB_NO, ID_FPS, ID_CONTROLS, ID_JOYSTICK,
-    ID_PARAMS, ID_PLAY, ID_UPDATE, ID_QOLS, ID_FOCUS, ID_EXTRACT_EARLIER, ID_LOAD_EARLIER, ID_MODS, ID_BLEND, ID_GAME_VERSION,
+    ID_PARAMS, ID_PLAY, ID_UPDATE, ID_QOLS, ID_FOCUS, ID_LOAD_EARLIER, ID_LOAD_LOST, ID_MODS, ID_BLEND, ID_GAME_VERSION,
 };
 
 typedef struct { int w, h; } Resolution;
@@ -377,10 +378,10 @@ static void build_ui(HWND hwnd)
     combo_row(hwnd, L"FPS Limit", 24, y, 96, 124, 176, ID_FPS,
         L"How many frames a second the game runs at. 30 is the original rate of the game, 60 is smoother.");
 
-    /* last row of the box, just above Extract Earlier Areas */
+    /* last row of the box, just above Load Earlier Areas */
     combo_row(hwnd, L"Game Version", 24, 408, 96, 124, 176, ID_GAME_VERSION,
         L"Which game Play starts. Retail: the game as released in the US, from its disc image in the disc folder "
-        L"next to the game. July 14: the prototype of July 14, 1999, once Extract Earlier Areas has unpacked its "
+        L"next to the game. July 14: the prototype of July 14, 1999, once Load Earlier Areas has unpacked its "
         L"archive from the proto folder.");
 
     /* --- right: game --- */
@@ -442,7 +443,7 @@ static void build_ui(HWND hwnd)
     yes_no_row(hwnd, L"Use Proto Assets", 336, y, 144, 484, ID_PROTO_YES,
         L"Uses assets from the April 14, 1999 prototype that the July build lacks: the Spirit Glyph's own icon "
         L"(with -uncut). Needs your own image of that prototype's disc in the proto folder next to the game, "
-        L"or in a folder inside it (as Extract Earlier Areas leaves it).");
+        L"or in a folder inside it (as Load Earlier Areas leaves it).");
 
     /* last row of the box, just above QoLs and the buttons */
     y = 408;
@@ -457,14 +458,16 @@ static void build_ui(HWND hwnd)
     tooltip(hwnd, GetDlgItem(hwnd, ID_MODS), L"Optional changes to the game, such as playing the intro movie from Soul Reaver 2.");
 
     /* the prototypes' maps, for the Area list */
-    control(hwnd, L"BUTTON", L"Extract Earlier Areas", BS_PUSHBUTTON | WS_TABSTOP, 24, 460, 146, 26, ID_EXTRACT_EARLIER);
-    tooltip(hwnd, GetDlgItem(hwnd, ID_EXTRACT_EARLIER),
-        L"Unpacks the prototypes of the game you put in the proto folder next to the game (their .7z or .zip "
-        L"archives, with the date in their names), each into a folder named by its date, and copies out their maps.");
-    control(hwnd, L"BUTTON", L"Load Earlier Areas", BS_PUSHBUTTON | WS_TABSTOP, 176, 460, 140, 26, ID_LOAD_EARLIER);
+    control(hwnd, L"BUTTON", L"Load Earlier Areas", BS_PUSHBUTTON | WS_TABSTOP, 24, 460, 140, 26, ID_LOAD_EARLIER);
     tooltip(hwnd, GetDlgItem(hwnd, ID_LOAD_EARLIER),
         L"Choose a prototype and one of its maps to start in, as with Area. Its maps then stand in for the game's "
-        L"own wherever you go.");
+        L"own wherever you go. The prototypes you put in the proto folder next to the game (their .7z or .zip "
+        L"archives, with the date in their names) are unpacked and their maps copied out first.");
+    control(hwnd, L"BUTTON", L"Load Lost Levels", BS_PUSHBUTTON | WS_TABSTOP, 170, 460, 130, 26, ID_LOAD_LOST);
+    tooltip(hwnd, GetDlgItem(hwnd, ID_LOAD_LOST),
+        L"Choose one of the Lost Levels to start in: the areas cut from the game that Soul Reaver 1 & 2 Remastered "
+        L"brings back (the Undercity, the Smokestack, Kain's Retreat and the Forges). They are converted from "
+        L"your Steam installation of the Remaster the first time.");
 
     /* --- bottom: the Area list as wide as its longest name, then Parameters
      * up to the buttons --- */
@@ -573,8 +576,19 @@ static void area_earlier_item(void)
         wchar_t date[32];
         wchar_t text[64];
 
+        const LostLevel *lost = lost_level_by_unit(settings.area);
+
         earlier_date_text(settings.earlierAreas, date, 32);
-        _snwprintf(text, 64, L"%s: %hs", date, settings.area);
+
+        if ((strcmp(settings.earlierAreas, "lost") == 0) && (lost != NULL))
+        {
+            _snwprintf(text, 64, L"%s: %hs", date, lost->name);
+        }
+        else
+        {
+            _snwprintf(text, 64, L"%s: %hs", date, settings.area);
+        }
+
         text[63] = L'\0';
         combo_add(ID_AREA, text);
     }
@@ -1038,7 +1052,7 @@ static LRESULT CALLBACK main_proc_options(HWND hwnd, UINT msg, WPARAM wp, LPARAM
                     L"Place your image of its disc (the .cue and .bin, or the .bin alone) in this folder, or in a folder "
                     L"inside it:\n\n%hs\n\n"
                     L"or place the prototype's archive (.7z or .zip, with its date in the name) there and press "
-                    L"Extract Earlier Areas, which unpacks it into the 1999-04-14 folder. Then choose Yes again.\n\n(%hs)",
+                    L"Load Earlier Areas, which unpacks it into the 1999-04-14 folder. Then choose Yes again.\n\n(%hs)",
                     folder, problem);
                 MessageBoxW(hwnd, text, L"Use Proto Assets", MB_ICONINFORMATION);
                 yes_no_set(ID_PROTO_YES, 0);
@@ -1135,8 +1149,12 @@ static LRESULT CALLBACK main_proc_options(HWND hwnd, UINT msg, WPARAM wp, LPARAM
         case ID_MODS:
             mods_dialog(hwnd, &settings, ui_font, dpi);
             return 0;
-        case ID_EXTRACT_EARLIER:
-            earlier_extract_dialog(hwnd, ui_font, dpi);
+        case ID_LOAD_LOST:
+            if (lost_load_dialog(hwnd, &settings, ui_font, dpi))
+            {
+                area_earlier_item();
+                combo_set(ID_AREA, COUNT(launcher_areas) + 1);
+            }
             return 0;
         case ID_LOAD_EARLIER:
             if (earlier_load_dialog(hwnd, &settings, ui_font, dpi))
