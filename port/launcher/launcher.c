@@ -379,8 +379,9 @@ static void build_ui(HWND hwnd)
 
     /* last row of the box, just above Extract Earlier Areas */
     combo_row(hwnd, L"Game Version", 24, 408, 96, 124, 176, ID_GAME_VERSION,
-        L"Which game Play starts. Retail: the game as released in the US, from its disc image in disc\\retail "
-        L"next to the game. July 14: the prototype of July 14, 1999, from its disc image in disc\\proto.");
+        L"Which game Play starts. Retail: the game as released in the US, from its disc image in the disc folder "
+        L"next to the game. July 14: the prototype of July 14, 1999, once Extract Earlier Areas has unpacked its "
+        L"archive from the proto folder.");
 
     /* --- right: game --- */
     control(hwnd, L"BUTTON", L"Game", BS_GROUPBOX, 324, 18, 316, 434, 0);
@@ -408,7 +409,7 @@ static void build_ui(HWND hwnd)
 #else
     yes_no_row(hwnd, L"Enable Debug Menu", 336, y, 144, 484, ID_DEBUG_YES,
         L"Opens the game's debug menu. In game, press Backspace, or Attack and Feed at the same time. "
-        L"July 14 only: the retail game has no debug menu.");
+        L"Retail had its menu emptied: it gets July 14's.");
 #endif
     y += 36;
     yes_no_row(hwnd, L"Enable Logging", 336, y, 144, 484, ID_LOG_YES,

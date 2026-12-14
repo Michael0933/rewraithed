@@ -583,10 +583,11 @@ static int write_file(const char *folder, const char *path, const char *kind, FI
     return ok;
 }
 
-/* The games' discs next to the launcher (disc\\retail, disc\\proto, and disc
- * itself, where the July 14 prototype was before): a converted map keeps
- * only the objects every one of them has, so it loads in either game. */
-#define MAX_GAME_DISCS 3
+/* The games' discs: the US release's in disc next to the launcher, and the
+ * July 14 prototype's in proto\1999-07-14 once its archive is unpacked. A
+ * converted map keeps only the objects every one of them has, so it loads
+ * in either game. */
+#define MAX_GAME_DISCS 2
 
 typedef struct
 {
@@ -615,39 +616,32 @@ static int games_have_object(void *ctx, const char *name)
 
 static void open_game_discs(GameDiscs *g)
 {
-    static const char *const folders[] = { "disc\\retail", "disc\\proto", "disc" };
-    char folder[MAX_PATH];
+    char proto[MAX_PATH];
+    char folders[MAX_GAME_DISCS][MAX_PATH];
     char image[MAX_PATH];
     char *slash;
-    int hasProto = 0;
     int i;
 
     g->count = 0;
-    proto_disc_folder(folder, sizeof(folder));
-    slash = strrchr(folder, '\\');
+    proto_disc_folder(proto, sizeof(proto));
+    snprintf(folders[1], sizeof(folders[1]), "%s\\1999-07-14", proto);
+    slash = strrchr(proto, '\\');
 
     if (slash == NULL)
     {
         return;
     }
 
+    strcpy(slash + 1, "disc");
+    snprintf(folders[0], sizeof(folders[0]), "%s", proto);
+
     for (i = 0; i < MAX_GAME_DISCS; i++)
     {
-        ProtoBigFile *bf;
-
-        /* disc itself only when disc\\proto has none */
-        if ((i == 2) && hasProto)
-        {
-            break;
-        }
-
-        strcpy(slash + 1, folders[i]);
-        bf = proto_disc_image_in(folder, image, sizeof(image)) ? proto_bigfile_open(image) : NULL;
+        ProtoBigFile *bf = proto_disc_image_in(folders[i], image, sizeof(image)) ? proto_bigfile_open(image) : NULL;
 
         if (bf != NULL)
         {
             g->discs[g->count++] = bf;
-            hasProto |= (i == 1);
         }
     }
 }

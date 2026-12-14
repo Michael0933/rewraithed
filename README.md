@@ -8,7 +8,7 @@
 
 While the [decompilation](https://github.com/fmil95/soul-re) that this port is based on wasn't done with AI and is in fact one of the oldest matching decomps for PSX, this project uses coding agents under an *"AI is the shield, humans are the spear"* motto. In this case, AI is used to expedite the porting and SDK development processes in order to allow more time for testing and devising strategies for reinserting cut content into the game without disrupting gameplay balance and filling any necessary gaps along the way for the stuff that remained incomplete in the early console prototypes. 
 
-The port works with the **1999-07-14** prototype and the **US retail** release of the game (pick one with Game Version in the launcher), for which you'll have to provide your own disc images: the prototype's in the `disc\proto` folder and the retail game's in `disc\retail`, next to the executables.
+The port works with the **US retail** release of the game and the **1999-07-14** prototype (pick one with Game Version in the launcher), for which you'll have to provide your own disc images: the retail game's (`Legacy of Kain - Soul Reaver (v1.1).cue` and `.bin`) in the `disc` folder next to the executables, and the prototype's archive in the `proto` folder, unpacked to `proto\1999-07-14` by the launcher's Extract Earlier Areas.
 
 # Building
 

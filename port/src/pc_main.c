@@ -336,7 +336,12 @@ int main(int argc, char **argv)
 
         SDL_snprintf(message, sizeof(message),
             "No Soul Reaver disc found.\n\n"
-            "Put the disc image (the .cue sheet with its .bin/.img) in this folder:\n%s\n\n"
+#if PORT_RETAIL
+            "Put the disc image (the .cue sheet with its .bin) in this folder:\n%s\n\n"
+#else
+            "This is the July 14, 1999 prototype: put its archive in the proto folder next to the game "
+            "and press Extract Earlier Areas in the launcher, so its disc image is in:\n%s\n\n"
+#endif
             "or start the game with -cd <path to the .cue or .bin/.img>.", folder);
         fprintf(stderr, "[rewraithed] %s\n", message);
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Rewraithed", message, NULL);
@@ -354,7 +359,7 @@ int main(int argc, char **argv)
 
             SDL_snprintf(message, sizeof(message),
                 "Cannot open the Soul Reaver disc image:\n%s\n\n"
-                "Put the disc image in the \"disc\" folder next to rewraithed.exe,\n"
+                "Put the disc image in its folder next to the game,\n"
                 "or start the game with -cd <path to the .cue or .bin/.img>.", cue);
             fprintf(stderr, "[rewraithed] %s\n", message);
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Rewraithed", message, NULL);

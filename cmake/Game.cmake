@@ -526,12 +526,13 @@ if(WIN32)
     target_sources(${GAME_TARGET} PRIVATE "${PORT_DIR}/res/rewraithed.rc")
 endif()
 
-# The game looks for the disc image in "disc\proto" (July 14) or
-# "disc\retail" next to the exe (port/src/native/disc_folder_win32.c);
-# create them so they are easy to find.
+# The game looks for the US release's disc image in "disc" next to the exe,
+# and the July 14 prototype's in "proto\1999-07-14", where the launcher
+# unpacks it (port/src/native/disc_folder_win32.c); create them so they are
+# easy to find.
 add_custom_command(TARGET ${GAME_TARGET} POST_BUILD
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:${GAME_TARGET}>/disc/proto"
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:${GAME_TARGET}>/disc/retail"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:${GAME_TARGET}>/disc"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:${GAME_TARGET}>/proto"
     VERBATIM
 )
 
