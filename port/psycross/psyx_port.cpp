@@ -847,6 +847,15 @@ void PsyX_PortStoreWindowToVRAM(int x, int y, int w, int h)
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
     PsyX_PortBlitFromWindow(0, 0, vw, vh);
 
+    /* An upload still pending (a picture loaded into VRAM earlier in the
+     * frame) would otherwise be made right after this (the caller's
+     * GR_UpdateVRAM): it switches to the other VRAM texture and fills it
+     * from the CPU's VRAM, which never gets the window drawn on the GPU.
+     * The polygons after it then read the draw buffer as it was (the urn
+     * Raziel aims to throw: solid coloured triangles). Made first, the
+     * window goes into the texture they read. */
+    GR_UpdateVRAM();
+
     if (!draw_into_vram(tex, x, y, w, h))
     {
         store_fbo_to_vram(fbo, vw, vh, x, y, w, h, 1);
