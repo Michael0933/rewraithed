@@ -343,6 +343,79 @@ void PsyX_PortBlitFromWindow(int x, int y, int w, int h)
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
 }
 
+/* Part of the view, (sx, sy, sw, sh) in its pixels with the top row first,
+ * into the bound draw framebuffer at the same place (its first row the top
+ * of the view): only that part is resolved when the window is
+ * multisampled. */
+static void blit_window_part(int sx, int sy, int sw, int sh)
+{
+    static GLuint resolveFbo;
+    static GLuint resolveRb;
+    static int resolveW, resolveH;
+    static int samples = -1;
+    static int samplesW, samplesH;
+    GLint drawFbo = 0;
+    const int srcX0 = g_portViewX + sx;
+    const int srcY0 = g_portViewY + g_portViewH - (sy + sh);
+
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFbo);
+
+    /* GL_SAMPLES describes the draw framebuffer: ask about the window, once
+     * per window size (the antialiasing setting needs a restart) */
+    if ((samples < 0) || (samplesW != g_windowWidth) || (samplesH != g_windowHeight))
+    {
+        GLint s = 0;
+
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+        glGetIntegerv(GL_SAMPLES, &s);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, drawFbo);
+        samples = s;
+        samplesW = g_windowWidth;
+        samplesH = g_windowHeight;
+    }
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+
+    if (samples <= 1)
+    {
+        glBlitFramebuffer(srcX0, srcY0, srcX0 + sw, srcY0 + sh, sx, sy + sh, sx + sw, sy,
+            GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        return;
+    }
+
+    /* a multisampled resolve keeps its size and place */
+    if ((resolveFbo == 0) || (resolveW != g_windowWidth) || (resolveH != g_windowHeight))
+    {
+        if (resolveFbo == 0)
+        {
+            glGenFramebuffers(1, &resolveFbo);
+            glGenRenderbuffers(1, &resolveRb);
+        }
+
+        glBindRenderbuffer(GL_RENDERBUFFER, resolveRb);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, g_windowWidth, g_windowHeight);
+        glBindRenderbuffer(GL_RENDERBUFFER, 0);
+
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, resolveFbo);
+        glFramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, resolveRb);
+
+        resolveW = g_windowWidth;
+        resolveH = g_windowHeight;
+    }
+
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, resolveFbo);
+    glBlitFramebuffer(srcX0, srcY0, srcX0 + sw, srcY0 + sh, srcX0, srcY0, srcX0 + sw, srcY0 + sh,
+        GL_COLOR_BUFFER_BIT, GL_NEAREST);
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, resolveFbo);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, drawFbo);
+    glBlitFramebuffer(srcX0, srcY0, srcX0 + sw, srcY0 + sh, sx, sy + sh, sx + sw, sy,
+        GL_COLOR_BUFFER_BIT, GL_NEAREST);
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+}
+
 /* Screenshot key (F12): taken from the next frame, just before it is shown
  * (after the swap the window's contents are undefined). */
 void port_save_screenshot(const unsigned char *rgba, int w, int h);   /* port/src/native/screenshot.c */
@@ -605,27 +678,107 @@ void PsyX_PortStoreShownFrame(int x, int y, int w, int h)
  * what is already drawn: the game draws a see-through object (the urn
  * Raziel aims to throw) as the picture behind it, then adds the object's
  * texture. PsyCross draws all of a frame's polygons into the window at the
- * end, and its VRAM never holds the frame. So on the first polygon of a
- * frame textured from the draw buffer (PsyX_GPU.cpp, AddSplit), what is
- * collected so far is drawn, and the window is copied into the draw
- * buffer's place in VRAM (PsyX_PortStoreWindowToVRAM) for the rest. */
-static int feedbackDone;    /* copied this frame */
-static int drawnSinceCopy;  /* other polygons collected since that copy */
+ * end, and its VRAM never holds the frame. So before a polygon textured
+ * from the draw buffer (PsyX_GPU.cpp, AddSplit), what is collected so far
+ * is drawn, and the part of the window it reads is copied into the draw
+ * buffer's place in VRAM (PsyX_PortStoreWindowToVRAM). */
+static int drawnSinceCopy;  /* other polygons collected since the copies below */
+
+/* the parts of VRAM copied since other polygons were collected (VRAM
+ * coordinates); one being read again needs no new copy */
+#define MAX_COPIED 32
+static RECT16 copied[MAX_COPIED];
+static int copiedCount;
+static RECT16 pendingCopy;  /* the part the polygon being added reads */
+
+/* the primitive being added (PsyX_GPU.cpp, ParsePrimitive), for the
+ * texture coordinates a polygon reads */
+static const P_TAG *currentPrim;
+
+void PsyX_PortNotePrim(const void *prim)
+{
+    currentPrim = (const P_TAG *)prim;
+}
 
 extern "C" int port_feedback_allowed(int pageY);     /* port/src/gpu_hooks.c */
 
-/* Called for each new batch of polygons (AddSplit), with its texture page,
- * or -1 for untextured ones. 1: copy the window into VRAM before it. Every
- * batch textured from the draw buffer reads what is drawn up to it, as on
- * PSX, so it is copied again when other polygons were collected since the
- * last copy: the force orb's rings (FX_DrawRing2, boss2) are drawn as the
- * picture behind them, a polygon at a time at their own depths, and with
- * one copy at the farthest they all showed the frame from before the rest
- * of the room was drawn, mostly missing. */
+static void uv_bounds(const unsigned char *const *uv, int n, int *u0, int *v0, int *u1, int *v1)
+{
+    int i;
+
+    *u0 = *v0 = 255;
+    *u1 = *v1 = 0;
+
+    for (i = 0; i < n; i++)
+    {
+        if (uv[i][0] < *u0) *u0 = uv[i][0];
+        if (uv[i][0] > *u1) *u1 = uv[i][0];
+        if (uv[i][1] < *v0) *v0 = uv[i][1];
+        if (uv[i][1] > *v1) *v1 = uv[i][1];
+    }
+}
+
+/* The texels of its page the current primitive reads, (u0, v0) to (u1, v1)
+ * inclusive; the whole page if not known. */
+static void prim_texels(int *u0, int *v0, int *u1, int *v1)
+{
+    const unsigned char *uv[4];
+    int n = 0;
+
+    if (currentPrim != NULL)
+    {
+        switch (currentPrim->code & 0xFC)
+        {
+        case 0x24: { const POLY_FT3 *p = (const POLY_FT3 *)currentPrim; uv[0] = &p->u0; uv[1] = &p->u1; uv[2] = &p->u2; n = 3; break; }
+        case 0x2C: { const POLY_FT4 *p = (const POLY_FT4 *)currentPrim; uv[0] = &p->u0; uv[1] = &p->u1; uv[2] = &p->u2; uv[3] = &p->u3; n = 4; break; }
+        case 0x34: { const POLY_GT3 *p = (const POLY_GT3 *)currentPrim; uv[0] = &p->u0; uv[1] = &p->u1; uv[2] = &p->u2; n = 3; break; }
+        case 0x3C: { const POLY_GT4 *p = (const POLY_GT4 *)currentPrim; uv[0] = &p->u0; uv[1] = &p->u1; uv[2] = &p->u2; uv[3] = &p->u3; n = 4; break; }
+        case 0x64:
+        {
+            const SPRT *p = (const SPRT *)currentPrim;
+            *u0 = p->u0; *v0 = p->v0;
+            *u1 = p->u0 + p->w - 1; *v1 = p->v0 + p->h - 1;
+            if (*u1 > 255) *u1 = 255;
+            if (*v1 > 255) *v1 = 255;
+            return;
+        }
+        default:
+            break;
+        }
+    }
+
+    if (n == 0)
+    {
+        *u0 = *v0 = 0;
+        *u1 = *v1 = 255;
+        return;
+    }
+
+    uv_bounds(uv, n, u0, v0, u1, v1);
+}
+
+static int rect_inside(const RECT16 *a, const RECT16 *b)
+{
+    return (a->x >= b->x) && (a->y >= b->y) && (a->x + a->w <= b->x + b->w) && (a->y + a->h <= b->y + b->h);
+}
+
+/* Called for each polygon added (AddSplit), with its texture page, or -1
+ * for untextured ones. 1: copy the window into VRAM before it, the part
+ * PsyX_PortStoreWindowToVRAM is then given. Every polygon textured from the
+ * draw buffer reads what is drawn up to it, as on PSX: the force orb's
+ * rings and the warp gate's when it changes destination (FX_DrawRing2) are
+ * drawn as the picture behind them, a polygon at a time at their own
+ * depths among the room's, some 140 a frame. Only the part each one reads
+ * is copied (a whole window each, resolved when antialiased, made the warp
+ * gate crawl), and not again while nothing else was drawn. */
 int PsyX_PortReadsDrawBuffer(int tpage, const RECT16 *clip)
 {
     int px = (tpage & 0xF) * 64;
     int py = ((tpage >> 4) & 1) * 256;
+    int u0, v0, u1, v1;
+    int x0, y0, x1, y1;
+    RECT16 r;
+    int i;
 
     if ((tpage < 0) || (tpage & 0x8000) || (((tpage >> 7) & 3) != 2) || !port_feedback_allowed(py) ||
         /* the 256 x 256 texture page overlaps the area being drawn */
@@ -635,13 +788,50 @@ int PsyX_PortReadsDrawBuffer(int tpage, const RECT16 *clip)
         return 0;
     }
 
-    if (feedbackDone && !drawnSinceCopy)
+    /* the texels read, a texel more around them for filtering, within the
+     * area drawn (the window holds only that) */
+    prim_texels(&u0, &v0, &u1, &v1);
+
+    x0 = px + u0 - 1;
+    y0 = py + v0 - 1;
+    x1 = px + u1 + 2;
+    y1 = py + v1 + 2;
+
+    if (x0 < clip->x) x0 = clip->x;
+    if (y0 < clip->y) y0 = clip->y;
+    if (x1 > clip->x + clip->w) x1 = clip->x + clip->w;
+    if (y1 > clip->y + clip->h) y1 = clip->y + clip->h;
+
+    if ((x1 <= x0) || (y1 <= y0))
     {
         return 0;
     }
 
-    feedbackDone = 1;
-    drawnSinceCopy = 0;
+    r.x = (short)x0;
+    r.y = (short)y0;
+    r.w = (short)(x1 - x0);
+    r.h = (short)(y1 - y0);
+
+    if (drawnSinceCopy)
+    {
+        copiedCount = 0;
+        drawnSinceCopy = 0;
+    }
+
+    for (i = 0; i < copiedCount; i++)
+    {
+        if (rect_inside(&r, &copied[i]))
+        {
+            return 0;
+        }
+    }
+
+    if (copiedCount < MAX_COPIED)
+    {
+        copied[copiedCount++] = r;
+    }
+
+    pendingCopy = r;
     return 1;
 }
 
@@ -651,8 +841,9 @@ int PsyX_PortReadsDrawBuffer(int tpage, const RECT16 *clip)
  * stalled until the GPU had drawn everything before it, up to some 30 times
  * a frame for the force orb's rings. The CPU's copy of VRAM keeps what it
  * had: the next full upload (GR_UpdateVRAM) puts that back, and by then the
- * frame is over. Returns 0 if it can't be done (the caller reads back). */
-static int draw_into_vram(GLuint srcTex, int x, int y, int w, int h)
+ * frame is over. Only the part of srcTex from (u0, v0) to (u1, v1) (0 to 1)
+ * is read. Returns 0 if it can't be done (the caller reads back). */
+static int draw_into_vram(GLuint srcTex, int x, int y, int w, int h, float u0, float v0, float u1, float v1)
 {
     static GLuint program;
     static GLuint vao;
@@ -673,9 +864,10 @@ static int draw_into_vram(GLuint srcTex, int x, int y, int w, int h)
             "#version 140\n"
             "in vec2 a_pos;\n"
             "out vec2 v_uv;\n"
+            "uniform vec4 u_part;\n"
             "void main()\n"
             "{\n"
-            "    v_uv = (a_pos + 1.0) * 0.5;\n"
+            "    v_uv = mix(u_part.xy, u_part.zw, (a_pos + 1.0) * 0.5);\n"
             "    gl_Position = vec4(a_pos, 0.0, 1.0);\n"
             "}\n";
         /* 5 bits a channel, the first one read into the high bits, the
@@ -783,6 +975,7 @@ static int draw_into_vram(GLuint srcTex, int x, int y, int w, int h)
     glViewport(x, y, w, h);
     glUseProgram(program);
     glUniform1i(glGetUniformLocation(program, "u_tex"), 0);
+    glUniform4f(glGetUniformLocation(program, "u_part"), u0, v0, u1, v1);
     glBindTexture(GL_TEXTURE_2D, srcTex);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -843,9 +1036,32 @@ void PsyX_PortStoreWindowToVRAM(int x, int y, int w, int h)
         texH = vh;
     }
 
-    /* resolved if multisampled; flipped, first row at the top */
+    /* the part of the window over the part of VRAM read (pendingCopy, in
+     * the area drawn, x y w h, which the view shows), with a pixel or two
+     * around it for filtering; resolved if multisampled, first row at the
+     * top, where a whole copy would put it */
+    RECT16 r = pendingCopy;
+
+    if ((r.w <= 0) || (r.h <= 0) || (r.x < x) || (r.y < y) || (r.x + r.w > x + w) || (r.y + r.h > y + h))
+    {
+        r.x = (short)x;
+        r.y = (short)y;
+        r.w = (short)w;
+        r.h = (short)h;
+    }
+
+    int sx0 = (int)floor((double)(r.x - x) * vw / w) - 2;
+    int sy0 = (int)floor((double)(r.y - y) * vh / h) - 2;
+    int sx1 = (int)ceil((double)(r.x + r.w - x) * vw / w) + 2;
+    int sy1 = (int)ceil((double)(r.y + r.h - y) * vh / h) + 2;
+
+    if (sx0 < 0) sx0 = 0;
+    if (sy0 < 0) sy0 = 0;
+    if (sx1 > vw) sx1 = vw;
+    if (sy1 > vh) sy1 = vh;
+
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
-    PsyX_PortBlitFromWindow(0, 0, vw, vh);
+    blit_window_part(sx0, sy0, sx1 - sx0, sy1 - sy0);
 
     /* An upload still pending (a picture loaded into VRAM earlier in the
      * frame) would otherwise be made right after this (the caller's
@@ -856,10 +1072,16 @@ void PsyX_PortStoreWindowToVRAM(int x, int y, int w, int h)
      * window goes into the texture they read. */
     GR_UpdateVRAM();
 
-    if (!draw_into_vram(tex, x, y, w, h))
+    if (!draw_into_vram(tex, r.x, r.y, r.w, r.h,
+            (float)(r.x - x) / w, (float)(r.y - y) / h, (float)(r.x + r.w - x) / w, (float)(r.y + r.h - y) / h))
     {
+        /* read back: all of it */
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
+        PsyX_PortBlitFromWindow(0, 0, vw, vh);
         store_fbo_to_vram(fbo, vw, vh, x, y, w, h, 1);
     }
+
+    pendingCopy.w = 0;
 
     glBindFramebuffer(GL_READ_FRAMEBUFFER, readFbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, drawFbo);
@@ -948,7 +1170,7 @@ static void feedback_new_frame(void)
 {
     fog_snap_new_frame();
 
-    feedbackDone = 0;
+    copiedCount = 0;
     drawnSinceCopy = 0;
 }
 

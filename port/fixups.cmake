@@ -999,13 +999,31 @@ game_fixup(Game/GAMELOOP.c
 
 # Polygons textured from the buffer being drawn (the see-through urn Raziel
 # aims to throw is drawn as the picture behind it): on the first such
-# polygon, what is collected so far is drawn and the window is copied into that buffer's place in VRAM (port/psycross/psyx_port.cpp,
+# polygon, what is collected so far is drawn and the part of the window it
+# reads is copied into that buffer's place in VRAM (port/psycross/psyx_port.cpp,
 # PsyX_PortReadsDrawBuffer); again for a later one if other polygons were
-# collected in between (every batch is reported, untextured ones as -1).
+# collected in between (every polygon is reported, untextured ones as -1).
 psycross_fixup(gpu/PsyX_GPU.cpp
     FIND    "static void AddSplit(bool semiTrans, bool textured)\n{\n\tint tpage = activeDrawEnv.tpage;\n"
     REPLACE "extern \"C\" int PsyX_PortReadsDrawBuffer(int tpage, const RECT16 *clip);\nextern \"C\" void PsyX_PortStoreWindowToVRAM(int x, int y, int w, int h);\nvoid DrawAllSplits();\nvoid GR_UpdateVRAM();\n\nstatic void AddSplit(bool semiTrans, bool textured)\n{\n\tif (!g_DrawPrimMode && PsyX_PortReadsDrawBuffer(textured ? activeDrawEnv.tpage : -1, &activeDrawEnv.clip))\n\t{\n\t\tGPUDrawSplit& lastSplit = g_splits[g_splitIndex];\n\t\tlastSplit.numVerts = g_vertexIndex - lastSplit.startVertex;\n\n\t\tDrawAllSplits();\n\t\tPsyX_PortStoreWindowToVRAM(activeDrawEnv.clip.x, activeDrawEnv.clip.y, activeDrawEnv.clip.w, activeDrawEnv.clip.h);\n\t\tGR_UpdateVRAM();\n\t}\n\n\tint tpage = activeDrawEnv.tpage;\n")
 
+
+# The primitive being added, for the texture coordinates a polygon textured
+# from the draw buffer reads: only that part of the window is copied
+# (port/psycross/psyx_port.cpp, PsyX_PortReadsDrawBuffer).
+psycross_fixup(gpu/PsyX_GPU.cpp
+    FIND    "int ParsePrimitive(P_TAG* polyTag)\n{\n\tconst int primType = polyTag->code & 0xF0;\n"
+    REPLACE "extern \"C\" void PsyX_PortNotePrim(const void *prim);\n\nint ParsePrimitive(P_TAG* polyTag)\n{\n\tPsyX_PortNotePrim(polyTag);\n\n\tconst int primType = polyTag->code & 0xF0;\n")
+
+# The vertex buffer was rewritten from its start for each batch of a frame
+# drawn: while the GPU had not yet drawn the batch before, the driver kept
+# the game waiting. A frame is drawn in one batch, but in several when
+# polygons read the frame (above): some 140 for the warp gate's rings while
+# it changes destination, a slowdown, worse antialiased. The buffer is given
+# new storage each time (orphaned), so nothing waits for the last one.
+psycross_fixup(render/PsyX_render.cpp
+    FIND    "\tglBufferSubData(GL_ARRAY_BUFFER, 0, num_vertices * sizeof(GrVertex), vertices);\n"
+    REPLACE "\tglBufferData(GL_ARRAY_BUFFER, sizeof(GrVertex) * MAX_VERTEX_BUFFER_SIZE, NULL, GL_DYNAMIC_DRAW);\n\tglBufferSubData(GL_ARRAY_BUFFER, 0, num_vertices * sizeof(GrVertex), vertices);\n")
 
 # Raziel's shadow is a fan of ten triangles around his feet, each sorted
 # by its own average depth. A far one could sort behind the floor polygon
