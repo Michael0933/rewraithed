@@ -99,6 +99,7 @@ void port_settings_defaults(PortSettings *s)
     s->logging = 1;
     s->fpsLimit = 60;
     s->discordPresence = 1;
+    s->achievements = 1;
     s->underChargers = 1;
     s->noPuzzleRespawn = 1;
 
@@ -364,6 +365,9 @@ int port_settings_load(PortSettings *s, const char *path)
         else if (_stricmp(key, "Logging") == 0)         s->logging = yes(value);
         else if (_stricmp(key, "FPSLimit") == 0)        s->fpsLimit = atoi(value);
         else if (_stricmp(key, "DiscordPresence") == 0) s->discordPresence = yes(value);
+        else if (_stricmp(key, "Achievements") == 0)    s->achievements = yes(value);
+        else if (_stricmp(key, "RAUser") == 0)          snprintf(s->raUser, sizeof(s->raUser), "%s", value);
+        else if (_stricmp(key, "RAToken") == 0)         snprintf(s->raToken, sizeof(s->raToken), "%s", value);
         else if (_stricmp(key, "DreamcastModels") == 0) s->dcModels = yes(value);
         else if (_stricmp(key, "ProtoAssets") == 0)     s->protoAssets = yes(value);
         else if (_stricmp(key, "GameMovies") == 0)
@@ -438,6 +442,9 @@ int port_settings_save(const PortSettings *s, const char *path)
     fprintf(f, "Logging=%s\n", s->logging ? "Yes" : "No");
     fprintf(f, "FPSLimit=%d\n", s->fpsLimit);
     fprintf(f, "DiscordPresence=%s\n", s->discordPresence ? "Yes" : "No");
+    fprintf(f, "Achievements=%s\n", s->achievements ? "Yes" : "No");
+    fprintf(f, "RAUser=%s\n", s->raUser);
+    fprintf(f, "RAToken=%s\n", s->raToken);
     fprintf(f, "DreamcastModels=%s\n", s->dcModels ? "Yes" : "No");
     fprintf(f, "ProtoAssets=%s\n", s->protoAssets ? "Yes" : "No");
     fprintf(f, "GameMovies=%s\n", (s->gameMovies == MOVIES_DC) ? "DC" : ((s->gameMovies == MOVIES_PC) ? "PC" : "PSX"));

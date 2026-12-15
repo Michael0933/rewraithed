@@ -548,11 +548,13 @@ game_fixup(Game/VRAM.c
 # (PIPE3D_InstanceTransformAndDraw), and the Dreamcast Raziel, with his
 # two-sided faces, needs 29328: past the level's own primitives the
 # PlayStation pools no longer had that much, and he was not drawn at all.
-# The pools stay in the game heap: ordering table links are 24-bit and only
-# lead back into the PSX RAM view (PORT_OT_PTR).
+# The pools stay in the PSX RAM view: ordering table links are 24-bit and only
+# lead back into it (PORT_OT_PTR). Normally in the game heap; with
+# RetroAchievements on, above the heap, which is then the US release's own
+# size (port_prim_base, memory.c).
 game_fixup(Game/GAMELOOP.c
     FIND    "    primBase = MEMPACK_Malloc(216600, MEMORY_TYPE_GAME_STATIC);\n"
-    REPLACE "    primBase = MEMPACK_Malloc((3072 * 4) + (3072 * 4) + (2 * (12 + (64000 * 4))), MEMORY_TYPE_GAME_STATIC);\n")
+    REPLACE "    {\n        extern void *port_prim_base(long size);\n\n        primBase = port_prim_base((3072 * 4) + (3072 * 4) + (2 * (12 + (64000 * 4))));\n    }\n")
 
 game_fixup(Game/GAMELOOP.c
     FIND    "    primPool[1] = (PrimPool *)(primBase + ((3072 * 4) + (3072 * 4) + 96012));\n"
@@ -1187,3 +1189,22 @@ game_fixup(Game/SIGNAL.c
 game_fixup(Game/COLLIDE.c
     FIND    "                        cameraStreamID = WarpRoomArray[number].streamUnit->StreamUnitID;\n"
     REPLACE "                        cameraStreamID = (WarpRoomArray[number].streamUnit != NULL) ? WarpRoomArray[number].streamUnit->StreamUnitID : 0;\n")
+
+# RetroAchievements (port/src/achievements.c): the set reads Raziel and his
+# engaged instances, which are static here, and goes off for the session once
+# a pause-menu cheat code is entered.
+game_fixup(Game/RAZIEL/RAZIEL.c
+    FIND    "static EngagedInstance EngagedList[15];\n"
+    REPLACE "static EngagedInstance EngagedList[15];\n\nvoid *port_ra_raziel(void)\n{\n    return &Raziel;\n}\n\nvoid *port_ra_engaged(void)\n{\n    return EngagedList;\n}\n")
+
+game_fixup(Game/DEBUG.c
+    FIND    "            if (cheatTriggered != 0)\n            {\n"
+    REPLACE "            if (cheatTriggered != 0)\n            {\n                extern void port_achievements_cheat(void);\n\n                port_achievements_cheat();\n\n"
+)
+
+# rewraithed.log: Psy-X opens it again when the window is made ("wb"), which
+# cut off what the port had printed before (port_start_logging), and the two
+# then overwrote each other's lines. Both append now.
+psycross_fixup(PsyX_main.cpp
+    FIND    "\tg_logStream = fopen(appLogFilename, \"wb\");\n"
+    REPLACE "\tg_logStream = fopen(appLogFilename, \"ab\");\n")

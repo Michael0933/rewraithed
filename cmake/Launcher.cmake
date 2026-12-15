@@ -10,6 +10,7 @@ add_executable(rewraithed-launcher WIN32
     "${PORT_DIR}/launcher/controls.c"
     "${PORT_DIR}/launcher/joystick.c"
     "${PORT_DIR}/launcher/qols.c"
+    "${PORT_DIR}/launcher/ra_window.c"
     "${PORT_DIR}/launcher/earlier.c"
     "${PORT_DIR}/launcher/mods_window.c"
     "${PORT_DIR}/launcher/update.c"

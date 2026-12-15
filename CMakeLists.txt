@@ -35,6 +35,7 @@ endif()
 
 include(cmake/Dependencies.cmake)
 include(cmake/Hasm.cmake)
+include(cmake/Rcheevos.cmake)
 
 # The game, once per version: rewraithed.exe plays the US release,
 # rewraithed-jly14.exe the July 14 prototype. Game.cmake also prepares the patched

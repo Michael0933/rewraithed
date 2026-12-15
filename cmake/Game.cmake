@@ -516,6 +516,10 @@ if(_psycross_first_pass)
     set_property(SOURCE "${PORT_DIR}/src/native/discord_rpc.c" APPEND PROPERTY COMPILE_DEFINITIONS
         "REWRAITHED_DISCORD_APP_ID=\"${REWRAITHED_DISCORD_APP_ID}\""
         "REWRAITHED_VERSION_TEXT=\"${REWRAITHED_VERSION}\"")
+    set_property(SOURCE "${PORT_DIR}/src/native/achievements_win32.c" APPEND PROPERTY COMPILE_DEFINITIONS
+        "REWRAITHED_VERSION_TEXT=\"${REWRAITHED_VERSION}\"")
+    set_property(SOURCE "${PORT_DIR}/src/native/achievements_win32.c" APPEND PROPERTY INCLUDE_DIRECTORIES
+        "${RCHEEVOS_DIR}/src")
 endif()
 
 add_executable(${GAME_TARGET} ${GAME_SRCS} ${OVERLAY_SRCS} ${PORT_SRCS} ${GAME_ASM_OUTPUTS})
@@ -575,4 +579,4 @@ else()
     target_compile_options(${GAME_TARGET} PRIVATE -include "${PORT_DIR}/include/port/prefix.h")
 endif()
 
-target_link_libraries(${GAME_TARGET} PRIVATE rewraithed_hasm psycross SDL2::SDL2-static mfplat mfuuid ole32)
+target_link_libraries(${GAME_TARGET} PRIVATE rewraithed_hasm psycross rcheevos SDL2::SDL2-static mfplat mfuuid ole32 winhttp)

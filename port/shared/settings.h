@@ -73,6 +73,11 @@ typedef struct
     int logging;            /* rewraithed.log, and VRAM dumps (F12, crash) */
     int fpsLimit;           /* 0 = unlimited */
     int discordPresence;    /* Discord Rich Presence */
+    int achievements;       /* RetroAchievements, casual mode (achievements.c) */
+    char raUser[64];        /* the RetroAchievements account, and the login
+                               token the server gave for it (never the
+                               password); "" when signed out */
+    char raToken[64];
     int dcModels;           /* Raziel's and Kain's Dreamcast models, from the
                                Dreamcast disc in the "dreamcast" folder */
     int protoAssets;        /* assets from the April 1999 prototype's disc

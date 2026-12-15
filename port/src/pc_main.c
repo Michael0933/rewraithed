@@ -22,6 +22,7 @@ extern void port_cd_set_image(const char *path);
 extern void port_install_crash_handler(void);
 extern void port_irq_init(void);
 extern void port_discord_init(void);
+extern void port_achievements_init(void);
 
 /* port/src/native/disc_folder_win32.c: the "disc" folder next to the exe */
 extern void port_disc_folder(char *out, size_t size);
@@ -47,6 +48,10 @@ extern PsyXKeyboardMapping g_cfg_keyboardMapping;
 PortSettings port_settings;
 
 static int port_argc;
+
+/* the options the game was started with, the launcher's Parameters among
+ * them, past the exe's own name (achievements.c) */
+int port_option_count(void);
 static char **port_argv;
 
 static const char *find_arg(int argc, char **argv, const char *name)
@@ -167,7 +172,8 @@ static void port_start_logging(void)
         SDL_strlcpy(dot, ".log", sizeof(path) - (dot - path));
     }
 
-    if (freopen(path, "w", stdout) != NULL)
+    /* emptied, then appended to: Psy-X writes to it too (fixup) */
+    if ((freopen(path, "w", stdout) != NULL) && (freopen(path, "a", stdout) != NULL))
     {
         _dup2(_fileno(stdout), _fileno(stderr));
     }
@@ -440,9 +446,17 @@ int main(int argc, char **argv)
     port_gpu_init();
     port_discord_init();
 
+    /* before the game makes its heap: with achievements on, it moves */
+    port_achievements_init();
+
     main_psx();
 
     PsyX_Shutdown();
 
     return 0;
+}
+
+int port_option_count(void)
+{
+    return (port_argc > 1) ? (port_argc - 1) : 0;
 }

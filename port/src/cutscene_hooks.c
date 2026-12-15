@@ -129,9 +129,13 @@ void GAMELOOP_DisplayFrame(GameTracker *gameTracker)
     port_warpgate_restore_covers();
 }
 
+void port_achievements_frame(void);   /* achievements.c */
+
 void GAMELOOP_Process(GameTracker *gameTracker)
 {
     int i;
+
+    port_achievements_frame();
 
     if (!skip_active)
     {
