@@ -25,7 +25,7 @@
 #include "lost_levels.h"
 
 #define INDEX_NAME      "index.txt"
-#define INDEX_VERSION   5       /* 2: the Undercity's warp gate room, 3: its pads */
+#define INDEX_VERSION   14      /* 2: the Undercity's warp gate room, 3: its pads, 6: the Water Forge (-uncut), 7: its unit ID, 8: objects drawing from their unit's textures, 9: the forge's script objects' unit, 10: its music and trigger, 11: aluka14's music part, 12: its trigger's ability bit, 13: Raziel's light there, 14: aluka47's music part, voice 395 */
 
 const LostLevel lost_levels[LOST_LEVEL_COUNT] = {
     { "Undercity", "Main Chamber", "undrct1" },
@@ -497,6 +497,7 @@ typedef struct
     Region *region;
     int regionBox[4];       /* the unit's merged box it is part of */
     int done;               /* pointed already (the gate room's, prepare_gate) */
+    unsigned char *at;      /* its bytes when not in the unit's body (an object's, add_objects) */
 } Entry;
 
 typedef struct
@@ -556,6 +557,15 @@ typedef struct
     int gateUnit;
     uint16_t *gateImage;
     uint64_t (*preset)[BLOCK_H][BLOCK_WORDS];
+    /* the objects its units place that draw from their unit's textures
+     * (add_objects), written beside the units */
+    struct
+    {
+        char name[UNIT_NAME];
+        unsigned char *data;
+        long size;
+    } objects[32];
+    int objectCount;
 } Group;
 
 static int compare_u16(const void *a, const void *b)
@@ -590,6 +600,37 @@ static void region_colours(Region *r)
 static int per_word(int mode)
 {
     return (mode == 0) ? 4 : ((mode == 1) ? 2 : 1);
+}
+
+/* a texture entry (TextureFT3, or an object's TextureMT3: the same first
+ * 12 bytes): its corners and the box they cover on their page */
+static void read_entry(Entry *e, const unsigned char *p)
+{
+    int k;
+
+    e->us[0] = p[0];
+    e->vs[0] = p[1];
+    e->page = (p[2] | (p[3] << 8)) & 0x1FFF;
+    e->us[1] = p[4];
+    e->vs[1] = p[5];
+    e->tpage = p[6] | (p[7] << 8);
+    e->us[2] = p[8];
+    e->vs[2] = p[9];
+    e->box[0] = e->box[2] = e->us[0];
+    e->box[1] = e->box[3] = e->vs[0];
+
+    for (k = 1; k < 3; k++)
+    {
+        e->box[0] = min(e->box[0], e->us[k]);
+        e->box[1] = min(e->box[1], e->vs[k]);
+        e->box[2] = max(e->box[2], e->us[k]);
+        e->box[3] = max(e->box[3], e->vs[k]);
+    }
+}
+
+static unsigned char *entry_bytes(Unit *u, const Entry *e)
+{
+    return (e->at != NULL) ? e->at : u->data + u->body + e->off;
 }
 
 static int load_unit(Group *g, const char *file)
@@ -642,29 +683,8 @@ static int load_unit(Group *g, const char *file)
 
     for (i = 0, off = texStart; i < u->entryCount; i++, off += 12)
     {
-        const unsigned char *p = u->data + u->body + off;
-        Entry *e = &u->entries[i];
-        int k;
-
-        e->off = (long)off;
-        e->us[0] = p[0];
-        e->vs[0] = p[1];
-        e->page = (p[2] | (p[3] << 8)) & 0x1FFF;
-        e->us[1] = p[4];
-        e->vs[1] = p[5];
-        e->tpage = p[6] | (p[7] << 8);
-        e->us[2] = p[8];
-        e->vs[2] = p[9];
-        e->box[0] = e->box[2] = e->us[0];
-        e->box[1] = e->box[3] = e->vs[0];
-
-        for (k = 1; k < 3; k++)
-        {
-            e->box[0] = min(e->box[0], e->us[k]);
-            e->box[1] = min(e->box[1], e->vs[k]);
-            e->box[2] = max(e->box[2], e->us[k]);
-            e->box[3] = max(e->box[3], e->vs[k]);
-        }
+        u->entries[i].off = (long)off;
+        read_entry(&u->entries[i], u->data + u->body + off);
     }
 
     {
@@ -1829,15 +1849,12 @@ static void free_gate_atlas(void)
     gate_atlas = NULL;
 }
 
-/* the atlas, from the retail disc in the disc folder; NULL without it */
-static GateAtlas *load_gate_atlas(void)
+/* the retail disc in the disc folder, or NULL */
+static ProtoBigFile *open_retail_disc(void)
 {
     char folder[MAX_PATH];
     char image[MAX_PATH];
     char *slash;
-    ProtoBigFile *bf;
-    GateAtlas *a;
-    int r, have = 0;
 
     proto_disc_folder(folder, sizeof(folder));
     slash = strrchr(folder, '\\');
@@ -1849,7 +1866,22 @@ static GateAtlas *load_gate_atlas(void)
 
     strcpy(slash + 1, "disc");
 
-    if (!proto_disc_image_in(folder, image, sizeof(image)) || ((bf = proto_bigfile_open(image)) == NULL))
+    if (!proto_disc_image_in(folder, image, sizeof(image)))
+    {
+        return NULL;
+    }
+
+    return proto_bigfile_open(image);
+}
+
+/* the atlas, from the retail disc in the disc folder; NULL without it */
+static GateAtlas *load_gate_atlas(void)
+{
+    ProtoBigFile *bf;
+    GateAtlas *a;
+    int r, have = 0;
+
+    if ((bf = open_retail_disc()) == NULL)
     {
         return NULL;
     }
@@ -2375,7 +2407,7 @@ static int prepare_gate(Group *g)
             for (k = i; k < u->entryCount; k++)
             {
                 Entry *o = &u->entries[k];
-                unsigned char *p = u->data + u->body + o->off;
+                unsigned char *p = entry_bytes(u, o);
                 int tpage = t->tpage | (o->tpage & 0x60);
                 int n;
 
@@ -2460,7 +2492,7 @@ static int prepare_gate(Group *g)
             for (k = i; k < u->entryCount; k++)
             {
                 Entry *o = &u->entries[k];
-                unsigned char *p = u->data + u->body + o->off;
+                unsigned char *p = entry_bytes(u, o);
                 int tpage = (o->tpage & 0x60) | ((512 + base) >> 6);
 
                 if (group[k] != i)
@@ -2491,6 +2523,608 @@ static int prepare_gate(Group *g)
     return 1;
 }
 
+/* --- -uncut: the Water Forge in aluka47's place ---
+ * The Drowned Abbey's aluka47 is the Fire Forge, a reshaped copy of the
+ * Water Forge the January 1999 prototype had as aluka13, behind the same
+ * doorway of aluka14. The Remaster's aluka13 is that Water Forge, more
+ * complete, but on its own: its doorway's portal and signal are gone (the
+ * doorway faces point at no signal). With -uncut it takes aluka47's place
+ * (lost\uncut, mod_files.c), as aluka47:
+ *  - aluka47's portal and signal to aluka14 come back, moved to the
+ *    doorway's height (80 higher than aluka47's);
+ *  - its scene says what aluka47's does (voice 409), as long as aluka47's
+ *    (381 ticks after the voice starts); its script already gives Raziel
+ *    the Water Reaver's ability (13), which uncut_content.c imbues him with;
+ *  - a unit next to the main one is drawn with the main one's textures, so
+ *    the forge and aluka14 share a block: aluka14's own, with the forge's
+ *    textures where neither aluka14 nor aluka12 (its other neighbour) has
+ *    any. The forge gets that block and aluka14 a copy (aluka14.crm). */
+
+#define FORGE_FILE      "ALUKA\\BIN\\ALUKA13.PCM"
+#define FORGE_AS        "aluka47"
+#define FORGE_HOST      "aluka14"
+#define FORGE_VOICE     395     /* VOICE24.XA, its clip 11 (file << 4 | clip) */
+#define FORGE_TICKS     381     /* aluka47's scene after its voice starts */
+
+static unsigned char forge_host_header[36];
+
+static void put32(unsigned char *p, uint32_t v)
+{
+    p[0] = (unsigned char)v;
+    p[1] = (unsigned char)(v >> 8);
+    p[2] = (unsigned char)(v >> 16);
+    p[3] = (unsigned char)(v >> 24);
+}
+
+/* `n` more bytes at the end of the unit's body (zeroed), or -1 */
+static long unit_grow(Unit *u, long n)
+{
+    long at = (u->size - u->body + 3) & ~3L;
+    unsigned char *d = (unsigned char *)realloc(u->data, (size_t)(u->body + at + n));
+
+    if (d == NULL)
+    {
+        return -1;
+    }
+
+    memset(d + u->size, 0, (size_t)(u->body + at + n - u->size));
+    u->data = d;
+    u->size = u->body + at + n;
+    return at;
+}
+
+/* the signal list with aluka47's stream signal added, and the portal: from
+ * retail aluka47 (`a`, `size`) */
+static int forge_portal(Unit *u, const unsigned char *a, long size, char *error, size_t errorSize)
+{
+    long ab = (long)(((le32(a) + 512) / 512) * 512 * 4);
+    uint32_t at = le32(a + ab), asu = le32(a + ab + at + 0x30);
+    uint32_t aStart = le32(a + ab + 0xD0), aEnd = le32(a + ab + 0xD4);
+    const unsigned char *portal = NULL, *msig = NULL;
+    unsigned char *t;
+    uint32_t start, end, faces, vertices, signals, n, r, msID;
+    int faceCount, i, doorway = 0, minZ = 0x7FFF;
+    long sigAt, suAt;
+
+    for (i = 0; (ab + (long)asu + 4 + (i + 1) * 0x5C <= size) && (i < (int)le32(a + ab + asu)); i++)
+    {
+        if (_strnicmp((const char *)a + ab + asu + 4 + i * 0x5C, FORGE_HOST ",", strlen(FORGE_HOST) + 1) == 0)
+        {
+            portal = a + ab + asu + 4 + i * 0x5C;
+        }
+    }
+
+    if (portal == NULL)
+    {
+        snprintf(error, errorSize, "%s on the disc has no portal to %s", FORGE_AS, FORGE_HOST);
+        return 0;
+    }
+
+    msID = le32(portal + 16);
+
+    /* aluka47's unit ID: aluka14's doorway asks for it, and a unit loaded
+     * under another is one to unload (with what was born in it, the Glyph) */
+    {
+        unsigned char *lb = u->data + u->body;
+        uint32_t was = le32(lb + 0xF8), now = le32(a + ab + 0xF8), pi = le32(lb + 0xDC);
+
+        put32(lb + 0xF8, now);
+
+        /* its scripts' objects name their unit too (unitID, after id and a
+         * short, in every kind) */
+        if ((pi != 0) && (u->body + (long)pi + 4 <= u->size))
+        {
+            uint32_t e, count = le32(lb + pi);
+
+            for (e = 0; (e < count) && (u->body + (long)pi + 8 + (long)e * 4 <= u->size); e++)
+            {
+                uint32_t ev = le32(lb + pi + 4 + e * 4), list;
+                int k, objects;
+
+                if (u->body + (long)ev + 0x1C > u->size)
+                {
+                    continue;
+                }
+
+                objects = (int16_t)(lb[ev + 2] | (lb[ev + 3] << 8));
+                list = le32(lb + ev + 16);
+
+                for (k = 0; (k < objects) && (u->body + (long)list + (k + 1) * 4 <= u->size); k++)
+                {
+                    uint32_t o = le32(lb + list + k * 4);
+
+                    if ((u->body + (long)o + 8 <= u->size) && (le32(lb + o + 4) == was))
+                    {
+                        put32(lb + o + 4, now);
+                    }
+                }
+            }
+        }
+    }
+
+    /* its MultiSignal: numSignals, signalNum, the signals, 15 */
+    for (r = aStart; (r + 8 <= aEnd) && (ab + (long)aEnd <= size); r += 4)
+    {
+        if ((le32(a + ab + r) == 1) && ((le32(a + ab + r + 4) & 0xFFFF) == msID))
+        {
+            msig = a + ab + r;
+            break;
+        }
+    }
+
+    if ((msig == NULL) || (le32(msig + 36) != 15))
+    {
+        snprintf(error, errorSize, "%s on the disc has no signal %u", FORGE_AS, msID);
+        return 0;
+    }
+
+    t = u->data + u->body + u->terrain;
+    faceCount = (int)le32(t + 0x14);
+    faces = le32(t + 0x20);
+    vertices = le32(t + 0x1C);
+    start = le32(u->data + u->body + 0xD0);
+    end = le32(u->data + u->body + 0xD4);
+    signals = le32(t + 0x50);
+
+    /* the doorway: the signal faces that point at no signal */
+    for (i = 0; i < faceCount; i++)
+    {
+        unsigned char *f = u->data + u->body + faces + i * 12;
+        int k;
+
+        if ((u->body + (long)faces + (i + 1) * 12 > u->size) || !(f[6] & 0x40) || ((f[10] | (f[11] << 8)) != 0xFFFF))
+        {
+            continue;
+        }
+
+        for (k = 0; k < 3; k++)
+        {
+            const unsigned char *v = u->data + u->body + vertices + (f[k * 2] | (f[k * 2 + 1] << 8)) * 12;
+            int z = (short)(v[4] | (v[5] << 8));
+
+            minZ = min(minZ, z);
+        }
+
+        doorway++;
+    }
+
+    if ((doorway == 0) || (end < start) || (signals < start) || (signals >= end))
+    {
+        snprintf(error, errorSize, "%s: its doorway wasn't found", u->name);
+        return 0;
+    }
+
+    /* the signals, copied to the end with the new one after them */
+    sigAt = unit_grow(u, (long)(end - start) + 40);
+
+    if (sigAt < 0)
+    {
+        snprintf(error, errorSize, "no memory");
+        return 0;
+    }
+
+    memcpy(u->data + u->body + sigAt, u->data + u->body + start, end - start);
+    memcpy(u->data + u->body + sigAt + (end - start), msig, 40);
+
+    for (i = 0; i < faceCount; i++)
+    {
+        unsigned char *f = u->data + u->body + faces + i * 12;
+        uint32_t off = (uint32_t)sigAt + (end - start) - ((uint32_t)sigAt + (signals - start));
+
+        if ((f[6] & 0x40) && ((f[10] | (f[11] << 8)) == 0xFFFF))
+        {
+            f[10] = (unsigned char)off;
+            f[11] = (unsigned char)(off >> 8);
+        }
+    }
+
+    /* every pointer into the old list, to the copy (the list's end too) */
+    n = le32(u->data);
+
+    for (r = 0; r < n; r++)
+    {
+        uint32_t off = le32(u->data + 4 + r * 4);
+        unsigned char *ptr = u->data + u->body + off;
+        uint32_t v;
+
+        if (u->body + (long)off + 4 > u->size)
+        {
+            continue;
+        }
+
+        v = le32(ptr);
+
+        if ((v >= start) && (v < end))
+        {
+            put32(ptr, v - start + (uint32_t)sigAt);
+        }
+    }
+
+    put32(u->data + u->body + 0xD4, (uint32_t)sigAt + (end - start) + 40);
+
+    /* the portal, as aluka47's, at the doorway's height */
+    suAt = unit_grow(u, 4 + 0x5C);
+
+    if (suAt < 0)
+    {
+        snprintf(error, errorSize, "no memory");
+        return 0;
+    }
+
+    {
+        unsigned char *e = u->data + u->body + suAt + 4;
+        int dz = minZ - (short)(portal[0x1C] | (portal[0x1D] << 8));
+        int k;
+
+        put32(u->data + u->body + suAt, 1);
+        memcpy(e, portal, 0x5C);
+        put32(e + 0x28, 0);                         /* toStreamUnit */
+
+        for (k = 0; k < 2; k++)                     /* minz, maxz */
+        {
+            unsigned char *z = e + 0x1C + k * 8;
+            int v = (short)(z[0] | (z[1] << 8)) + dz;
+
+            z[0] = (unsigned char)v;
+            z[1] = (unsigned char)(v >> 8);
+        }
+
+        for (k = 0; k < 6; k++)                     /* t1, t2 */
+        {
+            unsigned char *z = e + 0x2C + k * 8 + 4;
+            int v = (short)(z[0] | (z[1] << 8)) + dz;
+
+            z[0] = (unsigned char)v;
+            z[1] = (unsigned char)(v >> 8);
+        }
+
+        put32(u->data + u->body + u->terrain + 0x30, (uint32_t)suAt);
+    }
+
+    return 1;
+}
+
+/* the scene's voice (FORGE_VOICE), after its screen wipe, and the scene as
+ * long as aluka47's after it */
+static int forge_voice(Unit *u, char *error, size_t errorSize)
+{
+    uint32_t pi = le32(u->data + u->body + 0xDC);
+    uint32_t ev, al, sp, data;
+    int size, i, wipe = -1, ticks = 0, lastTimer = -1, at;
+    short *code, *out;
+    long newAt;
+
+    if ((pi == 0) || (le32(u->data + u->body + pi) == 0))
+    {
+        snprintf(error, errorSize, "%s: no scene", u->name);
+        return 0;
+    }
+
+    ev = le32(u->data + u->body + pi + 4);
+    al = le32(u->data + u->body + ev + 24);
+    sp = le32(u->data + u->body + al);
+    size = u->data[u->body + sp] | (u->data[u->body + sp + 1] << 8);
+    data = le32(u->data + u->body + sp + 4);
+    code = (short *)(u->data + u->body + data);
+
+    /* lines start with 5; GAME (28) .SCREENWIPE (2, 74), .TIMER (2, 49) n */
+    for (i = 0; i + 4 < size; i++)
+    {
+        if ((code[i] == 5) && (code[i + 1] == 28) && (code[i + 2] == 2))
+        {
+            if ((code[i + 3] == 74) && (wipe < 0))
+            {
+                for (wipe = i + 4; (wipe < size) && (code[wipe] != 5); wipe++)
+                {
+                }
+            }
+            else if ((code[i + 3] == 49) && (wipe >= 0))
+            {
+                ticks += code[i + 4];
+
+                if ((lastTimer < 0) || (code[i + 4] > code[lastTimer]))
+                {
+                    lastTimer = i + 4;
+                }
+            }
+        }
+    }
+
+    if ((wipe < 0) || (lastTimer < 0))
+    {
+        snprintf(error, errorSize, "%s: its scene isn't the one expected", u->name);
+        return 0;
+    }
+
+    newAt = unit_grow(u, (long)(size + 7) * 2);
+
+    if (newAt < 0)
+    {
+        snprintf(error, errorSize, "no memory");
+        return 0;
+    }
+
+    code = (short *)(u->data + u->body + data);
+    out = (short *)(u->data + u->body + newAt);
+
+    for (i = 0, at = 0; i < size; i++)
+    {
+        if (i == wipe)
+        {
+            /* GAME .VOICEPLAY NUM(409) = */
+            static const short voice[7] = { 5, 28, 2, 118, 12, FORGE_VOICE, 3 };
+
+            memcpy(out + at, voice, sizeof(voice));
+            at += 7;
+        }
+
+        out[at++] = code[i];
+
+        if ((i == lastTimer) && (ticks < FORGE_TICKS))
+        {
+            out[at - 1] = (short)(code[i] + FORGE_TICKS - ticks);
+        }
+    }
+
+    u->data[u->body + sp] = (unsigned char)(size + 7);
+    u->data[u->body + sp + 1] = (unsigned char)((size + 7) >> 8);
+    put32(u->data + u->body + sp + 4, (uint32_t)newAt);
+    return 1;
+}
+
+/* its music: the Forges' (aluka47's dynamicMusicName, "al"), a pointer the
+ * relocations get */
+static int forge_music(Unit *u, const unsigned char *a, long size, char *error, size_t errorSize)
+{
+    long ab = (long)(((le32(a) + 512) / 512) * 512 * 4);
+    uint32_t name = le32(a + ab + 0xF4), n = le32(u->data);
+    size_t len;
+    long at;
+
+    if ((name == 0) || (ab + (long)name >= size) ||
+        ((len = strnlen((const char *)a + ab + name, (size_t)(size - ab - name))) == 0) || (len > 15))
+    {
+        snprintf(error, errorSize, "%s on the disc has no music", FORGE_AS);
+        return 0;
+    }
+
+    /* the body stays where it is */
+    if (((n + 1 + 512) / 512 != (n + 512) / 512) || (le32(u->data + u->body + 0xF4) != 0))
+    {
+        snprintf(error, errorSize, "%s: no room for its music", u->name);
+        return 0;
+    }
+
+    at = unit_grow(u, (long)((len + 4) & ~3));
+
+    if (at < 0)
+    {
+        snprintf(error, errorSize, "no memory");
+        return 0;
+    }
+
+    memcpy(u->data + u->body + at, a + ab + name, len);
+    put32(u->data + u->body + 0xF4, (uint32_t)at);
+    put32(u->data + 4 + n * 4, 0xF4);
+    put32(u->data, n + 1);
+    return 1;
+}
+
+/* the forge with the Soul Reaver only, in the material realm (as aluka47's,
+ * which Raziel interacts with): its condition with PLAYER .ABILITY == 3
+ * (the ability's bit number: 0x8, the Soul Reaver) and PLAYER .MATERIAL == 1 before its end */
+static int forge_condition(Unit *u, char *error, size_t errorSize)
+{
+    static const short more[14] = { 5, 29, 2, 0x89, 12, 3, 4, 5, 29, 2, 0x15, 12, 1, 4 };
+    uint32_t pi = le32(u->data + u->body + 0xDC), ev, cl, sp, data;
+    int size, last;
+    short *code, *out;
+    long newAt;
+
+    if ((pi == 0) || (le32(u->data + u->body + pi) < 2))
+    {
+        snprintf(error, errorSize, "%s: no trigger", u->name);
+        return 0;
+    }
+
+    ev = le32(u->data + u->body + pi + 8);
+    cl = le32(u->data + u->body + ev + 20);
+    sp = (cl != 0) ? le32(u->data + u->body + cl) : 0;
+
+    if (sp == 0)
+    {
+        snprintf(error, errorSize, "%s: no trigger", u->name);
+        return 0;
+    }
+
+    size = u->data[u->body + sp] | (u->data[u->body + sp + 1] << 8);
+    data = le32(u->data + u->body + sp + 4);
+    code = (short *)(u->data + u->body + data);
+
+    /* the last line's start, before its end */
+    for (last = size - 1; (last >= 0) && (code[last] != 5); last--)
+    {
+    }
+
+    if (last <= 0)
+    {
+        snprintf(error, errorSize, "%s: its trigger isn't the one expected", u->name);
+        return 0;
+    }
+
+    newAt = unit_grow(u, (long)(size + 14) * 2);
+
+    if (newAt < 0)
+    {
+        snprintf(error, errorSize, "no memory");
+        return 0;
+    }
+
+    code = (short *)(u->data + u->body + data);
+    out = (short *)(u->data + u->body + newAt);
+    memcpy(out, code, (size_t)last * 2);
+    memcpy(out + last, more, sizeof(more));
+    memcpy(out + last + 14, code + last, (size_t)(size - last) * 2);
+
+    u->data[u->body + sp] = (unsigned char)(size + 14);
+    u->data[u->body + sp + 1] = (unsigned char)((size + 14) >> 8);
+    put32(u->data + u->body + sp + 4, (uint32_t)newAt);
+    return 1;
+}
+
+/* Raziel's light (razielLightGroup and razielSpectralLightGroup, a
+ * LightGroup each): aluka14's (`h`, `size`), as he is lit there */
+static int forge_raziel_light(Unit *u, const unsigned char *h, long size, char *error, size_t errorSize)
+{
+    long hb = (long)(((le32(h) + 512) / 512) * 512 * 4);
+    uint32_t n = le32(u->data);
+    int k;
+
+    if (((n + 2 + 512) / 512 != (n + 512) / 512) || (le32(u->data + u->body + 0x180) != 0) ||
+        (le32(u->data + u->body + 0x184) != 0))
+    {
+        snprintf(error, errorSize, "%s: no room for Raziel's light", u->name);
+        return 0;
+    }
+
+    for (k = 0; k < 2; k++)
+    {
+        uint32_t from = le32(h + hb + 0x180 + k * 4);
+        long at;
+
+        if ((from == 0) || (hb + (long)from + 64 > size))
+        {
+            snprintf(error, errorSize, "%s on the disc has no light for Raziel", FORGE_HOST);
+            return 0;
+        }
+
+        at = unit_grow(u, 64);
+
+        if (at < 0)
+        {
+            snprintf(error, errorSize, "no memory");
+            return 0;
+        }
+
+        memcpy(u->data + u->body + at, h + hb + from, 64);
+        put32(u->data + u->body + 0x180 + k * 4, (uint32_t)at);
+        put32(u->data + 4 + n * 4, 0x180 + k * 4);
+        put32(u->data, ++n);
+    }
+
+    return 1;
+}
+
+/* aluka14's block (g->gateImage), the places it and aluka12 point at taken
+ * (g->preset), and the portal and scene, from the retail disc */
+static int prepare_forge(Group *g)
+{
+    ProtoBigFile *bf = open_retail_disc();
+    unsigned char *busy = NULL, *hd = NULL, *hc = NULL, *ad = NULL;
+    long hs = 0, hcs = 0, as = 0;
+    const unsigned char *e, *portals;
+    char path[MAX_PATH];
+    int count, portalCount = 0, i, ok = 0;
+    Unit *u = &g->units[0];
+
+    if (bf == NULL)
+    {
+        snprintf(g->error, sizeof(g->error), "the game's disc isn't in the disc folder");
+        return 0;
+    }
+
+    area_path(FORGE_HOST, "drm", path, sizeof(path));
+    hd = proto_bigfile_read(bf, path, &hs);
+    area_path(FORGE_HOST, "crm", path, sizeof(path));
+    hc = proto_bigfile_read(bf, path, &hcs);
+    area_path(FORGE_AS, "drm", path, sizeof(path));
+    ad = proto_bigfile_read(bf, path, &as);
+    busy = (unsigned char *)calloc(BLOCK_W * BLOCK_H, 1);
+
+    if ((hd == NULL) || (hc == NULL) || (ad == NULL) || (busy == NULL) || (hcs != 36 + BLOCK_W * BLOCK_H * 2) ||
+        ((count = unit_entries(hd, hs, &e, &portals, &portalCount)) == 0))
+    {
+        snprintf(g->error, sizeof(g->error), "%s or %s isn't on the disc as expected", FORGE_HOST, FORGE_AS);
+        goto done;
+    }
+
+    for (i = 0; i < count; i++)
+    {
+        mark_entry(busy, e + i * 12);
+    }
+
+    /* the neighbours but aluka47, which the forge replaces */
+    for (i = 0; (i < portalCount) && (portals + (i + 1) * 0x5C <= hd + hs); i++)
+    {
+        char name[17];
+        unsigned char *nd;
+        long ns = 0;
+        const unsigned char *ne;
+        int nc, k;
+
+        memcpy(name, portals + i * 0x5C, 16);
+        name[16] = '\0';
+        name[strcspn(name, ",")] = '\0';
+        _strlwr(name);
+
+        if (strcmp(name, FORGE_AS) == 0)
+        {
+            continue;
+        }
+
+        area_path(name, "drm", path, sizeof(path));
+        nd = proto_bigfile_read(bf, path, &ns);
+
+        if ((nd != NULL) && ((nc = unit_entries(nd, ns, &ne, NULL, NULL)) > 0))
+        {
+            for (k = 0; k < nc; k++)
+            {
+                mark_entry(busy, ne + k * 12);
+            }
+        }
+
+        free(nd);
+    }
+
+    if (!forge_portal(u, ad, as, g->error, sizeof(g->error)) || !forge_voice(u, g->error, sizeof(g->error)) ||
+        !forge_music(u, ad, as, g->error, sizeof(g->error)) || !forge_condition(u, g->error, sizeof(g->error)) ||
+        !forge_raziel_light(u, hd, hs, g->error, sizeof(g->error)))
+    {
+        goto done;
+    }
+
+    memcpy(forge_host_header, hc, sizeof(forge_host_header));
+    g->gateUnit = 0;
+    g->gateImage = (uint16_t *)malloc(BLOCK_W * BLOCK_H * 2);
+    g->preset = calloc((size_t)g->unitCount, sizeof(*g->preset));
+
+    if ((g->gateImage == NULL) || (g->preset == NULL))
+    {
+        snprintf(g->error, sizeof(g->error), "no memory");
+        goto done;
+    }
+
+    memcpy(g->gateImage, hc + 36, BLOCK_W * BLOCK_H * 2);
+
+    for (i = 0; i < BLOCK_W * BLOCK_H; i++)
+    {
+        if (busy[i])
+        {
+            take_preset(g, 0, i % BLOCK_W, i / BLOCK_W, 1, 1);
+        }
+    }
+
+    ok = 1;
+
+done:
+    free(busy);
+    free(hd);
+    free(hc);
+    free(ad);
+    proto_bigfile_close(bf);
+    return ok;
+}
+
 static int convert_group(Group *g, const char *lost, int *reducedOut)
 {
     int reduced = 0;
@@ -2499,11 +3133,16 @@ static int convert_group(Group *g, const char *lost, int *reducedOut)
     int i, a;
 
     link_neighbours(g);
-    g->gateUnit = -1;
 
-    if (!prepare_gate(g))
+    /* a block started already (the Water Forge's, prepare_forge) stays */
+    if (g->gateImage == NULL)
     {
-        return 0;
+        g->gateUnit = -1;
+
+        if (!prepare_gate(g))
+        {
+            return 0;
+        }
     }
 
     if (!make_regions(g))
@@ -2695,7 +3334,7 @@ static int convert_group(Group *g, const char *lost, int *reducedOut)
 
                 Entry *e = &u->entries[i];
                 Region *r = e->region;
-                unsigned char *p = u->data + u->body + e->off;
+                unsigned char *p = entry_bytes(u, e);
                 int base = (r->atX / 64) * 64;
                 int per = per_word(r->mode);
                 int texel0 = (r->atX - base) * per;
@@ -2768,9 +3407,162 @@ static int convert_group(Group *g, const char *lost, int *reducedOut)
     return 1;
 }
 
+/* The Remaster's objects with no textures of their own (no .crm): their
+ * faces draw from the unit they are in, at the Remaster's places. Each unit
+ * that places one gets its texture entries as entries of its own, so they
+ * are laid out with the unit's; the object is written with them pointing
+ * there (write_objects). An object in several units of a group points the
+ * same way in each: its pages are its own, so its regions are the same. */
+static int add_objects(Group *g)
+{
+    int a;
+
+    for (a = 0; a < g->unitCount; a++)
+    {
+        Unit *u = &g->units[a];
+        const unsigned char *t = u->data + u->body + u->terrain;
+        int count = (int)le32(t + 8), i;
+        uint32_t list = le32(t + 0xC);
+
+        for (i = 0; (i < count) && (u->body + (long)list + (i + 1) * 0x4C <= u->size); i++)
+        {
+            char name[UNIT_NAME + 1], file[MAX_PATH];
+            unsigned char *d;
+            long size = 0, body;
+            int o, m, models, total = 0;
+            Entry *grown;
+
+            memcpy(name, u->data + u->body + list + i * 0x4C, UNIT_NAME);
+            name[UNIT_NAME] = '\0';
+
+            for (o = 0; (o < g->objectCount) && (_stricmp(g->objects[o].name, name) != 0); o++)
+            {
+            }
+
+            if (o == g->objectCount)
+            {
+                snprintf(file, sizeof(file), "%s\\OBJECT\\%s\\%s.PCM", remaster_dir, name, name);
+                d = read_whole(file, &size);
+
+                if (d == NULL)
+                {
+                    continue;
+                }
+
+                body = (long)(((le32(d) + 512) / 512) * 512 * 4);
+
+                /* its own textures (vramSize.x isn't -1), or room for no more */
+                if ((body + 0x48 > size) || ((le32(d + body + 0x44) & 0xFFFF) != 0xFFFF) ||
+                    (g->objectCount == (int)(sizeof(g->objects) / sizeof(g->objects[0]))))
+                {
+                    free(d);
+                    continue;
+                }
+
+                snprintf(g->objects[o].name, sizeof(g->objects[o].name), "%s", name);
+                _strlwr(g->objects[o].name);
+                g->objects[o].data = d;
+                g->objects[o].size = size;
+                g->objectCount++;
+            }
+            else
+            {
+                /* once per unit */
+                int seen = 0, j;
+
+                for (j = 0; j < i; j++)
+                {
+                    seen |= (_strnicmp((const char *)u->data + u->body + list + j * 0x4C, name, UNIT_NAME) == 0);
+                }
+
+                if (seen)
+                {
+                    continue;
+                }
+            }
+
+            d = g->objects[o].data;
+            size = g->objects[o].size;
+            body = (long)(((le32(d) + 512) / 512) * 512 * 4);
+            models = (int)(int16_t)(d[body + 8] | (d[body + 9] << 8));
+
+            for (m = 0; m < models; m++)
+            {
+                uint32_t model = le32(d + body + le32(d + body + 0xC) + m * 4);
+                uint32_t start = le32(d + body + model + 0x30), end = le32(d + body + model + 0x34);
+
+                total += ((start != 0) && (end > start) && (body + (long)end <= size)) ? (int)((end - start) / 16) : 0;
+            }
+
+            if (total == 0)
+            {
+                continue;
+            }
+
+            grown = (Entry *)realloc(u->entries, (size_t)(u->entryCount + total) * sizeof(Entry));
+
+            if (grown == NULL)
+            {
+                snprintf(g->error, sizeof(g->error), "no memory for %s's objects", u->name);
+                return 0;
+            }
+
+            u->entries = grown;
+
+            for (m = 0; m < models; m++)
+            {
+                uint32_t model = le32(d + body + le32(d + body + 0xC) + m * 4);
+                uint32_t start = le32(d + body + model + 0x30), end = le32(d + body + model + 0x34), off;
+
+                if ((start == 0) || (end <= start) || (body + (long)end > size))
+                {
+                    continue;
+                }
+
+                for (off = start; off < end; off += 16)
+                {
+                    Entry *e = &u->entries[u->entryCount++];
+
+                    memset(e, 0, sizeof(*e));
+                    e->at = d + body + off;
+                    read_entry(e, e->at);
+                }
+            }
+        }
+    }
+
+    return 1;
+}
+
+/* the objects of add_objects, beside the units ("" or "uncut\") */
+static int write_objects(Group *g, const char *lost, const char *prefix)
+{
+    int o;
+
+    for (o = 0; o < g->objectCount; o++)
+    {
+        char path[MAX_PATH];
+
+        snprintf(path, sizeof(path), "%s\\%skain2\\object\\%s\\%s.drm", lost, prefix, g->objects[o].name, g->objects[o].name);
+
+        if (!write_file(path, g->objects[o].data, (size_t)g->objects[o].size, NULL, 0))
+        {
+            snprintf(g->error, sizeof(g->error), "cannot write %s", path);
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
 static void free_group(Group *g)
 {
     int i;
+
+    for (i = 0; i < g->objectCount; i++)
+    {
+        free(g->objects[i].data);
+    }
 
     for (i = 0; i < g->unitCount; i++)
     {
@@ -2927,6 +3719,10 @@ int lost_levels_extract(const char *remaster, LostLevelsProgress progress, void 
 
     fprintf(units, "# The Lost Levels' units the disc lacks borrow %s's bigfile directory\n", BORROWED_UNIT);
 
+    /* the objects first: the units' conversion rewrites some (add_objects) */
+    say(progress, ctx, "Copying the objects the disc lacks...");
+    copy_objects(lost, &objects);
+
     say(progress, ctx, "Reading the warp gate rooms from the game's disc...");
     gate_atlas = load_gate_atlas();
 
@@ -2948,7 +3744,8 @@ int lost_levels_extract(const char *remaster, LostLevelsProgress progress, void 
 
         qsort(g->units, (size_t)g->unitCount, sizeof(Unit), compare_names);
 
-        if ((g->unitCount == 0) || (g->error[0] != '\0') || !convert_group(g, lost, &reduced))
+        if ((g->unitCount == 0) || (g->error[0] != '\0') || !add_objects(g) || !convert_group(g, lost, &reduced) ||
+            !write_objects(g, lost, ""))
         {
             append(report, reportSize, "%s: %s\n", groups[gi].name,
                 (g->error[0] != '\0') ? g->error : "its units weren't found in the Remaster's AREA folder");
@@ -2973,10 +3770,61 @@ int lost_levels_extract(const char *remaster, LostLevelsProgress progress, void 
 
     fclose(units);
 
+    /* -uncut: the Water Forge in aluka47's place (lost\uncut) */
     if (ok)
     {
-        say(progress, ctx, "Copying the objects the disc lacks...");
-        copy_objects(lost, &objects);
+        Group *g = (Group *)calloc(1, sizeof(Group));
+        int reduced = 0;
+        char file[MAX_PATH];
+
+        say(progress, ctx, "Putting the Water Forge in the Fire Forge's place, for -uncut...");
+        snprintf(file, sizeof(file), "%s\\AREA\\" FORGE_FILE, remaster_dir);
+
+        if ((g == NULL) || !load_unit(g, file))
+        {
+            append(report, reportSize, "The Water Forge (%s) can't be read.\n", FORGE_FILE);
+            ok = 0;
+        }
+        else
+        {
+            Unit *u = &g->units[0];
+
+            snprintf(u->name, sizeof(u->name), "%s", FORGE_AS);
+            snprintf(u->path, sizeof(u->path), "uncut\\kain2\\area\\aluka\\bin\\%s", FORGE_AS);
+
+            if (!prepare_forge(g) || !add_objects(g) || !convert_group(g, lost, &reduced) || !write_objects(g, lost, "uncut\\"))
+            {
+                append(report, reportSize, "The Water Forge for -uncut: %s\n", g->error);
+                ok = 0;
+            }
+            else
+            {
+                /* aluka14's block: the forge's (its own, with the forge's
+                 * textures added) */
+                unsigned char *block;
+                long blockSize = 0;
+                char from[MAX_PATH];
+
+                snprintf(from, sizeof(from), "%s\\%s.crm", lost, u->path);
+                block = read_whole(from, &blockSize);
+                snprintf(path, sizeof(path), "%s\\uncut\\kain2\\area\\aluka\\bin\\%s.crm", lost, FORGE_HOST);
+
+                if ((block == NULL) || (blockSize != 36 + BLOCK_W * BLOCK_H * 2) ||
+                    !write_file(path, forge_host_header, sizeof(forge_host_header), block + 36, BLOCK_W * BLOCK_H * 2))
+                {
+                    append(report, reportSize, "Cannot write %s.\n", path);
+                    ok = 0;
+                }
+
+                free(block);
+            }
+        }
+
+        if (g != NULL)
+        {
+            free_group(g);
+            free(g);
+        }
     }
 
     free_pages();

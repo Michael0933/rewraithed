@@ -33,6 +33,10 @@
  * material realm's only: in the spectral realm Raziel has the plain
  * Spectral blade, and back in the material realm the picked reaver again.
  * The Fire Reaver still goes out under water, as in the game.
+ *
+ * The Water Forge (aluka47 with -uncut, lost_levels.c) gives Raziel the
+ * Water Reaver's ability; once its scene is over, and whenever a game where
+ * he has it starts, the Water Reaver is picked for him as on the page.
  */
 #include "common.h"
 #include "Game/INSTANCE.h"
@@ -60,6 +64,11 @@ static long shownReavers;       /* what the page showed last frame */
 static int pendingReaver;       /* imbue this for a few more frames */
 static int pendingFrames;
 static int wasMaterial = -1;    /* the realm last frame */
+static int waterGiven;          /* the Water Reaver was picked for its ability */
+
+#define ABILITY_WATER_REAVER    REAVER_BIT(4)   /* the Water Forge's (13) */
+
+extern STracker StreamTracker;
 
 DebugMenuLine port_cutContentMenu[] = {
     {DEBUG_LINE_TYPE_MENU, 0, 0, "MAIN MENU...", (long *)standardMenu, 0},
@@ -167,6 +176,58 @@ static void add_debug_menu_line(void)
     }
 }
 
+/* a level's scene (puppet show) is playing */
+static int scene_playing(void)
+{
+    int i, e;
+
+    for (i = 0; i < 16; i++)
+    {
+        StreamUnit *su = &StreamTracker.StreamList[i];
+        EventPointers *ev;
+
+        if ((su->used != 2) || (su->level == NULL) || ((ev = su->level->PuzzleInstances) == NULL))
+        {
+            continue;
+        }
+
+        for (e = 0; e < ev->numPuzzles; e++)
+        {
+            if ((ev->eventInstances[e] != NULL) && (ev->eventInstances[e]->processingPuppetShow != 0))
+            {
+                return 1;
+            }
+        }
+    }
+
+    return 0;
+}
+
+/* the Water Forge's ability: the Water Reaver, after the scene */
+static void water_forge(void)
+{
+    long abilities = INSTANCE_Query(gameTrackerX.playerInstance, queryRazielAbilities);
+
+    if (!(abilities & ABILITY_WATER_REAVER))
+    {
+        waterGiven = 0;     /* a game without it */
+        return;
+    }
+
+    if (waterGiven || (gameTrackerX.gameMode != 0) || scene_playing())
+    {
+        return;
+    }
+
+    waterGiven = 1;
+
+    if (cutReavers == 0)
+    {
+        cutReavers = 1 << 4;
+        printf("[rewraithed] -uncut: the Water Forge's Water Reaver\n");
+    }
+}
+
 /* once a frame with -uncut (port_uncut_frame) */
 void port_cut_content_frame(void)
 {
@@ -176,6 +237,8 @@ void port_cut_content_frame(void)
     {
         return;
     }
+
+    water_forge();
 
     if (cutReavers != shownReavers)
     {

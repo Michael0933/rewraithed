@@ -666,6 +666,30 @@ static void read_disc_directories(void)
     free(dirs);
 }
 
+/* lost\mods (the level editor's edits of the Lost Levels) and lost\uncut
+ * (-uncut's changes to the disc's units) are read on their own */
+static int lost_own_folder(const char *game_path)
+{
+    return (_strnicmp(game_path, "\\mods\\", 6) == 0) || (_strnicmp(game_path, "\\uncut\\", 7) == 0);
+}
+
+/* The lost folder's own files */
+static void add_lost_file(const char *game_path, const char *disk_path, void *ctx)
+{
+    if (!lost_own_folder(game_path))
+    {
+        add_mod_file(game_path, disk_path, ctx);
+    }
+}
+
+static void scan_lost_mods(const char *lost, port_mod_file_cb cb)
+{
+    char own_mods[MAX_PATH_LENGTH];
+
+    snprintf(own_mods, sizeof(own_mods), "%s\\mods", lost);
+    port_scan_folder(own_mods, cb, NULL);
+}
+
 static void add_earlier_areas(void)
 {
     const char *date = port_arg("-earlierareas");
@@ -693,7 +717,8 @@ static void add_earlier_areas(void)
         }
 
         lost_levels_folder(earlier_folder, sizeof(earlier_folder));
-        port_scan_folder(earlier_folder, add_mod_file, NULL);
+        scan_lost_mods(earlier_folder, add_mod_file);
+        port_scan_folder(earlier_folder, add_lost_file, NULL);
         printf("[rewraithed] lost levels: from %s\n", earlier_folder);
         earlier_folder[0] = '\0';
         return;
@@ -752,6 +777,11 @@ static void add_lost_new_unit_file(const char *game_path, const char *disk_path,
 {
     const char *bin = strstr(game_path, "\\bin\\");
 
+    if (lost_own_folder(game_path))
+    {
+        return;
+    }
+
     if ((_strnicmp(game_path, "\\kain2\\area\\", 12) == 0) && (bin != NULL))
     {
         char unit[PROTO_UNIT_SIZE];
@@ -773,18 +803,45 @@ static void add_lost_new_unit_file(const char *game_path, const char *disk_path,
     add_mod_file(game_path, disk_path, ctx);
 }
 
+/* -uncut: the files it changes, from the Lost Levels' conversion (the Water
+ * Forge as aluka47, aluka14's textures and the forge's funnel,
+ * lost_levels.c): before the Lost Levels themselves, whose funnel is the
+ * forge's as aluka13 */
+static void add_uncut_lost_files(void)
+{
+    char folder[MAX_PATH_LENGTH];
+    char uncut[MAX_PATH_LENGTH];
+
+    if (!port_has_flag("-uncut") || !lost_levels_ready())
+    {
+        return;
+    }
+
+    lost_levels_folder(folder, sizeof(folder));
+    snprintf(uncut, sizeof(uncut), "%s\\uncut", folder);
+    port_scan_folder(uncut, add_mod_file, NULL);
+}
+
 static void add_uncut_lost_units(void)
 {
     char folder[MAX_PATH_LENGTH];
 
-    if (!port_has_flag("-uncut") || (_stricmp(port_settings.earlierAreas, "lost") == 0) ||
-        ((port_arg("-earlierareas") != NULL) && (_stricmp(port_arg("-earlierareas"), "lost") == 0)) || !lost_levels_ready())
+    if (!port_has_flag("-uncut") || !lost_levels_ready())
+    {
+        return;
+    }
+
+    lost_levels_folder(folder, sizeof(folder));
+
+    /* chosen, they are all served already (add_earlier_areas) */
+    if ((_stricmp(port_settings.earlierAreas, "lost") == 0) ||
+        ((port_arg("-earlierareas") != NULL) && (_stricmp(port_arg("-earlierareas"), "lost") == 0)))
     {
         return;
     }
 
     read_disc_directories();
-    lost_levels_folder(folder, sizeof(folder));
+    scan_lost_mods(folder, add_lost_new_unit_file);
     port_scan_folder(folder, add_lost_new_unit_file, NULL);
     printf("[rewraithed] -uncut: the Lost Levels' own units, from %s\n", folder);
 }
@@ -960,6 +1017,7 @@ void LOAD_InitCdLoader(char *bigFileName, char *voiceFileName)
          * rechargers, qol.c, use pillars1's objects while under1's
          * directory is the current one) */
         read_disc_directories();
+        add_uncut_lost_files();
         add_earlier_areas();
         add_uncut_lost_units();
         add_mod_folders();
