@@ -946,10 +946,13 @@ static int play(void)
             wcscat(list, L"\n\u2022 Parameters are given");
         }
 
+#ifndef NDEBUG
+        /* a Release build has no debug menu, whatever the settings say */
         if (settings.debugMenu)
         {
             wcscat(list, L"\n\u2022 the debug menu is enabled");
         }
+#endif
 
         if (list[0] != 0)
         {

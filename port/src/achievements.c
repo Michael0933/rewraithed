@@ -180,10 +180,14 @@ static const char *ra_off_reason(void)
         return "command-line options";
     }
 
-    if (port_has_flag("-debugmenu") || port_settings.debugMenu)
+    /* Debug builds only: a Release build has no debug menu, whatever the
+     * settings say (main_hooks.c) */
+#if !defined(NDEBUG)
+    if (port_settings.debugMenu)
     {
         return "the debug menu";
     }
+#endif
 
     return NULL;
 #endif
