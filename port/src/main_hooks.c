@@ -144,6 +144,15 @@ void SAVE_Init(GameTracker *gt)
  * play (CINE_PlayIngame's \CHRONO<n>.STR). Every other movie plays. */
 void CINE_Play(char *strfile, unsigned short mask, int buffers)
 {
+    /* RetroAchievements: the game loop does not run while movies play, but
+     * the PlayStation's main loop sits in its movie state (MAIN.c,
+     * mainState 6) for them, which the set looks for (the ending's movies) */
+    {
+        extern void port_achievements_frame(void);
+
+        port_achievements_frame();
+    }
+
     if (port_skip_logos() &&
         ((SDL_strcasecmp(strfile, "\\PUBLOGO.STR;1") == 0) || (SDL_strcasecmp(strfile, "\\CRYLOGO.STR;1") == 0)))
     {
