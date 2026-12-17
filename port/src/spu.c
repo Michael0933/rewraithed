@@ -1284,9 +1284,15 @@ void port_SpuGetAllKeysStatus(char *status)
 
     spu_lock();
 
+    /* "envelope on" is the envelope's level (ENVX) not being 0, as libspu
+     * reads it, not its phase: a held note whose sustain fades out to 0 is
+     * SPU_ON_ENV_OFF, which the game's sequencer keys off and then frees
+     * (AADLIB.c). Taken by phase, such notes stayed "on" and, chord after
+     * chord, took every voice: music cut up and sound effects muted
+     * (stone11's material realm). A voice in its attack starts from 0. */
     for (i = 0; i < SPU_VOICES; i++)
     {
-        int env = voices[i].phase != ENV_OFF;
+        int env = (voices[i].phase != ENV_OFF) && ((voices[i].level > 0) || (voices[i].phase == ENV_ATTACK));
 
         if (voices[i].keyOn)
         {
