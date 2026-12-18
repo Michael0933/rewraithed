@@ -172,8 +172,8 @@ int qols_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
 #endif
             { L"Disable respawning enemies in block puzzles",
               L"The Zephonim of the block puzzle rooms stay dead once killed.", ID_NOREGEN_YES },
-            { L"Enable Fire Reaver dynamic lighting",
-              L"The Fire Reaver illuminates nearby objects using the original torch lighting system.", ID_FIRELIGHT_YES },
+            { L"Enable Reaver dynamic lighting",
+              L"The Reaver, its projectiles and their impacts light up the surroundings in the Reaver's colour.", ID_FIRELIGHT_YES },
         };
         int row;
 
