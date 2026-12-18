@@ -61,24 +61,22 @@ set(HASM_EXTERNS
 set(_hasm1 "${SOULRE_DIR}/src/Game/HASM_1.s")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_hasm1}")
 file(READ "${_hasm1}" _hasm1_text)
-set(_terrain_light_anchor [=[  .L8002711C:
-    addu       $a0, $s0, $zero
+set(_terrain_light_draw [=[    addu       $a0, $s0, $zero
     addu       $a1, $s6, $zero
     jal        DRAW_DisplaySubdivPolytope_S]=])
-set(_terrain_light_hook [=[  .L8002711C:
-    addu       $a0, $v1, $zero
+set(_terrain_light_anchor "  .L8002711C:\n${_terrain_light_draw}")
+set(_terrain_light_hook [=[    addu       $a0, $v1, $zero
     addu       $a1, $s2, $zero
     jal        port_qol_projectile_terrain_light
     addiu      $a2, $s5, 0x18
-    sw         $v0, 0x18($s5)
-    addu       $a0, $s0, $zero
-    addu       $a1, $s6, $zero
-    jal        DRAW_DisplaySubdivPolytope_S]=])
+    sw         $v0, 0x18($s5)]=])
 string(FIND "${_hasm1_text}" "${_terrain_light_anchor}" _terrain_light_pos)
 if(_terrain_light_pos EQUAL -1)
     message(FATAL_ERROR "Could not locate the terrain light hook in HASM_1.s")
 endif()
-string(REPLACE "${_terrain_light_anchor}" "${_terrain_light_hook}" _hasm1_text "${_hasm1_text}")
+string(REPLACE "${_terrain_light_anchor}"
+    "  .L8002711C:\n${_terrain_light_hook}\n${_terrain_light_draw}"
+    _hasm1_text "${_hasm1_text}")
 set(_hasm1_patched "${CMAKE_CURRENT_BINARY_DIR}/generated/HASM_1.s")
 file(CONFIGURE OUTPUT "${_hasm1_patched}" CONTENT "${_hasm1_text}" @ONLY)
 
