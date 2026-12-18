@@ -1208,3 +1208,18 @@ game_fixup(Game/DEBUG.c
 psycross_fixup(PsyX_main.cpp
     FIND    "\tg_logStream = fopen(appLogFilename, \"wb\");\n"
     REPLACE "\tg_logStream = fopen(appLogFilename, \"ab\");\n")
+
+# QoLs: Fire Reaver dynamic lighting (port/src/qol.c). Instance removal
+# already clears any light owned by the instance in INSTANCE_ReallyRemoveInstance.
+game_fixup(Game/REAVER.c
+    FIND    "static short FireReaverFlag;\n"
+    REPLACE "void port_qol_reaver_light(Instance *instance);\nvoid port_qol_reaver_light_end(Instance *instance);\n\nstatic short FireReaverFlag;\n")
+game_fixup(Game/REAVER.c
+    FIND    "    _SoulReaverAnimate(instance);"
+    REPLACE "    _SoulReaverAnimate(instance);\n    port_qol_reaver_light(instance);")
+game_fixup(Game/REAVER.c
+    FIND    "    case 0x800101:\n        reaverData->ReaverOn = 0;"
+    REPLACE "    case 0x800101:\n        port_qol_reaver_light_end(instance);\n        reaverData->ReaverOn = 0;")
+game_fixup(Game/REAVER.c
+    FIND    "            FireReaverFlag = 0;\n        }\n\n        SoulReaverImbue"
+    REPLACE "            FireReaverFlag = 0;\n            port_qol_reaver_light_end(instance);\n        }\n\n        SoulReaverImbue")

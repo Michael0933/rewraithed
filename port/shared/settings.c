@@ -102,6 +102,7 @@ void port_settings_defaults(PortSettings *s)
     s->achievements = 1;
     s->underChargers = 1;
     s->noPuzzleRespawn = 1;
+    s->fireReaverLight = 1;
 
     for (i = 0; i < BIND_COUNT; i++)
     {
@@ -338,6 +339,7 @@ int port_settings_load(PortSettings *s, const char *path)
         else if (_stricmp(key, "VSync") == 0)           s->vsync = yes(value);
         else if (_stricmp(key, "Pillarboxing") == 0)    s->pillarbox = yes(value);
         else if (_stricmp(key, "DisableLetterboxing") == 0) s->noLetterbox = yes(value);
+        else if (_stricmp(key, "FireReaverLight") == 0) s->fireReaverLight = yes(value);
         else if (_stricmp(key, "NoPuzzleRespawn") == 0) s->noPuzzleRespawn = yes(value);
         else if (_stricmp(key, "UnderworldChargers") == 0) s->underChargers = yes(value);
         else if (_stricmp(key, "ForgivingAbbeyJumps") == 0) s->abbeyJumps = yes(value);
@@ -425,6 +427,7 @@ int port_settings_save(const PortSettings *s, const char *path)
     fprintf(f, "UnderworldChargers=%s\n", s->underChargers ? "Yes" : "No");
     fprintf(f, "ForgivingAbbeyJumps=%s\n", s->abbeyJumps ? "Yes" : "No");
     fprintf(f, "FocusGameWindow=%s\n", s->focusWindow ? "Yes" : "No");
+    fprintf(f, "FireReaverLight=%s\n", s->fireReaverLight ? "Yes" : "No");
     fprintf(f, "NoPuzzleRespawn=%s\n", s->noPuzzleRespawn ? "Yes" : "No");
     fprintf(f, "Filtering=%s\n", s->filtering ? "Bilinear" : "Off");
     fprintf(f, "PGXP=%s\n", s->pgxp ? "Yes" : "No");
