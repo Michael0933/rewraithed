@@ -52,7 +52,11 @@ function(game_regression name game_target source modules)
 endfunction()
 
 if(TARGET rewraithed-jly14)
-    set_source_files_properties("${PORT_DIR}/src/native/psx_rng_linux.c" PROPERTIES COMPILE_DEFINITIONS PORT_NATIVE)
+    set_source_files_properties(
+        "${PORT_DIR}/src/native/psx_rng_linux.c"
+        "${PORT_DIR}/src/native/runtime_linux.c"
+        PROPERTIES COMPILE_DEFINITIONS PORT_NATIVE
+    )
     set_property(SOURCE native/rng_contract.c native/rng_contract_peer.c native/melchiah.c
         APPEND PROPERTY COMPILE_OPTIONS -include "${PORT_DIR}/include/port/psx_rng.h")
     foreach(variant IN ITEMS retail jly14)
