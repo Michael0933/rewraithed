@@ -3,7 +3,8 @@
 #define _GNU_SOURCE
 #endif
 
-#include <SDL.h>
+#include "settings_internal.h"
+
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -12,7 +13,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "settings_internal.h"
+#include <SDL.h>
 
 extern void port_exe_folder(char *out, size_t size);
 
@@ -287,12 +288,12 @@ static void assign_name(PortSettings *s, int slot, const char *name, int pad)
 {
     char *target = pad ? s->joy[slot] : port_key_slot(s, slot);
     int count = pad ? BIND_COUNT : 2 * BIND_COUNT;
-    int i;
+
     if (strlen(name) >= sizeof(s->keys[0]))
     {
         return;
     }
-    for (i = 0; i < count; ++i)
+    for (int i = 0; i < count; ++i)
     {
         char *other = pad ? s->joy[i] : port_key_slot(s, i);
         if (i != slot && *name && (!pad || strcmp(name, "none")) && !SDL_strcasecmp(other, name))
@@ -300,6 +301,7 @@ static void assign_name(PortSettings *s, int slot, const char *name, int pad)
             strcpy(other, target);
         }
     }
+
     strcpy(target, name);
 }
 

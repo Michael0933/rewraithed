@@ -1,5 +1,6 @@
-#include <stdint.h>
 #include "port/psx_rng.h"
+
+#include <stdint.h>
 
 // Retail 0x800BCDDC and July 0x800BC8E8 share a zero-initialized word
 // between the resident executable and all loaded monster overlays.

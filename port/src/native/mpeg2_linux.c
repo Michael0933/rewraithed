@@ -2,13 +2,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
 #include <mpeg2dec/mpeg2.h>
 #include <mpeg2dec/mpeg2convert.h>
 
 typedef struct
 {
     mpeg2dec_t *decoder;
-    int width, height;
+    int width;
+    int height;
     int failed;
 } MovieDecoder;
 
@@ -25,6 +27,7 @@ void *port_mpeg2_open(int width, int height, char *error, size_t size)
     movie->height = height;
     return movie;
 }
+
 // The PSS reader keeps the current packet alive until STATE_BUFFER.
 int port_mpeg2_feed(void *decoder, const unsigned char *data, size_t size)
 {
@@ -35,11 +38,13 @@ int port_mpeg2_feed(void *decoder, const unsigned char *data, size_t size)
     }
     return 1;
 }
+
 void port_mpeg2_drain(void *decoder)
 {
     static const uint8_t end[] = {0, 0, 1, 0xb7};
     port_mpeg2_feed(decoder, end, sizeof(end));
 }
+
 int port_mpeg2_picture(void *decoder, unsigned char *rgb)
 {
     MovieDecoder *movie = decoder;
@@ -67,6 +72,7 @@ int port_mpeg2_picture(void *decoder, unsigned char *rgb)
     }
     return 0;
 }
+
 void port_mpeg2_close(void *decoder)
 {
     MovieDecoder *movie = decoder;

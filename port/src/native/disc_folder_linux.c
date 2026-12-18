@@ -1,9 +1,11 @@
 /* Find the selected disc image beside the Linux game executable. */
 #include <dirent.h>
-#include <SDL.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
+
+#include <SDL_filesystem.h>
+#include <SDL_stdinc.h>
 
 void port_exe_folder(char *out, size_t size)
 {
@@ -37,7 +39,11 @@ void port_disc_folder(char *out, size_t size)
 int port_find_disc_in(const char *discDirectory, char *out, size_t size)
 {
     static const char *const choices[] = {
-        "Legacy of Kain - Soul Reaver (v1.1).cue", "Legacy of Kain - Soul Reaver (v1.1).bin", ".cue", ".bin", ".img",
+        "Legacy of Kain - Soul Reaver (v1.1).cue",
+        "Legacy of Kain - Soul Reaver (v1.1).bin",
+        ".cue",
+        ".bin",
+        ".img",
     };
     DIR *directory;
     struct dirent *entry;

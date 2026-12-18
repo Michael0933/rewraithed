@@ -18,6 +18,7 @@
  * incompatible C types. Keep these aliases out of PORT_NATIVE and load
  * the system headers first through linux_crt.h. */
 _Static_assert(sizeof(long) == 4 && sizeof(void *) == 4, "requires ILP32");
+
 #define intptr_t long
 #define uintptr_t unsigned long
 #endif
@@ -77,6 +78,7 @@ void ExitCriticalSection(void);
 int WARPGATE_IsWarpgateInUse(void);
 int port_uncut_is_possessed(Instance *);
 MATRIX *RotMatrixZYX(SVECTOR *, MATRIX *);
+
 #if !PORT_GAME_LIBGTE
 MATRIX *TransposeMatrix(MATRIX *, MATRIX *);
 void LoadAverageShort12(SVECTOR *, SVECTOR *, long, long, SVECTOR *);

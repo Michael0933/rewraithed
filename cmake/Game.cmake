@@ -518,8 +518,7 @@ file(GLOB_RECURSE PORT_SRCS CONFIGURE_DEPENDS "${PORT_DIR}/src/*.c" "${PORT_DIR}
 # game prefix, e.g. because <windows.h> has its own RECT.
 file(GLOB_RECURSE PORT_NATIVE_SRCS CONFIGURE_DEPENDS "${PORT_DIR}/src/native/*.c" "${PORT_DIR}/src/native/*.cpp")
 
-# Keep platform implementations out of the opposite build even though
-# the original source glob is recursive.
+# Split the recursive glob so each build can select its own native sources.
 list(REMOVE_ITEM PORT_SRCS ${PORT_NATIVE_SRCS})
 if(WIN32)
     list(FILTER PORT_NATIVE_SRCS EXCLUDE REGEX "_linux[.]c$")
@@ -538,13 +537,21 @@ if(_psycross_first_pass)
         set(discord_source discord_linux.c)
         set(achievements_source achievements_linux.c)
     endif()
-    set_property(SOURCE "${PORT_DIR}/src/native/${discord_source}" APPEND PROPERTY COMPILE_DEFINITIONS
+
+    set_property(
+        SOURCE "${PORT_DIR}/src/native/${discord_source}"
+        APPEND PROPERTY COMPILE_DEFINITIONS
         "REWRAITHED_DISCORD_APP_ID=\"${REWRAITHED_DISCORD_APP_ID}\""
-        "REWRAITHED_VERSION_TEXT=\"${REWRAITHED_VERSION}\"")
-    set_property(SOURCE "${PORT_DIR}/src/native/${achievements_source}" APPEND PROPERTY COMPILE_DEFINITIONS
-        "REWRAITHED_VERSION_TEXT=\"${REWRAITHED_VERSION}\"")
-    set_property(SOURCE "${PORT_DIR}/src/native/${achievements_source}" APPEND PROPERTY INCLUDE_DIRECTORIES
-        "${RCHEEVOS_DIR}/src")
+        "REWRAITHED_VERSION_TEXT=\"${REWRAITHED_VERSION}\""
+    )
+    set_property(
+        SOURCE "${PORT_DIR}/src/native/${achievements_source}"
+        APPEND PROPERTY COMPILE_DEFINITIONS "REWRAITHED_VERSION_TEXT=\"${REWRAITHED_VERSION}\""
+    )
+    set_property(
+        SOURCE "${PORT_DIR}/src/native/${achievements_source}"
+        APPEND PROPERTY INCLUDE_DIRECTORIES "${RCHEEVOS_DIR}/src"
+    )
 endif()
 
 add_executable(${GAME_TARGET} ${GAME_SRCS} ${OVERLAY_SRCS} ${PORT_SRCS} ${GAME_ASM_OUTPUTS})
@@ -602,13 +609,18 @@ if(MSVC)
     set_target_properties(${GAME_TARGET} PROPERTIES VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 else()
     if(NOT WIN32)
+        # Load the Linux system and SDL headers before the game prefix masks
+        # the compiler keywords used by the decompiled MIPS sources.
         target_compile_options(${GAME_TARGET} PRIVATE "SHELL:-include '${PORT_DIR}/include/port/linux_crt.h'")
     endif()
     target_compile_options(${GAME_TARGET} PRIVATE -include "${PORT_DIR}/include/port/prefix.h")
 endif()
 
 if(WIN32)
-    target_link_libraries(${GAME_TARGET} PRIVATE rewraithed_hasm psycross rcheevos SDL2::SDL2-static mfplat mfuuid ole32 winhttp)
+    target_link_libraries(${GAME_TARGET} PRIVATE
+        rewraithed_hasm psycross rcheevos SDL2::SDL2-static
+        mfplat mfuuid ole32 winhttp
+    )
 else()
     configure_linux_game(${GAME_TARGET})
 endif()

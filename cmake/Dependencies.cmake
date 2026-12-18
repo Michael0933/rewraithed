@@ -28,6 +28,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(ALSOFT_EMBED_HRTF_DATA OFF CACHE BOOL "")
 endif()
 FetchContent_MakeAvailable(SDL2 openal pl_mpeg)
+
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)

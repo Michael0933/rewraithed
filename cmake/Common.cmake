@@ -12,14 +12,15 @@ set(PORT_SHARED_SRCS
     "${PORT_DIR}/shared/mod_list.c"
     "${PORT_DIR}/shared/mod_folders.c"
     "${PORT_DIR}/shared/sr2_disc.c"
-    "${PORT_DIR}/shared/lost_levels.c")
+    "${PORT_DIR}/shared/lost_levels.c"
+)
 
 function(configure_static_sdl)
     set(SDL_SHARED OFF CACHE BOOL "" FORCE)
     set(SDL_STATIC ON  CACHE BOOL "" FORCE)
     set(SDL_TEST   OFF CACHE BOOL "" FORCE)
     if(NOT WIN32)
-        # A host samplerate.h does not guarantee an i686 library.
+        # Enable only SDL dependencies that are available to the Linux build ABI.
         set(SDL_LIBSAMPLERATE OFF CACHE BOOL "" FORCE)
     endif()
 endfunction()

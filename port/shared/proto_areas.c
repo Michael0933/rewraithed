@@ -13,8 +13,8 @@
 #include "content_linux.h"
 #endif
 #include <ctype.h>
-#include <stdint.h>
 #include <stdarg.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -199,13 +199,12 @@ static int unpack(const char *archive, const char *folder)
     return 0;
 }
 
-#else
-#ifdef PC_PORT
+#elif defined(PC_PORT)
 #define unpack(archive, folder) 0
 #else
 #define unpack port_unpack
 #endif
-#endif
+
 static void unpack_archives(ProtoAreasProgress progress, void *ctx, char *report, size_t reportSize)
 {
     static const char *const patterns[] = { "*.7z", "*.zip" };

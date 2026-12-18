@@ -2,17 +2,26 @@
 #define PORT_CONTENT_IMPLEMENTATION
 #include "content_linux.h"
 #include "proto_disc.h"
-#include <archive.h>
-#include <archive_entry.h>
+
 #include <dirent.h>
 #include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
-#include <sys/stat.h>
+
+#include <SDL_stdinc.h>
+#include <archive.h>
+#include <archive_entry.h>
 
 // Publish only a complete image set. Discard staging on every failure.
 int port_unpack(const char *archive, const char *folder)
 {
-    char source[MAX_PATH], target[MAX_PATH], stage[MAX_PATH], image[MAX_PATH];
+    char source[MAX_PATH];
+    char target[MAX_PATH];
+    char stage[MAX_PATH];
+    char image[MAX_PATH];
+
     if (!port_host_path(archive, source) || !port_host_path(folder, target) ||
         snprintf(stage, sizeof(stage), "%s.tmp.XXXXXX", target) >= MAX_PATH || !mkdtemp(stage))
     {
@@ -51,11 +60,11 @@ int port_unpack(const char *archive, const char *folder)
         const char *base = strrchr(name, '/');
         base = base ? base + 1 : name;
         const char *ext = strrchr(base, '.');
-        if (strlen(base) >= 8 && !_stricmp(base + strlen(base) - 8, ".img.bin"))
+        if (strlen(base) >= 8 && !SDL_strcasecmp(base + strlen(base) - 8, ".img.bin"))
         {
             continue;
         }
-        if (!ext || (_stricmp(ext, ".cue") && _stricmp(ext, ".bin") && _stricmp(ext, ".img")))
+        if (!ext || (SDL_strcasecmp(ext, ".cue") && SDL_strcasecmp(ext, ".bin") && SDL_strcasecmp(ext, ".img")))
         {
             continue;
         }

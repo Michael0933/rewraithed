@@ -180,16 +180,17 @@ static int yes(const char *v)
 
 int port_settings_resolution(PortSettings *s, const char *value)
 {
-    int w;
-    int h;
-    int r = 0;
+    int width;
+    int height;
+    int refresh = 0;
 
-    /* "1920x1080", or with the fullscreen refresh rate "1920x1080@75" */
-    if ((sscanf(value, "%dx%d@%d", &w, &h, &r) >= 2) && (w >= 320) && (h >= 240) && (w <= 7680) && (h <= 4320))
+    /* Accept "1920x1080" and "1920x1080@75" for a fullscreen refresh rate. */
+    if (sscanf(value, "%dx%d@%d", &width, &height, &refresh) >= 2 &&
+        width >= 320 && width <= 7680 && height >= 240 && height <= 4320)
     {
-        s->width = w;
-        s->height = h;
-        s->refresh = ((r > 0) && (r <= 1000)) ? r : 0;
+        s->width = width;
+        s->height = height;
+        s->refresh = (refresh > 0 && refresh <= 1000) ? refresh : 0;
         return 1;
     }
     return 0;
@@ -416,8 +417,8 @@ int port_settings_load(PortSettings *s, const char *path)
 #ifdef _WIN32
     fclose(f);
 #else
-    int failed = ferror(f);
-    if (fclose(f) != 0 || failed)
+    int readFailed = ferror(f);
+    if (fclose(f) != 0 || readFailed)
     {
         return 0;
     }

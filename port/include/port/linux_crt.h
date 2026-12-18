@@ -3,12 +3,13 @@
 #ifndef REWRAITHED_LINUX_CRT_H
 #define REWRAITHED_LINUX_CRT_H
 
-#include <stdio.h>
+#include <assert.h>
+#include <math.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <math.h>
-#include <assert.h>
+
 #include <SDL.h>
 
 #define _stricmp SDL_strcasecmp

@@ -8,6 +8,7 @@
 #include <io.h>
 #else
 #include "port/disc_image.h"
+
 void port_redirect_log(const char *path);
 #endif
 
@@ -255,6 +256,7 @@ int main(int argc, char **argv)
     port_map_psx_memory();
     SDL_SetMainReady();
 #endif
+
     port_argc = argc;
     port_argv = argv;
 

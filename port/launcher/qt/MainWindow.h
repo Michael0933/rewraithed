@@ -2,13 +2,16 @@
 #define REWRAITHED_MAIN_WINDOW_H
 
 #include <QMainWindow>
+#include <QString>
+
 #include <array>
 
-class QCheckBox;
 extern "C"
 {
 #include "settings.h"
 }
+
+class QCheckBox;
 
 namespace Ui
 {

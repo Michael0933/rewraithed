@@ -1,8 +1,13 @@
 #include "MainWindow.h"
 
 #include <QApplication>
+#include <QCoreApplication>
 #include <QDir>
+#include <QIcon>
+#include <QString>
 #include <QTextStream>
+
+#include <cstdio>
 
 int main(int argc, char **argv)
 {

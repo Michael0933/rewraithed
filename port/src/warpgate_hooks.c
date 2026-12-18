@@ -1,5 +1,6 @@
 #ifdef __linux__
 #include "content_linux.h"
+
 int strcmpi(char *left, char *right);
 #endif
 /*

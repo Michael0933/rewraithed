@@ -1,26 +1,37 @@
 #define _GNU_SOURCE
 #define PORT_CONTENT_IMPLEMENTATION
 #include "content_linux.h"
+
 #include <dirent.h>
-#include <fnmatch.h>
-#include <unistd.h>
-#include <sys/stat.h>
 #include <errno.h>
+#include <fnmatch.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <SDL_stdinc.h>
 
 struct PortSearch
 {
-    char folder[MAX_PATH], pattern[256];
+    char folder[MAX_PATH];
+    char pattern[256];
     struct dirent **items;
-    int count, index;
+    int count;
+    int index;
 };
+
 DWORD port_module_path(char *path, size_t size)
 {
-    ssize_t n = readlink("/proc/self/exe", path, size);
-    if (n < 0 || (size_t)n >= size)
+    ssize_t length = readlink("/proc/self/exe", path, size);
+
+    if (length < 0 || (size_t)length >= size)
     {
         return 0;
     }
-    path[n] = 0;
+    path[length] = '\0';
     for (char *p = path; *p; p++)
     {
         if (*p == '/')
@@ -28,18 +39,22 @@ DWORD port_module_path(char *path, size_t size)
             *p = '\\';
         }
     }
-    return (DWORD)n;
+    return (DWORD)length;
 }
+
 static int compare_entries(const struct dirent **a, const struct dirent **b)
 {
     int diff = SDL_strcasecmp((*a)->d_name, (*b)->d_name);
     return diff ? diff : strcmp((*a)->d_name, (*b)->d_name);
 }
+
 // Resolve Windows-originated paths component by component. Reject links,
 // parent references and multiple folded matches for a missing spelling.
 int port_host_path(const char *path, char *out)
 {
-    char copy[MAX_PATH], *state;
+    char copy[MAX_PATH];
+    char *state;
+
     if (strlen(path) >= sizeof(copy))
     {
         return 0;
@@ -114,11 +129,13 @@ int port_host_path(const char *path, char *out)
     }
     return *out != 0;
 }
+
 FILE *port_content_open(const char *path, const char *mode)
 {
     char file[MAX_PATH];
     return port_host_path(path, file) ? fopen(file, mode) : NULL;
 }
+
 int port_stat(const char *path, WIN32_FIND_DATAA *data)
 {
     char file[MAX_PATH];
@@ -132,11 +149,13 @@ int port_stat(const char *path, WIN32_FIND_DATAA *data)
     data->nFileSizeLow = (DWORD)st.st_size;
     return 1;
 }
+
 DWORD port_attributes(const char *path)
 {
     WIN32_FIND_DATAA data;
     return port_stat(path, &data) ? data.dwFileAttributes : INVALID_FILE_ATTRIBUTES;
 }
+
 void port_mkdir(const char *path)
 {
     char dir[MAX_PATH];
@@ -145,16 +164,21 @@ void port_mkdir(const char *path)
         mkdir(dir, 0700);
     }
 }
+
 int port_move(const char *from, const char *to)
 {
-    char a[MAX_PATH], b[MAX_PATH];
-    return port_host_path(from, a) && port_host_path(to, b) && rename(a, b) == 0;
+    char source[MAX_PATH];
+    char target[MAX_PATH];
+
+    return port_host_path(from, source) && port_host_path(to, target) && rename(source, target) == 0;
 }
+
 int port_delete(const char *path)
 {
     char file[MAX_PATH];
     return port_host_path(path, file) && unlink(file) == 0;
 }
+
 void port_find_close(HANDLE s)
 {
     for (int i = 0; i < s->count; i++)
@@ -164,6 +188,7 @@ void port_find_close(HANDLE s)
     free(s->items);
     free(s);
 }
+
 int port_find_next(HANDLE s, WIN32_FIND_DATAA *data)
 {
     while (s->index < s->count)
@@ -183,6 +208,7 @@ int port_find_next(HANDLE s, WIN32_FIND_DATAA *data)
     }
     return 0;
 }
+
 HANDLE port_find_first(const char *pattern, WIN32_FIND_DATAA *data)
 {
     char path[MAX_PATH];

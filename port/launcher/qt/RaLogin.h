@@ -1,7 +1,10 @@
 #ifndef REWRAITHED_RA_LOGIN_H
 #define REWRAITHED_RA_LOGIN_H
 
+#include <QByteArray>
 #include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QString>
 
 namespace RaLogin
 {
@@ -15,6 +18,7 @@ struct Result
     QString error;
 };
 
-Result parse(QNetworkReply::NetworkError networkError, int http, const QByteArray &data, const QString &user);
+Result parse(QNetworkReply::NetworkError networkError, int httpStatus, const QByteArray &data, const QString &user);
 } // namespace RaLogin
+
 #endif

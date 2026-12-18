@@ -8,9 +8,12 @@
  * the game thread at the next frame.
  */
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include <curl/curl.h>
 
 #include "rc_client.h"
 #include "rhash/md5.h"
@@ -23,11 +26,6 @@ unsigned int port_ra_read(unsigned int address, unsigned char *buffer, unsigned 
 void port_osd_note(const char *fmt, ...);                                                   /* osd.c */
 void port_achievements_unlock_sound(void);                                                  /* achievements.c */
 
-static rc_client_t *ra_client;
-static char ra_user_agent[128];
-// libcurl multi is driven by port_ra_frame. rc_client callbacks may enqueue
-// more calls, so detach completed handles before delivering their responses.
-#include <curl/curl.h>
 typedef struct RaTransfer
 {
     struct RaTransfer *next;
@@ -37,8 +35,12 @@ typedef struct RaTransfer
     rc_client_server_callback_t callback;
     void *data;
 } RaTransfer;
+
+static rc_client_t *ra_client;
+static char ra_user_agent[128];
 static CURLM *multi;
 static RaTransfer *pending;
+
 static size_t receive_body(char *bytes, size_t size, size_t count, void *arg)
 {
     RaTransfer *call = arg;
@@ -58,8 +60,10 @@ static size_t receive_body(char *bytes, size_t size, size_t count, void *arg)
     body[call->length] = 0;
     return n;
 }
+
 static void ra_finish(RaTransfer *call, int status)
 {
+    /* A callback can enqueue another transfer, so detach this one first. */
     RaTransfer **at = &pending;
     while (*at != call)
     {
@@ -68,14 +72,16 @@ static void ra_finish(RaTransfer *call, int status)
     *at = call->next;
     curl_multi_remove_handle(multi, call->easy);
     curl_easy_cleanup(call->easy);
-    rc_api_server_response_t response = {0};
-    response.http_status_code = status;
-    response.body = call->body ? call->body : "";
-    response.body_length = call->length;
+    rc_api_server_response_t response = {
+        .http_status_code = status,
+        .body = call->body ? call->body : "",
+        .body_length = call->length,
+    };
     call->callback(&response, call->data);
     free(call->body);
     free(call);
 }
+
 static void ra_cancel(void)
 {
     if (!multi)
@@ -89,6 +95,7 @@ static void ra_cancel(void)
     curl_multi_cleanup(multi);
     multi = NULL;
 }
+
 static void RC_CCONV ra_server_call(const rc_api_request_t *request, rc_client_server_callback_t callback, void *data,
                                     rc_client_t *client)
 {
@@ -102,7 +109,8 @@ static void RC_CCONV ra_server_call(const rc_api_request_t *request, rc_client_s
         if (!curl_easy_setopt(easy, CURLOPT_URL, request->url) &&
             !curl_easy_setopt(easy, CURLOPT_PROTOCOLS_STR, "https") &&
             !curl_easy_setopt(easy, CURLOPT_USERAGENT, ra_user_agent) &&
-            !curl_easy_setopt(easy, CURLOPT_TIMEOUT, 30L) && !curl_easy_setopt(easy, CURLOPT_PRIVATE, call) &&
+            !curl_easy_setopt(easy, CURLOPT_TIMEOUT, 30L) &&
+            !curl_easy_setopt(easy, CURLOPT_PRIVATE, call) &&
             !curl_easy_setopt(easy, CURLOPT_WRITEFUNCTION, receive_body) &&
             !curl_easy_setopt(easy, CURLOPT_WRITEDATA, call) &&
             (!request->post_data || !curl_easy_setopt(easy, CURLOPT_COPYPOSTFIELDS, request->post_data)) &&
@@ -115,10 +123,12 @@ static void RC_CCONV ra_server_call(const rc_api_request_t *request, rc_client_s
         curl_easy_cleanup(easy);
     }
     free(call);
-    rc_api_server_response_t response = {0};
-    response.http_status_code = RC_API_SERVER_RESPONSE_RETRYABLE_CLIENT_ERROR;
+    rc_api_server_response_t response = {
+        .http_status_code = RC_API_SERVER_RESPONSE_RETRYABLE_CLIENT_ERROR,
+    };
     callback(&response, data);
 }
+
 static void ra_deliver(void)
 {
     int count;
@@ -141,6 +151,7 @@ static void ra_deliver(void)
         ra_finish(call, msg->data.result == CURLE_OK ? (int)status : RC_API_SERVER_RESPONSE_RETRYABLE_CLIENT_ERROR);
     }
 }
+
 static uint32_t RC_CCONV ra_read_memory(uint32_t address, uint8_t *buffer, uint32_t count, rc_client_t *client)
 {
     (void)client;
@@ -266,7 +277,8 @@ static void ra_hash_exe(const char *name, const unsigned char *exe, unsigned int
 int port_ra_start(const char *user, const char *token, const char *exeName, const unsigned char *exe,
                   unsigned int exeSize)
 {
-    char version[32], clause[64];
+    char version[32];
+    char clause[64];
 
     multi = curl_multi_init();
     if (multi == NULL)

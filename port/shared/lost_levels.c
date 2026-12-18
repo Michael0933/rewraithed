@@ -19,6 +19,7 @@
 #include <windows.h>
 #else
 #include "content_linux.h"
+
 #define min SDL_min
 #define max SDL_max
 #endif
@@ -307,7 +308,10 @@ int lost_levels_find_remaster(char *out, size_t size)
         { HKEY_LOCAL_MACHINE, "SOFTWARE\\Valve\\Steam", "InstallPath" },
     };
 #else
-    static const char *places[] = {".local/share/Steam", ".var/app/com.valvesoftware.Steam/.local/share/Steam"};
+    static const char *places[] = {
+        ".local/share/Steam",
+        ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+    };
 #endif
     int p;
 

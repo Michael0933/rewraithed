@@ -1,9 +1,12 @@
 #ifndef REWRAITHED_OPTIONS_H
 #define REWRAITHED_OPTIONS_H
+
 #include "settings.h"
+
 typedef struct
 {
-    int w, h;
+    int w;
+    int h;
 } Resolution;
 
 /* common 4:3, 16:9, 16:10 and 5:4 sizes, largest first */
@@ -16,4 +19,5 @@ static const Resolution resolutions[] = {
 static const int display_order[] = {DISPLAY_FULLSCREEN, DISPLAY_WINDOWED, DISPLAY_BORDERLESS};
 static const int port_samples[] = {0, 2, 4, 8};
 static const int port_rates[] = {30, 60};
+
 #endif

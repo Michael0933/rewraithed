@@ -1,7 +1,8 @@
 /* Host runtime services unavailable in the decompiled C environment. */
 #include <fcntl.h>
 #include <unistd.h>
-#include <SDL.h>
+
+#include <SDL_stdinc.h>
 
 /* The original SUPPORT.c symbol is renamed by overrides.txt. */
 int strcmpi(char *left, char *right)

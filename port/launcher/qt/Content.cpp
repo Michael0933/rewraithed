@@ -1,44 +1,70 @@
 #include "MainWindow.h"
 #include "RaLogin.h"
 #include "ui_MainWindow.h"
+
 extern "C"
 {
-#include "pc_disc.h"
 #include "dc_disc.h"
-#include "proto_disc.h"
-#include "proto_areas.h"
 #include "lost_levels.h"
+#include "pc_disc.h"
+#include "proto_areas.h"
+#include "proto_disc.h"
 }
+
+#include <QCheckBox>
+#include <QComboBox>
 #include <QDesktopServices>
+#include <QDialog>
 #include <QDialogButtonBox>
+#include <QDir>
+#include <QEventLoop>
 #include <QFileDialog>
+#include <QFormLayout>
 #include <QFutureWatcher>
 #include <QInputDialog>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLabel>
+#include <QLineEdit>
+#include <QList>
 #include <QMessageBox>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QProgressDialog>
+#include <QPushButton>
+#include <QSignalBlocker>
+#include <QStringList>
+#include <QUrl>
+#include <QVBoxLayout>
 #include <QtConcurrentRun>
+
+namespace
+{
+QString mediaMessage(const char *message)
+{
+    return QString::fromUtf8(message).replace('\\', '/');
+}
+} // namespace
 
 bool MainWindow::validateContent()
 {
-    char why[1024] = {};
+    char problem[1024] = {};
     const int movies = MOVIES_DC - ui->gameMovies->currentIndex();
     const bool changedMovies = movies != settings.gameMovies;
     const bool needsDreamcast =
         (!settings.dcModels && ui->dcModels->isChecked()) || (changedMovies && movies == MOVIES_DC);
     const bool needsPrototype = !settings.protoAssets && ui->protoAssets->isChecked();
-    if ((needsDreamcast && !dc_disc_locate(nullptr, 0, why, sizeof(why))) ||
-        (changedMovies && movies == MOVIES_PC && !pc_disc_locate(why, sizeof(why))) ||
-        (needsPrototype && !proto_disc_locate(nullptr, 0, why, sizeof(why))))
+    if ((needsDreamcast && !dc_disc_locate(nullptr, 0, problem, sizeof(problem))) ||
+        (changedMovies && movies == MOVIES_PC && !pc_disc_locate(problem, sizeof(problem))) ||
+        (needsPrototype && !proto_disc_locate(nullptr, 0, problem, sizeof(problem))))
     {
-        QSignalBlocker a(ui->gameMovies), b(ui->dcModels), c(ui->protoAssets);
+        const QSignalBlocker blockMovies(ui->gameMovies);
+        const QSignalBlocker blockModels(ui->dcModels);
+        const QSignalBlocker blockPrototypeAssets(ui->protoAssets);
         ui->gameMovies->setCurrentIndex(MOVIES_DC - settings.gameMovies);
         ui->dcModels->setChecked(settings.dcModels);
         ui->protoAssets->setChecked(settings.protoAssets);
-        QMessageBox::warning(this, tr("Missing media"), QString::fromUtf8(why).replace('\\', '/'));
+        QMessageBox::warning(this, tr("Missing media"), mediaMessage(problem));
         return false;
     }
     settings.dcModels = ui->dcModels->isChecked();
@@ -53,9 +79,9 @@ void MainWindow::editMods()
     dialog.setWindowTitle(tr("Mods"));
     auto *layout = new QVBoxLayout(&dialog);
     FolderMod folders[MAX_FOLDER_MODS]{};
-    int count = mod_folders_list(folders, MAX_FOLDER_MODS);
+    const int folderCount = mod_folders_list(folders, MAX_FOLDER_MODS);
     QList<QCheckBox *> boxes;
-    for (int i = 0; i < MOD_COUNT + count; i++)
+    for (int i = 0; i < MOD_COUNT + folderCount; i++)
     {
         auto *box = new QCheckBox;
         boxes.append(box);
@@ -73,7 +99,7 @@ void MainWindow::editMods()
         }
         else
         {
-            auto &mod = folders[i - MOD_COUNT];
+            const auto &mod = folders[i - MOD_COUNT];
             box->setText(QString::fromUtf8(mod.name) + (mod.author[0] ? tr(" by %1").arg(mod.author) : QString()));
             box->setToolTip(mod.description);
             for (int j = 0; j < settings.folderModCount; j++)
@@ -85,14 +111,15 @@ void MainWindow::editMods()
             }
         }
         connect(box, &QCheckBox::clicked, &dialog,
-                [&, i, box](bool on)
+                [&, i, box](bool enabled)
                 {
-                    char why[1024] = {};
-                    if (on && !(i < MOD_COUNT ? port_mods[i].available(why, sizeof(why))
-                                              : mod_folders_available(&folders[i - MOD_COUNT], why, sizeof(why))))
+                    char problem[1024] = {};
+                    if (enabled &&
+                        !(i < MOD_COUNT ? port_mods[i].available(problem, sizeof(problem))
+                                        : mod_folders_available(&folders[i - MOD_COUNT], problem, sizeof(problem))))
                     {
                         box->setChecked(false);
-                        QMessageBox::warning(&dialog, tr("Missing content"), QString::fromUtf8(why).replace('\\', '/'));
+                        QMessageBox::warning(&dialog, tr("Missing content"), mediaMessage(problem));
                     }
                 });
     }
@@ -118,7 +145,7 @@ void MainWindow::editMods()
         settings.mods[i] = boxes[i]->isChecked();
     }
     settings.folderModCount = 0;
-    for (int i = 0; i < count; i++)
+    for (int i = 0; i < folderCount; i++)
     {
         if (boxes[MOD_COUNT + i]->isChecked())
         {
@@ -130,7 +157,7 @@ void MainWindow::editMods()
 
 void MainWindow::importAreas(bool lost)
 {
-    QString title = lost ? ui->lost->text() : ui->earlier->text();
+    const QString title = lost ? ui->lost->text() : ui->earlier->text();
     if (!lost || !lost_levels_ready())
     {
         char folder[1024] = {};
@@ -154,7 +181,7 @@ void MainWindow::importAreas(bool lost)
         progress.setMinimumDuration(0);
         QFutureWatcher<bool> watcher;
         char report[8192] = {};
-        auto update = [](void *ctx, const char *text)
+        auto updateProgress = [](void *ctx, const char *text)
         {
             auto *target = static_cast<QProgressDialog *>(ctx);
             QMetaObject::invokeMethod(target, &QProgressDialog::setLabelText, Qt::QueuedConnection,
@@ -165,8 +192,8 @@ void MainWindow::importAreas(bool lost)
         watcher.setFuture(QtConcurrent::run(
             [&]
             {
-                return (lost ? lost_levels_extract(folder, update, &progress, report, sizeof(report))
-                             : proto_areas_extract(update, &progress, report, sizeof(report))) > 0;
+                return (lost ? lost_levels_extract(folder, updateProgress, &progress, report, sizeof(report))
+                             : proto_areas_extract(updateProgress, &progress, report, sizeof(report))) > 0;
             }));
         progress.show();
         loop.exec();
@@ -198,9 +225,9 @@ void MainWindow::importAreas(bool lost)
     else
     {
         char dates[128][PROTO_DATE_SIZE];
-        int count = qMin(128, proto_areas_dates(dates, 128));
+        const int dateCount = qMin(128, proto_areas_dates(dates, 128));
         QStringList choices;
-        for (int i = 0; i < count; i++)
+        for (int i = 0; i < dateCount; i++)
         {
             choices << dates[i];
         }
@@ -259,23 +286,23 @@ QByteArray RaLogin::form(const QString &user, const QString &password)
     return "r=login2&u=" + QUrl::toPercentEncoding(user.trimmed()) + "&p=" + QUrl::toPercentEncoding(password);
 }
 
-RaLogin::Result RaLogin::parse(QNetworkReply::NetworkError networkError, int http, const QByteArray &data,
+RaLogin::Result RaLogin::parse(QNetworkReply::NetworkError networkError, int httpStatus, const QByteArray &data,
                                const QString &user)
 {
     auto fail = [](const QString &message) { return Result{{}, {}, message}; };
-    if (http == 429)
+    if (httpStatus == 429)
     {
         return fail(QObject::tr("Too many sign-in attempts. Wait before trying again (HTTP 429)."));
     }
-    if (http >= 500)
+    if (httpStatus >= 500)
     {
-        return fail(QObject::tr("RetroAchievements is unavailable (HTTP %1). Try again later.").arg(http));
+        return fail(QObject::tr("RetroAchievements is unavailable (HTTP %1). Try again later.").arg(httpStatus));
     }
-    if (http >= 300 && http < 400)
+    if (httpStatus >= 300 && httpStatus < 400)
     {
-        return fail(QObject::tr("Unexpected redirect from RetroAchievements (HTTP %1). Check your network.").arg(http));
+        return fail(QObject::tr("Unexpected redirect from RetroAchievements (HTTP %1). Check your network.").arg(httpStatus));
     }
-    if (!http || (http == 200 && networkError != QNetworkReply::NoError))
+    if (!httpStatus || (httpStatus == 200 && networkError != QNetworkReply::NoError))
     {
         switch (networkError)
         {
@@ -296,20 +323,20 @@ RaLogin::Result RaLogin::parse(QNetworkReply::NetworkError networkError, int htt
     {
         return fail(QObject::tr("RetroAchievements rejected the username or password."));
     }
-    if (!json["Success"].toBool() || http != 200)
+    if (!json["Success"].toBool() || httpStatus != 200)
     {
         // Never echo arbitrary response bodies, which may contain credentials.
-        if (json["Code"].toString() == "access_denied" || http == 403)
+        if (json["Code"].toString() == "access_denied" || httpStatus == 403)
         {
             return fail(
-                QObject::tr("RetroAchievements denied access (HTTP %1). Check your account on the website.").arg(http));
+                QObject::tr("RetroAchievements denied access (HTTP %1). Check your account on the website.").arg(httpStatus));
         }
         if (json["Success"].isBool() || json.contains("Error"))
         {
             return fail(QObject::tr("RetroAchievements rejected sign-in (HTTP %1). Verify your account on the website.")
-                            .arg(http));
+                            .arg(httpStatus));
         }
-        return fail(QObject::tr("Unexpected RetroAchievements response (HTTP %1).").arg(http));
+        return fail(QObject::tr("Unexpected RetroAchievements response (HTTP %1).").arg(httpStatus));
     }
 
     auto valid = [](const QByteArray &value, size_t capacity)
@@ -331,7 +358,8 @@ void MainWindow::account()
     QDialog dialog(this);
     dialog.setWindowTitle(tr("RetroAchievements"));
     auto *layout = new QFormLayout(&dialog);
-    QLineEdit user(settings.raUser), password;
+    QLineEdit user(settings.raUser);
+    QLineEdit password;
     password.setEchoMode(QLineEdit::Password);
     layout->addRow(tr("Username"), &user);
     layout->addRow(tr("Password"), &password);
@@ -347,8 +375,8 @@ void MainWindow::account()
     QNetworkAccessManager network;
     auto commit = [&](QByteArray name, QByteArray token)
     {
-        PortSettings before = settings;
-        QSignalBlocker block(ui->achievements);
+        const PortSettings previousSettings = settings;
+        const QSignalBlocker blockAchievements(ui->achievements);
         qstrncpy(settings.raUser, name.constData(), sizeof(settings.raUser));
         qstrncpy(settings.raToken, token.constData(), sizeof(settings.raToken));
         ui->achievements->setChecked(!token.isEmpty());
@@ -358,8 +386,8 @@ void MainWindow::account()
         }
         else
         {
-            settings = before;
-            ui->achievements->setChecked(before.achievements);
+            settings = previousSettings;
+            ui->achievements->setChecked(previousSettings.achievements);
             status.setText(tr("Could not save account changes."));
         }
     };

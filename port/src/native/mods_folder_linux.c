@@ -2,8 +2,10 @@
  * Only the callback's game path uses a leading backslash and PSX separators. */
 #define PORT_CONTENT_IMPLEMENTATION
 #include "content_linux.h"
-#include <SDL.h>
+#include <stdio.h>
 #include <sys/stat.h>
+
+#include <SDL_stdinc.h>
 
 void port_exe_folder(char *out, size_t size);
 typedef void (*port_mod_file_cb)(const char *game_path, const char *disk_path, void *ctx);
@@ -23,7 +25,9 @@ static void scan(const char *folder, const char *game, int loose, port_mod_file_
     }
     do
     {
-        char path[MAX_PATH], disk[MAX_PATH], internal[MAX_PATH];
+        char path[MAX_PATH];
+        char disk[MAX_PATH];
+        char internal[MAX_PATH];
         struct stat status;
         if (!*game && !SDL_strcasecmp(entry.cFileName, "mod.ini"))
         {
@@ -59,7 +63,9 @@ void port_scan_folder(const char *folder, port_mod_file_cb cb, void *ctx)
 
 void port_scan_mod_folder(const char *name, port_mod_file_cb cb, void *ctx)
 {
-    char exe[MAX_PATH], folder[MAX_PATH];
+    char exe[MAX_PATH];
+    char folder[MAX_PATH];
+
     port_exe_folder(exe, sizeof(exe));
     /* A NULL name selects loose files in the mods directory. */
     int length = name ? snprintf(folder, sizeof(folder), "%s/mods/%s", exe, name)

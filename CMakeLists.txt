@@ -6,12 +6,15 @@ project(rewraithed LANGUAGES C CXX)
 set(REWRAITHED_VERSION "0.99v")
 
 include(cmake/Common.cmake)
+
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     option(BUILD_TESTING "Build Linux regression tests" OFF)
     option(BUILD_QT_LAUNCHER "Build the native launcher instead of the 32-bit games" OFF)
+
     if(BUILD_TESTING)
         enable_testing()
     endif()
+
     if(BUILD_QT_LAUNCHER)
         add_subdirectory(port/launcher/qt)
         if(BUILD_TESTING)

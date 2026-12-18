@@ -1,7 +1,9 @@
 /* Resolve the first quoted FILE entry without changing the spelling of -cd. */
 #include "port/disc_image.h"
-#include <SDL.h>
+
 #include <sys/stat.h>
+
+#include <SDL_stdinc.h>
 
 /* PsyCross reads the raw MODE2/2352 image. Accepts the image itself, or a
  * .cue whose first FILE entry is resolved relative to the cue's folder. */

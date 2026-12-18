@@ -1,29 +1,45 @@
 #include "MainWindow.h"
 #include "ui_MainWindow.h"
 
-#include <QCheckBox>
-#include <QPushButton>
-#include <QComboBox>
-#include <utility>
-#include <QFileInfo>
-#include <QLineEdit>
-#include <QMessageBox>
-#include <QProcess>
-#include <QStatusBar>
-extern "C" int port_find_disc_in(const char *directory, char *out, size_t size);
 #include "areas.h"
-#include "options.h"
 #include "control_labels.h"
+#include "options.h"
+
 #include <SDL.h>
 #include "scancodes_linux.h"
-#include <set>
-#include <QDialogButtonBox>
-#include <QFormLayout>
-#include <QKeyEvent>
-#include <QSignalBlocker>
 
-MainWindow::MainWindow(QString dir, QString path, QWidget *parent)
-    : QMainWindow(parent), ui(new Ui::MainWindow), executableDirectory(std::move(dir)), settingsPath(std::move(path))
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QIcon>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QLineEdit>
+#include <QList>
+#include <QMessageBox>
+#include <QProcess>
+#include <QPushButton>
+#include <QSignalBlocker>
+#include <QStatusBar>
+
+#include <cstddef>
+#include <cstring>
+#include <functional>
+#include <iterator>
+#include <set>
+#include <utility>
+
+extern "C" int port_find_disc_in(const char *directory, char *out, std::size_t size);
+
+MainWindow::MainWindow(QString executableDirectory, QString settingsPath, QWidget *parent)
+    : QMainWindow(parent),
+      ui(new Ui::MainWindow),
+      executableDirectory(std::move(executableDirectory)),
+      settingsPath(std::move(settingsPath))
 {
     initializeControls();
     if (loadSettings())
@@ -53,12 +69,12 @@ void MainWindow::initializeControls()
     {
         ui->fpsLimit->addItem(QString::number(rate), rate);
     }
-    bool video = SDL_InitSubSystem(SDL_INIT_VIDEO) == 0;
-    int modes = video ? SDL_GetNumDisplayModes(0) : 0;
+    const bool videoInitialized = SDL_InitSubSystem(SDL_INIT_VIDEO) == 0;
+    const int modeCount = videoInitialized ? SDL_GetNumDisplayModes(0) : 0;
     for (auto size : resolutions)
     {
         std::set<int, std::greater<int>> rates;
-        for (int i = 0; i < modes; i++)
+        for (int i = 0; i < modeCount; i++)
         {
             SDL_DisplayMode mode{};
             if (SDL_GetDisplayMode(0, i, &mode) == 0 && mode.w == size.w && mode.h == size.h && mode.refresh_rate > 1)
@@ -76,7 +92,7 @@ void MainWindow::initializeControls()
             ui->resolution->addItem(base + "@" + QString::number(rate));
         }
     }
-    if (video)
+    if (videoInitialized)
     {
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
     }
@@ -109,9 +125,11 @@ std::array<MainWindow::BooleanBinding, 9> MainWindow::booleanBindings() const
 
 void MainWindow::connectControls()
 {
-    const auto combos = {ui->gameVersion, ui->area,        ui->skipIntros,     ui->display,
-                         ui->resolution,  ui->scaleLinear, ui->filtering,      ui->antialiasing,
-                         ui->fpsLimit,    ui->dithering,   ui->blendDistances, ui->gameMovies};
+    const auto combos = {
+        ui->gameVersion, ui->area,        ui->skipIntros,     ui->display,
+        ui->resolution,  ui->scaleLinear, ui->filtering,      ui->antialiasing,
+        ui->fpsLimit,    ui->dithering,   ui->blendDistances, ui->gameMovies,
+    };
     for (auto *combo : combos)
     {
         connect(combo, qOverload<int>(&QComboBox::currentIndexChanged), this, &MainWindow::saveSettings);
@@ -261,10 +279,9 @@ void MainWindow::play()
     {
         return;
     }
-    bool excluded = settings.gameVersion == GAME_JULY14 || settings.earlierAreas[0] || settings.area[0] ||
-                    !ui->parameters->text().trimmed().isEmpty();
-    excluded = excluded || port_debug_active(&settings);
-    if (settings.achievements && settings.raToken[0] && excluded &&
+    const bool achievementsExcluded = settings.gameVersion == GAME_JULY14 || settings.earlierAreas[0] || settings.area[0] ||
+                                      !ui->parameters->text().trimmed().isEmpty() || port_debug_active(&settings);
+    if (settings.achievements && settings.raToken[0] && achievementsExcluded &&
         QMessageBox::warning(this, tr("RetroAchievements"),
                              tr("Achievements will stay off this session because of the game version, area, parameters "
                                 "or debug menu. Play anyway?"),
@@ -275,12 +292,12 @@ void MainWindow::play()
     const QString name =
         settings.gameVersion == GAME_JULY14 ? QStringLiteral("rewraithed-jly14") : QStringLiteral("rewraithed");
     const QString program = executableDirectory + QLatin1Char('/') + name;
-    QString folder = executableDirectory + (settings.gameVersion == GAME_JULY14 ? "/proto/1999-07-14" : "/disc");
+    const QString discDirectory = executableDirectory + (settings.gameVersion == GAME_JULY14 ? "/proto/1999-07-14" : "/disc");
     char image[1024];
     if (QFileInfo(program).isExecutable() && !ui->parameters->text().contains("-cd", Qt::CaseInsensitive) &&
-        !port_find_disc_in(folder.toLocal8Bit().constData(), image, sizeof(image)))
+        !port_find_disc_in(discDirectory.toLocal8Bit().constData(), image, sizeof(image)))
     {
-        QMessageBox::critical(this, tr("Missing disc"), tr("Place your disc image and cue sheet in %1.").arg(folder));
+        QMessageBox::critical(this, tr("Missing disc"), tr("Place your disc image and cue sheet in %1.").arg(discDirectory));
         return;
     }
     if (!QProcess::startDetached(program, {}, executableDirectory))
@@ -292,6 +309,7 @@ void MainWindow::play()
         close();
     }
 }
+
 namespace
 {
 class KeyButton final : public QPushButton
@@ -346,6 +364,7 @@ class KeyButton final : public QPushButton
     }
 };
 } // namespace
+
 void MainWindow::editOptions(int page)
 {
     QDialog dialog(this);
@@ -422,7 +441,7 @@ void MainWindow::editOptions(int page)
             }
             for (int i = 0; i < choices.size(); ++i)
             {
-                QSignalBlocker block(choices[i]);
+                const QSignalBlocker blockChoice(choices[i]);
                 choices[i]->setCurrentIndex(pad ? choices[i]->findData(QString(draft.joy[i])) : draft.mouse[i]);
             }
         };
@@ -460,15 +479,15 @@ void MainWindow::editOptions(int page)
     }
     if (page == 0)
     {
-        memcpy(settings.keys, draft.keys, sizeof(settings.keys));
-        memcpy(settings.keys2, draft.keys2, sizeof(settings.keys2));
-        memcpy(settings.mouse, draft.mouse, sizeof(settings.mouse));
+        std::memcpy(settings.keys, draft.keys, sizeof(settings.keys));
+        std::memcpy(settings.keys2, draft.keys2, sizeof(settings.keys2));
+        std::memcpy(settings.mouse, draft.mouse, sizeof(settings.mouse));
         settings.invertAim = draft.invertAim;
     }
     else if (page == 1)
     {
-        memcpy(settings.joy, draft.joy, sizeof(settings.joy));
-        QSignalBlocker block(ui->joystick);
+        std::memcpy(settings.joy, draft.joy, sizeof(settings.joy));
+        const QSignalBlocker blockJoystick(ui->joystick);
         ui->joystick->setChecked(draft.joystick);
     }
     else

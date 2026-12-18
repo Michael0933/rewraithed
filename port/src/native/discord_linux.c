@@ -9,13 +9,19 @@
  * The application id is REWRAITHED_DISCORD_APP_ID, set in CMakeLists.txt.
  * Image keys are those of the art assets uploaded to that application.
  */
-#include <stdio.h>
-#include <string.h>
-#include <time.h>
-#include <sys/socket.h>
-#include <sys/un.h>
-#include <unistd.h>
 #include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <sys/un.h>
+#include <time.h>
+#include <unistd.h>
+
+#include <SDL_stdinc.h>
+#include <SDL_thread.h>
+#include <SDL_timer.h>
 
 #ifndef REWRAITHED_DISCORD_APP_ID
 #define REWRAITHED_DISCORD_APP_ID ""
@@ -48,6 +54,9 @@ void port_discord_snapshot(char *details, size_t detailsSize, char *state, size_
 
 static long long start_time;
 static int ipc = -1;
+
+static int send_frame(unsigned int op, const char *json);
+
 static int socket_write(const void *data, unsigned int size)
 {
     while (size)
@@ -62,12 +71,13 @@ static int socket_write(const void *data, unsigned int size)
     }
     return 1;
 }
+
 static void disconnect(void)
 {
     close(ipc);
     ipc = -1;
 }
-static int send_frame(unsigned int op, const char *json);
+
 static int drain(void)
 {
     for (;;)
@@ -99,9 +109,17 @@ static int drain(void)
         }
     }
 }
+
 static int connect_discord(void)
 {
-    const char *dirs[] = {getenv("XDG_RUNTIME_DIR"), getenv("TMPDIR"), getenv("TMP"), getenv("TEMP"), "/tmp"};
+    const char *dirs[] = {
+        getenv("XDG_RUNTIME_DIR"),
+        getenv("TMPDIR"),
+        getenv("TMP"),
+        getenv("TEMP"),
+        "/tmp",
+    };
+
     for (size_t d = 0; d < SDL_arraysize(dirs); d++)
     {
         if (!dirs[d] || !*dirs[d])
@@ -121,7 +139,7 @@ static int connect_discord(void)
             {
                 return 0;
             }
-            struct timeval timeout = {2, 0};
+            struct timeval timeout = {.tv_sec = 2, .tv_usec = 0};
             setsockopt(ipc, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
             setsockopt(ipc, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
             if (connect(ipc, (struct sockaddr *)&addr, sizeof(addr)) == 0 &&
@@ -134,6 +152,7 @@ static int connect_discord(void)
     }
     return 0;
 }
+
 static int send_frame(unsigned int op, const char *json)
 {
     unsigned int header[2] = {op, (unsigned int)strlen(json)};
@@ -175,12 +194,12 @@ static int send_activity(const char *details, const char *state, int realm)
 {
     static unsigned int nonce;
     char json[1024];
-    char d[300];
-    char s[300];
+    char escapedDetails[300];
+    char escapedState[300];
     char assets[256];
 
-    json_text(d, sizeof(d), details);
-    json_text(s, sizeof(s), state);
+    json_text(escapedDetails, sizeof(escapedDetails), details);
+    json_text(escapedState, sizeof(escapedState), state);
 
     snprintf(assets, sizeof(assets),
              "\"large_image\":\"" DISCORD_IMAGE_LOGO "\",\"large_text\":\"Rewraithed " REWRAITHED_VERSION_TEXT "\"%s",
@@ -188,14 +207,18 @@ static int send_activity(const char *details, const char *state, int realm)
              : (realm == 2) ? ",\"small_image\":\"" DISCORD_IMAGE_SPECTRAL "\",\"small_text\":\"Spectral Realm\""
                             : "");
 
-    /* Discord turns down texts shorter than 2 characters: leave them out */
+    /* Discord requires at least two characters for each text field. */
+    int showDetails = strlen(escapedDetails) >= 2;
+    int showState = strlen(escapedState) >= 2;
+
     snprintf(json, sizeof(json),
              "{\"cmd\":\"SET_ACTIVITY\",\"nonce\":\"%u\",\"args\":{\"pid\":%lu,\"activity\":{"
              "%s%s%s%s%s%s"
              "\"timestamps\":{\"start\":%lld},\"assets\":{%s}}}}",
-             ++nonce, (unsigned long)getpid(), (strlen(d) >= 2) ? "\"details\":\"" : "", (strlen(d) >= 2) ? d : "",
-             (strlen(d) >= 2) ? "\"," : "", (strlen(s) >= 2) ? "\"state\":\"" : "", (strlen(s) >= 2) ? s : "",
-             (strlen(s) >= 2) ? "\"," : "", start_time, assets);
+             ++nonce, (unsigned long)getpid(),
+             showDetails ? "\"details\":\"" : "", showDetails ? escapedDetails : "", showDetails ? "\"," : "",
+             showState ? "\"state\":\"" : "", showState ? escapedState : "", showState ? "\"," : "",
+             start_time, assets);
 
     return send_frame(OP_FRAME, json);
 }
@@ -270,7 +293,6 @@ static int discord_main(void *unused)
  * Discord clears the activity by itself. */
 void port_discord_start(void)
 {
-
     if (REWRAITHED_DISCORD_APP_ID[0] == '\0')
     {
         printf("[rewraithed] Discord Rich Presence: no application id in this build\n");
