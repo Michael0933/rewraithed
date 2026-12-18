@@ -11,6 +11,7 @@
  * them (MONAPI.c). Called at the start of MON_ProcessIntro (fixup).
  */
 #include "common.h"
+#include "Game/FX.h"
 #include "Game/PHYSOBS.h"
 #include "Game/REAVER.h"
 #include "Game/STREAM.h"
@@ -398,6 +399,8 @@ enum
 {
     FIRE_REAVER_ELEMENT = 6,
     FIRE_REAVER_PROJECTILE_INDEX = FIRE_REAVER_ELEMENT + 2,
+    FIRE_REAVER_EMBER_PARTICLE = 3,
+    PROJECTILE_END_MODE = 0x80000,
     REAVER_BLADE_SEGMENT = 1,
     FIRE_REAVER_LIGHT_SPEED = 1024
 };
@@ -412,7 +415,9 @@ static LightTableEntry fire_reaver_table[] =
 };
 static PhysObLight fire_reaver_light = { ARRAY_COUNT(fire_reaver_table), REAVER_BLADE_SEGMENT, FIRE_REAVER_LIGHT_SPEED, fire_reaver_table };
 static PhysObLight fire_projectile_light = { ARRAY_COUNT(fire_reaver_table), 0, FIRE_REAVER_LIGHT_SPEED, fire_reaver_table };
+static FX_PRIM *fire_ember;
 LightInstance port_qol_projectile_light_slot;
+int port_qol_projectile_light_suppressed;
 
 void port_qol_reaver_light_end(Instance *instance)
 {
@@ -457,26 +462,38 @@ void port_qol_reaver_light(Instance *instance)
 
 void port_qol_clear_projectile_light(Instance *instance)
 {
+    if (instance == NULL)
+    {
+        fire_ember = NULL;
+    }
+
     if ((instance == NULL) || (port_qol_projectile_light_slot.lightInstance == instance))
     {
         port_qol_projectile_light_slot.lightInstance = NULL;
     }
 }
 
-void port_qol_fire_projectile_light(Instance *instance)
+static int is_fire_reaver_projectile(const Instance *instance)
 {
     const evObjectBirthProjectileData *projectile = instance->extraData;
+
+    /* BirthProjectilePhysOb stores the projectile index in joint. */
+    return (instance->collideFunc == CollideReaverProjectile) && (projectile != NULL) &&
+           (projectile->joint == FIRE_REAVER_PROJECTILE_INDEX);
+}
+
+void port_qol_fire_projectile_light(Instance *instance)
+{
     const PhysObData *data = instance->extraData;
     LightInstance *li = &port_qol_projectile_light_slot;
 
-    /* BirthProjectilePhysOb stores the projectile index in joint. */
-    if ((instance->collideFunc != CollideReaverProjectile) || (projectile->joint != FIRE_REAVER_PROJECTILE_INDEX))
+    if (!is_fire_reaver_projectile(instance))
     {
         return;
     }
 
     /* The thrown mode can persist while the end animation plays. */
-    if (!port_settings.fireReaverLight || !(data->Mode & 0x10) || (data->Mode & 0x80000) ||
+    if (!port_settings.fireReaverLight || !(data->Mode & 0x10) || (data->Mode & PROJECTILE_END_MODE) ||
         (instance->flags & (0x20 | 0x800)) || (instance->matrix == NULL) ||
         (instance->object->modelList[instance->currentModel]->numSegments <= fire_projectile_light.segment))
     {
@@ -491,6 +508,92 @@ void port_qol_fire_projectile_light(Instance *instance)
 
     li->lightInstance = instance;
     PHYSOB_SetLightTable(&fire_projectile_light, li, 4096);
+}
+
+static void process_fire_ember(FX_PRIM *prim, FXTracker *tracker)
+{
+    FX_StandardFXPrimProcess(prim, tracker);
+}
+
+static void track_fire_ember(FX_PRIM *prim, Instance *instance, FXParticle *emitter, FXTracker *tracker)
+{
+    (void)instance;
+    (void)emitter;
+    (void)tracker;
+
+    prim->process = process_fire_ember;
+    fire_ember = prim;
+}
+
+void port_qol_bind_fire_ember(Instance *instance, int num, FXParticle *emitter)
+{
+    const PhysObData *data = instance->extraData;
+
+    if (port_settings.fireReaverLight && (num == FIRE_REAVER_EMBER_PARTICLE) &&
+        is_fire_reaver_projectile(instance) && (data->Mode & PROJECTILE_END_MODE))
+    {
+        emitter->fxprim_modify_process = track_fire_ember;
+    }
+}
+
+static long fire_ember_light_strength(void)
+{
+    /* FX_Die marks dead sprites and FX_GetPrim clears the callback on reuse. */
+    if ((fire_ember == NULL) || (fire_ember->process != process_fire_ember) ||
+        (fire_ember->flags & 0x10) || (fire_ember->timeToLive <= 0))
+    {
+        return 0;
+    }
+
+    return 4096 - fire_ember->fadeValue[0];
+}
+
+void port_qol_refresh_fire_ember_light(void)
+{
+    LightInstance *li = &port_qol_projectile_light_slot;
+    long strength = fire_ember_light_strength();
+
+    if (port_settings.fireReaverLight && (li->lightInstance == NULL) && (strength > 0))
+    {
+        PHYSOB_SetLightTable(&fire_projectile_light, li, (short)strength);
+        li->r = (li->r * strength) >> 12;
+        li->g = (li->g * strength) >> 12;
+        li->b = (li->b * strength) >> 12;
+    }
+}
+
+int port_qol_light_position(const LightInstance *light, const Instance *receiver, Vector *position)
+{
+    const Instance *owner = light->lightInstance;
+
+    if (owner != NULL)
+    {
+        const MATRIX *matrix;
+
+        if ((owner == receiver) || (owner->matrix == NULL))
+        {
+            return 0;
+        }
+
+        matrix = &owner->matrix[light->segment];
+        position->x = matrix->t[0];
+        position->y = matrix->t[1];
+        position->z = matrix->t[2];
+    }
+    else
+    {
+        if ((light != &port_qol_projectile_light_slot) || !port_settings.fireReaverLight ||
+            (fire_ember_light_strength() <= 0))
+        {
+            return 0;
+        }
+
+        position->x = fire_ember->position.x;
+        position->y = fire_ember->position.y;
+        position->z = fire_ember->position.z;
+    }
+
+    return 1;
 }
 
 /* DRAW_DisplayPolytopeList_S passes the light and its BSP-local position
@@ -514,20 +617,17 @@ static long terrain_light_distance(const Position *center, const Vector *positio
 LightInstance *port_qol_projectile_terrain_light(const BSPLeaf *leaf, const Position *offset, TerrainLight *terrain_light)
 {
     LightInstance *projectile_light = &port_qol_projectile_light_slot;
-    const Instance *owner = projectile_light->lightInstance;
-    const MATRIX *matrix;
     Vector position;
     long distance;
 
-    if ((owner == NULL) || (owner->matrix == NULL))
+    if (port_qol_projectile_light_suppressed || !port_qol_light_position(projectile_light, NULL, &position))
     {
         return terrain_light->light;
     }
 
-    matrix = &owner->matrix[projectile_light->segment];
-    position.x = matrix->t[0] - offset->x;
-    position.y = matrix->t[1] - offset->y;
-    position.z = matrix->t[2] - offset->z;
+    position.x -= offset->x;
+    position.y -= offset->y;
+    position.z -= offset->z;
     distance = terrain_light_distance(&leaf->sphere.position, &position);
 
     if ((distance >= projectile_light->radius + leaf->sphere.radius) ||

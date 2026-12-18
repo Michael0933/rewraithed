@@ -1240,18 +1240,26 @@ game_fixup(Game/INSTANCE.c
     FIND    "void INSTANCE_InitInstanceList(InstanceList *list, InstancePool *pool)\n{\n    long i;\n\n"
     REPLACE "void INSTANCE_InitInstanceList(InstanceList *list, InstancePool *pool)\n{\n    extern void port_qol_clear_projectile_light(Instance *instance);\n    long i;\n\n    port_qol_clear_projectile_light(NULL);\n\n")
 
-# Let the original nearest-light loop consider both sources for each object.
+# Track sprites from the Fire Reaver impact emitter and update their light after FX.
+game_fixup(Game/FX.c
+    FIND    "        FX_InsertGeneralEffect(currentParticle);\n    }\n\n    return currentParticle;\n}\n\nvoid FX_StartGenericRibbon"
+    REPLACE "        extern void port_qol_bind_fire_ember(Instance *instance, int num, FXParticle *emitter);\n\n        port_qol_bind_fire_ember(instance, num, currentParticle);\n        FX_InsertGeneralEffect(currentParticle);\n    }\n\n    return currentParticle;\n}\n\nvoid FX_StartGenericRibbon")
+game_fixup(Game/GAMELOOP.c
+    FIND    "                FX_ProcessList(fxTracker);\n"
+    REPLACE "                {\n                    extern void port_qol_refresh_fire_ember_light(void);\n\n                    FX_ProcessList(fxTracker);\n                    port_qol_refresh_fire_ember_light();\n                }\n")
+
+# Let the original nearest-light loop use the projectile or ember position.
 game_fixup(Game/LIGHT3D.c
-    FIND    "    tli = (LightInstance*)&gameTrackerX.gameData.asmData.lightInstances;\n        \n    for (i = 0; i < 1; i++, tli++) \n    {\n        Instance *inst; \n        \n"
-    REPLACE "    for (i = 0; i < 2; i++)\n    {\n        extern LightInstance port_qol_projectile_light_slot;\n        Instance *inst;\n\n        tli = (i == 0) ? &gameTrackerX.gameData.asmData.lightInstances[0]\n                       : &port_qol_projectile_light_slot;\n\n")
+    FIND    "    tli = (LightInstance*)&gameTrackerX.gameData.asmData.lightInstances;\n        \n    for (i = 0; i < 1; i++, tli++) \n    {\n        Instance *inst; \n        \n        inst = tli->lightInstance;\n        \n        if (((inst != NULL) && (inst != instance)) && (inst->matrix != NULL))\n        {\n            short tdist; \n            Position pos; \n            MATRIX *mat; \n                \n            mat = &inst->matrix[tli->segment];\n            \n            pos.x = (short)(mat->t[0] - instance->position.x);\n            pos.y = (short)(mat->t[1] - instance->position.y);\n            pos.z = (short)(mat->t[2] - instance->position.z);"
+    REPLACE "    for (i = 0; i < 2; i++)\n    {\n        extern LightInstance port_qol_projectile_light_slot;\n        extern int port_qol_light_position(const LightInstance *light, const Instance *receiver, Vector *position);\n        Vector origin;\n\n        tli = (i == 0) ? &gameTrackerX.gameData.asmData.lightInstances[0]\n                       : &port_qol_projectile_light_slot;\n\n        if (port_qol_light_position(tli, instance, &origin))\n        {\n            short tdist;\n            Position pos;\n\n            pos.x = (short)(origin.x - instance->position.x);\n            pos.y = (short)(origin.y - instance->position.y);\n            pos.z = (short)(origin.z - instance->position.z);")
 
 # Suppress both lights while drawing BSP trees that disable dynamic lighting.
 game_fixup(Game/GAMELOOP.c
     FIND    "            saveLightInstance = NULL;\n"
-    REPLACE "            extern LightInstance port_qol_projectile_light_slot;\n            Instance *saveProjectileLightInstance = port_qol_projectile_light_slot.lightInstance;\n\n            saveLightInstance = NULL;\n")
+    REPLACE "            extern int port_qol_projectile_light_suppressed;\n\n            saveLightInstance = NULL;\n")
 game_fixup(Game/GAMELOOP.c
     FIND    "                gameTrackerX.gameData.asmData.lightInstances[0].lightInstance = NULL;\n"
-    REPLACE "                gameTrackerX.gameData.asmData.lightInstances[0].lightInstance = NULL;\n                port_qol_projectile_light_slot.lightInstance = NULL;\n")
+    REPLACE "                gameTrackerX.gameData.asmData.lightInstances[0].lightInstance = NULL;\n                port_qol_projectile_light_suppressed = 1;\n")
 game_fixup(Game/GAMELOOP.c
     FIND    "                gameTrackerX.gameData.asmData.lightInstances[0].lightInstance = saveLightInstance;\n"
-    REPLACE "                gameTrackerX.gameData.asmData.lightInstances[0].lightInstance = saveLightInstance;\n                port_qol_projectile_light_slot.lightInstance = saveProjectileLightInstance;\n")
+    REPLACE "                gameTrackerX.gameData.asmData.lightInstances[0].lightInstance = saveLightInstance;\n                port_qol_projectile_light_suppressed = 0;\n")
