@@ -12,6 +12,7 @@
  */
 #include "common.h"
 #include "Game/FX.h"
+#include "Game/OBTABLE.h"
 #include "Game/PHYSOBS.h"
 #include "Game/REAVER.h"
 #include "Game/STREAM.h"
@@ -399,27 +400,59 @@ void port_qol_frame(void)
 
 enum
 {
-    FIRE_REAVER_ELEMENT = 6,
-    FIRE_REAVER_PROJECTILE_INDEX = FIRE_REAVER_ELEMENT + 2,
-    FIRE_REAVER_EMBER_PARTICLE = 3,
+    MATERIAL_REAVER = 2,
+    FIRE_REAVER = 6,
+    OBJECT_REAVER = 22,             /* objectAccess: sreavr__ */
     PROJECTILE_END_MODE = 0x80000,
     REAVER_BLADE_SEGMENT = 1,
-    FIRE_REAVER_LIGHT_SPEED = 1024
+    REAVER_LIGHT_SPEED = 1024,
+    FIRE_EMBER_COLOR = 0x2080FC     /* 0xBBGGRR, the Fire Reaver's own sprites */
 };
 
-/* The blade, projectile and ember share a warm flicker. */
-static LightTableEntry fire_reaver_table[] =
+/* The blade, projectile and ember share a flicker, tinted for each reaver. */
+static LightTableEntry reaver_light_table[] =
 {
-    { 192, 96, 24, 900 },
-    { 224, 112, 32, 1000 },
-    { 200, 100, 24, 940 },
-    { 176, 80, 16, 840 },
+    { 192, 192, 192, 900 },
+    { 224, 224, 224, 1000 },
+    { 200, 200, 200, 940 },
+    { 176, 176, 176, 840 },
 };
-static PhysObLight fire_reaver_light = { ARRAY_COUNT(fire_reaver_table), REAVER_BLADE_SEGMENT, FIRE_REAVER_LIGHT_SPEED, fire_reaver_table };
-static PhysObLight fire_projectile_light = { ARRAY_COUNT(fire_reaver_table), 0, FIRE_REAVER_LIGHT_SPEED, fire_reaver_table };
+static PhysObLight reaver_blade_light = { ARRAY_COUNT(reaver_light_table), REAVER_BLADE_SEGMENT, REAVER_LIGHT_SPEED, reaver_light_table };
+static PhysObLight reaver_projectile_light = { ARRAY_COUNT(reaver_light_table), 0, REAVER_LIGHT_SPEED, reaver_light_table };
 enum { PROJECTILE_LIGHT, EMBER_LIGHT, PROJECTILE_LIGHT_COUNT };
 static LightInstance projectile_lights[PROJECTILE_LIGHT_COUNT];
-static FX_PRIM *fire_ember;
+static FX_PRIM *reaver_ember;
+
+/* The glow REAVER_GetGlowColor returns, for any reaver. */
+static unsigned long reaver_color(int reaver)
+{
+    const Object *object = objectAccess[OBJECT_REAVER].object;
+    const ReaverTuneData *tune = object->data;
+
+    return (reaver == FIRE_REAVER) ? FIRE_EMBER_COLOR : (&tune->spectralGlowColor)[reaver - 1];
+}
+
+static int brightest_channel(unsigned long color)
+{
+    int r = color & 0xFF;
+    int g = (color >> 8) & 0xFF;
+    int b = (color >> 16) & 0xFF;
+    int brightest = (r > g) ? r : g;
+
+    brightest = (b > brightest) ? b : brightest;
+    return (brightest > 0) ? brightest : 1;
+}
+
+/* Some glows are very dark, so only their hue tints the light. */
+static void set_reaver_light(PhysObLight *table, LightInstance *li, long amplitude, unsigned long color)
+{
+    int brightest = brightest_channel(color);
+
+    PHYSOB_SetLightTable(table, li, (short)amplitude);
+    li->r = li->r * (long)(color & 0xFF) / brightest;
+    li->g = li->g * (long)((color >> 8) & 0xFF) / brightest;
+    li->b = li->b * (long)((color >> 16) & 0xFF) / brightest;
+}
 
 /* Called after _SoulReaverAnimate, which hides a blade that is off or scaled
  * to nothing (flag 0x800). Hidden instances are still processed. */
@@ -436,11 +469,11 @@ void port_qol_reaver_light(Instance *instance)
     }
 
     amplitude = ((long)data->ReaverSize * data->ReaverScale) >> 12;
-    if ((amplitude <= 0) || (data->CurrentReaver != FIRE_REAVER_ELEMENT) || !data->ReaverPickedUp ||
+    if ((amplitude <= 0) || (data->CurrentReaver <= 0) || !data->ReaverPickedUp ||
         (instance->LinkParent == NULL) || (instance->flags & 0x800) || (instance->matrix == NULL) ||
         (instance->object->modelList[instance->currentModel]->numSegments <= REAVER_BLADE_SEGMENT))
     {
-        PHYSOB_EndLighting(instance, &fire_reaver_light);
+        PHYSOB_EndLighting(instance, &reaver_blade_light);
         return;
     }
     if (amplitude > 4096)
@@ -449,7 +482,7 @@ void port_qol_reaver_light(Instance *instance)
     }
 
     li->lightInstance = instance;
-    PHYSOB_SetLightTable(&fire_reaver_light, li, (short)amplitude);
+    set_reaver_light(&reaver_blade_light, li, amplitude, reaver_color(data->CurrentReaver));
 }
 
 void port_qol_clear_projectile_light(Instance *instance)
@@ -459,7 +492,7 @@ void port_qol_clear_projectile_light(Instance *instance)
     /* Only a pool reset invalidates sprites already emitted by a shot. */
     if (instance == NULL)
     {
-        fire_ember = NULL;
+        reaver_ember = NULL;
     }
 
     if ((instance == NULL) || (light->lightInstance == instance))
@@ -468,29 +501,35 @@ void port_qol_clear_projectile_light(Instance *instance)
     }
 }
 
-static int is_fire_reaver_projectile(const Instance *instance)
+/* Returns the reaver that fired the projectile, or 0 for anything else. */
+static int projectile_reaver(const Instance *instance)
 {
     const evObjectBirthProjectileData *projectile = instance->extraData;
 
-    /* BirthProjectilePhysOb stores the projectile index in joint. */
-    return (instance->collideFunc == CollideReaverProjectile) && (projectile != NULL) &&
-           (projectile->joint == FIRE_REAVER_PROJECTILE_INDEX);
+    if ((instance->collideFunc != CollideReaverProjectile) || (projectile == NULL))
+    {
+        return 0;
+    }
+
+    /* BirthProjectilePhysOb stores the projectile index, the reaver + 2, in joint. */
+    return projectile->joint - 2;
 }
 
-void port_qol_fire_projectile_light(Instance *instance)
+void port_qol_reaver_projectile_light(Instance *instance)
 {
     const PhysObData *data = instance->extraData;
     LightInstance *li = &projectile_lights[PROJECTILE_LIGHT];
+    int reaver = projectile_reaver(instance);
 
-    if (!is_fire_reaver_projectile(instance))
+    if (!port_settings.fireReaverLight || (reaver <= 0))
     {
         return;
     }
 
     /* The thrown mode can persist while the end animation plays. */
-    if (!port_settings.fireReaverLight || !(data->Mode & 0x10) || (data->Mode & PROJECTILE_END_MODE) ||
+    if (!(data->Mode & 0x10) || (data->Mode & PROJECTILE_END_MODE) ||
         (instance->flags & (0x20 | 0x800)) || (instance->matrix == NULL) ||
-        (instance->object->modelList[instance->currentModel]->numSegments <= fire_projectile_light.segment))
+        (instance->object->modelList[instance->currentModel]->numSegments <= reaver_projectile_light.segment))
     {
         port_qol_clear_projectile_light(instance);
         return;
@@ -502,59 +541,76 @@ void port_qol_fire_projectile_light(Instance *instance)
     }
 
     li->lightInstance = instance;
-    PHYSOB_SetLightTable(&fire_projectile_light, li, 4096);
+    set_reaver_light(&reaver_projectile_light, li, 4096, reaver_color(reaver));
 }
 
-static void process_fire_ember(FX_PRIM *prim, FXTracker *tracker);
-
-static int live_fire_ember(const FX_PRIM *prim)
-{
-    /* FX_Die marks dead sprites and FX_GetPrim clears the callback on reuse. */
-    return (prim != NULL) && (prim->process == process_fire_ember) &&
-           !(prim->flags & 0x10) && (prim->timeToLive > 0) && (prim->fadeValue[0] < 4096);
-}
-
-static void update_fire_ember_light(const FX_PRIM *prim)
+static void update_reaver_ember_light(const FX_PRIM *prim)
 {
     LightInstance *li = &projectile_lights[EMBER_LIGHT];
     long strength = 4096 - prim->fadeValue[0];
 
-    PHYSOB_SetLightTable(&fire_projectile_light, li, (short)strength);
+    set_reaver_light(&reaver_projectile_light, li, strength, prim->startColor);
     li->r = (li->r * strength) >> 12;
     li->g = (li->g * strength) >> 12;
     li->b = (li->b * strength) >> 12;
 }
 
-static void process_fire_ember(FX_PRIM *prim, FXTracker *tracker)
+static void process_reaver_ember(FX_PRIM *prim, FXTracker *tracker)
 {
     FX_StandardFXPrimProcess(prim, tracker);
-    if (prim == fire_ember)
+    if (prim == reaver_ember)
     {
-        update_fire_ember_light(prim);
+        update_reaver_ember_light(prim);
     }
 }
 
-static void start_fire_ember(FX_PRIM *prim, Instance *instance, FXParticle *emitter, FXTracker *tracker)
+static void start_reaver_ember(FX_PRIM *prim, Instance *instance, FXParticle *emitter, FXTracker *tracker)
 {
     (void)instance;
     (void)emitter;
     (void)tracker;
 
     /* The newest ember takes the light, so an impact fades only once. */
-    fire_ember = prim;
-    update_fire_ember_light(prim);
+    reaver_ember = prim;
+    update_reaver_ember_light(prim);
 }
 
-void port_qol_bind_fire_ember(Instance *instance, int num, FXParticle *emitter)
+static int live_reaver_ember(const FX_PRIM *prim)
+{
+    /* FX_Die marks dead sprites and FX_GetPrim clears the callback on reuse. */
+    return (prim != NULL) && (prim->process == process_reaver_ember) &&
+           !(prim->flags & 0x10) && (prim->timeToLive > 0) && (prim->fadeValue[0] < 4096);
+}
+
+void port_qol_bind_reaver_ember(Instance *instance, FXParticle *emitter)
 {
     const PhysObData *data = instance->extraData;
+    int reaver = projectile_reaver(instance);
 
-    if (port_settings.fireReaverLight && (num == FIRE_REAVER_EMBER_PARTICLE) &&
-        is_fire_reaver_projectile(instance) && (data->Mode & PROJECTILE_END_MODE))
+    if (!port_settings.fireReaverLight || (reaver <= 0))
+    {
+        return;
+    }
+
+    /* The prototype reavers borrow other reavers' sprites: give them their own
+     * glow at full brightness, and keep the texture's blend bits. */
+    if ((reaver > MATERIAL_REAVER) && (reaver != FIRE_REAVER))
+    {
+        unsigned long color = reaver_color(reaver);
+        int brightest = brightest_channel(color);
+
+        emitter->startColor = (emitter->startColor & 0x3000000) |
+                              ((color & 0xFF) * 255 / brightest) |
+                              ((((color >> 8) & 0xFF) * 255 / brightest) << 8) |
+                              ((((color >> 16) & 0xFF) * 255 / brightest) << 16);
+    }
+
+    /* Impact sprites that float free. Attached ones have their own callback. */
+    if ((emitter->fxprim_process == NULL) && (data->Mode & PROJECTILE_END_MODE))
     {
         /* FX_ContinueParticle installs the process before the birth callback. */
-        emitter->fxprim_process = process_fire_ember;
-        emitter->fxprim_modify_process = start_fire_ember;
+        emitter->fxprim_process = process_reaver_ember;
+        emitter->fxprim_modify_process = start_reaver_ember;
     }
 }
 
@@ -565,14 +621,14 @@ static int light_position(const LightInstance *light, const Instance *receiver, 
 
     if (light == &projectile_lights[EMBER_LIGHT])
     {
-        if (!live_fire_ember(fire_ember))
+        if (!live_reaver_ember(reaver_ember))
         {
             return 0;
         }
 
-        position->x = fire_ember->position.x;
-        position->y = fire_ember->position.y;
-        position->z = fire_ember->position.z;
+        position->x = reaver_ember->position.x;
+        position->y = reaver_ember->position.y;
+        position->z = reaver_ember->position.z;
         return 1;
     }
 

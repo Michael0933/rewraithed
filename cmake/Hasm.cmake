@@ -56,8 +56,8 @@ set(HASM_EXTERNS
     port_qol_projectile_terrain_light:3
 )
 
-# Terrain uses one dynamic light per BSP leaf. Check the Fire Reaver
-# flight and ember lights alongside the native light in scratchpad.
+# Terrain uses one dynamic light per BSP leaf. Check the Reaver
+# projectile and ember lights alongside the native light in scratchpad.
 set(_hasm1 "${SOULRE_DIR}/src/Game/HASM_1.s")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_hasm1}")
 file(READ "${_hasm1}" _hasm1_text)

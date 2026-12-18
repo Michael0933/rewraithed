@@ -1209,7 +1209,7 @@ psycross_fixup(PsyX_main.cpp
     FIND    "\tg_logStream = fopen(appLogFilename, \"wb\");\n"
     REPLACE "\tg_logStream = fopen(appLogFilename, \"ab\");\n")
 
-# QoLs: Fire Reaver dynamic lighting (port/src/qol.c). Instance removal
+# QoLs: Reaver dynamic lighting (port/src/qol.c). Instance removal
 # already clears any light owned by the instance in INSTANCE_ReallyRemoveInstance.
 game_fixup(Game/REAVER.c
     FIND    "static short FireReaverFlag;\n"
@@ -1221,7 +1221,7 @@ game_fixup(Game/REAVER.c
 # Update the separate projectile light after the physical object update.
 game_fixup(Game/PHYSOBS.c
     FIND    "            PhysicsMove(instance, &instance->position, gameTracker->timeMult);\n        }\n    }"
-    REPLACE "            PhysicsMove(instance, &instance->position, gameTracker->timeMult);\n        }\n    }\n\n    {\n        extern void port_qol_fire_projectile_light(Instance *instance);\n\n        port_qol_fire_projectile_light(instance);\n    }")
+    REPLACE "            PhysicsMove(instance, &instance->position, gameTracker->timeMult);\n        }\n    }\n\n    {\n        extern void port_qol_reaver_projectile_light(Instance *instance);\n\n        port_qol_reaver_projectile_light(instance);\n    }")
 
 # Release the projectile light on instance removal or pool reset.
 game_fixup(Game/INSTANCE.c
@@ -1231,10 +1231,11 @@ game_fixup(Game/INSTANCE.c
     FIND    "void INSTANCE_InitInstanceList(InstanceList *list, InstancePool *pool)\n{\n    long i;\n\n"
     REPLACE "void INSTANCE_InitInstanceList(InstanceList *list, InstancePool *pool)\n{\n    extern void port_qol_clear_projectile_light(Instance *instance);\n    long i;\n\n    port_qol_clear_projectile_light(NULL);\n\n")
 
-# Give the Fire Reaver impact ember a light through its sprite callbacks.
+# Give impact embers a light through their sprite callbacks, and tint the
+# prototype reavers' sprites.
 game_fixup(Game/FX.c
     FIND    "            currentParticle->fxprim_process = FX_AttachedParticlePrimProcess;\n        }"
-    REPLACE "            currentParticle->fxprim_process = FX_AttachedParticlePrimProcess;\n        }\n\n        {\n            extern void port_qol_bind_fire_ember(Instance *instance, int num, FXParticle *emitter);\n\n            port_qol_bind_fire_ember(instance, num, currentParticle);\n        }")
+    REPLACE "            currentParticle->fxprim_process = FX_AttachedParticlePrimProcess;\n        }\n\n        {\n            extern void port_qol_bind_reaver_ember(Instance *instance, FXParticle *emitter);\n\n            port_qol_bind_reaver_ember(instance, currentParticle);\n        }")
 
 # Let a nearer projectile or ember light replace the game's nearest light.
 game_fixup(Game/LIGHT3D.c
