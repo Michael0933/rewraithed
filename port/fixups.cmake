@@ -1224,7 +1224,34 @@ game_fixup(Game/REAVER.c
     FIND    "            FireReaverFlag = 0;\n        }\n\n        SoulReaverImbue"
     REPLACE "            FireReaverFlag = 0;\n            port_qol_reaver_light_end(instance);\n        }\n\n        SoulReaverImbue")
 
-# The shot can take over the blade's light after the physical object update.
+# Update the separate projectile light after the physical object update.
 game_fixup(Game/PHYSOBS.c
     FIND    "            PhysicsMove(instance, &instance->position, gameTracker->timeMult);\n        }\n    }\n}\n\nunsigned long PhysicalObjectQuery"
     REPLACE "            PhysicsMove(instance, &instance->position, gameTracker->timeMult);\n        }\n    }\n\n    {\n        extern void port_qol_fire_projectile_light(Instance *instance);\n\n        port_qol_fire_projectile_light(instance);\n    }\n}\n\nunsigned long PhysicalObjectQuery")
+
+# Release the projectile light on impact, instance removal, or pool reset.
+game_fixup(Game/PHYSOBS.c
+    FIND    "    COLLIDE_SegmentCollisionOff(instance, 0);\n\n    data2 ="
+    REPLACE "    COLLIDE_SegmentCollisionOff(instance, 0);\n\n    {\n        extern void port_qol_clear_projectile_light(Instance *instance);\n\n        port_qol_clear_projectile_light(instance);\n    }\n\n    data2 =")
+game_fixup(Game/INSTANCE.c
+    FIND    "void INSTANCE_ReallyRemoveInstance(InstanceList *list, Instance *instance, long reset)\n{\n    Instance *temp;\n    int i;\n\n"
+    REPLACE "void INSTANCE_ReallyRemoveInstance(InstanceList *list, Instance *instance, long reset)\n{\n    extern void port_qol_clear_projectile_light(Instance *instance);\n    Instance *temp;\n    int i;\n\n    port_qol_clear_projectile_light(instance);\n\n")
+game_fixup(Game/INSTANCE.c
+    FIND    "void INSTANCE_InitInstanceList(InstanceList *list, InstancePool *pool)\n{\n    long i;\n\n"
+    REPLACE "void INSTANCE_InitInstanceList(InstanceList *list, InstancePool *pool)\n{\n    extern void port_qol_clear_projectile_light(Instance *instance);\n    long i;\n\n    port_qol_clear_projectile_light(NULL);\n\n")
+
+# Let the original nearest-light loop consider both sources for each object.
+game_fixup(Game/LIGHT3D.c
+    FIND    "    tli = (LightInstance*)&gameTrackerX.gameData.asmData.lightInstances;\n        \n    for (i = 0; i < 1; i++, tli++) \n    {\n        Instance *inst; \n        \n"
+    REPLACE "    for (i = 0; i < 2; i++)\n    {\n        extern LightInstance port_qol_projectile_light_slot;\n        Instance *inst;\n\n        tli = (i == 0) ? &gameTrackerX.gameData.asmData.lightInstances[0]\n                       : &port_qol_projectile_light_slot;\n\n")
+
+# Suppress both lights while drawing BSP trees that disable dynamic lighting.
+game_fixup(Game/GAMELOOP.c
+    FIND    "            saveLightInstance = NULL;\n"
+    REPLACE "            extern LightInstance port_qol_projectile_light_slot;\n            Instance *saveProjectileLightInstance = port_qol_projectile_light_slot.lightInstance;\n\n            saveLightInstance = NULL;\n")
+game_fixup(Game/GAMELOOP.c
+    FIND    "                gameTrackerX.gameData.asmData.lightInstances[0].lightInstance = NULL;\n"
+    REPLACE "                gameTrackerX.gameData.asmData.lightInstances[0].lightInstance = NULL;\n                port_qol_projectile_light_slot.lightInstance = NULL;\n")
+game_fixup(Game/GAMELOOP.c
+    FIND    "                gameTrackerX.gameData.asmData.lightInstances[0].lightInstance = saveLightInstance;\n"
+    REPLACE "                gameTrackerX.gameData.asmData.lightInstances[0].lightInstance = saveLightInstance;\n                port_qol_projectile_light_slot.lightInstance = saveProjectileLightInstance;\n")

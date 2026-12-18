@@ -53,9 +53,36 @@ set(HASM_INTERNAL
 set(HASM_EXTERNS
     DRAW_Zclip_subdiv:3
     MATH3D_FastSqrt:1
+    port_qol_projectile_terrain_light:3
 )
 
-set(HASM_SOURCES "${SOULRE_DIR}/src/Game/HASM_1.s" "${SOULRE_DIR}/src/Game/HASM_2.s")
+# The stock routine has already selected the native light at this point.
+# Give the projectile a chance to light this leaf before drawing its faces.
+set(_hasm1 "${SOULRE_DIR}/src/Game/HASM_1.s")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_hasm1}")
+file(READ "${_hasm1}" _hasm1_text)
+set(_terrain_light_anchor [=[  .L8002711C:
+    addu       $a0, $s0, $zero
+    addu       $a1, $s6, $zero
+    jal        DRAW_DisplaySubdivPolytope_S]=])
+set(_terrain_light_hook [=[  .L8002711C:
+    addu       $a0, $v1, $zero
+    addu       $a1, $s2, $zero
+    jal        port_qol_projectile_terrain_light
+    addiu      $a2, $s5, 0x18
+    sw         $v0, 0x18($s5)
+    addu       $a0, $s0, $zero
+    addu       $a1, $s6, $zero
+    jal        DRAW_DisplaySubdivPolytope_S]=])
+string(FIND "${_hasm1_text}" "${_terrain_light_anchor}" _terrain_light_pos)
+if(_terrain_light_pos EQUAL -1)
+    message(FATAL_ERROR "Could not locate the terrain light hook in HASM_1.s")
+endif()
+string(REPLACE "${_terrain_light_anchor}" "${_terrain_light_hook}" _hasm1_text "${_hasm1_text}")
+set(_hasm1_patched "${CMAKE_CURRENT_BINARY_DIR}/generated/HASM_1.s")
+file(CONFIGURE OUTPUT "${_hasm1_patched}" CONTENT "${_hasm1_text}" @ONLY)
+
+set(HASM_SOURCES "${_hasm1_patched}" "${SOULRE_DIR}/src/Game/HASM_2.s")
 set(HASM_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/hasm_recomp.c")
 
 set(_hasm_args --gte "${SOULRE_DIR}/include/gte_macros.s" --out "${HASM_OUTPUT}")

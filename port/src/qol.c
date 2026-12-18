@@ -412,6 +412,7 @@ static LightTableEntry fire_reaver_table[] =
 };
 static PhysObLight fire_reaver_light = { ARRAY_COUNT(fire_reaver_table), REAVER_BLADE_SEGMENT, FIRE_REAVER_LIGHT_SPEED, fire_reaver_table };
 static PhysObLight fire_projectile_light = { ARRAY_COUNT(fire_reaver_table), 0, FIRE_REAVER_LIGHT_SPEED, fire_reaver_table };
+LightInstance port_qol_projectile_light_slot;
 
 void port_qol_reaver_light_end(Instance *instance)
 {
@@ -454,12 +455,19 @@ void port_qol_reaver_light(Instance *instance)
     PHYSOB_SetLightTable(&fire_reaver_light, li, (short)amplitude);
 }
 
+void port_qol_clear_projectile_light(Instance *instance)
+{
+    if ((instance == NULL) || (port_qol_projectile_light_slot.lightInstance == instance))
+    {
+        port_qol_projectile_light_slot.lightInstance = NULL;
+    }
+}
+
 void port_qol_fire_projectile_light(Instance *instance)
 {
     const evObjectBirthProjectileData *projectile = instance->extraData;
     const PhysObData *data = instance->extraData;
-    LightInstance *li = &gameTrackerX.gameData.asmData.lightInstances[0];
-    const Instance *owner = li->lightInstance;
+    LightInstance *li = &port_qol_projectile_light_slot;
 
     /* BirthProjectilePhysOb stores the projectile index in joint. */
     if ((instance->collideFunc != CollideReaverProjectile) || (projectile->joint != FIRE_REAVER_PROJECTILE_INDEX))
@@ -472,17 +480,63 @@ void port_qol_fire_projectile_light(Instance *instance)
         (instance->flags & (0x20 | 0x800)) || (instance->matrix == NULL) ||
         (instance->object->modelList[instance->currentModel]->numSegments <= fire_projectile_light.segment))
     {
-        PHYSOB_EndLighting(instance, &fire_projectile_light);
+        port_qol_clear_projectile_light(instance);
         return;
     }
 
-    /* Only the source blade can yield the slot to a new shot. */
-    if ((owner != NULL) && (owner != instance) &&
-        ((owner->processFunc != SoulReaverProcess) || (owner->LinkParent != instance->parent)))
+    if ((li->lightInstance != NULL) && (li->lightInstance != instance))
     {
         return;
     }
 
     li->lightInstance = instance;
     PHYSOB_SetLightTable(&fire_projectile_light, li, 4096);
+}
+
+/* DRAW_DisplayPolytopeList_S passes the light and its BSP-local position
+ * to the face renderer in scratchpad words 0x18 through 0x24. */
+typedef struct
+{
+    LightInstance *light;
+    Vector position;
+} TerrainLight;
+
+static long terrain_light_distance(const Position *center, const Vector *position)
+{
+    long x = labs(position->x - center->x);
+    long y = labs(position->y - center->y);
+    long z = labs(position->z - center->z);
+    long distance = (x > y) ? x : y;
+
+    return (z > distance) ? z : distance;
+}
+
+LightInstance *port_qol_projectile_terrain_light(const BSPLeaf *leaf, const Position *offset, TerrainLight *terrain_light)
+{
+    LightInstance *projectile_light = &port_qol_projectile_light_slot;
+    const Instance *owner = projectile_light->lightInstance;
+    const MATRIX *matrix;
+    Vector position;
+    long distance;
+
+    if ((owner == NULL) || (owner->matrix == NULL))
+    {
+        return terrain_light->light;
+    }
+
+    matrix = &owner->matrix[projectile_light->segment];
+    position.x = matrix->t[0] - offset->x;
+    position.y = matrix->t[1] - offset->y;
+    position.z = matrix->t[2] - offset->z;
+    distance = terrain_light_distance(&leaf->sphere.position, &position);
+
+    if ((distance >= projectile_light->radius + leaf->sphere.radius) ||
+        ((terrain_light->light != NULL) &&
+         (distance >= terrain_light_distance(&leaf->sphere.position, &terrain_light->position))))
+    {
+        return terrain_light->light;
+    }
+
+    terrain_light->position = position;
+    return projectile_light;
 }
