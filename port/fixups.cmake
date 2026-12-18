@@ -1223,3 +1223,8 @@ game_fixup(Game/REAVER.c
 game_fixup(Game/REAVER.c
     FIND    "            FireReaverFlag = 0;\n        }\n\n        SoulReaverImbue"
     REPLACE "            FireReaverFlag = 0;\n            port_qol_reaver_light_end(instance);\n        }\n\n        SoulReaverImbue")
+
+# The shot can take over the blade's light after the physical object update.
+game_fixup(Game/PHYSOBS.c
+    FIND    "            PhysicsMove(instance, &instance->position, gameTracker->timeMult);\n        }\n    }\n}\n\nunsigned long PhysicalObjectQuery"
+    REPLACE "            PhysicsMove(instance, &instance->position, gameTracker->timeMult);\n        }\n    }\n\n    {\n        extern void port_qol_fire_projectile_light(Instance *instance);\n\n        port_qol_fire_projectile_light(instance);\n    }\n}\n\nunsigned long PhysicalObjectQuery")

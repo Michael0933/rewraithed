@@ -12,6 +12,7 @@
  */
 #include "common.h"
 #include "Game/PHYSOBS.h"
+#include "Game/REAVER.h"
 #include "Game/STREAM.h"
 
 #include <stdio.h>
@@ -393,16 +394,24 @@ void port_qol_frame(void)
     }
 }
 
-/* Warm flicker through the native physical-object light table. FX uses
- * Reaver segment 1 as the origin of the procedural blade and winding. */
-enum { REAVER_BLADE_SEGMENT = 1 };
-static LightTableEntry fire_reaver_table[] = {
+enum
+{
+    FIRE_REAVER_ELEMENT = 6,
+    FIRE_REAVER_PROJECTILE_INDEX = FIRE_REAVER_ELEMENT + 2,
+    REAVER_BLADE_SEGMENT = 1,
+    FIRE_REAVER_LIGHT_SPEED = 1024
+};
+
+/* The blade and projectile share a warm flicker. The blade FX use segment 1. */
+static LightTableEntry fire_reaver_table[] =
+{
     { 192, 96, 24, 900 },
     { 224, 112, 32, 1000 },
     { 200, 100, 24, 940 },
     { 176, 80, 16, 840 },
 };
-static PhysObLight fire_reaver_light = { 4, REAVER_BLADE_SEGMENT, 1024, fire_reaver_table };
+static PhysObLight fire_reaver_light = { ARRAY_COUNT(fire_reaver_table), REAVER_BLADE_SEGMENT, FIRE_REAVER_LIGHT_SPEED, fire_reaver_table };
+static PhysObLight fire_projectile_light = { ARRAY_COUNT(fire_reaver_table), 0, FIRE_REAVER_LIGHT_SPEED, fire_reaver_table };
 
 void port_qol_reaver_light_end(Instance *instance)
 {
@@ -421,7 +430,7 @@ void port_qol_reaver_light(Instance *instance)
     }
 
     if (!port_settings.fireReaverLight ||
-        !data || data->CurrentReaver != 6 || !data->ReaverOn ||
+        !data || data->CurrentReaver != FIRE_REAVER_ELEMENT || !data->ReaverOn ||
         !data->ReaverPickedUp || !instance->LinkParent ||
         (instance->flags & 0x800) || !instance->matrix ||
         data->ReaverSize <= 0 || data->ReaverScale <= 0 ||
@@ -443,4 +452,37 @@ void port_qol_reaver_light(Instance *instance)
 
     li->lightInstance = instance;
     PHYSOB_SetLightTable(&fire_reaver_light, li, (short)amplitude);
+}
+
+void port_qol_fire_projectile_light(Instance *instance)
+{
+    const evObjectBirthProjectileData *projectile = instance->extraData;
+    const PhysObData *data = instance->extraData;
+    LightInstance *li = &gameTrackerX.gameData.asmData.lightInstances[0];
+    const Instance *owner = li->lightInstance;
+
+    /* BirthProjectilePhysOb stores the projectile index in joint. */
+    if ((instance->collideFunc != CollideReaverProjectile) || (projectile->joint != FIRE_REAVER_PROJECTILE_INDEX))
+    {
+        return;
+    }
+
+    /* The thrown mode can persist while the end animation plays. */
+    if (!port_settings.fireReaverLight || !(data->Mode & 0x10) || (data->Mode & 0x80000) ||
+        (instance->flags & (0x20 | 0x800)) || (instance->matrix == NULL) ||
+        (instance->object->modelList[instance->currentModel]->numSegments <= fire_projectile_light.segment))
+    {
+        PHYSOB_EndLighting(instance, &fire_projectile_light);
+        return;
+    }
+
+    /* Only the source blade can yield the slot to a new shot. */
+    if ((owner != NULL) && (owner != instance) &&
+        ((owner->processFunc != SoulReaverProcess) || (owner->LinkParent != instance->parent)))
+    {
+        return;
+    }
+
+    li->lightInstance = instance;
+    PHYSOB_SetLightTable(&fire_projectile_light, li, 4096);
 }
