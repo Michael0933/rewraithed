@@ -1,3 +1,7 @@
+#ifdef __linux__
+#include "content_linux.h"
+int strcmpi(char *left, char *right);
+#endif
 /*
  * Warp gates: the gate frame's inner edge no longer cracks while choosing a
  * destination.
