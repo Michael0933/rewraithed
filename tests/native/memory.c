@@ -1,17 +1,20 @@
 /* Run the production mapper in private address spaces, including conflicts. */
-#include "port/memory_map.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "port/memory_map.h"
+
 char *_scratchData;
 void port_map_psx_memory(void);
 
 static void check_mapping(uintptr_t conflict)
 {
+    int status;
     pid_t child = fork();
+
     assert(child >= 0);
     if (child == 0)
     {
@@ -30,7 +33,7 @@ static void check_mapping(uintptr_t conflict)
         assert(port_extra_alloc(1) == NULL);
         _exit(0);
     }
-    int status;
+
     assert(waitpid(child, &status, 0) == child);
     assert(WIFEXITED(status));
     assert(WEXITSTATUS(status) == (conflict == 0 ? 0 : EXIT_FAILURE));

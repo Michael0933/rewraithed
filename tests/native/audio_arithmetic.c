@@ -1,12 +1,13 @@
 #include <assert.h>
 #include <limits.h>
+#include <stddef.h>
 
 #include "Game/PSX/AADLIB.h"
 #include "Game/PSX/AADSQCMD.h"
 
 static const unsigned long updateRates[] = {0x411AAAAB, 0x208D5555, 0x4E200000, 0x27100000};
 
-static void check_tempo(const AadSequenceSlot *slot, unsigned mode, unsigned long duration, unsigned short ppqn,
+static void check_tempo(const AadSequenceSlot *slot, unsigned int mode, unsigned long duration, unsigned short ppqn,
                         unsigned long tickTime)
 {
     assert(slot->tempo.quarterNoteTime == duration);
@@ -24,7 +25,7 @@ static void check_tempo(const AadSequenceSlot *slot, unsigned mode, unsigned lon
     }
 }
 
-static void check_slot_tempo(unsigned mode)
+static void check_slot_tempo(unsigned int mode)
 {
     /* Expected 16.16 durations from the original PS-X EXEs in both versions. */
     static const struct
@@ -46,29 +47,32 @@ static void check_slot_tempo(unsigned mode)
     };
     AadSequenceSlot slot = {0};
     AadMemoryStruct memory = {.updateMode = (int)(mode | 0x10)};
+
     memory.sequenceSlots[1] = &slot;
     aadMem = &memory;
 
-    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
     {
         AadTempo tempo = {cases[i].duration, cases[i].ppqn};
+
         aadSetSlotTempo(1, &tempo);
         check_tempo(&slot, mode, tempo.quarterNoteTime, (unsigned short)tempo.ppqn, cases[i].tickTime);
     }
 }
 
-static void check_tempo_commands(unsigned mode)
+static void check_tempo_commands(unsigned int mode)
 {
     AadSequenceSlot controller = {0};
     AadSequenceSlot selected = {0};
     AadMemoryStruct memory = {.updateMode = (int)mode, .numSlots = 2};
+    AadSeqEvent event = {.dataByte = {0x01, 0x02, 0x03}};
+
     memory.sequenceSlots[0] = &controller;
     memory.sequenceSlots[1] = &selected;
     controller.selectedSlotPtr = &selected;
     controller.selectedSlotNum = 1;
     aadMem = &memory;
 
-    AadSeqEvent event = {.dataByte = {0x01, 0x02, 0x03}};
     selected.tempo.ppqn = 100;
     metaCmdSetTempo(&event, &controller);
 #ifdef VERSION_RETAIL
@@ -106,23 +110,28 @@ static void check_tempo_commands(unsigned mode)
 
 static void record_end(long data, int slotNumber, int status)
 {
-    unsigned *calls = (unsigned *)data;
+    unsigned int *calls = (unsigned int *)data;
+
     assert(slotNumber == 0 && status == 0);
     ++*calls;
 }
 
-static void check_sequence(unsigned mode)
+static void check_sequence(unsigned int mode)
 {
     /* Meta events at ticks 1 through 4. The first three fill the queue. */
     unsigned char track[] = {
-        1, 0xFF, 1, 1, 1, 1, 0xFF, 5, 3, 0x07, 0xA1, 0x20, 1, 0xFF, 7, 1, 0, 1, 0xFF, 68, 0,
+        1, 0xFF, 1, 1, 1,
+        1, 0xFF, 5, 3, 0x07, 0xA1, 0x20,
+        1, 0xFF, 7, 1, 0,
+        1, 0xFF, 68, 0,
     };
     AadSequenceSlot controller = {.status = 1};
     AadSequenceSlot selected = {0};
     AadSequenceHdr header = {0};
     unsigned char *sequences[] = {(unsigned char *)&header};
     AadMemoryStruct memory = {.updateMode = (int)mode, .numSlots = 2};
-    unsigned endCalls = 0;
+    unsigned int endCalls = 0;
+
     memory.sequenceSlots[0] = &controller;
     memory.sequenceSlots[1] = &selected;
     memory.dynamicSequenceAddressTbl[0] = sequences;
@@ -159,7 +168,7 @@ static void check_sequence(unsigned mode)
 
 int main(void)
 {
-    for (unsigned mode = 0; mode < sizeof(updateRates) / sizeof(updateRates[0]); mode++)
+    for (unsigned int mode = 0; mode < sizeof(updateRates) / sizeof(updateRates[0]); mode++)
     {
         check_slot_tempo(mode);
         check_tempo_commands(mode);

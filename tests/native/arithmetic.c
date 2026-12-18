@@ -1,6 +1,7 @@
-_Static_assert(sizeof(void *) == 4 && sizeof(long) == 4 && sizeof(int) == 4 && sizeof(short) == 2, "PSX game ABI");
-
 #include <assert.h>
+
+_Static_assert(sizeof(void *) == 4 && sizeof(long) == 4 && sizeof(int) == 4 && sizeof(short) == 2,
+               "PSX game ABI");
 
 long SOUL_CalcAccel(long delta, long vel, long magnitude);
 

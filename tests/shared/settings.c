@@ -1,10 +1,10 @@
-#include "settings.h"
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+#include "settings.h"
 
 static int file_contents(const char *path, char *buffer, size_t size)
 {
@@ -44,7 +44,9 @@ int main(void)
     }
 
     fputs("[Game]\nGameVersion=July14\nPCMovies=Yes\nParameters=--fixture\n"
-          "[Mods]\nOldFolder=Yes\n[Future]\nArea=must-not-override\nCustom=kept\n[EmptyFuture]\n; comment only\n",
+          "[Mods]\nOldFolder=Yes\n"
+          "[Future]\nArea=must-not-override\nCustom=kept\n"
+          "[EmptyFuture]\n; comment only\n",
           file);
     if (fclose(file) != 0)
     {

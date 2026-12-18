@@ -19,7 +19,7 @@
 #include "Game/STREAM.h"
 #include "Overlays/skinbos/skinbos.h"
 
-void SKINBOS_Collide(Instance *, GameTracker *);
+void SKINBOS_Collide(Instance *instance, GameTracker *gameTracker);
 
 enum
 {
@@ -32,10 +32,15 @@ enum
     MasherOuter
 };
 
-static const Position markers[] = {[GateZeroCenter] = {100, 10, 25}, [GateZeroForward] = {200, 10, 25},
-                                   [GateOneCenter] = {2000, 30, 50}, [GateOneForward] = {1900, 30, 50},
-                                   [MasherCenter] = {4000, 0, 0},    [MasherInner] = {4100, 0, 0},
-                                   [MasherOuter] = {4200, 0, 0}};
+static const Position markers[] = {
+    [GateZeroCenter] = {100, 10, 25},
+    [GateZeroForward] = {200, 10, 25},
+    [GateOneCenter] = {2000, 30, 50},
+    [GateOneForward] = {1900, 30, 50},
+    [MasherCenter] = {4000, 0, 0},
+    [MasherInner] = {4100, 0, 0},
+    [MasherOuter] = {4200, 0, 0},
+};
 
 static SkinbosAttributes tune = {.max_allowed_damage = 2,
                                  .max_fadeout = 3072,
@@ -51,22 +56,32 @@ static SkinbosAttributes tune = {.max_allowed_damage = 2,
                                  .masher_radius_marker_inner = MasherInner,
                                  .masher_radius_marker_outer = MasherOuter};
 
-static char auxAnims[16], anims[16];
+static char auxAnims[16];
+static char anims[16];
 static MonsterAttributes attributes = {.tunData = &tune, .auxAnimList = auxAnims};
 static MonsterCombatAttributes combat = {.combatRange = 200};
 static MonsterSubAttributes sub = {.combatAttributes = &combat, .animList = anims};
 static MonsterAnim walk = {.distance = 80};
-static Object gateObject = {.name = "SkGaTe__"}, otherObject = {.name = "stone___"};
-static Instance gate = {.object = &gateObject}, stone = {.object = &otherObject};
+static Object gateObject = {.name = "SkGaTe__"};
+static Object otherObject = {.name = "stone___"};
+static Instance gate = {.object = &gateObject};
+static Instance stone = {.object = &otherObject};
 static Instance target = {.position = {10000, 0, 0}};
 static MonsterIR enemy = {.instance = &target, .distance = 10000};
-static struct
+typedef struct PhaseObservations
 {
     unsigned long time;
-    unsigned transitionsOut, transitionsIn, fxStarted, fxEnded, moved, transformed;
-    unsigned hitMessage;
+    unsigned int transitionsOut;
+    unsigned int transitionsIn;
+    unsigned int fxStarted;
+    unsigned int fxEnded;
+    unsigned int moved;
+    unsigned int transformed;
+    unsigned int hitMessage;
     int marker;
-} observed;
+} PhaseObservations;
+
+static PhaseObservations observed;
 static Instance boss;
 static MonsterVars vars;
 static SkinbosVars phase;
@@ -82,7 +97,7 @@ static StreamUnit unit;
 
 static void reset(int hits)
 {
-    observed = (typeof(observed)){.time = 1000};
+    observed = (PhaseObservations){.time = 1000};
     phase = (SkinbosVars){.num_hits = hits};
     vars = (MonsterVars){.extraVars = &phase, .subAttr = &sub, .enemy = &enemy, .mvFlags = 0x20000};
     collision = (CollideInfo){.type0 = 1, .type1 = 5, .prim0 = &sphere, .inst1 = &gate, .offset = {3, 4, 0}};
@@ -379,9 +394,12 @@ static int cross_gate(int gateIndex, const char *outward, const char *inward)
 {
     int center = gateIndex == 0 ? GateZeroCenter : GateOneCenter;
     int forward = gateIndex == 0 ? GateZeroForward : GateOneForward;
-    unsigned starts = observed.fxStarted, ends = observed.fxEnded;
-    unsigned hits = observed.hitMessage, outAnims = observed.transitionsOut;
-    unsigned moves = observed.moved;
+    unsigned int starts = observed.fxStarted;
+    unsigned int ends = observed.fxEnded;
+    unsigned int hits = observed.hitMessage;
+    unsigned int outAnims = observed.transitionsOut;
+    unsigned int moves = observed.moved;
+
     boss.position = markers[center];
     boss.rotation.z = MATH3D_AngleFromPosToPos(&boss.position, &target.position);
     collision.inst1 = &gate;
@@ -402,7 +420,7 @@ static int cross_gate(int gateIndex, const char *outward, const char *inward)
 
     // While phased, gate contact latches overlap without moving the boss.
     Position atGate = boss.position;
-    unsigned transforms = observed.transformed;
+    unsigned int transforms = observed.transformed;
     SKINBOS_Collide(&boss, &gameTrackerX);
     assert(vars.auxFlags & 4);
     assert(boss.position.x == atGate.x && boss.position.y == atGate.y && boss.position.z == atGate.z);
@@ -413,7 +431,7 @@ static int cross_gate(int gateIndex, const char *outward, const char *inward)
 
     // One tick before the deadline, clear terrain still cannot trigger phase-in.
     observed.time = phase.phase_hit_timer - 1;
-    unsigned idle = observed.transitionsIn;
+    unsigned int idle = observed.transitionsIn;
     SKINBOS_Pursue(&boss);
     assert(phase.anim_state == 0 && observed.transitionsIn == idle);
     observed.time++;
@@ -464,7 +482,7 @@ static void collision_controls(void)
     assert(phase.normal.x == 4096 && phase.normal.y == 0 && phase.normal.z == 0);
     phase.phase_level = 7;
     phase.anim_state = 0;
-    unsigned transforms = observed.transformed;
+    unsigned int transforms = observed.transformed;
     SKINBOS_Collide(&boss, &gameTrackerX);
     assert((vars.auxFlags & 4) && observed.transformed == transforms);
     vars.auxFlags &= ~4;
@@ -481,12 +499,16 @@ int main(void)
     // a higher hit count to exercise the original fallback threshold.
     static const struct
     {
-        const char *outward, *inward;
+        const char *outward;
+        const char *inward;
     } trace[] = {
         {"012223344567", "776543210"},
         {"0122122334567", "7665432121110"},
-        {"0122122334556655555545566555554322222232221232222212223343344334455666555567", "767766666656666544321110"},
-        {"0111011223445544444434444333332100000010000121111101112232233223344555444456667", "766666656666544321110"}};
+        {"0122122334556655555545566555554322222232221232222212223343344334455666555567",
+         "767766666656666544321110"},
+        {"0111011223445544444434444333332100000010000121111101112232233223344555444456667",
+         "766666656666544321110"},
+    };
 
     collision_controls();
     int failures = 0;

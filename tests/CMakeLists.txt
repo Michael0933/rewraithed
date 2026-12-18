@@ -11,6 +11,7 @@ endif()
 
 function(port_test name source)
     add_executable(test_${name} "${source}" ${ARGN})
+    set_property(TARGET test_${name} PROPERTY C_STANDARD 11)
     target_compile_options(test_${name} PRIVATE -UNDEBUG)
     target_include_directories(test_${name} PRIVATE "${PORT_DIR}/include")
     target_link_libraries(test_${name} PRIVATE settings)
