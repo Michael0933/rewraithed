@@ -57,7 +57,7 @@ set(HASM_EXTERNS
 )
 
 # Terrain uses one dynamic light per BSP leaf. Check the Fire Reaver
-# projectile alongside the native light before drawing the leaf's faces.
+# flight and ember lights alongside the native light in scratchpad.
 set(_hasm1 "${SOULRE_DIR}/src/Game/HASM_1.s")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_hasm1}")
 file(READ "${_hasm1}" _hasm1_text)
@@ -68,8 +68,7 @@ set(_terrain_light_anchor "  .L8002711C:\n${_terrain_light_draw}")
 set(_terrain_light_hook [=[    addu       $a0, $v1, $zero
     addu       $a1, $s2, $zero
     jal        port_qol_projectile_terrain_light
-    addiu      $a2, $s5, 0x18
-    sw         $v0, 0x18($s5)]=])
+    addiu      $a2, $s5, 0x18]=])
 string(FIND "${_hasm1_text}" "${_terrain_light_anchor}" _terrain_light_pos)
 if(_terrain_light_pos EQUAL -1)
     message(FATAL_ERROR "Could not locate the terrain light hook in HASM_1.s")

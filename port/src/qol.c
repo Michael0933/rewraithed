@@ -465,6 +465,7 @@ void port_qol_clear_projectile_light(Instance *instance)
 {
     LightInstance *light = &port_qol_projectile_lights[PROJECTILE_LIGHT];
 
+    /* Only a pool reset invalidates sprites already emitted by a shot. */
     if (instance == NULL)
     {
         fire_ember = NULL;
@@ -515,31 +516,27 @@ void port_qol_fire_projectile_light(Instance *instance)
 
 static void process_fire_ember(FX_PRIM *prim, FXTracker *tracker);
 
-static long fire_ember_light_strength(const FX_PRIM *prim)
+static int live_fire_ember(const FX_PRIM *prim)
 {
     /* FX_Die marks dead sprites and FX_GetPrim clears the callback on reuse. */
-    if ((prim == NULL) || (prim->process != process_fire_ember) ||
-        (prim->flags & 0x10) || (prim->timeToLive <= 0))
-    {
-        return 0;
-    }
-
-    return 4096 - prim->fadeValue[0];
+    return (prim != NULL) && (prim->process == process_fire_ember) &&
+           !(prim->flags & 0x10) && (prim->timeToLive > 0) && (prim->fadeValue[0] < 4096);
 }
 
 static void update_fire_ember_light(FX_PRIM *prim)
 {
     LightInstance *li = &port_qol_projectile_lights[EMBER_LIGHT];
-    long strength = fire_ember_light_strength(prim);
+    long strength;
 
-    /* Let the current ember finish fading before another ember takes its light. */
-    if (!port_settings.fireReaverLight || (strength <= 0) ||
-        ((prim != fire_ember) && (fire_ember_light_strength(fire_ember) > 0)))
+    /* A waiting sprite can take over on its next native FX tick. */
+    if (!port_settings.fireReaverLight || !live_fire_ember(prim) ||
+        ((prim != fire_ember) && live_fire_ember(fire_ember)))
     {
         return;
     }
 
     fire_ember = prim;
+    strength = 4096 - prim->fadeValue[0];
     PHYSOB_SetLightTable(&fire_projectile_light, li, (short)strength);
     li->r = (li->r * strength) >> 12;
     li->g = (li->g * strength) >> 12;
@@ -552,13 +549,12 @@ static void process_fire_ember(FX_PRIM *prim, FXTracker *tracker)
     update_fire_ember_light(prim);
 }
 
-static void track_fire_ember(FX_PRIM *prim, Instance *instance, FXParticle *emitter, FXTracker *tracker)
+static void start_fire_ember(FX_PRIM *prim, Instance *instance, FXParticle *emitter, FXTracker *tracker)
 {
     (void)instance;
     (void)emitter;
     (void)tracker;
 
-    prim->process = process_fire_ember;
     update_fire_ember_light(prim);
 }
 
@@ -569,7 +565,9 @@ void port_qol_bind_fire_ember(Instance *instance, int num, FXParticle *emitter)
     if (port_settings.fireReaverLight && (num == FIRE_REAVER_EMBER_PARTICLE) &&
         is_fire_reaver_projectile(instance) && (data->Mode & PROJECTILE_END_MODE))
     {
-        emitter->fxprim_modify_process = track_fire_ember;
+        /* FX_ContinueParticle installs the process before the birth callback. */
+        emitter->fxprim_process = process_fire_ember;
+        emitter->fxprim_modify_process = start_fire_ember;
     }
 }
 
@@ -580,7 +578,7 @@ int port_qol_light_position(const LightInstance *light, const Instance *receiver
 
     if (light == &port_qol_projectile_lights[EMBER_LIGHT])
     {
-        if (!port_settings.fireReaverLight || (fire_ember_light_strength(fire_ember) <= 0))
+        if (!port_settings.fireReaverLight || !live_fire_ember(fire_ember))
         {
             return 0;
         }
