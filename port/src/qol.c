@@ -16,6 +16,8 @@
 #include "Game/REAVER.h"
 #include "Game/STREAM.h"
 
+#include <limits.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -416,40 +418,29 @@ static LightTableEntry fire_reaver_table[] =
 static PhysObLight fire_reaver_light = { ARRAY_COUNT(fire_reaver_table), REAVER_BLADE_SEGMENT, FIRE_REAVER_LIGHT_SPEED, fire_reaver_table };
 static PhysObLight fire_projectile_light = { ARRAY_COUNT(fire_reaver_table), 0, FIRE_REAVER_LIGHT_SPEED, fire_reaver_table };
 enum { PROJECTILE_LIGHT, EMBER_LIGHT, PROJECTILE_LIGHT_COUNT };
-LightInstance port_qol_projectile_lights[PROJECTILE_LIGHT_COUNT];
-int port_qol_projectile_lights_suppressed;
+static LightInstance projectile_lights[PROJECTILE_LIGHT_COUNT];
 static FX_PRIM *fire_ember;
 
-void port_qol_reaver_light_end(Instance *instance)
-{
-    PHYSOB_EndLighting(instance, &fire_reaver_light);
-}
-
+/* Called after _SoulReaverAnimate, which hides a blade that is off or scaled
+ * to nothing (flag 0x800). Hidden instances are still processed. */
 void port_qol_reaver_light(Instance *instance)
 {
     const ReaverData *data = instance->extraData;
     LightInstance *li = &gameTrackerX.gameData.asmData.lightInstances[0];
     long amplitude;
 
-    if (li->lightInstance != NULL && li->lightInstance != instance)
+    /* Torches keep the native light. */
+    if (!port_settings.fireReaverLight || ((li->lightInstance != NULL) && (li->lightInstance != instance)))
     {
         return;
     }
 
-    if (!port_settings.fireReaverLight ||
-        !data || data->CurrentReaver != FIRE_REAVER_ELEMENT || !data->ReaverOn ||
-        !data->ReaverPickedUp || !instance->LinkParent ||
-        (instance->flags & 0x800) || !instance->matrix ||
-        data->ReaverSize <= 0 || data->ReaverScale <= 0 ||
-        instance->object->modelList[instance->currentModel]->numSegments <= REAVER_BLADE_SEGMENT)
-    {
-        port_qol_reaver_light_end(instance);
-        return;
-    }
     amplitude = ((long)data->ReaverSize * data->ReaverScale) >> 12;
-    if (amplitude <= 0)
+    if ((amplitude <= 0) || (data->CurrentReaver != FIRE_REAVER_ELEMENT) || !data->ReaverPickedUp ||
+        (instance->LinkParent == NULL) || (instance->flags & 0x800) || (instance->matrix == NULL) ||
+        (instance->object->modelList[instance->currentModel]->numSegments <= REAVER_BLADE_SEGMENT))
     {
-        port_qol_reaver_light_end(instance);
+        PHYSOB_EndLighting(instance, &fire_reaver_light);
         return;
     }
     if (amplitude > 4096)
@@ -463,7 +454,7 @@ void port_qol_reaver_light(Instance *instance)
 
 void port_qol_clear_projectile_light(Instance *instance)
 {
-    LightInstance *light = &port_qol_projectile_lights[PROJECTILE_LIGHT];
+    LightInstance *light = &projectile_lights[PROJECTILE_LIGHT];
 
     /* Only a pool reset invalidates sprites already emitted by a shot. */
     if (instance == NULL)
@@ -489,7 +480,7 @@ static int is_fire_reaver_projectile(const Instance *instance)
 void port_qol_fire_projectile_light(Instance *instance)
 {
     const PhysObData *data = instance->extraData;
-    LightInstance *li = &port_qol_projectile_lights[PROJECTILE_LIGHT];
+    LightInstance *li = &projectile_lights[PROJECTILE_LIGHT];
 
     if (!is_fire_reaver_projectile(instance))
     {
@@ -525,7 +516,7 @@ static int live_fire_ember(const FX_PRIM *prim)
 
 static void update_fire_ember_light(const FX_PRIM *prim)
 {
-    LightInstance *li = &port_qol_projectile_lights[EMBER_LIGHT];
+    LightInstance *li = &projectile_lights[EMBER_LIGHT];
     long strength = 4096 - prim->fadeValue[0];
 
     PHYSOB_SetLightTable(&fire_projectile_light, li, (short)strength);
@@ -567,14 +558,14 @@ void port_qol_bind_fire_ember(Instance *instance, int num, FXParticle *emitter)
     }
 }
 
-int port_qol_light_position(const LightInstance *light, const Instance *receiver, Vector *position)
+static int light_position(const LightInstance *light, const Instance *receiver, Vector *position)
 {
     const Instance *owner = light->lightInstance;
     const MATRIX *matrix;
 
-    if (light == &port_qol_projectile_lights[EMBER_LIGHT])
+    if (light == &projectile_lights[EMBER_LIGHT])
     {
-        if (!port_settings.fireReaverLight || !live_fire_ember(fire_ember))
+        if (!live_fire_ember(fire_ember))
         {
             return 0;
         }
@@ -597,6 +588,56 @@ int port_qol_light_position(const LightInstance *light, const Instance *receiver
     return 1;
 }
 
+/* The game measures light distance along the longest axis. */
+static long light_distance(const Vector *a, const Vector *b)
+{
+    long x = labs(a->x - b->x);
+    long y = labs(a->y - b->y);
+    long z = labs(a->z - b->z);
+    long distance = (x > y) ? x : y;
+
+    return (z > distance) ? z : distance;
+}
+
+/* Returns a projectile or ember light nearer than "distance", or "light".
+ * "position" is only written along with a new light. */
+static LightInstance *nearest_light(const Instance *receiver, const Vector *center, long margin,
+                                    LightInstance *light, long *distance, Vector *position)
+{
+    int i;
+
+    for (i = 0; i < PROJECTILE_LIGHT_COUNT; i++)
+    {
+        LightInstance *candidate = &projectile_lights[i];
+        Vector origin;
+        long d;
+
+        if (!light_position(candidate, receiver, &origin))
+        {
+            continue;
+        }
+
+        d = light_distance(&origin, center);
+        if ((d < candidate->radius + margin) && (d < *distance))
+        {
+            light = candidate;
+            *distance = d;
+            *position = origin;
+        }
+    }
+
+    return light;
+}
+
+/* Objects: called after the game's own search (LIGHT3D.c). */
+LightInstance *port_qol_nearest_light(Instance *instance, LightInstance *light, long *distance)
+{
+    Vector center = { instance->position.x, instance->position.y, instance->position.z };
+    Vector position;
+
+    return nearest_light(instance, &center, 0, light, distance, &position);
+}
+
 /* DRAW_DisplayPolytopeList_S passes the light and its BSP-local position
  * to the face renderer in scratchpad words 0x18 through 0x24. */
 typedef struct
@@ -605,48 +646,38 @@ typedef struct
     Vector position;
 } TerrainLight;
 
-static long terrain_light_distance(const Position *center, const Vector *position)
-{
-    long x = labs(position->x - center->x);
-    long y = labs(position->y - center->y);
-    long z = labs(position->z - center->z);
-    long distance = (x > y) ? x : y;
-
-    return (z > distance) ? z : distance;
-}
-
 LightInstance *port_qol_projectile_terrain_light(const BSPLeaf *leaf, const Position *offset, TerrainLight *terrain_light)
 {
-    const Position *center = &leaf->sphere.position;
-    int i;
+    /* The renderer is always given its tree's globalOffset (GAMELOOP.c). */
+    const BSPTree *bsp = (const BSPTree *)((const char *)offset - offsetof(BSPTree, globalOffset));
+    const Position *local = &leaf->sphere.position;
+    Vector center = { local->x, local->y, local->z };
+    Vector position;
+    LightInstance *light;
+    long distance = LONG_MAX;
 
-    if (!port_settings.fireReaverLight || port_qol_projectile_lights_suppressed)
+    /* This flag also turns off the game's light for the tree. */
+    if (bsp->flags & 0x40)
     {
         return terrain_light->light;
     }
 
-    for (i = 0; i < PROJECTILE_LIGHT_COUNT; i++)
+    if (terrain_light->light != NULL)
     {
-        LightInstance *light = &port_qol_projectile_lights[i];
-        Vector position;
-        long distance;
-
-        if (!port_qol_light_position(light, NULL, &position))
-        {
-            continue;
-        }
-
-        position.x -= offset->x;
-        position.y -= offset->y;
-        position.z -= offset->z;
-        distance = terrain_light_distance(center, &position);
-        if ((distance < light->radius + leaf->sphere.radius) &&
-            ((terrain_light->light == NULL) || (distance < terrain_light_distance(center, &terrain_light->position))))
-        {
-            terrain_light->light = light;
-            terrain_light->position = position;
-        }
+        distance = light_distance(&terrain_light->position, &center);
     }
 
-    return terrain_light->light;
+    center.x += offset->x;
+    center.y += offset->y;
+    center.z += offset->z;
+    light = nearest_light(NULL, &center, leaf->sphere.radius, terrain_light->light, &distance, &position);
+    if (light != terrain_light->light)
+    {
+        terrain_light->light = light;
+        terrain_light->position.x = position.x - offset->x;
+        terrain_light->position.y = position.y - offset->y;
+        terrain_light->position.z = position.z - offset->z;
+    }
+
+    return light;
 }

@@ -1213,26 +1213,17 @@ psycross_fixup(PsyX_main.cpp
 # already clears any light owned by the instance in INSTANCE_ReallyRemoveInstance.
 game_fixup(Game/REAVER.c
     FIND    "static short FireReaverFlag;\n"
-    REPLACE "void port_qol_reaver_light(Instance *instance);\nvoid port_qol_reaver_light_end(Instance *instance);\n\nstatic short FireReaverFlag;\n")
+    REPLACE "void port_qol_reaver_light(Instance *instance);\n\nstatic short FireReaverFlag;\n")
 game_fixup(Game/REAVER.c
     FIND    "    _SoulReaverAnimate(instance);"
     REPLACE "    _SoulReaverAnimate(instance);\n    port_qol_reaver_light(instance);")
-game_fixup(Game/REAVER.c
-    FIND    "    case 0x800101:\n        reaverData->ReaverOn = 0;"
-    REPLACE "    case 0x800101:\n        port_qol_reaver_light_end(instance);\n        reaverData->ReaverOn = 0;")
-game_fixup(Game/REAVER.c
-    FIND    "            FireReaverFlag = 0;\n        }\n\n        SoulReaverImbue"
-    REPLACE "            FireReaverFlag = 0;\n            port_qol_reaver_light_end(instance);\n        }\n\n        SoulReaverImbue")
 
 # Update the separate projectile light after the physical object update.
 game_fixup(Game/PHYSOBS.c
     FIND    "            PhysicsMove(instance, &instance->position, gameTracker->timeMult);\n        }\n    }"
     REPLACE "            PhysicsMove(instance, &instance->position, gameTracker->timeMult);\n        }\n    }\n\n    {\n        extern void port_qol_fire_projectile_light(Instance *instance);\n\n        port_qol_fire_projectile_light(instance);\n    }")
 
-# Release the projectile light on impact, instance removal, or pool reset.
-game_fixup(Game/PHYSOBS.c
-    FIND    "    COLLIDE_SegmentCollisionOff(instance, 0);"
-    REPLACE "    COLLIDE_SegmentCollisionOff(instance, 0);\n\n    {\n        extern void port_qol_clear_projectile_light(Instance *instance);\n\n        port_qol_clear_projectile_light(instance);\n    }")
+# Release the projectile light on instance removal or pool reset.
 game_fixup(Game/INSTANCE.c
     FIND    "    EVENT_RemoveInstanceFromInstanceList(instance);"
     REPLACE "    extern void port_qol_clear_projectile_light(Instance *instance);\n\n    port_qol_clear_projectile_light(instance);\n    EVENT_RemoveInstanceFromInstanceList(instance);")
@@ -1245,35 +1236,7 @@ game_fixup(Game/FX.c
     FIND    "            currentParticle->fxprim_process = FX_AttachedParticlePrimProcess;\n        }"
     REPLACE "            currentParticle->fxprim_process = FX_AttachedParticlePrimProcess;\n        }\n\n        {\n            extern void port_qol_bind_fire_ember(Instance *instance, int num, FXParticle *emitter);\n\n            port_qol_bind_fire_ember(instance, num, currentParticle);\n        }")
 
-# Include the two Fire Reaver lights in the original nearest-light loop.
+# Let a nearer projectile or ember light replace the game's nearest light.
 game_fixup(Game/LIGHT3D.c
-    FIND    "    tli = (LightInstance*)&gameTrackerX.gameData.asmData.lightInstances;\n        \n    for (i = 0; i < 1; i++, tli++) \n    {\n        Instance *inst; \n        \n        inst = tli->lightInstance;\n        \n        if (((inst != NULL) && (inst != instance)) && (inst->matrix != NULL))\n        {\n            short tdist; \n            Position pos; \n            MATRIX *mat; \n                \n            mat = &inst->matrix[tli->segment];\n            \n            pos.x = (short)(mat->t[0] - instance->position.x);\n            pos.y = (short)(mat->t[1] - instance->position.y);\n            pos.z = (short)(mat->t[2] - instance->position.z);"
-    REPLACE [=[    extern LightInstance port_qol_projectile_lights[2];
-    extern int port_qol_light_position(const LightInstance *light, const Instance *receiver, Vector *position);
-
-    for (i = 0; i < 1 + ARRAY_COUNT(port_qol_projectile_lights); i++)
-    {
-        Vector origin;
-
-        tli = (i == 0) ? &gameTrackerX.gameData.asmData.lightInstances[0]
-                       : &port_qol_projectile_lights[i - 1];
-
-        if (port_qol_light_position(tli, instance, &origin))
-        {
-            short tdist;
-            Position pos;
-
-            pos.x = (short)(origin.x - instance->position.x);
-            pos.y = (short)(origin.y - instance->position.y);
-            pos.z = (short)(origin.z - instance->position.z);]=])
-
-# Respect the BSP tree's dynamic-lighting flag for the projectile and ember.
-game_fixup(Game/GAMELOOP.c
-    FIND    "            saveLightInstance = NULL;\n"
-    REPLACE "            extern int port_qol_projectile_lights_suppressed;\n\n            saveLightInstance = NULL;\n")
-game_fixup(Game/GAMELOOP.c
-    FIND    "                gameTrackerX.gameData.asmData.lightInstances[0].lightInstance = NULL;\n"
-    REPLACE "                gameTrackerX.gameData.asmData.lightInstances[0].lightInstance = NULL;\n                port_qol_projectile_lights_suppressed = 1;\n")
-game_fixup(Game/GAMELOOP.c
-    FIND    "                gameTrackerX.gameData.asmData.lightInstances[0].lightInstance = saveLightInstance;\n"
-    REPLACE "                gameTrackerX.gameData.asmData.lightInstances[0].lightInstance = saveLightInstance;\n                port_qol_projectile_lights_suppressed = 0;\n")
+    FIND    "    if (li != NULL)\n    {\n        dist = li->radius - dist;"
+    REPLACE "    {\n        extern LightInstance *port_qol_nearest_light(Instance *instance, LightInstance *light, long *distance);\n\n        li = port_qol_nearest_light(instance, li, &dist);\n    }\n\n    if (li != NULL)\n    {\n        dist = li->radius - dist;")
