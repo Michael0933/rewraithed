@@ -523,20 +523,11 @@ static int live_fire_ember(const FX_PRIM *prim)
            !(prim->flags & 0x10) && (prim->timeToLive > 0) && (prim->fadeValue[0] < 4096);
 }
 
-static void update_fire_ember_light(FX_PRIM *prim)
+static void update_fire_ember_light(const FX_PRIM *prim)
 {
     LightInstance *li = &port_qol_projectile_lights[EMBER_LIGHT];
-    long strength;
+    long strength = 4096 - prim->fadeValue[0];
 
-    /* A waiting sprite can take over on its next native FX tick. */
-    if (!port_settings.fireReaverLight || !live_fire_ember(prim) ||
-        ((prim != fire_ember) && live_fire_ember(fire_ember)))
-    {
-        return;
-    }
-
-    fire_ember = prim;
-    strength = 4096 - prim->fadeValue[0];
     PHYSOB_SetLightTable(&fire_projectile_light, li, (short)strength);
     li->r = (li->r * strength) >> 12;
     li->g = (li->g * strength) >> 12;
@@ -546,7 +537,10 @@ static void update_fire_ember_light(FX_PRIM *prim)
 static void process_fire_ember(FX_PRIM *prim, FXTracker *tracker)
 {
     FX_StandardFXPrimProcess(prim, tracker);
-    update_fire_ember_light(prim);
+    if (prim == fire_ember)
+    {
+        update_fire_ember_light(prim);
+    }
 }
 
 static void start_fire_ember(FX_PRIM *prim, Instance *instance, FXParticle *emitter, FXTracker *tracker)
@@ -555,6 +549,8 @@ static void start_fire_ember(FX_PRIM *prim, Instance *instance, FXParticle *emit
     (void)emitter;
     (void)tracker;
 
+    /* The newest ember takes the light, so an impact fades only once. */
+    fire_ember = prim;
     update_fire_ember_light(prim);
 }
 
