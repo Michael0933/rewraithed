@@ -56,8 +56,8 @@ set(HASM_EXTERNS
     port_qol_projectile_terrain_light:3
 )
 
-# The stock routine has already selected the native light at this point.
-# Give the projectile a chance to light this leaf before drawing its faces.
+# Terrain uses one dynamic light per BSP leaf. Check the Fire Reaver
+# projectile alongside the native light before drawing the leaf's faces.
 set(_hasm1 "${SOULRE_DIR}/src/Game/HASM_1.s")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_hasm1}")
 file(READ "${_hasm1}" _hasm1_text)
