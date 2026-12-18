@@ -11,6 +11,7 @@
  * them (MONAPI.c). Called at the start of MON_ProcessIntro (fixup).
  */
 #include "common.h"
+#include "Game/PHYSOBS.h"
 #include "Game/STREAM.h"
 
 #include <stdio.h>
@@ -19,6 +20,7 @@
 #include "settings.h"
 
 int port_earlier_areas_on(void);   /* port/src/mod_files.c */
+void PHYSOB_EndLighting(Instance *instance, PhysObLight *pLight);
 
 static const char *const port_puzzle_units[] = { "cathy13", "cathy59", "cathy60" };
 
@@ -389,4 +391,56 @@ void port_qol_frame(void)
             }
         }
     }
+}
+
+/* Warm flicker through the native physical-object light table. FX uses
+ * Reaver segment 1 as the origin of the procedural blade and winding. */
+enum { REAVER_BLADE_SEGMENT = 1 };
+static LightTableEntry fire_reaver_table[] = {
+    { 192, 96, 24, 900 },
+    { 224, 112, 32, 1000 },
+    { 200, 100, 24, 940 },
+    { 176, 80, 16, 840 },
+};
+static PhysObLight fire_reaver_light = { 4, REAVER_BLADE_SEGMENT, 1024, fire_reaver_table };
+
+void port_qol_reaver_light_end(Instance *instance)
+{
+    PHYSOB_EndLighting(instance, &fire_reaver_light);
+}
+
+void port_qol_reaver_light(Instance *instance)
+{
+    const ReaverData *data = instance->extraData;
+    LightInstance *li = &gameTrackerX.gameData.asmData.lightInstances[0];
+    long amplitude;
+
+    if (li->lightInstance != NULL && li->lightInstance != instance)
+    {
+        return;
+    }
+
+    if (!port_settings.fireReaverLight ||
+        !data || data->CurrentReaver != 6 || !data->ReaverOn ||
+        !data->ReaverPickedUp || !instance->LinkParent ||
+        (instance->flags & 0x800) || !instance->matrix ||
+        data->ReaverSize <= 0 || data->ReaverScale <= 0 ||
+        instance->object->modelList[instance->currentModel]->numSegments <= REAVER_BLADE_SEGMENT)
+    {
+        port_qol_reaver_light_end(instance);
+        return;
+    }
+    amplitude = ((long)data->ReaverSize * data->ReaverScale) >> 12;
+    if (amplitude <= 0)
+    {
+        port_qol_reaver_light_end(instance);
+        return;
+    }
+    if (amplitude > 4096)
+    {
+        amplitude = 4096;
+    }
+
+    li->lightInstance = instance;
+    PHYSOB_SetLightTable(&fire_reaver_light, li, (short)amplitude);
 }

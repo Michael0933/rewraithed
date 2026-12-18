@@ -13,10 +13,10 @@
 #define QOLS_SHOW_ABBEY 0
 
 /* the dialog's rows of options, and the height of each */
-#define QOLS_ROWS       (2 + QOLS_SHOW_ABBEY)
+#define QOLS_ROWS       (3 + QOLS_SHOW_ABBEY)
 #define QOLS_ROW_HEIGHT 32
 
-enum { ID_CHARGERS_YES = 500, ID_CHARGERS_NO, ID_NOREGEN_YES, ID_NOREGEN_NO, ID_ABBEY_YES, ID_ABBEY_NO, ID_OK = 560, ID_CANCEL };
+enum { ID_CHARGERS_YES = 500, ID_CHARGERS_NO, ID_NOREGEN_YES, ID_NOREGEN_NO, ID_ABBEY_YES, ID_ABBEY_NO, ID_FIRELIGHT_YES, ID_FIRELIGHT_NO, ID_OK = 560, ID_CANCEL };
 
 typedef struct
 {
@@ -27,6 +27,8 @@ typedef struct
     HWND abbeyNo;
     HWND noRegenYes;
     HWND noRegenNo;
+    HWND fireLightYes;
+    HWND fireLightNo;
     int done;               /* 1 OK, -1 cancel */
 } QolsState;
 
@@ -41,6 +43,8 @@ static void show_all(void)
         SendMessageW(qs->abbeyYes, BM_SETCHECK, qs->work.abbeyJumps ? BST_CHECKED : BST_UNCHECKED, 0);
         SendMessageW(qs->abbeyNo, BM_SETCHECK, qs->work.abbeyJumps ? BST_UNCHECKED : BST_CHECKED, 0);
     }
+    SendMessageW(qs->fireLightYes, BM_SETCHECK, qs->work.fireReaverLight ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(qs->fireLightNo, BM_SETCHECK, qs->work.fireReaverLight ? BST_UNCHECKED : BST_CHECKED, 0);
     SendMessageW(qs->noRegenYes, BM_SETCHECK, qs->work.noPuzzleRespawn ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(qs->noRegenNo, BM_SETCHECK, qs->work.noPuzzleRespawn ? BST_UNCHECKED : BST_CHECKED, 0);
 }
@@ -66,6 +70,11 @@ static LRESULT CALLBACK qols_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         else if ((id == ID_NOREGEN_YES) || (id == ID_NOREGEN_NO))
         {
             qs->work.noPuzzleRespawn = (id == ID_NOREGEN_YES);
+            show_all();
+        }
+        else if ((id == ID_FIRELIGHT_YES) || (id == ID_FIRELIGHT_NO))
+        {
+            qs->work.fireReaverLight = (id == ID_FIRELIGHT_YES);
             show_all();
         }
         else if (id == ID_OK)
@@ -163,6 +172,8 @@ int qols_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
 #endif
             { L"Disable respawning enemies in block puzzles",
               L"The Zephonim of the block puzzle rooms stay dead once killed.", ID_NOREGEN_YES },
+            { L"Enable Fire Reaver dynamic lighting",
+              L"The Fire Reaver illuminates nearby objects using the original torch lighting system.", ID_FIRELIGHT_YES },
         };
         int row;
 
@@ -199,6 +210,11 @@ int qols_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
             {
                 state.abbeyYes = targets[1];
                 state.abbeyNo = targets[2];
+            }
+            else if (rows[row].yesId == ID_FIRELIGHT_YES)
+            {
+                state.fireLightYes = targets[1];
+                state.fireLightNo = targets[2];
             }
             else
             {
@@ -251,6 +267,7 @@ int qols_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
 
     if (state.done == 1)
     {
+        s->fireReaverLight = state.work.fireReaverLight;
         s->noPuzzleRespawn = state.work.noPuzzleRespawn;
         s->underChargers = state.work.underChargers;
         s->abbeyJumps = state.work.abbeyJumps;
