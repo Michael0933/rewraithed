@@ -895,14 +895,17 @@ static void add_uncut_fire_forge(void)
 }
 
 /* -uncut: huba16's EAGGOTS (3290, on its ledge; never in the unit's object
- * list, so it never appeared) becomes a health recharger, healthu 3297,
- * turned toward the room, and healthu joins the object list (a copy of it
- * at the file's end, the old one left as it is). Made from the disc. */
+ * list, so it never appeared) becomes a health recharger, healthu, turned
+ * toward the room, and healthu joins the object list (a copy of it at the
+ * file's end, the old one left as it is). Made from the disc. Its UniqueID
+ * is one no unit uses (lost_levels.c, NEW_UNIQUE_ID): scripts find
+ * instances by it in every loaded unit, and huba16's highest + 1, 3297, is
+ * the camera path of huba10's lever, which then found the recharger. */
 static const unsigned char huba16_healthu[0x4C] =
 {
     'h', 'e', 'a', 'l', 't', 'h', 'u', 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0,                         /* intronum */
-    0xE1, 0x0C, 0, 0,                   /* UniqueID 3297 */
+    0x35, 0x19, 0, 0,                   /* UniqueID 6453 */
     0, 0, 0, 0, 0x00, 0x02, 0, 0,       /* rotation z 512 */
     0xC0, 0x2D, 0xF1, 0xDE, 0xC0, 0x12, /* position 11712, -8463, 4800 */
     0xBD, 0x00,                         /* maxRad 189 */
@@ -945,7 +948,7 @@ static void add_uncut_huba16(void)
         {
             intro = it;
         }
-        else if (get32(it + 0x14) == 3297)
+        else if (get32(it + 0x14) == 6453)
         {
             intro = NULL;
             break;

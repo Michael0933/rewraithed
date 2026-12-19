@@ -25,7 +25,14 @@
 #include "lost_levels.h"
 
 #define INDEX_NAME      "index.txt"
-#define INDEX_VERSION   16      /* 2: the Undercity's warp gate room, 3: its pads, 6: the Water Forge (-uncut), 7: its unit ID, 8: objects drawing from their unit's textures, 9: the forge's script objects' unit, 10: its music and trigger, 11: aluka14's music part, 12: its trigger's ability bit, 13: Raziel's light there, 14: aluka47's music part, voice 395, 15: the forge's health recharger and portal, 16: in its object list */
+#define INDEX_VERSION   17      /* 2: the Undercity's warp gate room, 3: its pads, 6: the Water Forge (-uncut), 7: its unit ID, 8: objects drawing from their unit's textures, 9: the forge's script objects' unit, 10: its music and trigger, 11: aluka14's music part, 12: its trigger's ability bit, 13: Raziel's light there, 14: aluka47's music part, voice 395, 15: the forge's health recharger and portal, 16: in its object list, 17: new intros' UniqueIDs from NEW_UNIQUE_ID */
+
+/* UniqueIDs are the whole game's: a script finds an instance by it in every
+ * loaded unit, so an intro this conversion adds takes one no unit uses. The
+ * disc's go up to 6445, the prototypes' units' to 1433, and the instances
+ * born in play start at 8192 (GlobalSave->CurrentBirthID). 6450 on (mod_files.c's
+ * -uncut huba16 recharger has 6453). */
+#define NEW_UNIQUE_ID   6450    /* undrct23's far gate pad; the Water Forge's recharger and portal 6451, 6452 */
 
 const LostLevel lost_levels[LOST_LEVEL_COUNT] = {
     { "Undercity", "Main Chamber", "undrct1" },
@@ -2191,7 +2198,7 @@ static void fix_gate_pad(Unit *u)
     int count = (int)le32(t + 8);
     uint32_t list = le32(t + 12);
     uint32_t n = le32(u->data);
-    uint32_t moved, maxID = 0, r;
+    uint32_t moved, r;
     long newSize;
     unsigned char *d, *pad = NULL, *copy;
     int i;
@@ -2204,11 +2211,6 @@ static void fix_gate_pad(Unit *u)
     for (i = 0; i < count; i++)
     {
         unsigned char *intro = u->data + u->body + list + i * 0x4C;
-
-        if (le32(intro + 20) > maxID)
-        {
-            maxID = le32(intro + 20);
-        }
 
         /* position (x, y, z) at 32: the middle of the gate, y -6729 */
         if ((memcmp(intro, "warpg", 6) == 0) && ((short)(intro[34] | (intro[35] << 8)) == -6729))
@@ -2252,11 +2254,9 @@ static void fix_gate_pad(Unit *u)
     memcpy(copy, pad, 0x4C);
     copy[16] = 2;                                   /* intronum, as the disc's far pad's other */
     copy[17] = copy[18] = copy[19] = 0;
-    maxID++;
-    copy[20] = (unsigned char)maxID;                /* UniqueID */
-    copy[21] = (unsigned char)(maxID >> 8);
-    copy[22] = (unsigned char)(maxID >> 16);
-    copy[23] = (unsigned char)(maxID >> 24);
+    copy[20] = (unsigned char)NEW_UNIQUE_ID;        /* UniqueID */
+    copy[21] = (unsigned char)(NEW_UNIQUE_ID >> 8);
+    copy[22] = copy[23] = 0;
     copy[28] = (unsigned char)(short)-2048;         /* rotation z: turned round */
     copy[29] = (unsigned char)((unsigned short)(short)-2048 >> 8);
     copy[34] = (unsigned char)(short)-7357;         /* y: the far circle */
@@ -2593,7 +2593,7 @@ static int forge_objects(Unit *u, const unsigned char *a, long size, char *error
     int aCount = (int)le32(a + ab + at + 8);
     unsigned char *t = u->data + u->body + u->terrain;
     int count = (int)le32(t + 8), added = 0, i, k;
-    uint32_t list = le32(t + 12), n = le32(u->data), maxID = 0, r;
+    uint32_t list = le32(t + 12), n = le32(u->data), r;
     const unsigned char *found[2] = { NULL, NULL };
     long moved;
     unsigned char *d;
@@ -2623,11 +2623,6 @@ static int forge_objects(Unit *u, const unsigned char *a, long size, char *error
     {
         const unsigned char *intro = u->data + u->body + list + i * 0x4C;
 
-        if (le32(intro + 20) > maxID)
-        {
-            maxID = le32(intro + 20);
-        }
-
         for (k = 0; k < 2; k++)
         {
             if (strncmp((const char *)intro, names[k], 16) == 0)
@@ -2655,8 +2650,7 @@ static int forge_objects(Unit *u, const unsigned char *a, long size, char *error
         short z = (short)(found[k][36] | (found[k][37] << 8));
 
         memcpy(copy, found[k], 0x4C);
-        maxID++;
-        put32(copy + 20, maxID);                    /* UniqueID */
+        put32(copy + 20, NEW_UNIQUE_ID + 1 + k);    /* UniqueID */
         z = (short)(z + 80);
         copy[36] = (unsigned char)z;                /* position z */
         copy[37] = (unsigned char)((unsigned short)z >> 8);
