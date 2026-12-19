@@ -22,6 +22,13 @@ endfunction()
 port_test(settings shared/settings.c)
 port_test(memory native/memory.c "${PORT_DIR}/src/native/psx_memory_linux.c")
 
+if(TARGET launcher_qt)
+    add_executable(test_launcher launcher/launcher.cpp)
+    target_link_libraries(test_launcher PRIVATE launcher_qt)
+    add_test(NAME launcher COMMAND test_launcher)
+    set_tests_properties(launcher PROPERTIES TIMEOUT 30 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SDL_VIDEODRIVER=dummy")
+endif()
+
 # Recompile the selected game sources with a trap on unhandled zero divisors.
 function(game_regression name game_target source modules)
     get_target_property(game_sources ${game_target} SOURCES)

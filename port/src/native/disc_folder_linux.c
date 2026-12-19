@@ -36,7 +36,7 @@ void port_disc_folder(char *out, size_t size)
 #endif
 }
 
-int port_find_disc_in(const char *discDirectory, char *out, size_t size)
+static int find_disc_in(const char *discDirectory, char *out, size_t size)
 {
     static const char *const choices[] = {
         "Legacy of Kain - Soul Reaver (v1.1).cue",
@@ -102,5 +102,5 @@ int port_find_disc(char *out, size_t size)
 {
     char directory[1024];
     port_disc_folder(directory, sizeof(directory));
-    return port_find_disc_in(directory, out, size);
+    return find_disc_in(directory, out, size);
 }
