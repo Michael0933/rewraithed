@@ -987,6 +987,18 @@ game_fixup(Game/GAMELOOP.c
     FIND    "        if ((((controlCommand[1] & 0x60) == 0x60) && (!(controlCommand[0] & 0xF))) || port_debug_key_pressed())\n"
     REPLACE "        if (((((controlCommand[1] & 0x60) == 0x60) && (!(controlCommand[0] & 0xF))) || port_debug_key_pressed()) && (gameTrackerX.gameMode != 6) && (WARPGATE_IsWarpgateInUse() == 0) && !(((gameTrackerX.gameFlags & 0x10) != 0) && (theCamera.mode == 5)))\n")
 
+# 60 FPS: Constrict. Raziel's path is sampled on 30-per-second game ticks
+# (ProcessConstrict, gameFramePassed), and the sample that closes a circle
+# sets constrictFlag 0x20 until the next one. Each enemy in the circle then
+# steps its constrictAngle once per frame (UpdateEngagementList): at 1 the
+# red ribbon starts, at 2 the constrict ends and hits. At 60 FPS 0x20 lasts
+# two frames, so the ribbon was deleted the frame after it started, before
+# an effects tick gave it any faces: no ribbon and no closing flash. The
+# step now waits for a game tick, as at 30 FPS, where one passes every frame.
+game_fixup(Game/RAZIEL/SENSES.c
+    FIND    "        if ((Raziel.constrictFlag & 0x20))\n        {\n            VECTOR in;\n"
+    REPLACE "        if ((Raziel.constrictFlag & 0x20) && (gameTrackerX.gameFramePassed != 0))\n        {\n            VECTOR in;\n")
+
 # 60 FPS: an animation's root motion (how far it moves its instance) came
 # frame by frame from G2Anim_GetRootMotionOverInterval, which rounds down
 # each part of a key it covers. At 30 FPS a frame is a whole key; at 60
