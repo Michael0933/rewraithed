@@ -233,7 +233,8 @@ void lost_levels_folder(char *out, size_t size)
     snprintf(out, size, "%s\\lost", exe);
 }
 
-int lost_levels_ready(void)
+/* the version the Lost Levels were converted with, 0 if they weren't */
+static int lost_levels_version(void)
 {
     char path[MAX_PATH];
     char line[64];
@@ -256,7 +257,19 @@ int lost_levels_ready(void)
 
     fclose(f);
 
-    return version == INDEX_VERSION;
+    return version;
+}
+
+int lost_levels_ready(void)
+{
+    return lost_levels_version() == INDEX_VERSION;
+}
+
+int lost_levels_outdated(void)
+{
+    int version = lost_levels_version();
+
+    return (version != 0) && (version != INDEX_VERSION);
 }
 
 static int has_file(const char *folder, const char *name)
