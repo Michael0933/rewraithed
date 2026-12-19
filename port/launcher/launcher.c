@@ -487,9 +487,7 @@ static void build_ui(HWND hwnd)
 
         control(hwnd, L"BUTTON", L"Focus Game Window", BS_AUTOCHECKBOX | WS_TABSTOP, paramsX + 66, 498, 140, 22, ID_FOCUS);
         tooltip(hwnd, GetDlgItem(hwnd, ID_FOCUS),
-            L"In fullscreen, the game keeps the screen to itself: it pauses when another window takes the focus, "
-            L"and takes the sound device for itself, so other programs' sounds (chat notifications and the like) "
-            L"don't play over it.");
+            L"In fullscreen, the game keeps the screen to itself: it pauses when another window takes the focus.");
 
         lbl = label(hwnd, L"Parameters", paramsX, 529, 64);
         control(hwnd, L"EDIT", L"", ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP, paramsX + 66, 530, 480 - (paramsX + 66), 22, ID_PARAMS);
