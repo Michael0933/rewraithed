@@ -792,6 +792,15 @@ if(GAME_VERSION STREQUAL "RETAIL")
         REPLACE "extern DebugMenuLine port_cutContentMenu[];\nextern DebugMenuLine port_levelSelectMenu[];\nextern DebugMenuLine port_debugRazielMenu[];\nextern DebugMenuLine port_cameraMenu[];\nextern DebugMenuLine port_fogMenu[];\nvoid DEBUG_FillUpHealth(long *var);\nvoid port_debug_fog_load(void);\nvoid port_debug_view_vram(void);\n\nDebugMenuLine standardMenu[] = {\n    {DEBUG_LINE_TYPE_ACTION, 0, 0, \"FILL ER UP\", (long *)DEBUG_FillUpHealth, 0},\n    {DEBUG_LINE_TYPE_BIT, 0, 0, \"keep info between loads\", &gameTrackerX.streamFlags, 0x200000},\n    {DEBUG_LINE_TYPE_MENU, 0, 0, \"LEVELS\", (long *)port_levelSelectMenu, 0},\n    {DEBUG_LINE_TYPE_BIT, 0, 0, \"SHORT SHORT STATS\", &gameTrackerX.debugFlags, 0x04000000},\n    {DEBUG_LINE_TYPE_MENU, 0, 0, \"RAZIEL MENU...\", (long *)port_debugRazielMenu, 0},\n    {DEBUG_LINE_TYPE_MENU, 0, 0, \"CAMERA MENU...\", (long *)port_cameraMenu, 0},\n    {DEBUG_LINE_TYPE_MENU, 0, 0, \"FOG MENU...\", (long *)port_fogMenu, (intptr_t)port_debug_fog_load},\n    {DEBUG_LINE_TYPE_ACTION, 0, 0, \"VIEW VRAM\", (long *)port_debug_view_vram, 0},\n    {DEBUG_LINE_TYPE_BIT, 0, 0, \"Show Warp Gate Info\", &gameTrackerX.debugFlags2, 0x01000000},\n    {DEBUG_LINE_TYPE_BIT, 0, 0, \"Activate All WarpGates\", &gameTrackerX.streamFlags, 0x400000},\n    {DEBUG_LINE_TYPE_BIT, 0, 0, \"MUSIC ON\", &gameTrackerX.debugFlags2, 0x1000},\n    {DEBUG_LINE_TYPE_ENDLIST, 0, 0, \"\", &gameTrackerX.debugFlags, 0},\n    {DEBUG_LINE_TYPE_ENDLIST, 0, 0, \"Cut Content...\", (long *)port_cutContentMenu, 0},\n};\n")
 endif()
 
+# A thrown reaver projectile's collision comes on while it is still in
+# Raziel's hand (ThrowPhysOb), so it can touch him on its way out, sooner at
+# 60 FPS, where its first step is half as long. CollidePhysicalObject passes
+# through the thrower, but the hit was posted before that: Raziel bled his
+# blue blood (0x400000) on every throw. The hit skips the thrower too.
+game_fixup(Game/REAVER.c
+    FIND    "    if ((collideInfo->type0 == 1) && (collideInfo->type1 == 1))\n    {\n        switch (type)\n"
+    REPLACE "    if ((collideInfo->type0 == 1) && (collideInfo->type1 == 1) &&\n        (!(((PhysObData *)instance->extraData)->Mode & 0x10) || (target != ((PhysObData *)instance->extraData)->throwingInstance)))\n    {\n        switch (type)\n")
+
 # -uncut: April's reavers of an element hit with it: Sunlight 0x40, Water
 # 0x10, Stone 0x400, Spirit 0x800, Sound 0x200 (July: only Spectral,
 # Material and Fire), and their colours replace July's placeholders.
