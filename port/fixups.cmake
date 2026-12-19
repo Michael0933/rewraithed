@@ -55,6 +55,15 @@ game_fixup(Game/GAMELOOP.c
     FIND    "    if (gameTracker->vblFrames <= (unsigned long)gameTracker->frameRateLock)\n    {\n        while (CheckVolatile(gameTracker->reqDisp) != 0)"
     REPLACE "    port_frame_limit();\n\n    if (port_fps_locked() && !port_vsync_paced() && (gameTracker->vblFrames <= (unsigned long)gameTracker->frameRateLock))\n    {\n        while (CheckVolatile(gameTracker->reqDisp) != 0)")
 
+# NULL read: GAMELOOP_GetMainRenderUnit found no loaded unit for the
+# camera (a cinematic's spline outside every unit) or for the focus, and
+# the frame read its level (pulling huba10's lever toward huba12, -uncut).
+# The frame takes Raziel's unit, else any loaded one, and the log says
+# what was missing (port_main_render_unit, port/src/cutscene_hooks.c).
+game_fixup(Game/GAMELOOP.c
+    FIND    "        mainStreamUnit = GAMELOOP_GetMainRenderUnit();\n"
+    REPLACE "        mainStreamUnit = GAMELOOP_GetMainRenderUnit();\n\n        if (mainStreamUnit == NULL)\n        {\n            extern StreamUnit *port_main_render_unit(void);\n\n            mainStreamUnit = port_main_render_unit();\n        }\n")
+
 # Preload Chunks (launcher setting): the units next to the one entered are
 # loaded right away instead of in the background.
 game_fixup(Game/STREAM.c
