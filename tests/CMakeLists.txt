@@ -44,8 +44,11 @@ function(game_regression name game_target source modules)
     target_include_directories(${test_target} PRIVATE "$<TARGET_PROPERTY:${game_target},INCLUDE_DIRECTORIES>")
     target_compile_definitions(${test_target} PRIVATE "$<TARGET_PROPERTY:${game_target},COMPILE_DEFINITIONS>")
     target_compile_options(${test_target} PRIVATE "$<TARGET_PROPERTY:${game_target},COMPILE_OPTIONS>"
-        -UNDEBUG -ffunction-sections -fdata-sections
-        -fsanitize=integer-divide-by-zero -fsanitize-undefined-trap-on-error)
+        -UNDEBUG -ffunction-sections -fdata-sections)
+    if(NOT ARGN MATCHES "crash_linux")
+        target_compile_options(${test_target} PRIVATE
+            -fsanitize=integer-divide-by-zero -fsanitize-undefined-trap-on-error)
+    endif()
     target_link_options(${test_target} PRIVATE -Wl,--gc-sections -no-pie)
     target_link_libraries(${test_target} PRIVATE psycross)
     add_test(NAME ${name} COMMAND ${PORT_TEST_RUNNER} $<TARGET_FILE:${test_target}>)
@@ -56,7 +59,8 @@ if(TARGET rewraithed-jly14)
     set_source_files_properties(
         "${PORT_DIR}/src/native/psx_rng_linux.c"
         "${PORT_DIR}/src/native/runtime_linux.c"
-        PROPERTIES COMPILE_DEFINITIONS PORT_NATIVE
+        "${PORT_DIR}/src/native/crash_linux.c"
+        PROPERTIES COMPILE_DEFINITIONS "PORT_NATIVE;_GNU_SOURCE"
     )
     set_property(SOURCE native/rng_contract.c native/rng_contract_peer.c native/melchiah.c
         APPEND PROPERTY COMPILE_OPTIONS -include "${PORT_DIR}/include/port/psx_rng.h")
@@ -68,8 +72,10 @@ if(TARGET rewraithed-jly14)
         game_regression(melchiah_${variant} ${game_target} native/melchiah.c "skinbos;MONAPI;MATH3D;STATE;runtime_linux")
         game_regression(rng_${variant} ${game_target} native/rng_contract.c "skinbos"
             native/rng_contract_peer.c native/rng_contract_host.c)
-        game_regression(arithmetic_${variant} ${game_target} native/arithmetic.c "SOUL")
+        game_regression(arithmetic_${variant} ${game_target} native/arithmetic.c "SOUL"
+            "${PORT_DIR}/src/native/crash_linux.c")
         game_regression(audio_sequencer_${variant} ${game_target} native/audio_arithmetic.c
-            "AADLIB;AADSEQEV;AADSQCMD;AADSFX;AADVOICE;MATH3D" "${PORT_DIR}/src/spu.c")
+            "AADLIB;AADSEQEV;AADSQCMD;AADSFX;AADVOICE;MATH3D" "${PORT_DIR}/src/spu.c"
+            "${PORT_DIR}/src/native/crash_linux.c")
     endforeach()
 endif()

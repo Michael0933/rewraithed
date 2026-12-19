@@ -166,8 +166,11 @@ static void check_sequence(unsigned int mode)
     assert(memory.updateCounter == 8);
 }
 
+void port_install_crash_handler(void);
+
 int main(void)
 {
+    port_install_crash_handler();
     for (unsigned int mode = 0; mode < sizeof(updateRates) / sizeof(updateRates[0]); mode++)
     {
         check_slot_tempo(mode);

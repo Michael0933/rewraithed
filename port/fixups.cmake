@@ -16,46 +16,6 @@
 #
 #   game_fixup(<file under soul-re/src>  FIND <text>  REPLACE <text>)
 
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    # R3000 DIV returns a signed quotient even at zero distance.
-    game_fixup(Game/MONSTER/SOUL.c REQUIRED
-        FIND [=[long SOUL_CalcAccel(long delta, long vel, long magnitude)
-{
-    long rv;]=]
-        REPLACE [=[long SOUL_CalcAccel(long delta, long vel, long magnitude)
-{
-    long rv;
-
-    if (magnitude == 0)
-    {
-        long scale = (delta > 0 ? vel < 0 : vel > 0) ? 16 : 5;
-
-        return (delta * scale < 0) ? 1 : -1;
-    }]=])
-
-    # Use the R3000 DIVU quotient and remainder with 32-bit fixed-point wrapping.
-    game_fixup(Game/PSX/AADLIB.c REQUIRED
-        FIND    "#include \"Game/PSX/AADLIB.h\""
-        REPLACE "#include \"Game/PSX/AADLIB.h\"\n#include \"port/psx_division.h\"")
-    game_fixup(Game/PSX/AADLIB.c REQUIRED
-        FIND "    tickTime = ((tempo->quarterNoteTime / tempo->ppqn) << 16) + (((tempo->quarterNoteTime % tempo->ppqn) << 16) / tempo->ppqn);"
-        REPLACE [=[    tickTime = (port_psx_udiv(tempo->quarterNoteTime, tempo->ppqn) << 16) +
-               port_psx_udiv(port_psx_urem(tempo->quarterNoteTime, tempo->ppqn) << 16, tempo->ppqn);]=])
-    game_fixup(Game/PSX/AADLIB.c REQUIRED
-        FIND    "aadUpdateRate[aadMem->updateMode & 0x3] / tickTime"
-        REPLACE "port_psx_udiv(aadUpdateRate[aadMem->updateMode & 0x3], tickTime)")
-    game_fixup(Game/PSX/AADLIB.c REQUIRED
-        FIND    "aadUpdateRate[aadMem->updateMode & 0x3] % slot->tempo.tickTimeFixed"
-        REPLACE "port_psx_urem(aadUpdateRate[aadMem->updateMode & 0x3], slot->tempo.tickTimeFixed)")
-
-    game_fixup(Game/PSX/AADSQCMD.c REQUIRED
-        FIND    "#include \"Game/PSX/AADSQCMD.h\""
-        REPLACE "#include \"Game/PSX/AADSQCMD.h\"\n#include \"port/psx_division.h\"")
-    game_fixup(Game/PSX/AADSQCMD.c REQUIRED
-        FIND    "tempo.quarterNoteTime /= event->dataByte[0];"
-        REPLACE "tempo.quarterNoteTime = port_psx_udiv(tempo.quarterNoteTime, event->dataByte[0]);")
-endif()
-
 # GNU C: arithmetic on void* (byte offset).
 game_fixup(Game/PHYSOBS.c
     FIND    "(BreakOffData *)(instance->extraData + 4)"
