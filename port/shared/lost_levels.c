@@ -25,7 +25,7 @@
 #include "lost_levels.h"
 
 #define INDEX_NAME      "index.txt"
-#define INDEX_VERSION   14      /* 2: the Undercity's warp gate room, 3: its pads, 6: the Water Forge (-uncut), 7: its unit ID, 8: objects drawing from their unit's textures, 9: the forge's script objects' unit, 10: its music and trigger, 11: aluka14's music part, 12: its trigger's ability bit, 13: Raziel's light there, 14: aluka47's music part, voice 395 */
+#define INDEX_VERSION   16      /* 2: the Undercity's warp gate room, 3: its pads, 6: the Water Forge (-uncut), 7: its unit ID, 8: objects drawing from their unit's textures, 9: the forge's script objects' unit, 10: its music and trigger, 11: aluka14's music part, 12: its trigger's ability bit, 13: Raziel's light there, 14: aluka47's music part, voice 395, 15: the forge's health recharger and portal, 16: in its object list */
 
 const LostLevel lost_levels[LOST_LEVEL_COUNT] = {
     { "Undercity", "Main Chamber", "undrct1" },
@@ -2535,6 +2535,8 @@ static int prepare_gate(Group *g)
  *  - its scene says what aluka47's does (voice 409), as long as aluka47's
  *    (381 ticks after the voice starts); its script already gives Raziel
  *    the Water Reaver's ability (13), which uncut_content.c imbues him with;
+ *  - the Fire Forge's health recharger and portal back to the material
+ *    realm are placed as in aluka47 (forge_objects);
  *  - a unit next to the main one is drawn with the main one's textures, so
  *    the forge and aluka14 share a block: aluka14's own, with the forge's
  *    textures where neither aluka14 nor aluka12 (its other neighbour) has
@@ -2571,6 +2573,179 @@ static long unit_grow(Unit *u, long n)
     u->data = d;
     u->size = u->body + at + n;
     return at;
+}
+
+/* The Fire Forge's health recharger ("healthr") and the portal back to the
+ * material realm ("portal"), in the Water Forge at the same places: retail
+ * aluka47's intros (`a`, `size`), 80 higher as the doorway (the Water
+ * Forge's floor is at 0, the Fire Forge's at -79), with UniqueIDs of their
+ * own. Their objects are the disc's, with their own textures. The intro list
+ * moves to the end of the body to take them (as fix_gate_pad); neither
+ * carries a pointer, so the relocations are only moved. The unit's object
+ * list names the two objects too. */
+static const char *const names_of_forge_objects[] = { "healthr", "portal" };
+
+static int forge_objects(Unit *u, const unsigned char *a, long size, char *error, size_t errorSize)
+{
+    const char *const *names = names_of_forge_objects;
+    long ab = (long)(((le32(a) + 512) / 512) * 512 * 4);
+    uint32_t at = le32(a + ab), aList = le32(a + ab + at + 12);
+    int aCount = (int)le32(a + ab + at + 8);
+    unsigned char *t = u->data + u->body + u->terrain;
+    int count = (int)le32(t + 8), added = 0, i, k;
+    uint32_t list = le32(t + 12), n = le32(u->data), maxID = 0, r;
+    const unsigned char *found[2] = { NULL, NULL };
+    long moved;
+    unsigned char *d;
+
+    for (i = 0; (i < aCount) && (ab + (long)aList + (i + 1) * 0x4C <= size); i++)
+    {
+        const unsigned char *intro = a + ab + aList + i * 0x4C;
+
+        for (k = 0; k < 2; k++)
+        {
+            if ((strncmp((const char *)intro, names[k], 16) == 0) && (found[k] == NULL) &&
+                (le32(intro + 0x30) == 0) && (le32(intro + 0x38) == 0) && (le32(intro + 0x3C) == 0))
+            {
+                found[k] = intro;
+            }
+        }
+    }
+
+    if ((found[0] == NULL) || (found[1] == NULL) || (count <= 0) ||
+        (u->body + (long)list + (long)count * 0x4C > u->size))
+    {
+        snprintf(error, errorSize, "%s's health recharger and portal aren't on the disc as expected", FORGE_AS);
+        return 0;
+    }
+
+    for (i = 0; i < count; i++)
+    {
+        const unsigned char *intro = u->data + u->body + list + i * 0x4C;
+
+        if (le32(intro + 20) > maxID)
+        {
+            maxID = le32(intro + 20);
+        }
+
+        for (k = 0; k < 2; k++)
+        {
+            if (strncmp((const char *)intro, names[k], 16) == 0)
+            {
+                return 1;       /* there already */
+            }
+        }
+    }
+
+    moved = unit_grow(u, (long)(count + 2) * 0x4C);
+
+    if (moved < 0)
+    {
+        snprintf(error, errorSize, "no memory");
+        return 0;
+    }
+
+    d = u->data;
+    t = d + u->body + u->terrain;
+    memcpy(d + u->body + moved, d + u->body + list, (size_t)count * 0x4C);
+
+    for (k = 0; k < 2; k++)
+    {
+        unsigned char *copy = d + u->body + moved + (count + added) * 0x4C;
+        short z = (short)(found[k][36] | (found[k][37] << 8));
+
+        memcpy(copy, found[k], 0x4C);
+        maxID++;
+        put32(copy + 20, maxID);                    /* UniqueID */
+        z = (short)(z + 80);
+        copy[36] = (unsigned char)z;                /* position z */
+        copy[37] = (unsigned char)((unsigned short)z >> 8);
+        memset(copy + 0x34, 0, 4);                  /* instance */
+        added++;
+    }
+
+    for (r = 0; r < n; r++)
+    {
+        unsigned char *e = d + 4 + r * 4;
+        uint32_t off = le32(e);
+
+        if ((off >= list) && (off < list + (uint32_t)count * 0x4C))
+        {
+            put32(e, off - list + (uint32_t)moved);
+        }
+    }
+
+    /* the terrain's numIntros and introList (8, 12), and the level's own
+     * (0x78, 0x7C) */
+    for (i = 0; i < 2; i++)
+    {
+        unsigned char *f = (i == 0) ? t + 8 : d + u->body + 0x78;
+
+        if ((le32(f) == (uint32_t)count) && (le32(f + 4) == list))
+        {
+            put32(f, (uint32_t)(count + added));
+            put32(f + 4, (uint32_t)moved);
+        }
+    }
+
+    /* A unit loads only the objects its objectNameList (0x8C: 16-byte names,
+     * then 255) names, and skips intros of others: a longer copy of it, at
+     * the end of the body, names the two objects too. */
+    {
+        uint32_t names = le32(u->data + u->body + 0x8C), end = names;
+        long newNames;
+        int have[2] = { 0, 0 }, extra = 0;
+
+        while ((u->body + (long)end < u->size) && (u->data[u->body + end] != 255))
+        {
+            for (k = 0; k < 2; k++)
+            {
+                have[k] |= (strncmp((const char *)u->data + u->body + end, names_of_forge_objects[k], 16) == 0);
+            }
+
+            end += 16;
+        }
+
+        if ((names == 0) || (u->body + (long)end >= u->size))
+        {
+            snprintf(error, errorSize, "%s: its object list isn't as expected", u->name);
+            return 0;
+        }
+
+        extra = !have[0] + !have[1];
+
+        if (extra == 0)
+        {
+            return 1;
+        }
+
+        newNames = unit_grow(u, (long)(end - names) + extra * 16 + 4);
+
+        if (newNames < 0)
+        {
+            snprintf(error, errorSize, "no memory");
+            return 0;
+        }
+
+        d = u->data;
+        memcpy(d + u->body + newNames, d + u->body + names, end - names);
+        newNames += (long)(end - names);
+
+        for (k = 0; k < 2; k++)
+        {
+            if (!have[k])
+            {
+                memset(d + u->body + newNames, 0, 16);
+                memcpy(d + u->body + newNames, names_of_forge_objects[k], strlen(names_of_forge_objects[k]));
+                newNames += 16;
+            }
+        }
+
+        d[u->body + newNames] = 255;
+        put32(d + u->body + 0x8C, (uint32_t)(newNames - (long)(end - names) - extra * 16));
+    }
+
+    return 1;
 }
 
 /* the signal list with aluka47's stream signal added, and the portal: from
@@ -3088,7 +3263,8 @@ static int prepare_forge(Group *g)
 
     if (!forge_portal(u, ad, as, g->error, sizeof(g->error)) || !forge_voice(u, g->error, sizeof(g->error)) ||
         !forge_music(u, ad, as, g->error, sizeof(g->error)) || !forge_condition(u, g->error, sizeof(g->error)) ||
-        !forge_raziel_light(u, hd, hs, g->error, sizeof(g->error)))
+        !forge_raziel_light(u, hd, hs, g->error, sizeof(g->error)) ||
+        !forge_objects(u, ad, as, g->error, sizeof(g->error)))
     {
         goto done;
     }
