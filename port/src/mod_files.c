@@ -16,6 +16,7 @@
 #include "common.h"
 #include "Game/LOAD3D.h"
 #include "port/cd_drive.h"
+#include "uncut_fire_forge.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -867,6 +868,153 @@ static void add_uncut_lost_units(void)
     printf("[rewraithed] -uncut: the Lost Levels' own units, from %s\n", folder);
 }
 
+/* -uncut: the Fire Forge (the disc's aluka47, which the Water Forge
+ * replaces) as huba12 behind huba11's doorway to huba18, made from the disc
+ * (uncut_fire_forge.c); it borrows aluka47's directory. Not with earlier
+ * areas, which have their own huba11 (and the Lost Levels their own huba12). */
+static unsigned char *fire_forge_read(void *ctx, const char *path, long *size)
+{
+    (void)ctx;
+    return read_july_file(LOAD_HashName((char *)path), size);
+}
+
+static void fire_forge_add(void *ctx, const char *path, const unsigned char *data, long size)
+{
+    (void)ctx;
+    add_mod_data(path, data, size, "-uncut's Fire Forge");
+}
+
+static void add_uncut_fire_forge(void)
+{
+    const char *earlier = port_arg("-earlierareas");
+    char report[256];
+
+    if (earlier == NULL)
+    {
+        earlier = port_settings.earlierAreas;
+    }
+
+    if (!port_has_flag("-uncut") || ((earlier != NULL) && (earlier[0] != '\0')))
+    {
+        return;
+    }
+
+    if (!uncut_fire_forge(fire_forge_read, fire_forge_add, NULL, report, sizeof(report)))
+    {
+        printf("[rewraithed] -uncut: no Fire Forge: %s\n", report);
+        return;
+    }
+
+    if (new_unit_count < MAX_NEW_UNITS)
+    {
+        snprintf(new_unit_name[new_unit_count], 16, "%s", "huba12");
+        snprintf(new_unit_source[new_unit_count], 16, "%s", "aluka47");
+        new_unit_count++;
+    }
+
+    printf("[rewraithed] -uncut: the Fire Forge, %s\n", report);
+}
+
+/* -uncut: huba16's EAGGOTS (3290, on its ledge; never in the unit's object
+ * list, so it never appeared) becomes a health recharger, healthu, turned
+ * toward the room, and healthu joins the object list (a copy of it at the
+ * file's end, the old one left as it is). Made from the disc. Its UniqueID
+ * is one no unit uses (lost_levels.c, NEW_UNIQUE_ID): scripts find
+ * instances by it in every loaded unit, and huba16's highest + 1, 3297, is
+ * the camera path of huba10's lever, which then found the recharger. */
+static const unsigned char huba16_healthu[0x4C] =
+{
+    'h', 'e', 'a', 'l', 't', 'h', 'u', 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0,                         /* intronum */
+    0x35, 0x19, 0, 0,                   /* UniqueID 6453 */
+    0, 0, 0, 0, 0x00, 0x02, 0, 0,       /* rotation z 512 */
+    0xC0, 0x2D, 0xF1, 0xDE, 0xC0, 0x12, /* position 11712, -8463, 4800 */
+    0xBD, 0x00,                         /* maxRad 189 */
+    0xFC, 0x8C, 0, 0,                   /* maxRadSq */
+};
+
+static void add_uncut_huba16(void)
+{
+    static const char path[] = "\\kain2\\area\\huba\\bin\\huba16.drm";
+    const char *earlier = port_arg("-earlierareas");
+    unsigned char *file, *out, *body, *level, *intro = NULL;
+    long size, header, bodySize, count, list, names, i;
+
+    if (earlier == NULL)
+    {
+        earlier = port_settings.earlierAreas;
+    }
+
+    if (!port_has_flag("-uncut") || ((earlier != NULL) && (earlier[0] != '\0')))
+    {
+        return;
+    }
+
+    if ((file = read_july_file(LOAD_HashName((char *)path), &size)) == NULL)
+    {
+        return;
+    }
+
+    header = ((get32(file) + 512) / 512) * 2048;
+    body = file + header;
+    bodySize = size - header;
+    level = body;
+    count = get32(level + 0x78);
+
+    for (i = 0; (i < count) && (get32(level + 0x7C) + (i + 1) * 0x4C <= bodySize); i++)
+    {
+        unsigned char *it = body + get32(level + 0x7C) + i * 0x4C;
+
+        if ((memcmp(it, "EAGGOTS", 8) == 0) && (get32(it + 0x14) == 3290))
+        {
+            intro = it;
+        }
+        else if (get32(it + 0x14) == 6453)
+        {
+            intro = NULL;
+            break;
+        }
+    }
+
+    list = get32(level + 0x8C);
+
+    /* not the disc's huba16, or its EAGGOTS has data, a spline or a signal */
+    if ((intro == NULL) || get32(intro + 0x30) || get32(intro + 0x38) || get32(intro + 0x3C) || (list <= 0) || (list >= bodySize))
+    {
+        printf("[rewraithed] -uncut: huba16 isn't the disc's, no health recharger\n");
+        free(file);
+        return;
+    }
+
+    for (names = 0; (list + names * 16 < bodySize) && (body[list + names * 16] != 255); names++)
+    {
+    }
+
+    memcpy(intro, huba16_healthu, sizeof(huba16_healthu));
+
+    /* the longer object list at the end: the old names, healthu, the end mark */
+    bodySize = (bodySize + 3) & ~3;
+    out = (unsigned char *)calloc(1, header + bodySize + (names + 1) * 16 + 4);
+
+    if (out == NULL)
+    {
+        free(file);
+        return;
+    }
+
+    memcpy(out, file, size);
+    memcpy(out + header + bodySize, body + list, names * 16);
+    memcpy(out + header + bodySize + names * 16, "healthu", 8);
+    out[header + bodySize + (names + 1) * 16] = 255;
+    put32(out + header + 0x8C, bodySize);
+
+    add_mod_data(path, out, header + bodySize + (names + 1) * 16 + 4, "-uncut's huba16");
+    printf("[rewraithed] -uncut: huba16's EAGGOTS is a health recharger (healthu)\n");
+
+    free(out);
+    free(file);
+}
+
 /* For LOAD_ChangeDirectoryByID: the index in the directory table that stands
  * in for an earlier map's missing directory, or -1. Another map of its area
  * (the same name up to the number) if the disc has one, else the first map's. */
@@ -1050,6 +1198,8 @@ void LOAD_InitCdLoader(char *bigFileName, char *voiceFileName)
             }
         }
 #endif
+        add_uncut_fire_forge();
+        add_uncut_huba16();
         add_uncut_lost_files();
         add_earlier_areas();
         add_uncut_lost_units();

@@ -23,6 +23,7 @@
 
 #include "common.h"
 #include "Game/CAMERA.h"
+#include "Game/STREAM.h"
 #include "Game/VOICEXA.h"
 
 int port_has_flag(const char *name);
@@ -188,4 +189,48 @@ void GAMELOOP_Process(GameTracker *gameTracker)
             skip_gave_up = 1;
         }
     }
+}
+
+/* GAMELOOP_GetMainRenderUnit found none (fixups.cmake): Raziel's unit, else
+ * the first loaded one, and once per cause what the camera was following */
+StreamUnit *port_main_render_unit(void)
+{
+    static int told;
+    Instance *focus = theCamera.focusInstance;
+    StreamUnit *unit = NULL;
+    int i;
+
+    if (told < 8)
+    {
+        told++;
+        printf("[rewraithed] no unit to draw from: camera mode %d, spline %p, focus %s in unit %ld, Raziel in unit %ld, switching %ld to %ld\n",
+            theCamera.mode, (void *)theCamera.data.Cinematic.posSpline, focus ? focus->object->name : "none",
+            focus ? (long)focus->currentStreamUnitID : -1L,
+            gameTrackerX.playerInstance ? (long)gameTrackerX.playerInstance->currentStreamUnitID : -1L,
+            (long)gameTrackerX.SwitchToNewStreamUnit, (long)gameTrackerX.moveRazielToStreamID);
+
+        for (i = 0; i < 16; i++)
+        {
+            if (StreamTracker.StreamList[i].used != 0)
+            {
+                printf("    unit %s id %ld used %d\n", StreamTracker.StreamList[i].baseAreaName,
+                    (long)StreamTracker.StreamList[i].StreamUnitID, StreamTracker.StreamList[i].used);
+            }
+        }
+    }
+
+    if (gameTrackerX.playerInstance != NULL)
+    {
+        unit = STREAM_GetStreamUnitWithID(gameTrackerX.playerInstance->currentStreamUnitID);
+    }
+
+    for (i = 0; (unit == NULL) && (i < 16); i++)
+    {
+        if ((StreamTracker.StreamList[i].used == 2) && (StreamTracker.StreamList[i].level != NULL))
+        {
+            unit = &StreamTracker.StreamList[i];
+        }
+    }
+
+    return unit;
 }

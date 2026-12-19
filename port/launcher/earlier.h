@@ -19,6 +19,10 @@ int earlier_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi);
 /* The same for the Lost Levels: s->earlierAreas becomes "lost" */
 int lost_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi);
 
+/* converts the Lost Levels from the Remaster (finding it first), with the
+ * progress window; 0 if it couldn't, after saying why */
+int lost_levels_convert(HWND owner, HFONT font, int dpi);
+
 /* "Jun 18, 1999" for "1999-06-18", "Lost Levels" for "lost" */
 void earlier_date_text(const char *date, wchar_t *out, int size);
 

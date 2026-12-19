@@ -566,6 +566,30 @@ static LRESULT CALLBACK lost_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
+int lost_levels_convert(HWND owner, HFONT font, int dpi)
+{
+    char report[4096];
+
+    if (!find_remaster(owner))
+    {
+        return 0;
+    }
+
+    if (!run_work(owner, L"Load Lost Levels", L"Converting the Lost Levels from Soul Reaver 1 & 2 Remastered, "
+        L"once: their textures are laid out as the PlayStation's. This can take a minute or two.",
+        L"Reading the Remaster's areas...", convert_lost_levels, report, sizeof(report), font, dpi))
+    {
+        wchar_t text[4300];
+
+        _snwprintf(text, 4300, L"The Lost Levels couldn't be converted.\n\n%hs", report);
+        text[4299] = L'\0';
+        MessageBoxW(owner, text, L"Load Lost Levels", MB_ICONWARNING);
+        return 0;
+    }
+
+    return 1;
+}
+
 int lost_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
 {
     HINSTANCE inst = GetModuleHandleW(NULL);
@@ -575,26 +599,9 @@ int lost_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     HWND c;
     int i;
 
-    if (!lost_levels_ready())
+    if (!lost_levels_ready() && !lost_levels_convert(owner, font, dpi))
     {
-        char report[4096];
-
-        if (!find_remaster(owner))
-        {
-            return 0;
-        }
-
-        if (!run_work(owner, L"Load Lost Levels", L"Converting the Lost Levels from Soul Reaver 1 & 2 Remastered, "
-            L"once: their textures are laid out as the PlayStation's. This can take a minute or two.",
-            L"Reading the Remaster's areas...", convert_lost_levels, report, sizeof(report), font, dpi))
-        {
-            wchar_t text[4300];
-
-            _snwprintf(text, 4300, L"The Lost Levels couldn't be converted.\n\n%hs", report);
-            text[4299] = L'\0';
-            MessageBoxW(owner, text, L"Load Lost Levels", MB_ICONWARNING);
-            return 0;
-        }
+        return 0;
     }
 
     memset(&state, 0, sizeof(state));

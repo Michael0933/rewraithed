@@ -95,6 +95,15 @@ game_fixup(Game/GAMELOOP.c
     FIND    "    if (gameTracker->vblFrames <= (unsigned long)gameTracker->frameRateLock)\n    {\n        while (CheckVolatile(gameTracker->reqDisp) != 0)"
     REPLACE "    port_frame_limit();\n\n    if (port_fps_locked() && !port_vsync_paced() && (gameTracker->vblFrames <= (unsigned long)gameTracker->frameRateLock))\n    {\n        while (CheckVolatile(gameTracker->reqDisp) != 0)")
 
+# NULL read: GAMELOOP_GetMainRenderUnit found no loaded unit for the
+# camera (a cinematic's spline outside every unit) or for the focus, and
+# the frame read its level (pulling huba10's lever toward huba12, -uncut).
+# The frame takes Raziel's unit, else any loaded one, and the log says
+# what was missing (port_main_render_unit, port/src/cutscene_hooks.c).
+game_fixup(Game/GAMELOOP.c
+    FIND    "        mainStreamUnit = GAMELOOP_GetMainRenderUnit();\n"
+    REPLACE "        mainStreamUnit = GAMELOOP_GetMainRenderUnit();\n\n        if (mainStreamUnit == NULL)\n        {\n            extern StreamUnit *port_main_render_unit(void);\n\n            mainStreamUnit = port_main_render_unit();\n        }\n")
+
 # Preload Chunks (launcher setting): the units next to the one entered are
 # loaded right away instead of in the background.
 game_fixup(Game/STREAM.c
@@ -323,6 +332,22 @@ game_fixup(Game/INSTANCE.c
 game_fixup(Game/SOUND.c
     FIND    "    case 2:\n        channel = SndGetSfxChannel(soundInst->channel);\n\n        if (SndIsPlayingOrRequested(channel->handle) == 0)\n        {\n            setPeriodicSoundStateOff(soundInst, sound);"
     REPLACE "    case 2:\n        channel = SndGetSfxChannel(soundInst->channel);\n\n        if ((channel == NULL) || (SndIsPlayingOrRequested(channel->handle) == 0))\n        {\n            setPeriodicSoundStateOff(soundInst, sound);")
+
+# -uncut: huba12 (the Fire Forge) takes aluka47's music, "al". Leaving
+# the forge, "al" restarts its aluka section, and ends for a change of music
+# only 32 beats (about 19 s) into it: aluka music in huba11 and huba10.
+# Retail's forge only leads to "al" areas. A change away from "al" fades
+# it out and loads the new music, as a plane shift does
+# (port_uncut_music_change, port/src/uncut_content.c).
+game_fixup(Game/SOUND.c
+    FIND    "    Level *level;\n\n    switch (musicInfo.state)\n    {\n    case MUSIC_STATE_IDLE:\n"
+    REPLACE "    Level *level;\n\n    {\n        extern void port_uncut_music_wait(int state);\n\n        port_uncut_music_wait(musicInfo.state);\n    }\n\n    switch (musicInfo.state)\n    {\n    case MUSIC_STATE_IDLE:\n")
+game_fixup(Game/SOUND.c
+    FIND    "                                sprintf(sndFileName, \"\\\\kain2\\\\music\\\\%s\\\\%s.snd\", musicName, musicName);\n\n                                if (LOAD_DoesFileExist(sndFileName) != 0)\n                                {\n                                    strcpy(musicInfo.currentMusicName, musicName);\n                                    strcpy(sndFileName,"
+    REPLACE "                                sprintf(sndFileName, \"\\\\kain2\\\\music\\\\%s\\\\%s.snd\", musicName, musicName);\n\n                                if ((LOAD_DoesFileExist(sndFileName) != 0) && port_uncut_music_change(musicInfo.currentMusicName, musicName))\n                                {\n                                    musicInfo.state = MUSIC_STATE_MAIN_MUSIC_FADEING_OUT;\n                                    musicInfo.nextState = MUSIC_STATE_PLANE_SHIFT_FADEOUT_DONE;\n\n                                    aadStartMusicMasterVolFade(0, -3, musicFadeoutReturnFunc);\n                                }\n                                else if (LOAD_DoesFileExist(sndFileName) != 0)\n                                {\n                                    strcpy(musicInfo.currentMusicName, musicName);\n                                    strcpy(sndFileName,")
+game_fixup(Game/SOUND.c
+    FIND    "void SOUND_ProcessMusicLoad()\n{\n"
+    REPLACE "extern int port_uncut_music_change(const char *from, const char *to);\n\nvoid SOUND_ProcessMusicLoad()\n{\n")
 
 # Debug menu "MUSIC ON": the prototype moved it to the main menu but only
 # its (now empty) sound menu ever applied it, so it did nothing. Apply it
@@ -832,6 +857,21 @@ if(GAME_VERSION STREQUAL "RETAIL")
         REPLACE "extern DebugMenuLine port_cutContentMenu[];\nextern DebugMenuLine port_levelSelectMenu[];\nextern DebugMenuLine port_debugRazielMenu[];\nextern DebugMenuLine port_cameraMenu[];\nextern DebugMenuLine port_fogMenu[];\nvoid DEBUG_FillUpHealth(long *var);\nvoid port_debug_fog_load(void);\nvoid port_debug_view_vram(void);\n\nDebugMenuLine standardMenu[] = {\n    {DEBUG_LINE_TYPE_ACTION, 0, 0, \"FILL ER UP\", (long *)DEBUG_FillUpHealth, 0},\n    {DEBUG_LINE_TYPE_BIT, 0, 0, \"keep info between loads\", &gameTrackerX.streamFlags, 0x200000},\n    {DEBUG_LINE_TYPE_MENU, 0, 0, \"LEVELS\", (long *)port_levelSelectMenu, 0},\n    {DEBUG_LINE_TYPE_BIT, 0, 0, \"SHORT SHORT STATS\", &gameTrackerX.debugFlags, 0x04000000},\n    {DEBUG_LINE_TYPE_MENU, 0, 0, \"RAZIEL MENU...\", (long *)port_debugRazielMenu, 0},\n    {DEBUG_LINE_TYPE_MENU, 0, 0, \"CAMERA MENU...\", (long *)port_cameraMenu, 0},\n    {DEBUG_LINE_TYPE_MENU, 0, 0, \"FOG MENU...\", (long *)port_fogMenu, (intptr_t)port_debug_fog_load},\n    {DEBUG_LINE_TYPE_ACTION, 0, 0, \"VIEW VRAM\", (long *)port_debug_view_vram, 0},\n    {DEBUG_LINE_TYPE_BIT, 0, 0, \"Show Warp Gate Info\", &gameTrackerX.debugFlags2, 0x01000000},\n    {DEBUG_LINE_TYPE_BIT, 0, 0, \"Activate All WarpGates\", &gameTrackerX.streamFlags, 0x400000},\n    {DEBUG_LINE_TYPE_BIT, 0, 0, \"MUSIC ON\", &gameTrackerX.debugFlags2, 0x1000},\n    {DEBUG_LINE_TYPE_ENDLIST, 0, 0, \"\", &gameTrackerX.debugFlags, 0},\n    {DEBUG_LINE_TYPE_ENDLIST, 0, 0, \"Cut Content...\", (long *)port_cutContentMenu, 0},\n};\n")
 endif()
 
+# A thrown reaver projectile's collision comes on while it is still in
+# Raziel's hand (ThrowPhysOb), so it can touch him on its way out, sooner at
+# 60 FPS, where its first step is half as long. CollidePhysicalObject passes
+# through the thrower, but the hit was posted before that: Raziel bled his
+# blue blood (0x400000) on every throw. The hit skips the thrower too.
+game_fixup(Game/REAVER.c
+    FIND    "    if ((collideInfo->type0 == 1) && (collideInfo->type1 == 1))\n    {\n        switch (type)\n"
+    REPLACE "    if ((collideInfo->type0 == 1) && (collideInfo->type1 == 1) &&\n        (!(((PhysObData *)instance->extraData)->Mode & 0x10) || (target != ((PhysObData *)instance->extraData)->throwingInstance)))\n    {\n        switch (type)\n")
+
+# -uncut: the forges' scenes speak only at the first forge Raziel imbues a
+# reaver in (port_uncut_forge_voice, uncut_content.c); a skipped voice is -1.
+game_fixup(Game/EVENT.c
+    FIND    "        case ATTR_VOICEPLAY:\n            if ((number >= 0) && ((gameTrackerX.debugFlags & 0x80000)))\n"
+    REPLACE "        case ATTR_VOICEPLAY:\n        {\n            extern long port_uncut_forge_voice(long number);\n\n            number = port_uncut_forge_voice(number);\n        }\n\n            if ((number >= 0) && ((gameTrackerX.debugFlags & 0x80000)))\n")
+
 # -uncut: April's reavers of an element hit with it: Sunlight 0x40, Water
 # 0x10, Stone 0x400, Spirit 0x800, Sound 0x200 (July: only Spectral,
 # Material and Fire), and their colours replace July's placeholders.
@@ -1026,6 +1066,18 @@ game_fixup(Game/GAMELOOP.c
 game_fixup(Game/GAMELOOP.c
     FIND    "        if ((((controlCommand[1] & 0x60) == 0x60) && (!(controlCommand[0] & 0xF))) || port_debug_key_pressed())\n"
     REPLACE "        if (((((controlCommand[1] & 0x60) == 0x60) && (!(controlCommand[0] & 0xF))) || port_debug_key_pressed()) && (gameTrackerX.gameMode != 6) && (WARPGATE_IsWarpgateInUse() == 0) && !(((gameTrackerX.gameFlags & 0x10) != 0) && (theCamera.mode == 5)))\n")
+
+# 60 FPS: Constrict. Raziel's path is sampled on 30-per-second game ticks
+# (ProcessConstrict, gameFramePassed), and the sample that closes a circle
+# sets constrictFlag 0x20 until the next one. Each enemy in the circle then
+# steps its constrictAngle once per frame (UpdateEngagementList): at 1 the
+# red ribbon starts, at 2 the constrict ends and hits. At 60 FPS 0x20 lasts
+# two frames, so the ribbon was deleted the frame after it started, before
+# an effects tick gave it any faces: no ribbon and no closing flash. The
+# step now waits for a game tick, as at 30 FPS, where one passes every frame.
+game_fixup(Game/RAZIEL/SENSES.c
+    FIND    "        if ((Raziel.constrictFlag & 0x20))\n        {\n            VECTOR in;\n"
+    REPLACE "        if ((Raziel.constrictFlag & 0x20) && (gameTrackerX.gameFramePassed != 0))\n        {\n            VECTOR in;\n")
 
 # 60 FPS: an animation's root motion (how far it moves its instance) came
 # frame by frame from G2Anim_GetRootMotionOverInterval, which rounds down
@@ -1249,20 +1301,38 @@ psycross_fixup(PsyX_main.cpp
     FIND    "\tg_logStream = fopen(appLogFilename, \"wb\");\n"
     REPLACE "\tg_logStream = fopen(appLogFilename, \"ab\");\n")
 
-# QoLs: Fire Reaver dynamic lighting (port/src/qol.c). Instance removal
+# QoLs: Reaver dynamic lighting (port/src/qol.c). Instance removal
 # already clears any light owned by the instance in INSTANCE_ReallyRemoveInstance.
 game_fixup(Game/REAVER.c
     FIND    "static short FireReaverFlag;\n"
-    REPLACE "void port_qol_reaver_light(Instance *instance);\nvoid port_qol_reaver_light_end(Instance *instance);\n\nstatic short FireReaverFlag;\n")
+    REPLACE "void port_qol_reaver_light(Instance *instance);\n\nstatic short FireReaverFlag;\n")
 game_fixup(Game/REAVER.c
     FIND    "    _SoulReaverAnimate(instance);"
     REPLACE "    _SoulReaverAnimate(instance);\n    port_qol_reaver_light(instance);")
-game_fixup(Game/REAVER.c
-    FIND    "    case 0x800101:\n        reaverData->ReaverOn = 0;"
-    REPLACE "    case 0x800101:\n        port_qol_reaver_light_end(instance);\n        reaverData->ReaverOn = 0;")
-game_fixup(Game/REAVER.c
-    FIND    "            FireReaverFlag = 0;\n        }\n\n        SoulReaverImbue"
-    REPLACE "            FireReaverFlag = 0;\n            port_qol_reaver_light_end(instance);\n        }\n\n        SoulReaverImbue")
+
+# Update the separate projectile light after the physical object update.
+game_fixup(Game/PHYSOBS.c
+    FIND    "            PhysicsMove(instance, &instance->position, gameTracker->timeMult);\n        }\n    }"
+    REPLACE "            PhysicsMove(instance, &instance->position, gameTracker->timeMult);\n        }\n    }\n\n    {\n        extern void port_qol_reaver_projectile_light(Instance *instance);\n\n        port_qol_reaver_projectile_light(instance);\n    }")
+
+# Release the projectile light on instance removal or pool reset.
+game_fixup(Game/INSTANCE.c
+    FIND    "    EVENT_RemoveInstanceFromInstanceList(instance);"
+    REPLACE "    extern void port_qol_clear_projectile_light(Instance *instance);\n\n    port_qol_clear_projectile_light(instance);\n    EVENT_RemoveInstanceFromInstanceList(instance);")
+game_fixup(Game/INSTANCE.c
+    FIND    "void INSTANCE_InitInstanceList(InstanceList *list, InstancePool *pool)\n{\n    long i;\n\n"
+    REPLACE "void INSTANCE_InitInstanceList(InstanceList *list, InstancePool *pool)\n{\n    extern void port_qol_clear_projectile_light(Instance *instance);\n    long i;\n\n    port_qol_clear_projectile_light(NULL);\n\n")
+
+# Give impact embers a light through their sprite callbacks, and tint the
+# prototype reavers' sprites.
+game_fixup(Game/FX.c
+    FIND    "            currentParticle->fxprim_process = FX_AttachedParticlePrimProcess;\n        }"
+    REPLACE "            currentParticle->fxprim_process = FX_AttachedParticlePrimProcess;\n        }\n\n        {\n            extern void port_qol_bind_reaver_ember(Instance *instance, FXParticle *emitter);\n\n            port_qol_bind_reaver_ember(instance, currentParticle);\n        }")
+
+# Let a nearer projectile or ember light replace the game's nearest light.
+game_fixup(Game/LIGHT3D.c
+    FIND    "    if (li != NULL)\n    {\n        dist = li->radius - dist;"
+    REPLACE "    {\n        extern LightInstance *port_qol_nearest_light(Instance *instance, LightInstance *light, long *distance);\n\n        li = port_qol_nearest_light(instance, li, &dist);\n    }\n\n    if (li != NULL)\n    {\n        dist = li->radius - dist;")
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # PsyCross already writes to stdout. The Linux logging adapter redirects

@@ -54,7 +54,7 @@ typedef struct
     int noLetterbox;        /* no cutscene bars */
     int noPuzzleRespawn;    /* QoLs: block puzzle enemies stay dead */
     int underChargers;      /* QoLs: the modded under1 with health and energy rechargers */
-    int fireReaverLight;    /* QoLs: Fire Reaver dynamic lighting */
+    int fireReaverLight;    /* QoLs: dynamic lighting for every Reaver */
     int abbeyJumps;         /* QoLs: the Drowned Abbey gate opens with the window */
     int focusWindow;        /* fullscreen: the game holds the focus and the sound device */
     int filtering;          /* textures: 0 off, 1 bilinear */

@@ -203,6 +203,93 @@ static int scene_playing(void)
     return 0;
 }
 
+/* The forges' scenes speak only at the first forge: the Fire Forge (huba12
+ * with -uncut, uncut_fire_forge.c) says voice 409 and the Water Forge
+ * (aluka47, lost_levels.c) voice 395; when Raziel already holds the other
+ * forge's reaver, the line plays nothing and the scene goes on silent
+ * (EVENT_ExecuteActionCommand, ATTR_VOICEPLAY, fixups). */
+#define FIRE_FORGE_UNIT     7008    /* huba12 */
+#define FIRE_FORGE_VOICE    409
+#define WATER_FORGE_UNIT    21429   /* aluka47 */
+#define WATER_FORGE_VOICE   395
+#define ABILITY_FIRE_REAVER REAVER_BIT(6)
+
+/* huba12's music is aluka47's, "al". Leaving the forge (music variable
+ * 126 back to 0), "al" restarts its aluka section, which only ends for a
+ * change of music 32 beats (about 19 s) into it: aluka music in huba11 and
+ * huba10, or a bar of it. Instead a change away from "al" fades it out and
+ * loads the new music, as a plane shift does; the forge stays set (126)
+ * while it fades, so the aluka section doesn't start. */
+static int musicLeavingForge;
+
+int port_uncut_music_change(const char *from, const char *to)
+{
+    if (!port_has_flag("-uncut") || (strncmp(from, "al", 2) != 0) || (strncmp(to, "al", 2) == 0))
+    {
+        return 0;
+    }
+
+    printf("[rewraithed] -uncut: the music changes from %s to %s, fading %s out\n", from, to, from);
+
+    musicLeavingForge = 1;
+
+    return 1;
+}
+
+void port_uncut_music_wait(int state)
+{
+    extern AadMemoryStruct *aadMem;
+
+    if (!musicLeavingForge || (aadMem == NULL))
+    {
+        return;
+    }
+
+    if (state == MUSIC_STATE_MAIN_MUSIC_FADEING_OUT)
+    {
+        aadMem->userVariables[126] = 1;
+    }
+    else
+    {
+        /* Raziel's forge modifier is already off: the next music finds it clear */
+        aadMem->userVariables[126] = 0;
+
+        musicLeavingForge = 0;
+    }
+}
+
+long port_uncut_forge_voice(long number)
+{
+    Instance *player = gameTrackerX.playerInstance;
+    long other;
+
+    if (!port_has_flag("-uncut") || (player == NULL))
+    {
+        return number;
+    }
+
+    if ((number == FIRE_FORGE_VOICE) && (player->currentStreamUnitID == FIRE_FORGE_UNIT))
+    {
+        other = ABILITY_WATER_REAVER;
+    }
+    else if ((number == WATER_FORGE_VOICE) && (player->currentStreamUnitID == WATER_FORGE_UNIT))
+    {
+        other = ABILITY_FIRE_REAVER;
+    }
+    else
+    {
+        return number;
+    }
+
+    if (INSTANCE_Query(player, queryRazielAbilities) & other)
+    {
+        printf("[rewraithed] -uncut: the forge's voice %ld is skipped (not the first forge)\n", number);
+        return -1;
+    }
+
+    return number;
+}
+
 /* the Water Forge's ability: the Water Reaver, after the scene */
 static void water_forge(void)
 {

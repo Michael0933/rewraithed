@@ -2,8 +2,8 @@ cmake_minimum_required(VERSION 3.24)
 
 project(rewraithed LANGUAGES C CXX)
 
-# Shown by the launcher; bump with each release (v0.99v is Beta 20 Hotfix 2).
-set(REWRAITHED_VERSION "0.99v")
+# Shown by the launcher; bump with each release (v0.99x is Beta 24).
+set(REWRAITHED_VERSION "0.99x")
 
 include(cmake/Common.cmake)
 

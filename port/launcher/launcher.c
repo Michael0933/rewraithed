@@ -487,9 +487,7 @@ static void build_ui(HWND hwnd)
 
         control(hwnd, L"BUTTON", L"Focus Game Window", BS_AUTOCHECKBOX | WS_TABSTOP, paramsX + 66, 498, 140, 22, ID_FOCUS);
         tooltip(hwnd, GetDlgItem(hwnd, ID_FOCUS),
-            L"In fullscreen, the game keeps the screen to itself: it pauses when another window takes the focus, "
-            L"and takes the sound device for itself, so other programs' sounds (chat notifications and the like) "
-            L"don't play over it.");
+            L"In fullscreen, the game keeps the screen to itself: it pauses when another window takes the focus.");
 
         lbl = label(hwnd, L"Parameters", paramsX, 529, 64);
         control(hwnd, L"EDIT", L"", ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP, paramsX + 66, 530, 480 - (paramsX + 66), 22, ID_PARAMS);
@@ -875,6 +873,33 @@ static const wchar_t *game_exe_name(void)
     return (settings.gameVersion == GAME_RETAIL) ? L"rewraithed.exe" : L"rewraithed-jly14.exe";
 }
 
+/* the Parameters box names `flag` (as a whole word) */
+static int parameter_given(const char *flag)
+{
+    const char *p = settings.parameters;
+    size_t n = strlen(flag);
+
+    while (*p != '\0')
+    {
+        while ((*p == ' ') || (*p == '\t'))
+        {
+            p++;
+        }
+
+        if ((_strnicmp(p, flag, n) == 0) && ((p[n] == '\0') || (p[n] == ' ') || (p[n] == '\t')))
+        {
+            return 1;
+        }
+
+        while ((*p != '\0') && (*p != ' ') && (*p != '\t'))
+        {
+            p++;
+        }
+    }
+
+    return 0;
+}
+
 static int play(void)
 {
     wchar_t exe[MAX_PATH];
@@ -964,6 +989,29 @@ static int play(void)
             {
                 return 0;
             }
+        }
+    }
+
+    /* -uncut with the Lost Levels converted by an older version: part of
+     * -uncut's content comes from them (the Water Forge and what it holds),
+     * and the game leaves it out until they are converted again */
+    if (parameter_given("-uncut") && lost_levels_outdated())
+    {
+        int answer = MessageBoxW(main_window,
+            L"The Lost Levels were loaded with an older version of Rewraithed. Some of -uncut's content comes from "
+            L"them (the Water Forge and what it holds), and the game leaves it out until they are loaded again.\n\n"
+            L"Reload the Lost Levels now? This takes a minute or two.\n\n"
+            L"Yes: reload them, then play.\nNo: play without that content.\nCancel: back to the launcher.",
+            L"Lost Levels", MB_ICONWARNING | MB_YESNOCANCEL);
+
+        if (answer == IDCANCEL)
+        {
+            return 0;
+        }
+
+        if ((answer == IDYES) && !lost_levels_convert(main_window, ui_font, dpi))
+        {
+            return 0;
         }
     }
 
