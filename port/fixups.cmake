@@ -1209,17 +1209,35 @@ psycross_fixup(PsyX_main.cpp
     FIND    "\tg_logStream = fopen(appLogFilename, \"wb\");\n"
     REPLACE "\tg_logStream = fopen(appLogFilename, \"ab\");\n")
 
-# QoLs: Fire Reaver dynamic lighting (port/src/qol.c). Instance removal
+# QoLs: Reaver dynamic lighting (port/src/qol.c). Instance removal
 # already clears any light owned by the instance in INSTANCE_ReallyRemoveInstance.
 game_fixup(Game/REAVER.c
     FIND    "static short FireReaverFlag;\n"
-    REPLACE "void port_qol_reaver_light(Instance *instance);\nvoid port_qol_reaver_light_end(Instance *instance);\n\nstatic short FireReaverFlag;\n")
+    REPLACE "void port_qol_reaver_light(Instance *instance);\n\nstatic short FireReaverFlag;\n")
 game_fixup(Game/REAVER.c
     FIND    "    _SoulReaverAnimate(instance);"
     REPLACE "    _SoulReaverAnimate(instance);\n    port_qol_reaver_light(instance);")
-game_fixup(Game/REAVER.c
-    FIND    "    case 0x800101:\n        reaverData->ReaverOn = 0;"
-    REPLACE "    case 0x800101:\n        port_qol_reaver_light_end(instance);\n        reaverData->ReaverOn = 0;")
-game_fixup(Game/REAVER.c
-    FIND    "            FireReaverFlag = 0;\n        }\n\n        SoulReaverImbue"
-    REPLACE "            FireReaverFlag = 0;\n            port_qol_reaver_light_end(instance);\n        }\n\n        SoulReaverImbue")
+
+# Update the separate projectile light after the physical object update.
+game_fixup(Game/PHYSOBS.c
+    FIND    "            PhysicsMove(instance, &instance->position, gameTracker->timeMult);\n        }\n    }"
+    REPLACE "            PhysicsMove(instance, &instance->position, gameTracker->timeMult);\n        }\n    }\n\n    {\n        extern void port_qol_reaver_projectile_light(Instance *instance);\n\n        port_qol_reaver_projectile_light(instance);\n    }")
+
+# Release the projectile light on instance removal or pool reset.
+game_fixup(Game/INSTANCE.c
+    FIND    "    EVENT_RemoveInstanceFromInstanceList(instance);"
+    REPLACE "    extern void port_qol_clear_projectile_light(Instance *instance);\n\n    port_qol_clear_projectile_light(instance);\n    EVENT_RemoveInstanceFromInstanceList(instance);")
+game_fixup(Game/INSTANCE.c
+    FIND    "void INSTANCE_InitInstanceList(InstanceList *list, InstancePool *pool)\n{\n    long i;\n\n"
+    REPLACE "void INSTANCE_InitInstanceList(InstanceList *list, InstancePool *pool)\n{\n    extern void port_qol_clear_projectile_light(Instance *instance);\n    long i;\n\n    port_qol_clear_projectile_light(NULL);\n\n")
+
+# Give impact embers a light through their sprite callbacks, and tint the
+# prototype reavers' sprites.
+game_fixup(Game/FX.c
+    FIND    "            currentParticle->fxprim_process = FX_AttachedParticlePrimProcess;\n        }"
+    REPLACE "            currentParticle->fxprim_process = FX_AttachedParticlePrimProcess;\n        }\n\n        {\n            extern void port_qol_bind_reaver_ember(Instance *instance, FXParticle *emitter);\n\n            port_qol_bind_reaver_ember(instance, currentParticle);\n        }")
+
+# Let a nearer projectile or ember light replace the game's nearest light.
+game_fixup(Game/LIGHT3D.c
+    FIND    "    if (li != NULL)\n    {\n        dist = li->radius - dist;"
+    REPLACE "    {\n        extern LightInstance *port_qol_nearest_light(Instance *instance, LightInstance *light, long *distance);\n\n        li = port_qol_nearest_light(instance, li, &dist);\n    }\n\n    if (li != NULL)\n    {\n        dist = li->radius - dist;")

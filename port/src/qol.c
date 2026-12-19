@@ -11,9 +11,14 @@
  * them (MONAPI.c). Called at the start of MON_ProcessIntro (fixup).
  */
 #include "common.h"
+#include "Game/FX.h"
+#include "Game/OBTABLE.h"
 #include "Game/PHYSOBS.h"
+#include "Game/REAVER.h"
 #include "Game/STREAM.h"
 
+#include <limits.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -393,47 +398,82 @@ void port_qol_frame(void)
     }
 }
 
-/* Warm flicker through the native physical-object light table. FX uses
- * Reaver segment 1 as the origin of the procedural blade and winding. */
-enum { REAVER_BLADE_SEGMENT = 1 };
-static LightTableEntry fire_reaver_table[] = {
-    { 192, 96, 24, 900 },
-    { 224, 112, 32, 1000 },
-    { 200, 100, 24, 940 },
-    { 176, 80, 16, 840 },
-};
-static PhysObLight fire_reaver_light = { 4, REAVER_BLADE_SEGMENT, 1024, fire_reaver_table };
-
-void port_qol_reaver_light_end(Instance *instance)
+enum
 {
-    PHYSOB_EndLighting(instance, &fire_reaver_light);
+    MATERIAL_REAVER = 2,
+    FIRE_REAVER = 6,
+    OBJECT_REAVER = 22,             /* objectAccess: sreavr__ */
+    PROJECTILE_END_MODE = 0x80000,
+    REAVER_BLADE_SEGMENT = 1,
+    REAVER_LIGHT_SPEED = 1024,
+    FIRE_EMBER_COLOR = 0x2080FC     /* 0xBBGGRR, the Fire Reaver's own sprites */
+};
+
+/* The blade, projectile and ember share a flicker, tinted for each reaver. */
+static LightTableEntry reaver_light_table[] =
+{
+    { 192, 192, 192, 900 },
+    { 224, 224, 224, 1000 },
+    { 200, 200, 200, 940 },
+    { 176, 176, 176, 840 },
+};
+static PhysObLight reaver_blade_light = { ARRAY_COUNT(reaver_light_table), REAVER_BLADE_SEGMENT, REAVER_LIGHT_SPEED, reaver_light_table };
+static PhysObLight reaver_projectile_light = { ARRAY_COUNT(reaver_light_table), 0, REAVER_LIGHT_SPEED, reaver_light_table };
+enum { PROJECTILE_LIGHT, EMBER_LIGHT, PROJECTILE_LIGHT_COUNT };
+static LightInstance projectile_lights[PROJECTILE_LIGHT_COUNT];
+static FX_PRIM *reaver_ember;
+
+/* The glow REAVER_GetGlowColor returns, for any reaver. */
+static unsigned long reaver_color(int reaver)
+{
+    const Object *object = objectAccess[OBJECT_REAVER].object;
+    const ReaverTuneData *tune = object->data;
+
+    return (reaver == FIRE_REAVER) ? FIRE_EMBER_COLOR : (&tune->spectralGlowColor)[reaver - 1];
 }
 
+static int brightest_channel(unsigned long color)
+{
+    int r = color & 0xFF;
+    int g = (color >> 8) & 0xFF;
+    int b = (color >> 16) & 0xFF;
+    int brightest = (r > g) ? r : g;
+
+    brightest = (b > brightest) ? b : brightest;
+    return (brightest > 0) ? brightest : 1;
+}
+
+/* Some glows are very dark, so only their hue tints the light. */
+static void set_reaver_light(PhysObLight *table, LightInstance *li, long amplitude, unsigned long color)
+{
+    int brightest = brightest_channel(color);
+
+    PHYSOB_SetLightTable(table, li, (short)amplitude);
+    li->r = li->r * (long)(color & 0xFF) / brightest;
+    li->g = li->g * (long)((color >> 8) & 0xFF) / brightest;
+    li->b = li->b * (long)((color >> 16) & 0xFF) / brightest;
+}
+
+/* Called after _SoulReaverAnimate, which hides a blade that is off or scaled
+ * to nothing (flag 0x800). Hidden instances are still processed. */
 void port_qol_reaver_light(Instance *instance)
 {
     const ReaverData *data = instance->extraData;
     LightInstance *li = &gameTrackerX.gameData.asmData.lightInstances[0];
     long amplitude;
 
-    if (li->lightInstance != NULL && li->lightInstance != instance)
+    /* Torches keep the native light. */
+    if (!port_settings.fireReaverLight || ((li->lightInstance != NULL) && (li->lightInstance != instance)))
     {
         return;
     }
 
-    if (!port_settings.fireReaverLight ||
-        !data || data->CurrentReaver != 6 || !data->ReaverOn ||
-        !data->ReaverPickedUp || !instance->LinkParent ||
-        (instance->flags & 0x800) || !instance->matrix ||
-        data->ReaverSize <= 0 || data->ReaverScale <= 0 ||
-        instance->object->modelList[instance->currentModel]->numSegments <= REAVER_BLADE_SEGMENT)
-    {
-        port_qol_reaver_light_end(instance);
-        return;
-    }
     amplitude = ((long)data->ReaverSize * data->ReaverScale) >> 12;
-    if (amplitude <= 0)
+    if ((amplitude <= 0) || (data->CurrentReaver <= 0) || !data->ReaverPickedUp ||
+        (instance->LinkParent == NULL) || (instance->flags & 0x800) || (instance->matrix == NULL) ||
+        (instance->object->modelList[instance->currentModel]->numSegments <= REAVER_BLADE_SEGMENT))
     {
-        port_qol_reaver_light_end(instance);
+        PHYSOB_EndLighting(instance, &reaver_blade_light);
         return;
     }
     if (amplitude > 4096)
@@ -442,5 +482,258 @@ void port_qol_reaver_light(Instance *instance)
     }
 
     li->lightInstance = instance;
-    PHYSOB_SetLightTable(&fire_reaver_light, li, (short)amplitude);
+    set_reaver_light(&reaver_blade_light, li, amplitude, reaver_color(data->CurrentReaver));
+}
+
+void port_qol_clear_projectile_light(Instance *instance)
+{
+    LightInstance *light = &projectile_lights[PROJECTILE_LIGHT];
+
+    /* Only a pool reset invalidates sprites already emitted by a shot. */
+    if (instance == NULL)
+    {
+        reaver_ember = NULL;
+    }
+
+    if ((instance == NULL) || (light->lightInstance == instance))
+    {
+        light->lightInstance = NULL;
+    }
+}
+
+/* Returns the reaver that fired the projectile, or 0 for anything else. */
+static int projectile_reaver(const Instance *instance)
+{
+    const evObjectBirthProjectileData *projectile = instance->extraData;
+
+    if ((instance->collideFunc != CollideReaverProjectile) || (projectile == NULL))
+    {
+        return 0;
+    }
+
+    /* BirthProjectilePhysOb stores the projectile index, the reaver + 2, in joint. */
+    return projectile->joint - 2;
+}
+
+void port_qol_reaver_projectile_light(Instance *instance)
+{
+    const PhysObData *data = instance->extraData;
+    LightInstance *li = &projectile_lights[PROJECTILE_LIGHT];
+    int reaver = projectile_reaver(instance);
+
+    if (!port_settings.fireReaverLight || (reaver <= 0))
+    {
+        return;
+    }
+
+    /* The thrown mode can persist while the end animation plays. */
+    if (!(data->Mode & 0x10) || (data->Mode & PROJECTILE_END_MODE) ||
+        (instance->flags & (0x20 | 0x800)) || (instance->matrix == NULL) ||
+        (instance->object->modelList[instance->currentModel]->numSegments <= reaver_projectile_light.segment))
+    {
+        port_qol_clear_projectile_light(instance);
+        return;
+    }
+
+    if ((li->lightInstance != NULL) && (li->lightInstance != instance))
+    {
+        return;
+    }
+
+    li->lightInstance = instance;
+    set_reaver_light(&reaver_projectile_light, li, 4096, reaver_color(reaver));
+}
+
+static void update_reaver_ember_light(const FX_PRIM *prim)
+{
+    LightInstance *li = &projectile_lights[EMBER_LIGHT];
+    long strength = 4096 - prim->fadeValue[0];
+
+    set_reaver_light(&reaver_projectile_light, li, strength, prim->startColor);
+    li->r = (li->r * strength) >> 12;
+    li->g = (li->g * strength) >> 12;
+    li->b = (li->b * strength) >> 12;
+}
+
+static void process_reaver_ember(FX_PRIM *prim, FXTracker *tracker)
+{
+    FX_StandardFXPrimProcess(prim, tracker);
+    if (prim == reaver_ember)
+    {
+        update_reaver_ember_light(prim);
+    }
+}
+
+static void start_reaver_ember(FX_PRIM *prim, Instance *instance, FXParticle *emitter, FXTracker *tracker)
+{
+    (void)instance;
+    (void)emitter;
+    (void)tracker;
+
+    /* The newest ember takes the light, so an impact fades only once. */
+    reaver_ember = prim;
+    update_reaver_ember_light(prim);
+}
+
+static int live_reaver_ember(const FX_PRIM *prim)
+{
+    /* FX_Die marks dead sprites and FX_GetPrim clears the callback on reuse. */
+    return (prim != NULL) && (prim->process == process_reaver_ember) &&
+           !(prim->flags & 0x10) && (prim->timeToLive > 0) && (prim->fadeValue[0] < 4096);
+}
+
+void port_qol_bind_reaver_ember(Instance *instance, FXParticle *emitter)
+{
+    const PhysObData *data = instance->extraData;
+    int reaver = projectile_reaver(instance);
+
+    if (!port_settings.fireReaverLight || (reaver <= 0))
+    {
+        return;
+    }
+
+    /* The prototype reavers borrow other reavers' sprites: give them their own
+     * glow at full brightness, and keep the texture's blend bits. */
+    if ((reaver > MATERIAL_REAVER) && (reaver != FIRE_REAVER))
+    {
+        unsigned long color = reaver_color(reaver);
+        int brightest = brightest_channel(color);
+
+        emitter->startColor = (emitter->startColor & 0x3000000) |
+                              ((color & 0xFF) * 255 / brightest) |
+                              ((((color >> 8) & 0xFF) * 255 / brightest) << 8) |
+                              ((((color >> 16) & 0xFF) * 255 / brightest) << 16);
+    }
+
+    /* Impact sprites that float free. Attached ones have their own callback. */
+    if ((emitter->fxprim_process == NULL) && (data->Mode & PROJECTILE_END_MODE))
+    {
+        /* FX_ContinueParticle installs the process before the birth callback. */
+        emitter->fxprim_process = process_reaver_ember;
+        emitter->fxprim_modify_process = start_reaver_ember;
+    }
+}
+
+static int light_position(const LightInstance *light, const Instance *receiver, Vector *position)
+{
+    const Instance *owner = light->lightInstance;
+    const MATRIX *matrix;
+
+    if (light == &projectile_lights[EMBER_LIGHT])
+    {
+        if (!live_reaver_ember(reaver_ember))
+        {
+            return 0;
+        }
+
+        position->x = reaver_ember->position.x;
+        position->y = reaver_ember->position.y;
+        position->z = reaver_ember->position.z;
+        return 1;
+    }
+
+    if ((owner == NULL) || (owner == receiver) || (owner->matrix == NULL))
+    {
+        return 0;
+    }
+
+    matrix = &owner->matrix[light->segment];
+    position->x = matrix->t[0];
+    position->y = matrix->t[1];
+    position->z = matrix->t[2];
+    return 1;
+}
+
+/* The game measures light distance along the longest axis. */
+static long light_distance(const Vector *a, const Vector *b)
+{
+    long x = labs(a->x - b->x);
+    long y = labs(a->y - b->y);
+    long z = labs(a->z - b->z);
+    long distance = (x > y) ? x : y;
+
+    return (z > distance) ? z : distance;
+}
+
+/* Returns a projectile or ember light nearer than "distance", or "light".
+ * "position" is only written along with a new light. */
+static LightInstance *nearest_light(const Instance *receiver, const Vector *center, long margin,
+                                    LightInstance *light, long *distance, Vector *position)
+{
+    int i;
+
+    for (i = 0; i < PROJECTILE_LIGHT_COUNT; i++)
+    {
+        LightInstance *candidate = &projectile_lights[i];
+        Vector origin;
+        long d;
+
+        if (!light_position(candidate, receiver, &origin))
+        {
+            continue;
+        }
+
+        d = light_distance(&origin, center);
+        if ((d < candidate->radius + margin) && (d < *distance))
+        {
+            light = candidate;
+            *distance = d;
+            *position = origin;
+        }
+    }
+
+    return light;
+}
+
+/* Objects: called after the game's own search (LIGHT3D.c). */
+LightInstance *port_qol_nearest_light(Instance *instance, LightInstance *light, long *distance)
+{
+    Vector center = { instance->position.x, instance->position.y, instance->position.z };
+    Vector position;
+
+    return nearest_light(instance, &center, 0, light, distance, &position);
+}
+
+/* DRAW_DisplayPolytopeList_S passes the light and its BSP-local position
+ * to the face renderer in scratchpad words 0x18 through 0x24. */
+typedef struct
+{
+    LightInstance *light;
+    Vector position;
+} TerrainLight;
+
+LightInstance *port_qol_projectile_terrain_light(const BSPLeaf *leaf, const Position *offset, TerrainLight *terrain_light)
+{
+    /* The renderer is always given its tree's globalOffset (GAMELOOP.c). */
+    const BSPTree *bsp = (const BSPTree *)((const char *)offset - offsetof(BSPTree, globalOffset));
+    const Position *local = &leaf->sphere.position;
+    Vector center = { local->x, local->y, local->z };
+    Vector position;
+    LightInstance *light;
+    long distance = LONG_MAX;
+
+    /* This flag also turns off the game's light for the tree. */
+    if (bsp->flags & 0x40)
+    {
+        return terrain_light->light;
+    }
+
+    if (terrain_light->light != NULL)
+    {
+        distance = light_distance(&terrain_light->position, &center);
+    }
+
+    center.x += offset->x;
+    center.y += offset->y;
+    center.z += offset->z;
+    light = nearest_light(NULL, &center, leaf->sphere.radius, terrain_light->light, &distance, &position);
+    if (light != terrain_light->light)
+    {
+        terrain_light->light = light;
+        terrain_light->position.x = position.x - offset->x;
+        terrain_light->position.y = position.y - offset->y;
+        terrain_light->position.z = position.z - offset->z;
+    }
+
+    return light;
 }
