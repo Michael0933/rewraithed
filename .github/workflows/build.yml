@@ -82,7 +82,7 @@ jobs:
         if: matrix.config == 'Release'
         run: |
           tools/make_release.sh --no-build
-          APPIMAGE_EXTRACT_AND_RUN=1 build/release-v*/rewraithedv*_linux/Rewraithed-x86_64.AppImage --version
+          APPIMAGE_EXTRACT_AND_RUN=1 build/release-v*/rewraithedv*_linux/Rewraithed --version
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.config == 'Release'
         with:

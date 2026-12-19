@@ -2,7 +2,7 @@
 # Builds the Linux release archive of the version CMakeLists.txt names
 # (REWRAITHED_VERSION), the counterpart of make_release.ps1's zips:
 #   rewraithedv<version>_linux.tar.gz     the Release build
-# It holds one folder with Rewraithed-x86_64.AppImage (the launcher, both games,
+# It holds one folder with the AppImage Rewraithed (the launcher, both games,
 # Qt, curl and bsdtar) and the empty disc and proto folders. The graphics driver,
 # and the games' 32-bit PipeWire and curl, are the player's own. The archive goes
 # in build/release-v<version>. Build it on the oldest system it should run on.
@@ -45,7 +45,7 @@ mkdir -p "$out/$name/disc" "$out/$name/proto"
 install -D -t "$out/AppDir/usr/games" "$build/rewraithed" "$build/rewraithed-jly14"
 lib64() { /sbin/ldconfig -p | awk -v name="$1" '$1 == name && /x86-64/ && !found++ { print $NF }'; }
 # curl is loaded at run time; the other two linuxdeploy leaves to the system, where they can be missing
-ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=1 QMAKE=qmake6 LDAI_OUTPUT="$out/$name/Rewraithed-x86_64.AppImage" \
+ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=1 QMAKE=qmake6 LDAI_OUTPUT="$out/$name/Rewraithed" \
     "$tools/linuxdeploy-x86_64.AppImage" --appdir "$out/AppDir" \
     -e "$build/rewraithed-launcher" -e "$(command -v bsdtar)" \
     -l "$(lib64 libcurl.so.4)" -l "$(lib64 libOpenGL.so.0)" -l "$(lib64 libgpg-error.so.0)" \
