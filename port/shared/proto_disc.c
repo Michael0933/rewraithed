@@ -8,13 +8,8 @@
  * Positions and offsets are bytes from the start of BIGFILE.DAT.
  */
 #define WIN32_LEAN_AND_MEAN
-#ifdef _WIN32
 #include <windows.h>
-#else
-#include "content_linux.h"
-#endif
 #include <ctype.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -98,7 +93,7 @@ static long hash_path(const char *path, int skipSlash)
         length++;
     }
 
-    return (int32_t)(((unsigned long)length << 27) | ((unsigned long)total << 15) | ((unsigned long)xorValue << 3) | (unsigned long)ext);
+    return (int)(((unsigned long)length << 27) | ((unsigned long)total << 15) | ((unsigned long)xorValue << 3) | (unsigned long)ext);
 }
 
 long proto_hash_name(const char *path)
@@ -170,7 +165,7 @@ static int cd_read(CdImage *cd, long lba, long offset, long length, unsigned cha
 
 static long le32(const unsigned char *p)
 {
-    return (int32_t)((unsigned long)p[0] | ((unsigned long)p[1] << 8) | ((unsigned long)p[2] << 16) | ((unsigned long)p[3] << 24));
+    return (int)((unsigned long)p[0] | ((unsigned long)p[1] << 8) | ((unsigned long)p[2] << 16) | ((unsigned long)p[3] << 24));
 }
 
 /* BIGFILE.DAT in the root directory */

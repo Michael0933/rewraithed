@@ -5,11 +5,8 @@ _Static_assert(sizeof(void *) == 4 && sizeof(long) == 4 && sizeof(int) == 4 && s
 
 long SOUL_CalcAccel(long delta, long vel, long magnitude);
 
-void port_install_crash_handler(void);
-
 int main(void)
 {
-    port_install_crash_handler();
     assert(SOUL_CalcAccel(7, -1, 3) == 37);
     assert(SOUL_CalcAccel(7, 0, 3) == 11);
     assert(SOUL_CalcAccel(-7, 1, 3) == -37);

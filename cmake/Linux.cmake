@@ -1,118 +1,83 @@
-set(PORT_MPEG2_ROOT "" CACHE PATH "Optional i686 libmpeg2 installation prefix")
-if(PORT_MPEG2_ROOT)
-    foreach(file IN ITEMS
-        include/mpeg2dec/mpeg2.h
-        include/mpeg2dec/mpeg2convert.h
-        lib/libmpeg2.a
-        lib/libmpeg2convert.a
-    )
-        if(NOT EXISTS "${PORT_MPEG2_ROOT}/${file}")
-            message(WARNING "Missing ${PORT_MPEG2_ROOT}/${file}, disabling MPEG-2 playback")
-            set(PORT_MPEG2_ROOT "")
-            break()
-        endif()
-    endforeach()
+# The Linux side of the build: settings the common files read, then (linux_targets, once
+# the games exist) port/linux in place of the Windows libraries.
+option(BUILD_TESTING "Build the Linux regression tests" OFF)
+if(BUILD_TESTING)
+    enable_testing()
 endif()
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release)
+endif()
+set(LINUX_DIR "${CMAKE_CURRENT_SOURCE_DIR}/port/linux")
+set(SDL_LIBSAMPLERATE OFF CACHE BOOL "" FORCE)
+set(ALSOFT_EMBED_HRTF_DATA OFF CACHE BOOL "")
 
-# Explicit Linux backends and the shared SDL/OpenGL helpers.
-function(select_linux_sources)
-    set(native_sources)
-    foreach(unit IN ITEMS
-        achievements_linux
-        content_linux
-        disc_folder_linux
-        discord_linux
-        mods_folder_linux
-        psx_memory_linux
-        psx_rng_linux
-        root_counter
-        crash_linux
-        runtime_linux
-        debug_capture
-        rgb24_present
-        screenshot
-        vblank_thread
-        vram_upload
-    )
-        list(APPEND native_sources "${PORT_DIR}/src/native/${unit}.c")
+# libmpeg2 (GPL): the Soul Reaver 2 intro, which Windows decodes itself
+include(FetchContent)
+FetchContent_Declare(mpeg2
+    URL https://download.videolan.org/contrib/libmpeg2/libmpeg2-0.5.1.tar.gz
+        https://deb.debian.org/debian/pool/main/m/mpeg2dec/mpeg2dec_0.5.1.orig.tar.gz
+    URL_HASH SHA256=dee22e893cb5fc2b2b6ebd60b88478ab8556cb3b93f9a0d7ce8f3b61851871d4
+)
+FetchContent_MakeAvailable(mpeg2)
+file(WRITE "${CMAKE_BINARY_DIR}/mpeg2/config.h" "#define ATTRIBUTE_ALIGNED_MAX 64\n")
+set(_mpeg2 "${mpeg2_SOURCE_DIR}/libmpeg2")
+add_library(mpeg2 STATIC ${_mpeg2}/alloc.c ${_mpeg2}/cpu_accel.c ${_mpeg2}/cpu_state.c ${_mpeg2}/decode.c
+    ${_mpeg2}/header.c ${_mpeg2}/idct.c ${_mpeg2}/motion_comp.c ${_mpeg2}/slice.c ${_mpeg2}/convert/rgb.c)
+target_include_directories(mpeg2 PUBLIC "${mpeg2_SOURCE_DIR}/include" PRIVATE "${CMAKE_BINARY_DIR}/mpeg2" "${_mpeg2}")
+
+# Windows' own libraries, by the names Game.cmake links
+add_library(winhttp STATIC "${LINUX_DIR}/src/win32.c" "${LINUX_DIR}/src/winhttp.c")
+target_include_directories(winhttp PUBLIC "${LINUX_DIR}/win32")
+target_compile_definitions(winhttp PRIVATE _FILE_OFFSET_BITS=64)
+target_link_libraries(winhttp PRIVATE SDL2::SDL2-static)
+add_library(mfplat STATIC "${LINUX_DIR}/src/mpeg2_decoder.c")
+target_link_libraries(mfplat PRIVATE mpeg2)
+add_library(mfuuid INTERFACE)
+add_library(ole32 INTERFACE)
+
+function(linux_targets)
+    # SDL 2.30.9 passes its node proxy to pw_node_enum_params, which newer PipeWire types.
+    set_property(SOURCE "${sdl2_SOURCE_DIR}/src/audio/pipewire/SDL_pipewire.c" TARGET_DIRECTORY SDL2-static
+        APPEND PROPERTY COMPILE_OPTIONS -Wno-error=incompatible-pointer-types)
+    # Media Foundation and WASAPI
+    set_source_files_properties("${PORT_DIR}/src/native/mpeg2_decoder.c" "${PORT_DIR}/src/native/wasapi_exclusive.cpp"
+        PROPERTIES HEADER_FILE_ONLY TRUE)
+    set(sources "${LINUX_DIR}/src/startup.c" "${LINUX_DIR}/src/psx_rng.c")
+    set_source_files_properties(${sources} PROPERTIES COMPILE_DEFINITIONS "PORT_NATIVE;_GNU_SOURCE")
+    # PsyCross uses static_assert, a keyword only from GCC 15's default C standard on.
+    target_compile_options(psycross PRIVATE "$<$<COMPILE_LANGUAGE:C>:SHELL:-include assert.h>")
+    set_property(TARGET rewraithed_hasm PROPERTY C_STANDARD 11)
+    target_compile_options(rewraithed_hasm PRIVATE -fno-pie -fwrapv -fno-strict-aliasing)
+    foreach(game IN ITEMS rewraithed rewraithed-jly14)
+        target_sources(${game} PRIVATE ${sources})
+        set_property(TARGET ${game} PROPERTY C_STANDARD 11)
+        target_include_directories(${game} PRIVATE "${LINUX_DIR}/include")
+        target_compile_definitions(${game} PRIVATE _FILE_OFFSET_BITS=64 $<$<CONFIG:Debug>:_DEBUG>)
+        # linux_crt.h goes ahead of prefix.h. The decompiled code needs wrapping integers,
+        # type-punned memory, common symbols and, as MSVC allows, undeclared functions.
+        get_target_property(options ${game} COMPILE_OPTIONS)
+        set_property(TARGET ${game} PROPERTY COMPILE_OPTIONS
+            "SHELL:-include '${LINUX_DIR}/include/port/linux_crt.h'" ${options}
+            -fno-pie -fwrapv -fno-strict-aliasing -fcommon
+            $<$<COMPILE_LANGUAGE:C>:-Wno-error=implicit-function-declaration>
+            $<$<COMPILE_LANGUAGE:C>:-Wno-error=int-conversion>)
+        # Ordering-table links are 24-bit: static data stays below 16 MB (ot_limit.ld checks).
+        target_link_options(${game} PRIVATE -no-pie -Wl,-Ttext-segment=0x00100000)
+        target_link_libraries(${game} PRIVATE "${LINUX_DIR}/ot_limit.ld")
     endforeach()
-    if(PORT_MPEG2_ROOT)
-        list(APPEND native_sources "${PORT_DIR}/src/native/mpeg2_linux.c")
-    else()
-        list(REMOVE_ITEM PORT_SRCS "${PORT_DIR}/src/sr2_movie.c")
-        set(PORT_SRCS ${PORT_SRCS} PARENT_SCOPE)
-    endif()
-    list(APPEND native_sources "${PORT_DIR}/shared/settings_linux.c")
-    set(PORT_NATIVE_SRCS ${native_sources} PARENT_SCOPE)
-endfunction()
 
-function(require_linux_abi bytes processor)
-    if(NOT CMAKE_SIZEOF_VOID_P EQUAL bytes OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|i.86)$")
-        message(FATAL_ERROR "Expected the ${processor} Linux toolchain")
+    # The launcher, 64-bit with the system's Qt, as a build of its own next to the games
+    include(ExternalProject)
+    ExternalProject_Add(rewraithed-launcher
+        SOURCE_DIR "${LINUX_DIR}/launcher"
+        BINARY_DIR "${CMAKE_BINARY_DIR}/launcher"
+        CMAKE_ARGS -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE} -DREWRAITHED_VERSION=${REWRAITHED_VERSION}
+            -DFETCHCONTENT_SOURCE_DIR_SDL2=${sdl2_SOURCE_DIR} -DOUTPUT_DIR=${CMAKE_BINARY_DIR}
+            -DBUILD_TESTING=${BUILD_TESTING}
+        BUILD_ALWAYS TRUE
+        INSTALL_COMMAND ""
+    )
+    if(BUILD_TESTING)
+        add_subdirectory(port/linux/tests)
     endif()
-endfunction()
-
-function(configure_linux_sdl_target sdl_root)
-    get_filename_component(SDL_ROOT "${sdl_root}" ABSOLUTE)
-    # Keep SDL diagnostics independent of the local FetchContent cache path.
-    target_compile_options(SDL2-static PRIVATE "-ffile-prefix-map=${SDL_ROOT}=SDL2")
-    # SDL 2.30.9 passes its node proxy to pw_node_enum_params. Newer
-    # PipeWire headers type that argument as pw_node* instead of void*.
-    # Retain the diagnostic on GCC 14+ without disabling PipeWire audio.
-    set_property(
-        SOURCE "${SDL_ROOT}/src/audio/pipewire/SDL_pipewire.c"
-        TARGET_DIRECTORY SDL2-static
-        APPEND PROPERTY COMPILE_OPTIONS -Wno-error=incompatible-pointer-types
-    )
-endfunction()
-
-function(configure_linux_game target)
-    # REG_* in <ucontext.h>; linux_crt.h fixes the feature macros before the file can.
-    set_property(SOURCE "${PORT_DIR}/src/native/crash_linux.c" APPEND PROPERTY COMPILE_DEFINITIONS _GNU_SOURCE)
-    # Only the game and overlay sources use the PSX RNG in place of libc's RNG.
-    set_property(
-        SOURCE ${GAME_SRCS} ${OVERLAY_SRCS}
-        APPEND PROPERTY COMPILE_OPTIONS -include "${PORT_DIR}/include/port/psx_rng.h"
-    )
-    if(PORT_MPEG2_ROOT)
-        target_compile_definitions(${target} PRIVATE PORT_MPEG2)
-        target_include_directories(${target} PRIVATE "${PORT_MPEG2_ROOT}/include")
-        target_link_libraries(${target} PRIVATE
-            "${PORT_MPEG2_ROOT}/lib/libmpeg2convert.a"
-            "${PORT_MPEG2_ROOT}/lib/libmpeg2.a"
-        )
-    endif()
-    target_link_libraries(${target} PRIVATE PkgConfig::CURL rcheevos)
-    set_property(
-        SOURCE "${PORT_DIR}/src/native/discord_linux.c" "${PORT_DIR}/src/native/achievements_linux.c"
-        APPEND PROPERTY COMPILE_DEFINITIONS
-        "REWRAITHED_DISCORD_APP_ID=\"${REWRAITHED_DISCORD_APP_ID}\""
-        "REWRAITHED_VERSION_TEXT=\"${REWRAITHED_VERSION}\""
-    )
-    set_property(
-        SOURCE "${PORT_DIR}/src/native/achievements_linux.c"
-        APPEND PROPERTY INCLUDE_DIRECTORIES "${RCHEEVOS_DIR}/src"
-    )
-    target_compile_definitions(${target} PRIVATE $<$<CONFIG:Debug>:_DEBUG>)
-    foreach(folder proto/1999-07-14 dreamcast movies sr2 mods lost screenshots)
-        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${folder}")
-    endforeach()
-    require_linux_abi(4 i686)
-    # The game and assembly translations depend on signed integer wrapping
-    # and type-punned memory access.
-    foreach(_target IN ITEMS ${target} rewraithed_hasm)
-        set_property(TARGET ${_target} PROPERTY C_STANDARD 11)
-        target_compile_options(${_target} PRIVATE -fno-pie -fwrapv -fno-strict-aliasing)
-    endforeach()
-    # Shared tentative definitions in the decompilation headers (e.g. gameTrackerX).
-    target_compile_options(${target} PRIVATE -fcommon)
-    target_compile_definitions(${target} PRIVATE _FILE_OFFSET_BITS=64)
-    # Ordering table links hold 24-bit addresses. Link the game at a fixed
-    # low base so its static ordering table data fits.
-    target_link_options(${target} PRIVATE
-        -no-pie
-        -Wl,-Ttext-segment=0x00400000
-        "-Wl,-Map,${CMAKE_CURRENT_BINARY_DIR}/${target}.map"
-    )
-    target_link_libraries(${target} PRIVATE rewraithed_hasm psycross SDL2::SDL2-static m "${PROJECT_SOURCE_DIR}/cmake/ot_limit.ld")
 endfunction()

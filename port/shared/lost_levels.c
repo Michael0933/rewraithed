@@ -15,14 +15,7 @@
  *   - each unit's .drm gets its entries pointing there, its .crm the block.
  */
 #define WIN32_LEAN_AND_MEAN
-#ifdef _WIN32
 #include <windows.h>
-#else
-#include "content_linux.h"
-
-#define min SDL_min
-#define max SDL_max
-#endif
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -321,18 +314,11 @@ static int check_library(const char *library, char *out, size_t size)
 
 int lost_levels_find_remaster(char *out, size_t size)
 {
-#ifdef _WIN32
     static const struct { HKEY root; const char *key; const char *value; } places[] = {
         { HKEY_CURRENT_USER, "Software\\Valve\\Steam", "SteamPath" },
         { HKEY_LOCAL_MACHINE, "SOFTWARE\\WOW6432Node\\Valve\\Steam", "InstallPath" },
         { HKEY_LOCAL_MACHINE, "SOFTWARE\\Valve\\Steam", "InstallPath" },
     };
-#else
-    static const char *places[] = {
-        ".local/share/Steam",
-        ".var/app/com.valvesoftware.Steam/.local/share/Steam",
-    };
-#endif
     int p;
 
     for (p = 0; p < (int)(sizeof(places) / sizeof(places[0])); p++)
@@ -340,9 +326,8 @@ int lost_levels_find_remaster(char *out, size_t size)
         char steam[MAX_PATH];
         char vdf[MAX_PATH];
         char line[1024];
-        FILE *f;
-#ifdef _WIN32
         DWORD n = sizeof(steam);
+        FILE *f;
         char *c;
 
         if (RegGetValueA(places[p].root, places[p].key, places[p].value, RRF_RT_REG_SZ, NULL, steam, &n) != ERROR_SUCCESS)
@@ -357,14 +342,6 @@ int lost_levels_find_remaster(char *out, size_t size)
                 *c = '\\';
             }
         }
-#else
-        const char *home = getenv("HOME");
-
-        if ((home == NULL) || (snprintf(steam, sizeof(steam), "%s/%s", home, places[p]) >= MAX_PATH))
-        {
-            continue;
-        }
-#endif
 
         if (check_library(steam, out, size))
         {

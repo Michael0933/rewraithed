@@ -9,7 +9,6 @@
 #include <commctrl.h>
 #include <shellapi.h>
 #include <shlobj.h>
-#include <winhttp.h>
 extern "C"
 {
 #include "update.h"
@@ -17,19 +16,13 @@ extern "C"
 
 #include "launcher_qt.h"
 
-#include <QtNetwork>
 #include <QtWidgets>
-#include <SDL.h>
 #include <linux/input-event-codes.h>
 
-#include <cstdarg>
 #include <deque>
 #include <map>
 #include <mutex>
 #include <string>
-#include <thread>
-
-extern "C" int port_host_path(const char *path, char *out);
 
 struct PortWindow
 {
@@ -841,71 +834,12 @@ HCURSOR SetCursor(HCURSOR c)
     }
     return nullptr;
 }
-int port_swprintf(wchar_t *out, size_t size, const wchar_t *format, ...)
-{
-    std::wstring f;
-    for (const wchar_t *p = format; *p; p++)
-    {
-        f += *p;
-        if (*p != L'%')
-        {
-            continue;
-        }
-        while (p[1] && wcschr(L"0123456789.*-+ #", p[1]))
-        {
-            f += *++p;
-        }
-        if (p[1] == L's')
-        {
-            f += L'l';
-        }
-        else if (p[1] == L'h' && p[2] == L's')
-        {
-            p++;
-        }
-        else if (p[1] == L'%')
-        {
-            f += *++p;
-        }
-    }
-    va_list a;
-    va_start(a, format);
-    const int n = vswprintf(out, size, f.c_str(), a);
-    va_end(a);
-    return n;
-}
-int MultiByteToWideChar(UINT, DWORD, const char *in, int, wchar_t *out, int size)
-{
-    copy(QString::fromUtf8(in), out, size);
-    return (int)wcslen(out) + 1;
-}
-int WideCharToMultiByte(UINT, DWORD, LPCWSTR in, int, char *out, int size, const char *, BOOL *)
-{
-    qstrncpy(out, text(in).toUtf8().constData(), size);
-    return (int)strlen(out) + 1;
-}
-
 /* --- system --- */
 BOOL SetProcessDPIAware(void) { return TRUE; }
-HMODULE GetModuleHandleW(LPCWSTR) { return nullptr; }
 DWORD GetModuleFileNameW(HMODULE, wchar_t *out, DWORD size)
 {
     copy(QCoreApplication::applicationFilePath().replace('/', '\\'), out, size);
     return (DWORD)wcslen(out);
-}
-BOOL EnumDisplaySettingsW(LPCWSTR, DWORD i, DEVMODEW *m)
-{
-    static const bool ready = SDL_InitSubSystem(SDL_INIT_VIDEO) == 0;
-    SDL_DisplayMode d;
-    if (!ready ||
-        (i == ENUM_CURRENT_SETTINGS ? SDL_GetDesktopDisplayMode(0, &d) : SDL_GetDisplayMode(0, (int)i, &d)) != 0)
-    {
-        return FALSE;
-    }
-    m->dmPelsWidth = d.w;
-    m->dmPelsHeight = d.h;
-    m->dmDisplayFrequency = d.refresh_rate;
-    return TRUE;
 }
 BOOL CreateProcessW(LPCWSTR app, wchar_t *, void *, void *, BOOL, DWORD, void *, LPCWSTR dir, STARTUPINFOW *,
                     PROCESS_INFORMATION *pi)
@@ -924,26 +858,6 @@ BOOL CreateProcessW(LPCWSTR app, wchar_t *, void *, void *, BOOL, DWORD, void *,
     pi->dwProcessId = (DWORD)pid;
     return TRUE;
 }
-HANDLE CreateThread(void *, size_t, LPTHREAD_START_ROUTINE f, void *p, DWORD, DWORD *)
-{
-    return new std::thread([=] { f(p); });
-}
-DWORD WaitForSingleObject(HANDLE h, DWORD)
-{
-    auto *t = (std::thread *)h;
-    if (t && t->joinable())
-    {
-        t->join();
-    }
-    return WAIT_OBJECT_0;
-} /* a game (NULL) raises its own window */
-BOOL CloseHandle(HANDLE h)
-{
-    delete (std::thread *)h;
-    return TRUE;
-}
-void Sleep(DWORD ms) { QThread::msleep(ms); }
-DWORD GetTickCount(void) { return SDL_GetTicks(); }
 HINSTANCE ShellExecuteA(HWND, const char *, const char *file, const char *, const char *, int)
 {
     char path[MAX_PATH];
@@ -965,69 +879,6 @@ BOOL SHGetPathFromIDListW(PIDLIST_ABSOLUTE l, wchar_t *out)
     return TRUE;
 }
 void CoTaskMemFree(void *p) { free(p); }
-
-/* --- HTTPS (RetroAchievements sign-in) --- */
-struct PortHttp
-{
-    QString agent, host, path;
-    QByteArray verb, type, body, answer;
-    int at = 0;
-};
-HINTERNET WinHttpOpen(LPCWSTR agent, DWORD, LPCWSTR, LPCWSTR, DWORD)
-{
-    auto *h = new PortHttp;
-    h->agent = text(agent).replace("(Windows)", "(Linux)");
-    return h;
-}
-HINTERNET WinHttpConnect(HINTERNET s, LPCWSTR host, int, DWORD)
-{
-    auto *h = new PortHttp(*s);
-    h->host = text(host);
-    return h;
-}
-HINTERNET WinHttpOpenRequest(HINTERNET c, LPCWSTR verb, LPCWSTR path, LPCWSTR, LPCWSTR, LPCWSTR *, DWORD)
-{
-    auto *h = new PortHttp(*c);
-    h->verb = text(verb).toLatin1();
-    h->path = text(path);
-    return h;
-}
-BOOL WinHttpSetTimeouts(HINTERNET, int, int, int, int) { return TRUE; }
-BOOL WinHttpSendRequest(HINTERNET r, LPCWSTR headers, DWORD, void *body, DWORD size, DWORD, DWORD_PTR)
-{
-    r->type = text(headers).section(": ", 1).toLatin1();
-    r->body = QByteArray((const char *)body, size);
-    return TRUE;
-}
-BOOL WinHttpReceiveResponse(HINTERNET r, void *)
-{
-    QNetworkAccessManager net;
-    QNetworkRequest q(QUrl("https://" + r->host + r->path));
-    q.setRawHeader("User-Agent", r->agent.toUtf8());
-    q.setHeader(QNetworkRequest::ContentTypeHeader, r->type);
-    q.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
-    q.setTransferTimeout(20000);
-    auto *reply = net.sendCustomRequest(q, r->verb, r->body);
-    QEventLoop loop;
-    QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    loop.exec(QEventLoop::ExcludeUserInputEvents);
-    r->answer = reply->readAll();
-    return reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).isValid();
-}
-BOOL WinHttpReadData(HINTERNET r, void *out, DWORD size, DWORD *got)
-{
-    const QByteArray part = r->answer.mid(r->at, size);
-    memcpy(out, part.constData(), part.size());
-    r->at += (int)part.size();
-    *got = (DWORD)part.size();
-    return TRUE;
-}
-BOOL WinHttpCloseHandle(HINTERNET h)
-{
-    h->body.fill(0);
-    delete h;
-    return TRUE;
-}
 
 /* --- update.c replaces Windows executables; on Linux the button opens the releases page --- */
 void update_cleanup(void) {}

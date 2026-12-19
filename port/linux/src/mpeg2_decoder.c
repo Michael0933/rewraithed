@@ -3,8 +3,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <mpeg2dec/mpeg2.h>
-#include <mpeg2dec/mpeg2convert.h>
+#include <mpeg2.h>
+#include <mpeg2convert.h>
 
 typedef struct
 {

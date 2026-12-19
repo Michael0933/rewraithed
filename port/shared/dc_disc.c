@@ -9,11 +9,7 @@
  * TEXTURES.VQ is read by offset. (tools/dc_import.py does the same.)
  */
 #define WIN32_LEAN_AND_MEAN
-#ifdef _WIN32
 #include <windows.h>
-#else
-#include "content_linux.h"
-#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

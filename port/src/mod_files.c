@@ -10,9 +10,6 @@
  * loader, checksum test and relocation run unchanged, and the disc image is
  * never modified.
  */
-#ifndef _WIN32
-#include "content_linux.h"
-#endif
 #include "common.h"
 #include "Game/LOAD3D.h"
 #include "port/cd_drive.h"
@@ -49,12 +46,7 @@ typedef struct ModFile
     BigFileEntry entry;
 } ModFile;
 
-#ifdef __linux__
-/* Keep the 1.7 MiB replacement table out of the low 24-bit GPU address space. */
-static ModFile *mod_files;
-#else
 static ModFile mod_files[MAX_MOD_FILES];
-#endif
 static int mod_count;
 static int mod_next_lba;
 static long bigfile_base_lba;
@@ -1173,18 +1165,6 @@ void LOAD_InitCdLoader(char *bigFileName, char *voiceFileName)
          * rechargers, qol.c, use pillars1's objects while under1's
          * directory is the current one) */
         read_disc_directories();
-#ifdef __linux__
-        if (mod_files == NULL)
-        {
-            mod_files = calloc(MAX_MOD_FILES, sizeof(*mod_files));
-            if (mod_files == NULL)
-            {
-                fprintf(stderr, "[rewraithed] cannot allocate mod table\n");
-                LOAD_InitCdLoader_psx(bigFileName, voiceFileName);
-                return;
-            }
-        }
-#endif
         add_uncut_fire_forge();
         add_uncut_huba16();
         add_uncut_lost_files();

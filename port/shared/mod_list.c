@@ -8,7 +8,6 @@
 
 static int sr2_intro_available(char *problem, size_t problemSize)
 {
-#if defined(_WIN32) || defined(PORT_MPEG2)
     char folder[260];
     char why[300];
 
@@ -25,11 +24,6 @@ static int sr2_intro_available(char *problem, size_t problemSize)
         folder, why);
 
     return 0;
-#else
-    snprintf(problem, problemSize, "This build of Rewraithed has no MPEG-2 decoder.");
-
-    return 0;
-#endif
 }
 
 const PortMod port_mods[MOD_COUNT] = {

@@ -7,14 +7,9 @@
  * from 0 to 399, and the areas named by the maps' portals ("<unit>,<n>").
  */
 #define WIN32_LEAN_AND_MEAN
-#ifdef _WIN32
 #include <windows.h>
-#else
-#include "content_linux.h"
-#endif
 #include <ctype.h>
 #include <stdarg.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -145,7 +140,6 @@ static int archive_date(const char *name, char *out, size_t size)
     return 0;
 }
 
-#ifdef _WIN32
 static int run_and_wait(char *commandLine)
 {
     STARTUPINFOA si;
@@ -198,12 +192,6 @@ static int unpack(const char *archive, const char *folder)
 
     return 0;
 }
-
-#elif defined(PC_PORT)
-#define unpack(archive, folder) 0
-#else
-#define unpack port_unpack
-#endif
 
 static void unpack_archives(ProtoAreasProgress progress, void *ctx, char *report, size_t reportSize)
 {
@@ -529,7 +517,7 @@ static int make_folders(const char *path)
 
 static unsigned long checksum(const unsigned char *data, long size)
 {
-    uint32_t sum = 0;
+    unsigned int sum = 0;
     long i;
 
     for (i = 0; i + 4 <= size; i += 4)

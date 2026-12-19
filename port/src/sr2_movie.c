@@ -24,9 +24,6 @@
 
 #include "settings.h"
 #include "sr2_disc.h"
-#ifndef _WIN32
-#include "content_linux.h"
-#endif
 
 void port_present_rgb_frame(const unsigned char *rgb, int w, int h);   /* native/rgb24_present.c */
 extern void PsyX_UpdateInput(void);

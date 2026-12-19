@@ -4,11 +4,7 @@
  */
 #include <SDL.h>
 
-#ifdef _WIN32
 #include <io.h>
-#else
-void port_redirect_log(const char *path);
-#endif
 
 #include "PsyX/PsyX_public.h"
 #include "settings.h"
@@ -176,15 +172,11 @@ static void port_start_logging(void)
         SDL_strlcpy(dot, ".log", sizeof(path) - (dot - path));
     }
 
-#ifdef _WIN32
     /* emptied, then appended to: Psy-X writes to it too (fixup) */
     if ((freopen(path, "w", stdout) != NULL) && (freopen(path, "a", stdout) != NULL))
     {
         _dup2(_fileno(stdout), _fileno(stderr));
     }
-#else
-    port_redirect_log(path);
-#endif
 }
 
 /* Keyboard bindings from the settings (SDL scancode names). */
@@ -244,12 +236,6 @@ int main(int argc, char **argv)
 {
     static char found_disc[1024];
     const char *cue;
-
-#ifndef _WIN32
-    /* Reserve PSX addresses before SDL loads video drivers for the desktop defaults. */
-    port_map_psx_memory();
-    SDL_SetMainReady();
-#endif
 
     port_argc = argc;
     port_argv = argv;
@@ -327,11 +313,9 @@ int main(int argc, char **argv)
         port_start_logging();
     }
 
-#ifdef _WIN32
     port_map_psx_memory();
 
     SDL_SetMainReady();
-#endif
 
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);

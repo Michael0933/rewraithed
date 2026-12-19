@@ -46,21 +46,25 @@ You can set the config parameter above to Debug instead of Release to compile an
 
 ## Linux
 
-You'll need GCC with 32-bit (multilib) support, CMake 3.24 or newer, Ninja, pkg-config, Python 3, Git, Qt 6, libarchive, and the 32-bit libraries of curl, PipeWire, OpenGL and X11.
-
-Clone the repository as above, then build the 32-bit games:
+Install the requirements on Ubuntu or Debian:
 
 ```
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=cmake/Linux-i686.cmake
+sudo dpkg --add-architecture i386
+sudo apt update
+sudo apt install git cmake ninja-build pkg-config python3 g++-multilib qt6-base-dev libarchive-tools libcurl4t64 libcurl4t64:i386 libpipewire-0.3-dev:i386 libgl-dev:i386 libx11-dev:i386 libxext-dev:i386 libxrandr-dev:i386 libxcursor-dev:i386 libxi-dev:i386
+```
+
+Or on Arch Linux, with the multilib repository enabled:
+
+```
+sudo pacman -S --needed git cmake ninja pkgconf python gcc lib32-gcc-libs qt6-base libarchive curl lib32-curl lib32-pipewire lib32-libglvnd lib32-libx11 lib32-libxext lib32-libxrandr lib32-libxcursor lib32-libxi
+```
+
+Clone the repository as above, then configure and build:
+
+```
+cmake -S . -B build -G Ninja
 cmake --build build
 ```
 
-Build the 64-bit launcher and copy it next to them:
-
-```
-cmake -S . -B build/launcher -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_QT_LAUNCHER=ON
-cmake --build build/launcher
-cp build/launcher/rewraithed-launcher build
-```
-
-The executables are written to the `build` path. The Soul Reaver 2 intro also needs a 32-bit static build of libmpeg2, set with `-DPORT_MPEG2_ROOT=<path>` in both configurations.
+The games and the launcher are written to the `build` path. Add `-DCMAKE_BUILD_TYPE=Debug` to the first command to compile an unoptimized binary.

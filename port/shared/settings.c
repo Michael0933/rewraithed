@@ -4,20 +4,12 @@
  * keep their defaults.
  */
 #define WIN32_LEAN_AND_MEAN
-#ifdef _WIN32
 #include <windows.h>
-#else
-#include "../include/port/linux_crt.h"
-#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "settings.h"
-
-#ifndef _WIN32
-void port_settings_display_defaults(PortSettings *s);   /* settings_linux.c */
-#endif
 
 const char *const port_bind_names[BIND_COUNT] = {
     "Up", "Down", "Left", "Right",
@@ -76,7 +68,6 @@ void port_settings_defaults(PortSettings *s)
     s->height = 960;
     s->refresh = 0;
 
-#ifdef _WIN32
     {
         DEVMODEA mode;
 
@@ -90,9 +81,6 @@ void port_settings_defaults(PortSettings *s)
             s->refresh = (mode.dmDisplayFrequency > 1) ? (int)mode.dmDisplayFrequency : 0;
         }
     }
-#else
-    port_settings_display_defaults(s);
-#endif
 
     s->scaleLinear = 0;
     s->vsync = 1;
@@ -134,7 +122,6 @@ void port_settings_defaults(PortSettings *s)
     }
 }
 
-#ifdef _WIN32
 void port_settings_path(char *out, size_t size)
 {
     char exe[MAX_PATH];
@@ -156,7 +143,6 @@ void port_settings_path(char *out, size_t size)
 
     snprintf(out, size, "%srewraithed.ini", exe);
 }
-#endif
 
 static char *trim(char *s)
 {

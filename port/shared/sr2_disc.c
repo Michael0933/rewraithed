@@ -4,11 +4,7 @@
  * there (ISO 9660, 2048-byte sectors; read in place, nothing is unpacked).
  */
 #define WIN32_LEAN_AND_MEAN
-#ifdef _WIN32
 #include <windows.h>
-#else
-#include "content_linux.h"
-#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

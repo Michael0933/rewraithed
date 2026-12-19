@@ -506,15 +506,6 @@ file(GLOB_RECURSE PORT_SRCS CONFIGURE_DEPENDS "${PORT_DIR}/src/*.c" "${PORT_DIR}
 # game prefix, e.g. because <windows.h> has its own RECT.
 file(GLOB_RECURSE PORT_NATIVE_SRCS CONFIGURE_DEPENDS "${PORT_DIR}/src/native/*.c" "${PORT_DIR}/src/native/*.cpp")
 
-if(WIN32)
-    list(FILTER PORT_SRCS EXCLUDE REGEX "_linux[.]c$")
-    list(FILTER PORT_NATIVE_SRCS EXCLUDE REGEX "_linux[.]c$")
-else()
-    list(REMOVE_ITEM PORT_SRCS ${PORT_NATIVE_SRCS})
-    select_linux_sources()
-    list(APPEND PORT_SRCS ${PORT_NATIVE_SRCS})
-endif()
-
 # port/shared: settings code the launcher uses as well (plain host code too)
 set(PORT_SHARED_SRCS "${PORT_DIR}/shared/settings.c" "${PORT_DIR}/shared/dc_disc.c" "${PORT_DIR}/shared/proto_disc.c" "${PORT_DIR}/shared/proto_areas.c" "${PORT_DIR}/shared/proto_convert.c" "${PORT_DIR}/shared/pc_disc.c" "${PORT_DIR}/shared/mod_list.c" "${PORT_DIR}/shared/mod_folders.c" "${PORT_DIR}/shared/sr2_disc.c" "${PORT_DIR}/shared/lost_levels.c")
 list(APPEND PORT_SRCS ${PORT_SHARED_SRCS})
@@ -585,16 +576,7 @@ if(MSVC)
     target_link_options(${GAME_TARGET} PRIVATE /DYNAMICBASE:NO /FIXED /BASE:0x400000 /LARGEADDRESSAWARE)
     set_target_properties(${GAME_TARGET} PROPERTIES VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 else()
-    if(NOT WIN32)
-        # Load the Linux system and SDL headers before the game prefix masks
-        # the compiler keywords used by the decompiled MIPS sources.
-        target_compile_options(${GAME_TARGET} PRIVATE "SHELL:-include '${PORT_DIR}/include/port/linux_crt.h'")
-    endif()
     target_compile_options(${GAME_TARGET} PRIVATE -include "${PORT_DIR}/include/port/prefix.h")
 endif()
 
-if(WIN32)
-    target_link_libraries(${GAME_TARGET} PRIVATE rewraithed_hasm psycross rcheevos SDL2::SDL2-static mfplat mfuuid ole32 winhttp)
-else()
-    configure_linux_game(${GAME_TARGET})
-endif()
+target_link_libraries(${GAME_TARGET} PRIVATE rewraithed_hasm psycross rcheevos SDL2::SDL2-static mfplat mfuuid ole32 winhttp)

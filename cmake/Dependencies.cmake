@@ -12,19 +12,6 @@ FetchContent_Declare(SDL2
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    # Enable only SDL dependencies that are available to the Linux build ABI.
-    set(SDL_LIBSAMPLERATE OFF CACHE BOOL "" FORCE)
-    FetchContent_MakeAvailable(SDL2)
-    configure_linux_sdl_target("${sdl2_SOURCE_DIR}")
-    if(BUILD_QT_LAUNCHER)
-        return()   # the launcher needs only SDL
-    endif()
-    find_package(PkgConfig REQUIRED)
-    pkg_check_modules(CURL REQUIRED IMPORTED_TARGET libcurl)
-    set(ALSOFT_EMBED_HRTF_DATA OFF CACHE BOOL "")
-endif()
-
 # --- OpenAL Soft ------------------------------------------------------------
 set(LIBTYPE STATIC CACHE STRING "" FORCE)
 set(ALSOFT_UTILS        OFF CACHE BOOL "" FORCE)

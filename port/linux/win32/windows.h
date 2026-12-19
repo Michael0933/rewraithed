@@ -1,4 +1,5 @@
-/* The part of Win32 that port/launcher uses, on Qt (win32_qt.cpp). */
+/* The part of Win32 the port uses: windows and controls on Qt (launcher/win32_qt.cpp),
+ * the rest on POSIX and SDL (src/win32.c). */
 #ifndef REWRAITHED_WIN32_QT_H
 #define REWRAITHED_WIN32_QT_H
 #include <stdint.h>
@@ -22,7 +23,7 @@ typedef struct { HWND hwnd; UINT message; WPARAM wParam; LPARAM lParam; } MSG;
 #define TRUE 1
 #define FALSE 0
 #define INFINITE 0xFFFFFFFFu
-#define MAX_PATH 1024 /* as port/shared/content_linux.h */
+#define MAX_PATH 1024
 typedef LRESULT (*WNDPROC)(HWND, UINT, WPARAM, LPARAM);
 typedef BOOL (*WNDENUMPROC)(HWND, LPARAM);
 typedef DWORD (*LPTHREAD_START_ROUTINE)(void *);
@@ -30,8 +31,8 @@ typedef struct { UINT style; WNDPROC lpfnWndProc; HINSTANCE hInstance; HICON hIc
     HBRUSH hbrBackground; LPCWSTR lpszClassName; } WNDCLASSW;
 typedef struct { LONG lfHeight, lfWeight; } LOGFONTW;
 typedef struct { UINT cbSize; LOGFONTW lfMessageFont; } NONCLIENTMETRICSW;
-typedef struct { WORD dmSize; DWORD dmPelsWidth, dmPelsHeight, dmDisplayFrequency; } DEVMODEW;
-typedef struct { DWORD cb; } STARTUPINFOW;
+typedef struct { WORD dmSize; DWORD dmPelsWidth, dmPelsHeight, dmDisplayFrequency; } DEVMODEW, DEVMODEA;
+typedef struct { DWORD cb; } STARTUPINFOW, STARTUPINFOA;
 typedef struct { HANDLE hProcess, hThread; DWORD dwProcessId; } PROCESS_INFORMATION;
 #define LOWORD(v) ((int)((uintptr_t)(v) & 0xFFFF))
 #define HIWORD(v) ((int)(((uintptr_t)(v) >> 16) & 0xFFFF))
@@ -140,7 +141,7 @@ int GetSystemMetrics(int);
 BOOL SystemParametersInfoW(UINT, UINT, void *, UINT);
 BOOL EnumDisplaySettingsW(LPCWSTR, DWORD, DEVMODEW *);
 BOOL SetProcessDPIAware(void);
-HMODULE GetModuleHandleW(LPCWSTR);
+static inline HMODULE GetModuleHandleW(LPCWSTR n) { (void)n; return NULL; }
 DWORD GetModuleFileNameW(HMODULE, wchar_t *, DWORD);
 BOOL CreateProcessW(LPCWSTR app, wchar_t *cmd, void *, void *, BOOL, DWORD, void *, LPCWSTR dir, STARTUPINFOW *,
     PROCESS_INFORMATION *);
@@ -153,10 +154,64 @@ int MultiByteToWideChar(UINT, DWORD, const char *, int, wchar_t *, int);
 int WideCharToMultiByte(UINT, DWORD, LPCWSTR, int, char *, int, const char *, BOOL *);
 static inline int MulDiv(int a, int b, int c) { return (int)(((int64_t)a * b + c / 2) / c); }
 #define SecureZeroMemory(p, n) explicit_bzero(p, n)
+#ifndef _stricmp
 #define _stricmp strcasecmp
 #define _strnicmp strncasecmp
-#define CreateDirectoryA(path, security) port_mkdir(path)
-void port_mkdir(const char *path);
+#endif
+/* --- files; paths may have backslashes and another case --- */
+typedef struct { DWORD dwFileAttributes, nFileSizeHigh, nFileSizeLow; char cFileName[256]; } WIN32_FIND_DATAA;
+typedef WIN32_FIND_DATAA WIN32_FILE_ATTRIBUTE_DATA;
+#define INVALID_HANDLE_VALUE ((HANDLE)-1)
+#define INVALID_FILE_ATTRIBUTES 0xFFFFFFFFu
+enum { FILE_ATTRIBUTE_DIRECTORY = 16, GetFileExInfoStandard = 0, MOVEFILE_REPLACE_EXISTING = 1, OPEN_EXISTING = 3 };
+#define GENERIC_READ 1
+#define GENERIC_WRITE 2
+int port_host_path(const char *path, char *out);
+DWORD GetModuleFileNameA(HMODULE, char *, DWORD);
+DWORD GetFileAttributesA(const char *);
+BOOL GetFileAttributesExA(const char *, int, void *);
+BOOL CreateDirectoryA(const char *, void *);
+BOOL MoveFileExA(const char *, const char *, DWORD);
+BOOL DeleteFileA(const char *);
+HANDLE FindFirstFileA(const char *, WIN32_FIND_DATAA *);
+BOOL FindNextFileA(HANDLE, WIN32_FIND_DATAA *);
+BOOL FindClose(HANDLE);
+/* --- pipes: Discord's socket --- */
+HANDLE CreateFileA(const char *, DWORD, DWORD, void *, DWORD, DWORD, HANDLE);
+BOOL PeekNamedPipe(HANDLE, void *, DWORD, DWORD *, DWORD *, DWORD *);
+BOOL ReadFile(HANDLE, void *, DWORD, DWORD *, void *);
+BOOL WriteFile(HANDLE, const void *, DWORD, DWORD *, void *);
+/* --- system --- */
+typedef enum { HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE } HKEY;
+enum { ERROR_SUCCESS = 0, RRF_RT_REG_SZ = 2, RRF_SUBKEY_WOW6464KEY = 0x10000, THREAD_PRIORITY_BELOW_NORMAL = -1,
+    MEM_COMMIT = 0x1000, MEM_RESERVE = 0x2000, PAGE_READWRITE = 4 };
+LONG RegGetValueA(HKEY, const char *key, const char *value, DWORD, DWORD *, void *, DWORD *);
+BOOL CreateProcessA(const char *, char *, void *, void *, BOOL, DWORD, void *, const char *, STARTUPINFOA *,
+    PROCESS_INFORMATION *);
+BOOL GetExitCodeProcess(HANDLE, DWORD *);
+BOOL EnumDisplaySettingsA(const char *, DWORD, DEVMODEA *);
+void *VirtualAlloc(void *, size_t, DWORD, DWORD);
+DWORD GetCurrentProcessId(void);
+static inline unsigned GetSystemDirectoryA(char *out, UINT size) { (void)size; *out = 0; return 0; }
+static inline unsigned long GetLastError(void) { return 0; }
+static inline BOOL SetThreadPriority(HANDLE h, int p) { (void)h; (void)p; return TRUE; }
+typedef struct { DWORD dwOSVersionInfoSize, dwMajorVersion, dwBuildNumber; } OSVERSIONINFOW;
+static inline void *GetProcAddress(HMODULE m, const char *n) { (void)m; (void)n; return NULL; }
+typedef struct { uint64_t QuadPart; } LARGE_INTEGER;
+BOOL QueryPerformanceCounter(LARGE_INTEGER *);
+BOOL QueryPerformanceFrequency(LARGE_INTEGER *);
+typedef struct PortLock { void *mutex; } CRITICAL_SECTION;
+#define EnterCriticalSection port_lock /* PsyQ has functions of these names */
+#define LeaveCriticalSection port_unlock
+void InitializeCriticalSection(CRITICAL_SECTION *);
+void EnterCriticalSection(CRITICAL_SECTION *);
+void LeaveCriticalSection(CRITICAL_SECTION *);
+#define InterlockedIncrement(p) __sync_add_and_fetch(p, 1)
+#define InterlockedDecrement(p) __sync_sub_and_fetch(p, 1)
+#ifndef __cplusplus
+#define min(a, b) (((a) < (b)) ? (a) : (b))
+#define max(a, b) (((a) > (b)) ? (a) : (b))
+#endif
 #ifndef __cplusplus /* Windows reads %s in a wide format as a wide string */
 int port_swprintf(wchar_t *out, size_t size, const wchar_t *format, ...);
 #define swprintf port_swprintf

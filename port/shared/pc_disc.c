@@ -6,11 +6,7 @@
  * sectors), whose root directory is read as ISO 9660.
  */
 #define WIN32_LEAN_AND_MEAN
-#ifdef _WIN32
 #include <windows.h>
-#else
-#include "content_linux.h"
-#endif
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>

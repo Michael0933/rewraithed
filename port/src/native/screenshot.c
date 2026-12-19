@@ -7,11 +7,7 @@
  * needs no library and every viewer reads.
  */
 #define WIN32_LEAN_AND_MEAN
-#ifdef _WIN32
 #include <windows.h>
-#else
-#include "content_linux.h"
-#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

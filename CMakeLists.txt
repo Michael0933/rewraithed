@@ -1,29 +1,14 @@
 cmake_minimum_required(VERSION 3.24)
 
+cmake_host_system_information(RESULT _os QUERY OS_NAME)
+if(_os STREQUAL "Linux" AND NOT CMAKE_TOOLCHAIN_FILE)
+    set(CMAKE_TOOLCHAIN_FILE "${CMAKE_CURRENT_LIST_DIR}/cmake/Linux-i686.cmake")
+endif()
+
 project(rewraithed LANGUAGES C CXX)
 
 # Shown by the launcher; bump with each release (v0.99x is Beta 24).
 set(REWRAITHED_VERSION "0.99x")
-
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    option(BUILD_TESTING "Build Linux regression tests" OFF)
-    option(BUILD_QT_LAUNCHER "Build the native launcher instead of the 32-bit games" OFF)
-    include(cmake/Linux.cmake)
-
-    if(BUILD_TESTING)
-        enable_testing()
-    endif()
-
-    if(BUILD_QT_LAUNCHER)
-        set(PORT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/port")
-        include(cmake/Dependencies.cmake)
-        add_subdirectory(port/launcher/qt)
-        if(BUILD_TESTING)
-            add_subdirectory(tests)
-        endif()
-        return()
-    endif()
-endif()
 
 # Discord Rich Presence: the Application ID of the "Rewraithed" application
 # in the Discord Developer Portal (discord.com/developers/applications).
@@ -53,6 +38,9 @@ if(MSVC)
     string(REPLACE "/RTC1" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
 endif()
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    include(cmake/Linux.cmake)
+endif()
 include(cmake/Dependencies.cmake)
 include(cmake/Hasm.cmake)
 include(cmake/Rcheevos.cmake)
@@ -69,7 +57,6 @@ include(cmake/Game.cmake)
 
 include(cmake/PsyCross.cmake)
 include(cmake/Launcher.cmake)
-
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND BUILD_TESTING)
-    add_subdirectory(tests)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    linux_targets()
 endif()

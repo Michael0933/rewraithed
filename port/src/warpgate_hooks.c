@@ -26,11 +26,6 @@
  * keeps cathy62's bevel whole (48 does not), and under3 shows the
  * destination with it.
  */
-#ifdef __linux__
-#include "content_linux.h"
-
-int strcmpi(char *left, char *right);
-#endif
 #include "common.h"
 #include "Game/CAMERA.h"
 #include "Game/OBTABLE.h"

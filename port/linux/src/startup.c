@@ -4,8 +4,13 @@
  * from INT_MIN / -1, so the divisor operand is read back. */
 #include <signal.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <ucontext.h>
+#include <unistd.h>
+
+#include "port/memory_map.h"
 
 extern const unsigned char __executable_start[], etext[];
 
@@ -77,12 +82,33 @@ static void on_divide_fault(int signal_number, siginfo_t *info, void *context)
     signal(signal_number, SIG_DFL);
 }
 
-void port_install_crash_handler(void)
+/* Before main, where nothing has taken the PSX addresses yet: holds them for
+ * psx_memory_win32.c's VirtualAlloc. */
+void port_hold(uintptr_t address, size_t size)
 {
-    struct sigaction action = {.sa_sigaction = on_divide_fault, .sa_flags = SA_SIGINFO};
-    sigaction(SIGFPE, &action, NULL);
+    if (mmap((void *)address, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) !=
+        (void *)address)
+    {
+        fprintf(stderr, "[rewraithed] the PSX addresses at 0x%08X are taken\n", (unsigned int)address);
+        _exit(1);
+    }
 }
 
-void port_watchdog_kick(void)
+__attribute__((constructor)) static void start(void)
 {
+    struct sigaction action = {.sa_sigaction = on_divide_fault, .sa_flags = SA_SIGINFO};
+
+    sigaction(SIGFPE, &action, NULL);
+    port_hold(PORT_PSX_SCRATCHPAD, 0x1000);
+    port_hold(PORT_PSX_RAM, PORT_PSX_RAM_SIZE);
+    port_hold(PORT_EXTRA_RAM, PORT_EXTRA_RAM_SIZE);
 }
+
+/* Exclusive audio is Windows-only and no caller asks for it (focus_pause.c). */
+int port_excl_start(void (*fill)(short *, int), int rate)
+{
+    (void)fill, (void)rate;
+    return 0;
+}
+void port_excl_stop(void) {}
+int port_excl_dead(void) { return 1; }
