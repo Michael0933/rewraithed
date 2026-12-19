@@ -284,6 +284,22 @@ game_fixup(Game/SOUND.c
     FIND    "    case 2:\n        channel = SndGetSfxChannel(soundInst->channel);\n\n        if (SndIsPlayingOrRequested(channel->handle) == 0)\n        {\n            setPeriodicSoundStateOff(soundInst, sound);"
     REPLACE "    case 2:\n        channel = SndGetSfxChannel(soundInst->channel);\n\n        if ((channel == NULL) || (SndIsPlayingOrRequested(channel->handle) == 0))\n        {\n            setPeriodicSoundStateOff(soundInst, sound);")
 
+# -uncut: huba12 (the Fire Forge) takes aluka47's music, "al". Leaving
+# the forge, "al" restarts its aluka section, and ends for a change of music
+# only 32 beats (about 19 s) into it: aluka music in huba11 and huba10.
+# Retail's forge only leads to "al" areas. A change away from "al" fades
+# it out and loads the new music, as a plane shift does
+# (port_uncut_music_change, port/src/uncut_content.c).
+game_fixup(Game/SOUND.c
+    FIND    "    Level *level;\n\n    switch (musicInfo.state)\n    {\n    case MUSIC_STATE_IDLE:\n"
+    REPLACE "    Level *level;\n\n    {\n        extern void port_uncut_music_wait(int state);\n\n        port_uncut_music_wait(musicInfo.state);\n    }\n\n    switch (musicInfo.state)\n    {\n    case MUSIC_STATE_IDLE:\n")
+game_fixup(Game/SOUND.c
+    FIND    "                                sprintf(sndFileName, \"\\\\kain2\\\\music\\\\%s\\\\%s.snd\", musicName, musicName);\n\n                                if (LOAD_DoesFileExist(sndFileName) != 0)\n                                {\n                                    strcpy(musicInfo.currentMusicName, musicName);\n                                    strcpy(sndFileName,"
+    REPLACE "                                sprintf(sndFileName, \"\\\\kain2\\\\music\\\\%s\\\\%s.snd\", musicName, musicName);\n\n                                if ((LOAD_DoesFileExist(sndFileName) != 0) && port_uncut_music_change(musicInfo.currentMusicName, musicName))\n                                {\n                                    musicInfo.state = MUSIC_STATE_MAIN_MUSIC_FADEING_OUT;\n                                    musicInfo.nextState = MUSIC_STATE_PLANE_SHIFT_FADEOUT_DONE;\n\n                                    aadStartMusicMasterVolFade(0, -3, musicFadeoutReturnFunc);\n                                }\n                                else if (LOAD_DoesFileExist(sndFileName) != 0)\n                                {\n                                    strcpy(musicInfo.currentMusicName, musicName);\n                                    strcpy(sndFileName,")
+game_fixup(Game/SOUND.c
+    FIND    "void SOUND_ProcessMusicLoad()\n{\n"
+    REPLACE "extern int port_uncut_music_change(const char *from, const char *to);\n\nvoid SOUND_ProcessMusicLoad()\n{\n")
+
 # Debug menu "MUSIC ON": the prototype moved it to the main menu but only
 # its (now empty) sound menu ever applied it, so it did nothing. Apply it
 # when the debug menu (game mode 4, not the pause menu) closes.
@@ -800,6 +816,12 @@ endif()
 game_fixup(Game/REAVER.c
     FIND    "    if ((collideInfo->type0 == 1) && (collideInfo->type1 == 1))\n    {\n        switch (type)\n"
     REPLACE "    if ((collideInfo->type0 == 1) && (collideInfo->type1 == 1) &&\n        (!(((PhysObData *)instance->extraData)->Mode & 0x10) || (target != ((PhysObData *)instance->extraData)->throwingInstance)))\n    {\n        switch (type)\n")
+
+# -uncut: the forges' scenes speak only at the first forge Raziel imbues a
+# reaver in (port_uncut_forge_voice, uncut_content.c); a skipped voice is -1.
+game_fixup(Game/EVENT.c
+    FIND    "        case ATTR_VOICEPLAY:\n            if ((number >= 0) && ((gameTrackerX.debugFlags & 0x80000)))\n"
+    REPLACE "        case ATTR_VOICEPLAY:\n        {\n            extern long port_uncut_forge_voice(long number);\n\n            number = port_uncut_forge_voice(number);\n        }\n\n            if ((number >= 0) && ((gameTrackerX.debugFlags & 0x80000)))\n")
 
 # -uncut: April's reavers of an element hit with it: Sunlight 0x40, Water
 # 0x10, Stone 0x400, Spirit 0x800, Sound 0x200 (July: only Spectral,
