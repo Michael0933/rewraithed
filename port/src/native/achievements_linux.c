@@ -158,12 +158,6 @@ static uint32_t RC_CCONV ra_read_memory(uint32_t address, uint8_t *buffer, uint3
     return port_ra_read(address, buffer, count);
 }
 
-static void RC_CCONV ra_log(const char *message, const rc_client_t *client)
-{
-    (void)client;
-    printf("[rewraithed] RetroAchievements: %s\n", message);
-}
-
 static void RC_CCONV ra_event(const rc_client_event_t *event, rc_client_t *client)
 {
     (void)client;
