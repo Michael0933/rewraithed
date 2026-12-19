@@ -31,7 +31,6 @@ FetchContent_MakeAvailable(SDL2 openal pl_mpeg)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(PkgConfig REQUIRED)
-    pkg_check_modules(PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)
     pkg_check_modules(CURL REQUIRED IMPORTED_TARGET libcurl)
     configure_linux_sdl_target("${sdl2_SOURCE_DIR}")
 endif()

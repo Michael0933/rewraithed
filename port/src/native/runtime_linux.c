@@ -24,3 +24,20 @@ void port_redirect_log(const char *path)
         }
     }
 }
+
+/* Exclusive audio is Windows-only and no caller asks for it (focus_pause.c). */
+int port_excl_start(void (*fill)(short *, int), int rate)
+{
+    (void)fill;
+    (void)rate;
+    return 0;
+}
+
+void port_excl_stop(void)
+{
+}
+
+int port_excl_dead(void)
+{
+    return 1;
+}

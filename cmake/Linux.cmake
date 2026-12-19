@@ -19,7 +19,6 @@ function(select_linux_sources)
     set(native_sources)
     foreach(unit IN ITEMS
         achievements_linux
-        audio_linux
         content_linux
         disc_folder_linux
         disc_image_linux
@@ -84,7 +83,7 @@ function(configure_linux_game target)
             "${PORT_MPEG2_ROOT}/lib/libmpeg2.a"
         )
     endif()
-    target_link_libraries(${target} PRIVATE PkgConfig::PIPEWIRE PkgConfig::CURL rcheevos)
+    target_link_libraries(${target} PRIVATE PkgConfig::CURL rcheevos)
     set_source_files_properties("${PORT_DIR}/src/pc_main.c" PROPERTIES
         COMPILE_DEFINITIONS "REWRAITHED_VERSION_TEXT=\"${REWRAITHED_VERSION}\""
     )
