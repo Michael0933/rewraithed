@@ -13,8 +13,15 @@
  * then returns the low 16 bits, so counter and gameTimer always agree, as
  * they do on hardware. Reads happen on the game thread only.
  */
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include <SDL_timer.h>
+typedef struct { Uint64 QuadPart; } LARGE_INTEGER;
+#define QueryPerformanceCounter(t) ((t)->QuadPart = SDL_GetPerformanceCounter())
+#define QueryPerformanceFrequency(t) ((t)->QuadPart = SDL_GetPerformanceFrequency())
+#endif
 
 #define PSX_SYSTEM_CLOCK 33868800ull
 

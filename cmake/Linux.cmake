@@ -27,7 +27,7 @@ function(select_linux_sources)
         mods_folder_linux
         psx_memory_linux
         psx_rng_linux
-        root_counter_linux
+        root_counter
         crash_linux
         runtime_linux
         debug_capture
