@@ -109,5 +109,5 @@ function(configure_linux_game target)
         -Wl,-Ttext-segment=0x00400000
         "-Wl,-Map,${CMAKE_CURRENT_BINARY_DIR}/${target}.map"
     )
-    target_link_libraries(${target} PRIVATE rewraithed_hasm psycross SDL2::SDL2-static m)
+    target_link_libraries(${target} PRIVATE rewraithed_hasm psycross SDL2::SDL2-static m "${PROJECT_SOURCE_DIR}/cmake/ot_limit.ld")
 endfunction()
