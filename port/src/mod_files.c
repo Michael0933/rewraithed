@@ -1,6 +1,3 @@
-#ifndef _WIN32
-#include "content_linux.h"
-#endif
 /*
  * Loose files that replace files in BIGFILE.DAT (wrappers for LOAD3D.c,
  * renamed there to <name>_psx through port/overrides.txt).
@@ -13,6 +10,9 @@
  * loader, checksum test and relocation run unchanged, and the disc image is
  * never modified.
  */
+#ifndef _WIN32
+#include "content_linux.h"
+#endif
 #include "common.h"
 #include "Game/LOAD3D.h"
 #include "port/cd_drive.h"
@@ -150,13 +150,6 @@ static void add_mod_file(const char *game_path, const char *disk_path, void *ctx
 
     fseek(f, 0, SEEK_END);
     size = ftell(f);
-#ifdef __linux__
-    if (size < 0 || size > 0x7ffff000L)
-    {
-        fclose(f);
-        return;
-    }
-#endif
     fseek(f, 0, SEEK_SET);
 
     bytes = (unsigned char *)malloc((size_t)(size > 0 ? size : 1));
@@ -181,12 +174,6 @@ static void add_mod_data(const char *game_path, const unsigned char *bytes, long
     unsigned long sum;
     long i;
 
-#ifdef __linux__
-    if (size < 0 || size > 0x7ffff000L)
-    {
-        return;
-    }
-#endif
     if (mod_count >= MAX_MOD_FILES)
     {
         fprintf(stderr, "[rewraithed] mods: more than %d files, ignoring %s\n", MAX_MOD_FILES, from);

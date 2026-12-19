@@ -98,8 +98,7 @@ static long hash_path(const char *path, int skipSlash)
         length++;
     }
 
-    return (int32_t)(((unsigned long)length << 27) | ((unsigned long)total << 15) | ((unsigned long)xorValue << 3) |
-                     (unsigned long)ext);
+    return (int32_t)(((unsigned long)length << 27) | ((unsigned long)total << 15) | ((unsigned long)xorValue << 3) | (unsigned long)ext);
 }
 
 long proto_hash_name(const char *path)
@@ -171,8 +170,7 @@ static int cd_read(CdImage *cd, long lba, long offset, long length, unsigned cha
 
 static long le32(const unsigned char *p)
 {
-    return (int32_t)((unsigned long)p[0] | ((unsigned long)p[1] << 8) | ((unsigned long)p[2] << 16) |
-                     ((unsigned long)p[3] << 24));
+    return (int32_t)((unsigned long)p[0] | ((unsigned long)p[1] << 8) | ((unsigned long)p[2] << 16) | ((unsigned long)p[3] << 24));
 }
 
 /* BIGFILE.DAT in the root directory */
@@ -213,12 +211,7 @@ static int cd_find_bigfile(CdImage *cd, long *lba, long *size)
             continue;
         }
 
-#ifdef _WIN32
         if ((pos + n <= rootSize) && (dir[pos + 32] >= 11) && (_strnicmp((char *)&dir[pos + 33], "BIGFILE.DAT", 11) == 0))
-#else
-        if ((n >= 34) && (pos + n <= rootSize) && (dir[pos + 32] <= n - 33) && (dir[pos + 32] >= 11) &&
-            (_strnicmp((char *)&dir[pos + 33], "BIGFILE.DAT", 11) == 0))
-#endif
         {
             *lba = le32(&dir[pos + 2]);
             *size = le32(&dir[pos + 10]);
@@ -471,11 +464,7 @@ unsigned char *proto_bigfile_read(ProtoBigFile *bf, const char *gamePath, long *
         e -= 3;
     }
 
-#ifdef _WIN32
     if ((e == NULL) || (e[1] <= 0) || (e[2] < 0) || (e[2] + e[1] > bf->size) ||
-#else
-    if ((e == NULL) || (e[1] <= 0) || (e[2] < 0) || ((long long)e[2] + e[1] > bf->size) ||
-#endif
         ((result = (unsigned char *)malloc(e[1])) == NULL))
     {
         return NULL;

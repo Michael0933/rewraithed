@@ -5,17 +5,18 @@ project(rewraithed LANGUAGES C CXX)
 # Shown by the launcher; bump with each release (v0.99x is Beta 24).
 set(REWRAITHED_VERSION "0.99x")
 
-include(cmake/Common.cmake)
-
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     option(BUILD_TESTING "Build Linux regression tests" OFF)
     option(BUILD_QT_LAUNCHER "Build the native launcher instead of the 32-bit games" OFF)
+    include(cmake/Linux.cmake)
 
     if(BUILD_TESTING)
         enable_testing()
     endif()
 
     if(BUILD_QT_LAUNCHER)
+        set(PORT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/port")
+        include(cmake/Dependencies.cmake)
         add_subdirectory(port/launcher/qt)
         if(BUILD_TESTING)
             add_subdirectory(tests)
@@ -37,6 +38,7 @@ endif()
 
 set(SOULRE_DIR   "${CMAKE_CURRENT_SOURCE_DIR}/soul-re")
 set(PSYCROSS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/PsyCross")
+set(PORT_DIR     "${CMAKE_CURRENT_SOURCE_DIR}/port")
 
 if(NOT EXISTS "${SOULRE_DIR}/src/Game")
     message(FATAL_ERROR "soul-re submodule missing: run 'git submodule update --init'.")
@@ -66,8 +68,8 @@ set(GAME_TARGET rewraithed)
 include(cmake/Game.cmake)
 
 include(cmake/PsyCross.cmake)
-if(WIN32)
-    include(cmake/Launcher.cmake)
-elseif(BUILD_TESTING)
+include(cmake/Launcher.cmake)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND BUILD_TESTING)
     add_subdirectory(tests)
 endif()

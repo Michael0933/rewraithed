@@ -587,17 +587,10 @@ static int write_file(const char *folder, const char *path, const char *kind, FI
         ok = 1;
     }
 
-#ifdef _WIN32
     if (f != NULL)
     {
         fclose(f);
     }
-#else
-    if (f != NULL && fclose(f) != 0)
-    {
-        ok = 0;
-    }
-#endif
 
     return ok;
 }
@@ -681,15 +674,33 @@ static void close_game_discs(GameDiscs *g)
 static int copy_file(ProtoBigFile *bf, const char *folder, const char *path, const char *kind, FILE *index,
     unsigned char **keep, long *keepSize)
 {
+    char disk[MAX_PATH];
+    unsigned char *data;
     long size = 0;
-    unsigned char *data = proto_bigfile_read(bf, path, &size);
-    int ok;
+    FILE *f;
+    int ok = 0;
+
+    data = proto_bigfile_read(bf, path, &size);
 
     if (data == NULL)
     {
         return 0;
     }
-    ok = write_file(folder, path, kind, index, data, size);
+
+    snprintf(disk, sizeof(disk), "%s%s", folder, path);
+    make_folders(disk);
+    f = fopen(disk, "wb");
+
+    if ((f != NULL) && (fwrite(data, 1, (size_t)size, f) == (size_t)size))
+    {
+        fprintf(index, "%s %s %ld %lu\n", kind, path, size, checksum(data, size));
+        ok = 1;
+    }
+
+    if (f != NULL)
+    {
+        fclose(f);
+    }
 
     if (keep != NULL)
     {
@@ -701,11 +712,7 @@ static int copy_file(ProtoBigFile *bf, const char *folder, const char *path, con
         free(data);
     }
 
-#ifdef _WIN32
     return ok;
-#else
-    return ok ? 1 : -1;
-#endif
 }
 
 /* the maps of one prototype's disc image into proto\<date>\areas */
@@ -722,9 +729,6 @@ static int extract_maps(const char *date, const char *image, ProtoAreasProgress 
     int format = 1;
     int convert;
     int left = 0;
-#ifdef __linux__
-    int complete = 1;
-#endif
     int done;
     int i;
 
@@ -855,11 +859,7 @@ static int extract_maps(const char *date, const char *image, ProtoAreasProgress 
         }
 
         fprintf(index, "unit %s %d\n", s->units[i], format ? level_startable(level, size) : 0);
-#ifdef _WIN32
         write_file(folder, path, "file", index, level, size);
-#else
-        complete &= write_file(folder, path, "file", index, level, size);
-#endif
 
         if (format)
         {
@@ -871,11 +871,7 @@ static int extract_maps(const char *date, const char *image, ProtoAreasProgress 
         for (e = 1; e < 4; e++)
         {
             unit_path(s->units[i], unit_extensions[e], path, sizeof(path));
-#ifdef _WIN32
             copy_file(bf, folder, path, "file", index, NULL, NULL);
-#else
-            complete &= copy_file(bf, folder, path, "file", index, NULL, NULL) >= 0;
-#endif
         }
     }
 
@@ -892,30 +888,14 @@ static int extract_maps(const char *date, const char *image, ProtoAreasProgress 
             char path[MAX_PATH];
 
             snprintf(path, sizeof(path), object_paths[e], s->objects[i], s->objects[i]);
-#ifdef _WIN32
             copy_file(bf, folder, path, "object", index, NULL, NULL);
-#else
-            complete &= copy_file(bf, folder, path, "object", index, NULL, NULL) >= 0;
-#endif
         }
     }
 
     fprintf(index, "version %d\n", INDEX_VERSION);
     fprintf(index, "format %d\n", format);
-#ifdef _WIN32
     fclose(index);
     MoveFileExA(tempPath, indexPath, MOVEFILE_REPLACE_EXISTING);
-#else
-    complete &= !ferror(index);
-    if (fclose(index) != 0 || !complete || s->unitCount <= left ||
-        !MoveFileExA(tempPath, indexPath, MOVEFILE_REPLACE_EXISTING))
-    {
-        append(report, reportSize, "%s: extraction incomplete, index not published.\n", date);
-        proto_bigfile_close(bf);
-        free(s);
-        return 0;
-    }
-#endif
 
     if (!format)
     {

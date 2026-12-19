@@ -19,7 +19,6 @@ function(port_test name source)
     set_tests_properties(${name} PROPERTIES ENVIRONMENT SDL_VIDEODRIVER=dummy)
 endfunction()
 
-port_test(settings shared/settings.c)
 port_test(memory native/memory.c "${PORT_DIR}/src/native/psx_memory_linux.c")
 
 if(TARGET launcher_qt)

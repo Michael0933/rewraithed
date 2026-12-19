@@ -1300,7 +1300,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     psycross_fixup(PsyX_main.cpp
         FIND    "\tPsyX_Log_Initialise();"
         REPLACE "\t/* logging is configured by pc_main */")
-    psycross_fixup(PsyX_main.cpp FIND "printf(pTempBuffer);" REPLACE "printf(\"%s\", pTempBuffer);")
     # SDL can unload the GL driver when the last window closes. Release
     # the renderer while its context and entry points are still valid.
     psycross_fixup(PsyX_main.cpp

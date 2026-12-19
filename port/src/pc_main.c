@@ -7,8 +7,6 @@
 #ifdef _WIN32
 #include <io.h>
 #else
-#include "port/disc_image.h"
-
 void port_redirect_log(const char *path);
 #endif
 
@@ -30,7 +28,7 @@ extern void port_irq_init(void);
 extern void port_discord_init(void);
 extern void port_achievements_init(void);
 
-/* port/src/native: the "disc" folder next to the exe */
+/* port/src/native/disc_folder_win32.c: the "disc" folder next to the exe */
 extern void port_disc_folder(char *out, size_t size);
 extern int port_find_disc(char *out, size_t size);
 
@@ -96,7 +94,6 @@ int port_has_flag(const char *name)
     return 0;
 }
 
-#ifdef _WIN32
 /* PsyCross reads the raw MODE2/2352 image. Accepts the image itself, or a
  * .cue whose first FILE entry is resolved relative to the cue's folder. */
 static const char *resolve_disc_image(const char *path)
@@ -163,7 +160,6 @@ static const char *resolve_disc_image(const char *path)
 
     return (image[0] != '\0') ? image : path;
 }
-#endif
 
 /* Logging: everything the game and the port print also goes to
  * rewraithed.log next to the exe. */
@@ -340,20 +336,6 @@ int main(int argc, char **argv)
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
 
-#ifdef __linux__
-    if (port_settings.logging || port_has_flag("-log"))
-    {
-        fprintf(stderr, "[rewraithed] " REWRAITHED_VERSION_TEXT " | Linux i686 | %s | %s | SDL %d.%d.%d\n",
-                PORT_RETAIL ? "Retail" : "July 14",
-#ifdef _DEBUG
-                "Debug",
-#else
-                "Release",
-#endif
-                SDL_MAJOR_VERSION, SDL_MINOR_VERSION, SDL_PATCHLEVEL);
-    }
-#endif
-
 #ifdef _MSC_VER
     /* assertions go to stderr instead of a modal dialog */
     _set_error_mode(_OUT_TO_STDERR);
@@ -388,24 +370,10 @@ int main(int argc, char **argv)
         return 1;
     }
 
-#ifdef _WIN32
     cue = resolve_disc_image(cue);
-#else
-    cue = port_resolve_disc_image(cue);
-    if (cue == NULL)
-    {
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Rewraithed",
-                                 "Invalid cue sheet. Check the quoted FILE entry and image path.", NULL);
-        return 1;
-    }
-#endif
 
     {
-#ifdef _WIN32
         FILE *probe = fopen(cue, "rb");
-#else
-        FILE *probe = port_open_disc_image(cue);
-#endif
 
         if (probe == NULL)
         {

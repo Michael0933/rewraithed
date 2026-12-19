@@ -3,12 +3,18 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets Network)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(ARCHIVE REQUIRED IMPORTED_TARGET libarchive)
 require_linux_abi(8 x86_64)
-configure_static_sdl()
-FetchContent_MakeAvailable(SDL2)
-configure_linux_sdl_target("${sdl2_SOURCE_DIR}")
 
 add_library(settings STATIC
-    ${PORT_SHARED_SRCS}
+    "${PORT_DIR}/shared/settings.c"
+    "${PORT_DIR}/shared/dc_disc.c"
+    "${PORT_DIR}/shared/proto_disc.c"
+    "${PORT_DIR}/shared/proto_areas.c"
+    "${PORT_DIR}/shared/proto_convert.c"
+    "${PORT_DIR}/shared/pc_disc.c"
+    "${PORT_DIR}/shared/mod_list.c"
+    "${PORT_DIR}/shared/mod_folders.c"
+    "${PORT_DIR}/shared/sr2_disc.c"
+    "${PORT_DIR}/shared/lost_levels.c"
     "${PORT_DIR}/shared/settings_linux.c"
     "${PORT_DIR}/src/native/disc_folder_linux.c"
     "${PORT_DIR}/src/native/content_linux.c"

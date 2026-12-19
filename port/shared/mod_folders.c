@@ -132,12 +132,7 @@ int mod_folders_list(FolderMod *out, int max)
         char ini[MAX_PATH];
 
         if (!(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || (found.cFileName[0] == '.') ||
-#ifdef _WIN32
             (strlen(found.cFileName) >= FOLDER_MOD_NAME) || (count >= max))
-#else
-            strpbrk(found.cFileName, "\r\n=[]") != NULL || (strlen(found.cFileName) >= FOLDER_MOD_NAME) ||
-            (count >= max))
-#endif
         {
             continue;
         }

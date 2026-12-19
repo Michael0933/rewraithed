@@ -85,11 +85,7 @@ static int find_entry(FILE *f, unsigned long lba, unsigned long size, const char
             const char *entry = (const char *)&dir[pos + 33];
 
             /* "NAME;1" or a folder's "NAME" */
-#ifdef _WIN32
             if ((nameLength >= want) && (_strnicmp(entry, name, want) == 0) &&
-#else
-            if ((nameLength <= n - 33) && (nameLength >= want) && (_strnicmp(entry, name, want) == 0) &&
-#endif
                 ((nameLength == want) || (entry[want] == ';')))
             {
                 *outLba = le32(&dir[pos + 2]);

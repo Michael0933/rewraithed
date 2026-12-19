@@ -86,7 +86,6 @@ static void drive()
         step = 1;
         press(option(main, "VSync", "No"), "VSync No");
         check(saved("VSync=No"), "VSync=No saved");
-        check(saved("Keep=1"), "unknown section kept");
         press(button(main, "QoLs"), "QoLs button"); /* returns once that window closes */
         check(saved("FireReaverLight=No"), "FireReaverLight=No saved");
         step = 2;
@@ -107,7 +106,7 @@ int main(int argc, char **argv)
     {
         return 2;
     }
-    file.write("[Display]\nVSync=Yes\nFireReaverLight=Yes\n[Future]\nKeep=1\n");
+    file.write("[Display]\nVSync=Yes\nFireReaverLight=Yes\n");
     file.close();
 
     QTimer::singleShot(20, &app, drive);

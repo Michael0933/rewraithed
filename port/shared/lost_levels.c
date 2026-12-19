@@ -357,14 +357,15 @@ int lost_levels_find_remaster(char *out, size_t size)
                 *c = '\\';
             }
         }
-
 #else
         const char *home = getenv("HOME");
-        if (!home || snprintf(steam, sizeof(steam), "%s/%s", home, places[p]) >= MAX_PATH)
+
+        if ((home == NULL) || (snprintf(steam, sizeof(steam), "%s/%s", home, places[p]) >= MAX_PATH))
         {
             continue;
         }
 #endif
+
         if (check_library(steam, out, size))
         {
             return 1;
@@ -3973,12 +3974,7 @@ int lost_levels_extract(const char *remaster, LostLevelsProgress progress, void 
         free(g);
     }
 
-#ifdef _WIN32
     fclose(units);
-#else
-    ok &= !ferror(units);
-    ok &= fclose(units) == 0;
-#endif
 
     /* -uncut: the Water Forge in aluka47's place (lost\uncut) */
     if (ok)
@@ -4059,16 +4055,7 @@ int lost_levels_extract(const char *remaster, LostLevelsProgress progress, void 
                     gate_atlas->rects[r][2], gate_atlas->rects[r][3]);
             }
 
-#ifdef _WIN32
             fclose(index);
-#else
-            ok &= !ferror(index);
-            ok &= fclose(index) == 0;
-            if (!ok)
-            {
-                DeleteFileA(path);
-            }
-#endif
         }
         else
         {

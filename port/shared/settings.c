@@ -3,8 +3,8 @@
  * both the game and the launcher. Unknown keys are ignored, missing ones
  * keep their defaults.
  */
-#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
+#ifdef _WIN32
 #include <windows.h>
 #else
 #include "../include/port/linux_crt.h"
@@ -13,7 +13,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "settings_internal.h"
+#include "settings.h"
+
+#ifndef _WIN32
+void port_settings_display_defaults(PortSettings *s);   /* settings_linux.c */
+#endif
 
 const char *const port_bind_names[BIND_COUNT] = {
     "Up", "Down", "Left", "Right",
@@ -180,11 +184,7 @@ static int yes(const char *v)
 
 int port_settings_load(PortSettings *s, const char *path)
 {
-#ifdef _WIN32
     char line[256];
-#else
-    char line[512];
-#endif
     char section[32] = "";
     FILE *f = fopen(path, "r");
 
@@ -316,11 +316,7 @@ int port_settings_load(PortSettings *s, const char *path)
         {
             for (i = 0; i < BIND_COUNT; i++)
             {
-                if (_stricmp(key, port_bind_names[i]) == 0
-#ifdef _WIN32
-                    && (*value != '\0')
-#endif
-                )
+                if ((_stricmp(key, port_bind_names[i]) == 0) && (*value != '\0'))
                 {
                     snprintf(s->keys[i], sizeof(s->keys[i]), "%s", value);
                 }
@@ -329,13 +325,6 @@ int port_settings_load(PortSettings *s, const char *path)
             continue;
         }
 
-#ifndef _WIN32
-        /* A future section can reuse an existing setting name. */
-        if (*section && _stricmp(section, "Game") && _stricmp(section, "Display"))
-        {
-            continue;
-        }
-#endif
         if (_stricmp(key, "Display") == 0)
         {
             for (i = 0; i < 3; i++)
@@ -406,15 +395,7 @@ int port_settings_load(PortSettings *s, const char *path)
         else if (_stricmp(key, "Parameters") == 0)      snprintf(s->parameters, sizeof(s->parameters), "%s", value);
     }
 
-#ifdef _WIN32
     fclose(f);
-#else
-    int readFailed = ferror(f);
-    if (fclose(f) != 0 || readFailed)
-    {
-        return 0;
-    }
-#endif
 
     if ((s->antialiasing != 0) && (s->antialiasing != 2) && (s->antialiasing != 4) && (s->antialiasing != 8))
     {
@@ -429,19 +410,21 @@ int port_settings_load(PortSettings *s, const char *path)
     return 1;
 }
 
-int port_settings_write(FILE *f, const PortSettings *s)
+int port_settings_save(const PortSettings *s, const char *path)
 {
     static const char *const skip_names[] = { "None", "Menu", "Game" };
+    FILE *f = fopen(path, "w");
     int i;
+
+    if (f == NULL)
+    {
+        return 0;
+    }
 
     fprintf(f, "; Rewraithed settings, written by the launcher\n\n");
 
     fprintf(f, "[Display]\n");
-#ifdef _WIN32
     fprintf(f, "Display=%s\n", display_names[s->display]);
-#else
-    fprintf(f, "Display=%s\n", display_names[(s->display >= 0 && s->display < 3) ? s->display : DISPLAY_FULLSCREEN]);
-#endif
     if (s->refresh > 0)
     {
         fprintf(f, "Resolution=%dx%d@%d\n", s->width, s->height, s->refresh);
@@ -468,12 +451,7 @@ int port_settings_write(FILE *f, const PortSettings *s)
     fprintf(f, "Area=%s\n", s->area);
     fprintf(f, "EarlierAreas=%s\n", s->earlierAreas);
     fprintf(f, "GameVersion=%s\n", (s->gameVersion == GAME_RETAIL) ? "Retail" : "July14");
-#ifdef _WIN32
     fprintf(f, "SkipIntros=%s\n", skip_names[s->skipIntros]);
-#else
-    fprintf(f, "SkipIntros=%s\n",
-            skip_names[(s->skipIntros >= 0 && s->skipIntros <= SKIP_TO_GAME) ? s->skipIntros : SKIP_NONE]);
-#endif
     fprintf(f, "Dithering=%s\n", s->dithering ? "On" : "Off");
     fprintf(f, "BlendDistances=%s\n", (s->blendDistances == BLEND_ORIGINAL) ? "Original" : "PSX");
     fprintf(f, "PreloadChunks=%s\n", s->preloadChunks ? "Yes" : "No");
@@ -500,6 +478,7 @@ int port_settings_write(FILE *f, const PortSettings *s)
     {
         fprintf(f, "%s=Yes\n", s->folderMods[i]);
     }
+
     fprintf(f, "\n[Keys]\n");
 
     for (i = 0; i < BIND_COUNT; i++)
@@ -518,13 +497,7 @@ int port_settings_write(FILE *f, const PortSettings *s)
 
     for (i = 0; i < MOUSE_COUNT; i++)
     {
-#ifdef _WIN32
         fprintf(f, "%s=%s\n", port_mouse_action_names[i], port_mouse_button_names[s->mouse[i]]);
-#else
-        fprintf(
-            f, "%s=%s\n", port_mouse_action_names[i],
-            port_mouse_button_names[(s->mouse[i] >= 0 && s->mouse[i] < MOUSE_BUTTON_COUNT) ? s->mouse[i] : MOUSE_NONE]);
-#endif
     }
 
     fprintf(f, "InvertAim=%s\n", s->invertAim ? "Yes" : "No");
@@ -537,21 +510,7 @@ int port_settings_write(FILE *f, const PortSettings *s)
         fprintf(f, "%s=%s\n", port_bind_names[i], s->joy[i]);
     }
 
-    return !ferror(f);
-}
+    fclose(f);
 
-#ifdef _WIN32
-int port_settings_save(const PortSettings *settings, const char *path)
-{
-    FILE *file = fopen(path, "w");
-
-    if (file == NULL)
-    {
-        return 0;
-    }
-
-    port_settings_write(file, settings);
-    fclose(file);
     return 1;
 }
-#endif

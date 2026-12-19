@@ -21,7 +21,6 @@ function(select_linux_sources)
         achievements_linux
         content_linux
         disc_folder_linux
-        disc_image_linux
         discord_linux
         mods_folder_linux
         psx_memory_linux
@@ -84,8 +83,15 @@ function(configure_linux_game target)
         )
     endif()
     target_link_libraries(${target} PRIVATE PkgConfig::CURL rcheevos)
-    set_source_files_properties("${PORT_DIR}/src/pc_main.c" PROPERTIES
-        COMPILE_DEFINITIONS "REWRAITHED_VERSION_TEXT=\"${REWRAITHED_VERSION}\""
+    set_property(
+        SOURCE "${PORT_DIR}/src/native/discord_linux.c" "${PORT_DIR}/src/native/achievements_linux.c"
+        APPEND PROPERTY COMPILE_DEFINITIONS
+        "REWRAITHED_DISCORD_APP_ID=\"${REWRAITHED_DISCORD_APP_ID}\""
+        "REWRAITHED_VERSION_TEXT=\"${REWRAITHED_VERSION}\""
+    )
+    set_property(
+        SOURCE "${PORT_DIR}/src/native/achievements_linux.c"
+        APPEND PROPERTY INCLUDE_DIRECTORIES "${RCHEEVOS_DIR}/src"
     )
     target_compile_definitions(${target} PRIVATE $<$<CONFIG:Debug>:_DEBUG>)
     foreach(folder proto/1999-07-14 dreamcast movies sr2 mods lost screenshots)
