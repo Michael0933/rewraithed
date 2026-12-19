@@ -89,12 +89,20 @@ FILE *port_freopen(const char *path, const char *mode, FILE *stream)
 
 int strcmpi(char *left, char *right) { return strcasecmp(left, right); }
 
+/* In an AppImage, the AppImage's own path: settings, saves and discs are kept beside it. A
+ * program started from another AppImage inherits its variables, but is not inside its folder. */
 DWORD GetModuleFileNameA(HMODULE module, char *out, DWORD size)
 {
+    const char *folder = getenv("APPDIR"), *image = getenv("APPIMAGE");
+    size_t length = folder ? strlen(folder) : 0;
     ssize_t n = readlink("/proc/self/exe", out, size - 1);
 
     (void)module;
     out[n < 0 ? 0 : n] = 0;
+    if (image && length && strncmp(out, folder, length) == 0 && out[length] == '/')
+    {
+        snprintf(out, size, "%s", image);
+    }
     for (char *p = out; *p; p++)
     {
         *p = (*p == '/') ? '\\' : *p;

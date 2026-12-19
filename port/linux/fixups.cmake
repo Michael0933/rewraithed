@@ -32,3 +32,7 @@ game_fixup(Overlays/cinemax/cinemax.c FIND "StFreeRing((unsigned long*)buffer" R
 game_fixup(Overlays/cinemax/cinemax.c
     FIND    "(unsigned long**)&buffer, (unsigned long**)&header"
     REPLACE "(u_int**)&buffer, (u_int**)&header")
+# The disc folder's path has backslashes (port/linux/src/win32.c).
+psycross_fixup(psx/LIBCD.C
+    FIND    "\t\tg_imageFile.fp = fopen(g_cdImageBinaryFileName"
+    REPLACE "\t\tFILE *port_fopen(const char *path, const char *mode);\n\t\tg_imageFile.fp = port_fopen(g_cdImageBinaryFileName")

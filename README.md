@@ -60,11 +60,14 @@ Or on Arch Linux, with the multilib repository enabled:
 sudo pacman -S --needed git cmake ninja pkgconf python gcc lib32-gcc-libs qt6-base libarchive curl lib32-curl lib32-pipewire lib32-libglvnd lib32-libx11 lib32-libxext lib32-libxrandr lib32-libxcursor lib32-libxi
 ```
 
-Clone the repository as above, then configure and build:
+Clone the repository as above, then configure a build:
 
 ```
 cmake -S . -B build -G Ninja
-cmake --build build
 ```
 
-The games and the launcher are written to the `build` path. Add `-DCMAKE_BUILD_TYPE=Debug` to the first command to compile an unoptimized binary.
+Build:
+
+```
+cmake --build build
+```

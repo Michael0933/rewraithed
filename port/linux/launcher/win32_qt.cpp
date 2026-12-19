@@ -838,16 +838,20 @@ HCURSOR SetCursor(HCURSOR c)
 BOOL SetProcessDPIAware(void) { return TRUE; }
 DWORD GetModuleFileNameW(HMODULE, wchar_t *out, DWORD size)
 {
-    copy(QCoreApplication::applicationFilePath().replace('/', '\\'), out, size);
+    char path[MAX_PATH];
+    GetModuleFileNameA(nullptr, path, MAX_PATH);
+    copy(QFile::decodeName(path), out, size);
     return (DWORD)wcslen(out);
 }
 BOOL CreateProcessW(LPCWSTR app, wchar_t *, void *, void *, BOOL, DWORD, void *, LPCWSTR dir, STARTUPINFOW *,
                     PROCESS_INFORMATION *pi)
 {
-    QString program = text(app).replace('\\', '/');
-    if (program.endsWith(".exe"))
+    /* the game, beside the launcher or, in the AppImage, in usr/games */
+    const QString name = QFileInfo(text(app).replace('\\', '/')).completeBaseName();
+    QString program = QCoreApplication::applicationDirPath() + '/' + name;
+    if (!QFile::exists(program))
     {
-        program.chop(4);
+        program = QCoreApplication::applicationDirPath() + "/../games/" + name;
     }
     qint64 pid = 0;
     *pi = {};
