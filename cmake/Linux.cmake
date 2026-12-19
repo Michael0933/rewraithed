@@ -28,6 +28,7 @@ function(select_linux_sources)
         psx_memory_linux
         psx_rng_linux
         root_counter_linux
+        crash_linux
         runtime_linux
         debug_capture
         rgb24_present
@@ -68,6 +69,8 @@ function(configure_linux_sdl_target sdl_root)
 endfunction()
 
 function(configure_linux_game target)
+    # REG_* in <ucontext.h>; linux_crt.h fixes the feature macros before the file can.
+    set_property(SOURCE "${PORT_DIR}/src/native/crash_linux.c" APPEND PROPERTY COMPILE_DEFINITIONS _GNU_SOURCE)
     # Only the game and overlay sources use the PSX RNG in place of libc's RNG.
     set_property(
         SOURCE ${GAME_SRCS} ${OVERLAY_SRCS}

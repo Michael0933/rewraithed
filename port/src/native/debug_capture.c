@@ -341,9 +341,7 @@ void port_debug_frame(void)
 
     frame_count++;
 
-#ifdef _WIN32
     port_watchdog_kick();
-#endif
 
     apply_keys();
 

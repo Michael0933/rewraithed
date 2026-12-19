@@ -25,10 +25,8 @@ extern void port_hasm_init(void);
 extern void port_map_psx_memory(void);
 extern void port_gpu_init(void);
 extern void port_cd_set_image(const char *path);
-extern void port_irq_init(void);
-#ifdef _WIN32
 extern void port_install_crash_handler(void);
-#endif
+extern void port_irq_init(void);
 extern void port_discord_init(void);
 extern void port_achievements_init(void);
 
@@ -488,10 +486,8 @@ int main(int argc, char **argv)
      * (VSync waits and counts, and the CD drive's real-time position). */
     SetVideoMode(MODE_NTSC);
 
-#ifdef _WIN32
     /* after PsyX_Initialise, which installs its own (dialog-only) handler */
     port_install_crash_handler();
-#endif
 
     port_irq_init();
     port_hasm_init();
