@@ -27,7 +27,8 @@ static void checkGraphicsDriver()
         message += pacman ? "sudo pacman -S --needed lib32-mesa lib32-libglvnd"
                           : "sudo dpkg --add-architecture i386 && sudo apt update && sudo apt install libgl1:i386 "
                             "libgl1-mesa-dri:i386";
-        message += "\n\nWith NVIDIA's own driver, install its 32-bit package instead of Mesa's.";
+        message += QString("\n\nWith NVIDIA's own driver, replace %1 with its 32-bit package.")
+                       .arg(pacman ? "lib32-mesa" : "libgl1-mesa-dri:i386");
     }
     QMessageBox box(QMessageBox::Warning, "Rewraithed", message);
     box.setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
