@@ -16,6 +16,9 @@
  * PSX does (4-bit and 8-bit textures with colour tables) and lays it out in
  * each unit's 512x256 texture block, its neighbours' textures with it
  * (tools/lost_levels/ll_area.py is the same converter in Python).
+ *
+ * One more comes from Legacy of Kain: Defiance Remastered, when it is
+ * installed: Cathedral Pinnacle, the cut cathy56 (defiance_level.h).
  */
 #ifndef REWRAITHED_LOST_LEVELS_H
 #define REWRAITHED_LOST_LEVELS_H
@@ -29,7 +32,7 @@ typedef struct
     const char *unit;       /* where it starts: "undrct17" */
 } LostLevel;
 
-#define LOST_LEVEL_COUNT 14
+#define LOST_LEVEL_COUNT 15
 extern const LostLevel lost_levels[LOST_LEVEL_COUNT];
 
 /* The level that starts in that unit, or NULL */
@@ -49,6 +52,10 @@ int lost_levels_outdated(void);
 /* The Remaster's folder with TEXTURES.BIG ("...\Soul Reaver I-II\1"), from
  * Steam's libraries. 0 if it isn't installed. */
 int lost_levels_find_remaster(char *out, size_t size);
+
+/* A game's folder in Steam's libraries (<library>\steamapps\common\<common>)
+ * that has `file`: 1 and the folder, 0 if none has. */
+int lost_levels_find_steam_game(const char *common, const char *file, char *out, size_t size);
 
 /* 1 if `folder` is (or holds, in "1") the Remaster's files; `out` gets the
  * folder with TEXTURES.BIG. */

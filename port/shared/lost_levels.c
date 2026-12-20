@@ -23,6 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "defiance_level.h"
 #include "lost_levels.h"
 
 #define INDEX_NAME      "index.txt"
@@ -51,6 +52,7 @@ const LostLevel lost_levels[LOST_LEVEL_COUNT] = {
     { "Forges", "Sunlight Forge", "forge6" },
     { "Forges", "Fire Forge", "huba12" },
     { "Forges", "Spirit Forge", "city4" },
+    { "Defiance", "Cathedral Pinnacle", DEFIANCE_UNIT },     /* from Defiance Remastered (defiance_level.h) */
 };
 
 const LostLevel *lost_level_by_unit(const char *unit)
@@ -314,7 +316,11 @@ static int check_library(const char *library, char *out, size_t size)
     return lost_levels_check_remaster(folder, out, size);
 }
 
-int lost_levels_find_remaster(char *out, size_t size)
+/* calls `check` with Steam's libraries (its own folder, then the others in
+ * libraryfolders.vdf) until one says 1 */
+typedef int (*LibraryCheck)(const char *library, const void *ctx, char *out, size_t size);
+
+static int steam_search(LibraryCheck check, const void *ctx, char *out, size_t size)
 {
     static const struct { HKEY root; const char *key; const char *value; } places[] = {
         { HKEY_CURRENT_USER, "Software\\Valve\\Steam", "SteamPath" },
@@ -345,7 +351,7 @@ int lost_levels_find_remaster(char *out, size_t size)
             }
         }
 
-        if (check_library(steam, out, size))
+        if (check(steam, ctx, out, size))
         {
             return 1;
         }
@@ -384,7 +390,7 @@ int lost_levels_find_remaster(char *out, size_t size)
 
             library[k] = '\0';
 
-            if (check_library(library, out, size))
+            if (check(library, ctx, out, size))
             {
                 fclose(f);
                 return 1;
@@ -398,6 +404,41 @@ int lost_levels_find_remaster(char *out, size_t size)
     }
 
     return 0;
+}
+
+static int remaster_library(const char *library, const void *ctx, char *out, size_t size)
+{
+    (void)ctx;
+    return check_library(library, out, size);
+}
+
+int lost_levels_find_remaster(char *out, size_t size)
+{
+    return steam_search(remaster_library, NULL, out, size);
+}
+
+/* ctx: { folder under steamapps\common, a file it has } */
+static int game_library(const char *library, const void *ctx, char *out, size_t size)
+{
+    const char *const *want = (const char *const *)ctx;
+    char folder[MAX_PATH];
+
+    snprintf(folder, sizeof(folder), "%s\\steamapps\\common\\%s", library, want[0]);
+
+    if (!has_file(folder, want[1]))
+    {
+        return 0;
+    }
+
+    snprintf(out, size, "%s", folder);
+    return 1;
+}
+
+int lost_levels_find_steam_game(const char *common, const char *file, char *out, size_t size)
+{
+    const char *want[2] = { common, file };
+
+    return steam_search(game_library, want, out, size);
 }
 
 /* --- the Remaster's texture pages --- */
@@ -4414,6 +4455,25 @@ int lost_levels_extract(const char *remaster, LostLevelsProgress progress, void 
     }
 
     free_pages();
+
+    /* Cathedral Pinnacle, from the Defiance Remaster when it is installed
+     * (else it is converted when chosen, the launcher asking for its folder) */
+    if (ok)
+    {
+        char defiance[MAX_PATH];
+        char error[512];
+
+        if (defiance_find(defiance, sizeof(defiance)))
+        {
+            say(progress, ctx, "Converting Cathedral Pinnacle from Legacy of Kain: Defiance Remastered...");
+
+            if (!defiance_convert(defiance, error, sizeof(error)))
+            {
+                append(report, reportSize, "Cathedral Pinnacle: %s\n", error);
+                ok = 0;
+            }
+        }
+    }
 
     if (ok)
     {
