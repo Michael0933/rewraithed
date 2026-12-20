@@ -64,6 +64,8 @@ function(linux_targets)
         # Ordering-table links are 24-bit: static data stays below 16 MB (ot_limit.ld checks).
         target_link_options(${game} PRIVATE -no-pie -Wl,-Ttext-segment=0x00100000)
         target_link_libraries(${game} PRIVATE "${LINUX_DIR}/ot_limit.ld")
+        # 32-bit libraries in the AppImage (tools/make_release.sh)
+        set_property(TARGET ${game} PROPERTY BUILD_RPATH "$ORIGIN/../lib32")
     endforeach()
 
     # The launcher, 64-bit with the system's Qt, as a build of its own next to the games

@@ -1,4 +1,4 @@
-/* The WinHTTP calls of the RetroAchievements client and sign-in, on the system's libcurl.
+/* The WinHTTP calls of the RetroAchievements client and sign-in, on libcurl.
  * It is loaded when first used: distributions do not all let its 32-bit and 64-bit
  * development files be installed together, and the games run without it. */
 #include <windows.h>
