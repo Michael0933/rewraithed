@@ -11,6 +11,15 @@ set(LINUX_DIR "${CMAKE_CURRENT_SOURCE_DIR}/port/linux")
 set(SDL_LIBSAMPLERATE OFF CACHE BOOL "" FORCE)
 set(ALSOFT_EMBED_HRTF_DATA OFF CACHE BOOL "")
 
+# PulseAudio for SDL, with the 64-bit package's headers: the 32-bit one can make
+# Ubuntu 24.04 remove its Python.
+find_library(PULSE_LIB NAMES pulse libpulse.so.0)
+find_path(PULSE_INCLUDE pulse/pulseaudio.h)
+if(PULSE_LIB AND PULSE_INCLUDE)
+    file(WRITE "${CMAKE_BINARY_DIR}/pkgconfig/libpulse.pc" "Name: libpulse\nDescription: PulseAudio\nVersion: 16\n")
+    set(ENV{PKG_CONFIG_PATH} "${CMAKE_BINARY_DIR}/pkgconfig")
+endif()
+
 # libmpeg2 (GPL): the Soul Reaver 2 intro, which Windows decodes itself
 include(FetchContent)
 FetchContent_Declare(mpeg2
