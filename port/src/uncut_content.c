@@ -35,8 +35,10 @@
  * The Fire Reaver still goes out under water, as in the game.
  *
  * The Water Forge (aluka47 with -uncut, lost_levels.c) gives Raziel the
- * Water Reaver's ability; once its scene is over, and whenever a game where
- * he has it starts, the Water Reaver is picked for him as on the page.
+ * Water Reaver's ability, the Sunlight Forge (forge6 with -uncut,
+ * uncut_forges.c) the Sunlight Reaver's; once the forge's scene is over, and
+ * whenever a game where he has it starts, that reaver is picked for him as
+ * on the page.
  */
 #include "common.h"
 #include "Game/INSTANCE.h"
@@ -65,7 +67,9 @@ static int pendingReaver;       /* imbue this for a few more frames */
 static int pendingFrames;
 static int wasMaterial = -1;    /* the realm last frame */
 static int waterGiven;          /* the Water Reaver was picked for its ability */
+static int sunlightGiven;       /* the Sunlight Reaver was picked for its ability */
 
+#define ABILITY_SUNLIGHT_REAVER REAVER_BIT(3)   /* the Sunlight Forge's (12) */
 #define ABILITY_WATER_REAVER    REAVER_BIT(4)   /* the Water Forge's (13) */
 
 extern STracker StreamTracker;
@@ -204,14 +208,16 @@ static int scene_playing(void)
 }
 
 /* The forges' scenes speak only at the first forge: the Fire Forge (huba12
- * with -uncut, uncut_fire_forge.c) says voice 409 and the Water Forge
- * (aluka47, lost_levels.c) voice 395; when Raziel already holds the other
- * forge's reaver, the line plays nothing and the scene goes on silent
- * (EVENT_ExecuteActionCommand, ATTR_VOICEPLAY, fixups). */
+ * with -uncut, uncut_forges.c) says voice 409, the Water Forge (aluka47,
+ * lost_levels.c) and the Sunlight Forge (forge6, uncut_forges.c) voice 395;
+ * when Raziel already holds another forge's reaver, the line plays nothing
+ * and the scene goes on silent (EVENT_ExecuteActionCommand, ATTR_VOICEPLAY,
+ * fixups). */
 #define FIRE_FORGE_UNIT     7008    /* huba12 */
 #define FIRE_FORGE_VOICE    409
 #define WATER_FORGE_UNIT    21429   /* aluka47 */
 #define WATER_FORGE_VOICE   395
+#define SUNLIGHT_FORGE_UNIT 18356   /* forge6 */
 #define ABILITY_FIRE_REAVER REAVER_BIT(6)
 
 /* huba12's music is aluka47's, "al". Leaving the forge (music variable
@@ -270,11 +276,15 @@ long port_uncut_forge_voice(long number)
 
     if ((number == FIRE_FORGE_VOICE) && (player->currentStreamUnitID == FIRE_FORGE_UNIT))
     {
-        other = ABILITY_WATER_REAVER;
+        other = ABILITY_WATER_REAVER | ABILITY_SUNLIGHT_REAVER;
     }
     else if ((number == WATER_FORGE_VOICE) && (player->currentStreamUnitID == WATER_FORGE_UNIT))
     {
-        other = ABILITY_FIRE_REAVER;
+        other = ABILITY_FIRE_REAVER | ABILITY_SUNLIGHT_REAVER;
+    }
+    else if ((number == WATER_FORGE_VOICE) && (player->currentStreamUnitID == SUNLIGHT_FORGE_UNIT))
+    {
+        other = ABILITY_FIRE_REAVER | ABILITY_WATER_REAVER;
     }
     else
     {
@@ -290,28 +300,33 @@ long port_uncut_forge_voice(long number)
     return number;
 }
 
-/* the Water Forge's ability: the Water Reaver, after the scene */
-static void water_forge(void)
+/* a forge's ability: its reaver (`reaver`), after the scene */
+static void forge_reaver(long ability, int reaver, int *given, const char *name)
 {
     long abilities = INSTANCE_Query(gameTrackerX.playerInstance, queryRazielAbilities);
 
-    if (!(abilities & ABILITY_WATER_REAVER))
+    if (!(abilities & ability))
     {
-        waterGiven = 0;     /* a game without it */
+        *given = 0;         /* a game without it */
         return;
     }
 
-    if (waterGiven || (gameTrackerX.gameMode != 0) || scene_playing())
+    if (*given || (gameTrackerX.gameMode != 0) || scene_playing())
     {
         return;
     }
 
-    waterGiven = 1;
+    *given = 1;
 
-    if (cutReavers == 0)
+    /* none picked, or another forge's: this one's (a pick on the page
+     * stays) */
+    if ((cutReavers == 0) || (cutReavers == (1 << 3)) || (cutReavers == (1 << 4)))
     {
-        cutReavers = 1 << 4;
-        printf("[rewraithed] -uncut: the Water Forge's Water Reaver\n");
+        if (cutReavers != (1 << reaver))
+        {
+            cutReavers = 1 << reaver;
+            printf("[rewraithed] -uncut: the %s Forge's %s Reaver\n", name, name);
+        }
     }
 }
 
@@ -325,7 +340,8 @@ void port_cut_content_frame(void)
         return;
     }
 
-    water_forge();
+    forge_reaver(ABILITY_WATER_REAVER, 4, &waterGiven, "Water");
+    forge_reaver(ABILITY_SUNLIGHT_REAVER, 3, &sunlightGiven, "Sunlight");
 
     if (cutReavers != shownReavers)
     {

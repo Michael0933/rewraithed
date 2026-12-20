@@ -13,7 +13,7 @@
 #include "common.h"
 #include "Game/LOAD3D.h"
 #include "port/cd_drive.h"
-#include "uncut_fire_forge.h"
+#include "uncut_forges.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -667,11 +667,13 @@ static void read_disc_directories(void)
     free(dirs);
 }
 
-/* lost\mods (the level editor's edits of the Lost Levels) and lost\uncut
- * (-uncut's changes to the disc's units) are read on their own */
+/* lost\mods (the level editor's edits of the Lost Levels), lost\uncut
+ * (-uncut's changes to the disc's units) and lost\sunlight (what -uncut's
+ * Sunlight Forge is made from) are read on their own */
 static int lost_own_folder(const char *game_path)
 {
-    return (_strnicmp(game_path, "\\mods\\", 6) == 0) || (_strnicmp(game_path, "\\uncut\\", 7) == 0);
+    return (_strnicmp(game_path, "\\mods\\", 6) == 0) || (_strnicmp(game_path, "\\uncut\\", 7) == 0) ||
+        (_strnicmp(game_path, "\\sunlight\\", 10) == 0);
 }
 
 /* The lost folder's own files */
@@ -849,7 +851,7 @@ static void add_uncut_lost_units(void)
 
 /* -uncut: the Fire Forge (the disc's aluka47, which the Water Forge
  * replaces) as huba12 behind huba11's doorway to huba18, made from the disc
- * (uncut_fire_forge.c); it borrows aluka47's directory. Not with earlier
+ * (uncut_forges.c); it borrows aluka47's directory. Not with earlier
  * areas, which have their own huba11 (and the Lost Levels their own huba12). */
 static unsigned char *fire_forge_read(void *ctx, const char *path, long *size)
 {
@@ -894,30 +896,94 @@ static void add_uncut_fire_forge(void)
     printf("[rewraithed] -uncut: the Fire Forge, %s\n", report);
 }
 
-/* -uncut: huba16's EAGGOTS (3290, on its ledge; never in the unit's object
- * list, so it never appeared) becomes a health recharger, healthu, turned
- * toward the room, and healthu joins the object list (a copy of it at the
- * file's end, the old one left as it is). Made from the disc. Its UniqueID
- * is one no unit uses (lost_levels.c, NEW_UNIQUE_ID): scripts find
- * instances by it in every loaded unit, and huba16's highest + 1, 3297, is
- * the camera path of huba10's lever, which then found the recharger. */
-static const unsigned char huba16_healthu[0x4C] =
+/* -uncut: the Sunlight Forge as forge6 in bonus1's place, behind conecte1's
+ * far doorway, made at start-up (uncut_forges.c) from the Lost Levels' forge6
+ * as Load Lost Levels lays its textures out in conecte1's block
+ * (lost\sunlight). Served before the Lost Levels' own forge6, so it is the
+ * one loaded; it borrows the same directory (the Lost Levels' units.txt).
+ * Not with earlier areas, as the Fire Forge. */
+static unsigned char *sunlight_forge_read(void *ctx, const char *path, long *size)
 {
-    'h', 'e', 'a', 'l', 't', 'h', 'u', 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0,                         /* intronum */
-    0x35, 0x19, 0, 0,                   /* UniqueID 6453 */
-    0, 0, 0, 0, 0x00, 0x02, 0, 0,       /* rotation z 512 */
-    0xC0, 0x2D, 0xF1, 0xDE, 0xC0, 0x12, /* position 11712, -8463, 4800 */
-    0xBD, 0x00,                         /* maxRad 189 */
-    0xFC, 0x8C, 0, 0,                   /* maxRadSq */
-};
+    static const char lost[] = "\\kain2\\area\\forge\\bin\\";
+    char file[MAX_PATH_LENGTH];
+    unsigned char *data;
+    FILE *f;
+    long n;
+
+    (void)ctx;
+
+    if (_strnicmp(path, lost, sizeof(lost) - 1) != 0)
+    {
+        return read_july_file(LOAD_HashName((char *)path), size);
+    }
+
+    lost_levels_folder(file, sizeof(file));
+    snprintf(file + strlen(file), sizeof(file) - strlen(file), "\\sunlight\\%s", path + sizeof(lost) - 1);
+
+    if ((f = fopen(file, "rb")) == NULL)
+    {
+        return NULL;
+    }
+
+    fseek(f, 0, SEEK_END);
+    n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    data = (n > 0) ? (unsigned char *)malloc((size_t)n) : NULL;
+
+    if ((data == NULL) || (fread(data, 1, (size_t)n, f) != (size_t)n))
+    {
+        free(data);
+        data = NULL;
+    }
+
+    fclose(f);
+    *size = n;
+    return data;
+}
+
+static void sunlight_forge_add(void *ctx, const char *path, const unsigned char *data, long size)
+{
+    (void)ctx;
+    add_mod_data(path, data, size, "-uncut's Sunlight Forge");
+}
+
+static void add_uncut_sunlight_forge(void)
+{
+    const char *earlier = port_arg("-earlierareas");
+    char report[256];
+
+    if (earlier == NULL)
+    {
+        earlier = port_settings.earlierAreas;
+    }
+
+    if (!port_has_flag("-uncut") || ((earlier != NULL) && (earlier[0] != '\0')) || !lost_levels_ready())
+    {
+        return;
+    }
+
+    if (!uncut_sunlight_forge(sunlight_forge_read, sunlight_forge_add, NULL, report, sizeof(report)))
+    {
+        printf("[rewraithed] -uncut: no Sunlight Forge: %s\n", report);
+        return;
+    }
+
+    printf("[rewraithed] -uncut: the Sunlight Forge, %s\n", report);
+}
+
+/* -uncut: huba16's health upgrade on its ledge, with the scene every health
+ * upgrade has (uncut_forges.c), made from the disc. Not with earlier areas,
+ * which have their own huba16. */
+static void huba16_add(void *ctx, const char *path, const unsigned char *data, long size)
+{
+    (void)ctx;
+    add_mod_data(path, data, size, "-uncut's huba16");
+}
 
 static void add_uncut_huba16(void)
 {
-    static const char path[] = "\\kain2\\area\\huba\\bin\\huba16.drm";
     const char *earlier = port_arg("-earlierareas");
-    unsigned char *file, *out, *body, *level, *intro = NULL;
-    long size, header, bodySize, count, list, names, i;
+    char report[256];
 
     if (earlier == NULL)
     {
@@ -929,69 +995,13 @@ static void add_uncut_huba16(void)
         return;
     }
 
-    if ((file = read_july_file(LOAD_HashName((char *)path), &size)) == NULL)
+    if (!uncut_huba16(fire_forge_read, huba16_add, NULL, report, sizeof(report)))
     {
+        printf("[rewraithed] -uncut: no health upgrade in huba16: %s\n", report);
         return;
     }
 
-    header = ((get32(file) + 512) / 512) * 2048;
-    body = file + header;
-    bodySize = size - header;
-    level = body;
-    count = get32(level + 0x78);
-
-    for (i = 0; (i < count) && (get32(level + 0x7C) + (i + 1) * 0x4C <= bodySize); i++)
-    {
-        unsigned char *it = body + get32(level + 0x7C) + i * 0x4C;
-
-        if ((memcmp(it, "EAGGOTS", 8) == 0) && (get32(it + 0x14) == 3290))
-        {
-            intro = it;
-        }
-        else if (get32(it + 0x14) == 6453)
-        {
-            intro = NULL;
-            break;
-        }
-    }
-
-    list = get32(level + 0x8C);
-
-    /* not the disc's huba16, or its EAGGOTS has data, a spline or a signal */
-    if ((intro == NULL) || get32(intro + 0x30) || get32(intro + 0x38) || get32(intro + 0x3C) || (list <= 0) || (list >= bodySize))
-    {
-        printf("[rewraithed] -uncut: huba16 isn't the disc's, no health recharger\n");
-        free(file);
-        return;
-    }
-
-    for (names = 0; (list + names * 16 < bodySize) && (body[list + names * 16] != 255); names++)
-    {
-    }
-
-    memcpy(intro, huba16_healthu, sizeof(huba16_healthu));
-
-    /* the longer object list at the end: the old names, healthu, the end mark */
-    bodySize = (bodySize + 3) & ~3;
-    out = (unsigned char *)calloc(1, header + bodySize + (names + 1) * 16 + 4);
-
-    if (out == NULL)
-    {
-        free(file);
-        return;
-    }
-
-    memcpy(out, file, size);
-    memcpy(out + header + bodySize, body + list, names * 16);
-    memcpy(out + header + bodySize + names * 16, "healthu", 8);
-    out[header + bodySize + (names + 1) * 16] = 255;
-    put32(out + header + 0x8C, bodySize);
-
-    add_mod_data(path, out, header + bodySize + (names + 1) * 16 + 4, "-uncut's huba16");
-    printf("[rewraithed] -uncut: huba16's EAGGOTS is a health recharger (healthu)\n");
-
-    free(out);
-    free(file);
+    printf("[rewraithed] -uncut: huba16's %s\n", report);
 }
 
 /* For LOAD_ChangeDirectoryByID: the index in the directory table that stands
@@ -1166,6 +1176,7 @@ void LOAD_InitCdLoader(char *bigFileName, char *voiceFileName)
          * directory is the current one) */
         read_disc_directories();
         add_uncut_fire_forge();
+        add_uncut_sunlight_forge();
         add_uncut_huba16();
         add_uncut_lost_files();
         add_earlier_areas();

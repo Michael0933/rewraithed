@@ -16,6 +16,7 @@
  */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <math.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -25,13 +26,14 @@
 #include "lost_levels.h"
 
 #define INDEX_NAME      "index.txt"
-#define INDEX_VERSION   17      /* 2: the Undercity's warp gate room, 3: its pads, 6: the Water Forge (-uncut), 7: its unit ID, 8: objects drawing from their unit's textures, 9: the forge's script objects' unit, 10: its music and trigger, 11: aluka14's music part, 12: its trigger's ability bit, 13: Raziel's light there, 14: aluka47's music part, voice 395, 15: the forge's health recharger and portal, 16: in its object list, 17: new intros' UniqueIDs from NEW_UNIQUE_ID */
+#define INDEX_VERSION   21      /* 2: the Undercity's warp gate room, 3: its pads, 6: the Water Forge (-uncut), 7: its unit ID, 8: objects drawing from their unit's textures, 9: the forge's script objects' unit, 10: its music and trigger, 11: aluka14's music part, 12: its trigger's ability bit, 13: Raziel's light there, 14: aluka47's music part, voice 395, 15: the forge's health recharger and portal, 16: in its object list, 17: new intros' UniqueIDs from NEW_UNIQUE_ID, 18: the Sunlight Forge's textures in conecte1's block (-uncut), 19: its light, music, recharger and portal, 20: its voice and condition, the recharger off the step, 21: its scene's camera */
 
 /* UniqueIDs are the whole game's: a script finds an instance by it in every
  * loaded unit, so an intro this conversion adds takes one no unit uses. The
  * disc's go up to 6445, the prototypes' units' to 1433, and the instances
  * born in play start at 8192 (GlobalSave->CurrentBirthID). 6450 on (mod_files.c's
- * -uncut huba16 recharger has 6453). */
+ * -uncut huba16 recharger has 6453, the Sunlight Forge's intros 6454 to 6461:
+ * SUNLIGHT_IDS, uncut_forges.c). */
 #define NEW_UNIQUE_ID   6450    /* undrct23's far gate pad; the Water Forge's recharger and portal 6451, 6452 */
 
 const LostLevel lost_levels[LOST_LEVEL_COUNT] = {
@@ -2589,16 +2591,18 @@ static long unit_grow(Unit *u, long n)
 }
 
 /* The Fire Forge's health recharger ("healthr") and the portal back to the
- * material realm ("portal"), in the Water Forge at the same places: retail
- * aluka47's intros (`a`, `size`), 80 higher as the doorway (the Water
- * Forge's floor is at 0, the Fire Forge's at -79), with UniqueIDs of their
- * own. Their objects are the disc's, with their own textures. The intro list
- * moves to the end of the body to take them (as fix_gate_pad); neither
- * carries a pointer, so the relocations are only moved. The unit's object
- * list names the two objects too. */
+ * material realm ("portal"): retail aluka47's intros (`a`, `size`), with
+ * UniqueIDs of their own from `firstID`. In the Water Forge they stand where
+ * aluka47 has them, 80 higher as the doorway (the Water Forge's floor is at
+ * 0, the Fire Forge's at -79): `place` NULL; else at `place` (x, y, z and
+ * the turn about z, for each). Their objects are the disc's, with their own
+ * textures. The intro list moves to the end of the body to take them (as
+ * fix_gate_pad); neither carries a pointer, so the relocations are only
+ * moved. The unit's object list names the two objects too. */
 static const char *const names_of_forge_objects[] = { "healthr", "portal" };
 
-static int forge_objects(Unit *u, const unsigned char *a, long size, char *error, size_t errorSize)
+static int forge_objects(Unit *u, const unsigned char *a, long size, const short place[2][4], uint32_t firstID,
+    char *error, size_t errorSize)
 {
     const char *const *names = names_of_forge_objects;
     long ab = (long)(((le32(a) + 512) / 512) * 512 * 4);
@@ -2663,10 +2667,28 @@ static int forge_objects(Unit *u, const unsigned char *a, long size, char *error
         short z = (short)(found[k][36] | (found[k][37] << 8));
 
         memcpy(copy, found[k], 0x4C);
-        put32(copy + 20, NEW_UNIQUE_ID + 1 + k);    /* UniqueID */
-        z = (short)(z + 80);
-        copy[36] = (unsigned char)z;                /* position z */
-        copy[37] = (unsigned char)((unsigned short)z >> 8);
+        put32(copy + 20, firstID + (uint32_t)k);    /* UniqueID */
+
+        if (place == NULL)
+        {
+            z = (short)(z + 80);
+            copy[36] = (unsigned char)z;            /* position z */
+            copy[37] = (unsigned char)((unsigned short)z >> 8);
+        }
+        else
+        {
+            int c;
+
+            for (c = 0; c < 3; c++)
+            {
+                copy[32 + 2 * c] = (unsigned char)place[k][c];      /* position */
+                copy[33 + 2 * c] = (unsigned char)((unsigned short)place[k][c] >> 8);
+            }
+
+            copy[28] = (unsigned char)place[k][3];                  /* rotation z */
+            copy[29] = (unsigned char)((unsigned short)place[k][3] >> 8);
+        }
+
         memset(copy + 0x34, 0, 4);                  /* instance */
         added++;
     }
@@ -3155,8 +3177,8 @@ static int forge_condition(Unit *u, char *error, size_t errorSize)
 }
 
 /* Raziel's light (razielLightGroup and razielSpectralLightGroup, a
- * LightGroup each): aluka14's (`h`, `size`), as he is lit there */
-static int forge_raziel_light(Unit *u, const unsigned char *h, long size, char *error, size_t errorSize)
+ * LightGroup each): the unit `host`'s (`h`, `size`), as he is lit there */
+static int forge_raziel_light(Unit *u, const char *host, const unsigned char *h, long size, char *error, size_t errorSize)
 {
     long hb = (long)(((le32(h) + 512) / 512) * 512 * 4);
     uint32_t n = le32(u->data);
@@ -3176,7 +3198,7 @@ static int forge_raziel_light(Unit *u, const unsigned char *h, long size, char *
 
         if ((from == 0) || (hb + (long)from + 64 > size))
         {
-            snprintf(error, errorSize, "%s on the disc has no light for Raziel", FORGE_HOST);
+            snprintf(error, errorSize, "%s on the disc has no light for Raziel", host);
             return 0;
         }
 
@@ -3199,34 +3221,28 @@ static int forge_raziel_light(Unit *u, const unsigned char *h, long size, char *
 
 /* aluka14's block (g->gateImage), the places it and aluka12 point at taken
  * (g->preset), and the portal and scene, from the retail disc */
-static int prepare_forge(Group *g)
+/* The group's one unit is laid out in `host`'s block, beside its textures
+ * and those of its neighbours but `replaced` (the unit it stands in for):
+ * the block as the disc has it, those places taken. Its header goes in
+ * `header` (for the host's copy) */
+static int host_block(Group *g, ProtoBigFile *bf, const char *host, const char *replaced, unsigned char header[36])
 {
-    ProtoBigFile *bf = open_retail_disc();
-    unsigned char *busy = NULL, *hd = NULL, *hc = NULL, *ad = NULL;
-    long hs = 0, hcs = 0, as = 0;
+    unsigned char *busy = NULL, *hd = NULL, *hc = NULL;
+    long hs = 0, hcs = 0;
     const unsigned char *e, *portals;
     char path[MAX_PATH];
     int count, portalCount = 0, i, ok = 0;
-    Unit *u = &g->units[0];
 
-    if (bf == NULL)
-    {
-        snprintf(g->error, sizeof(g->error), "the game's disc isn't in the disc folder");
-        return 0;
-    }
-
-    area_path(FORGE_HOST, "drm", path, sizeof(path));
+    area_path(host, "drm", path, sizeof(path));
     hd = proto_bigfile_read(bf, path, &hs);
-    area_path(FORGE_HOST, "crm", path, sizeof(path));
+    area_path(host, "crm", path, sizeof(path));
     hc = proto_bigfile_read(bf, path, &hcs);
-    area_path(FORGE_AS, "drm", path, sizeof(path));
-    ad = proto_bigfile_read(bf, path, &as);
     busy = (unsigned char *)calloc(BLOCK_W * BLOCK_H, 1);
 
-    if ((hd == NULL) || (hc == NULL) || (ad == NULL) || (busy == NULL) || (hcs != 36 + BLOCK_W * BLOCK_H * 2) ||
+    if ((hd == NULL) || (hc == NULL) || (busy == NULL) || (hcs != 36 + BLOCK_W * BLOCK_H * 2) ||
         ((count = unit_entries(hd, hs, &e, &portals, &portalCount)) == 0))
     {
-        snprintf(g->error, sizeof(g->error), "%s or %s isn't on the disc as expected", FORGE_HOST, FORGE_AS);
+        snprintf(g->error, sizeof(g->error), "%s isn't on the disc as expected", host);
         goto done;
     }
 
@@ -3235,7 +3251,6 @@ static int prepare_forge(Group *g)
         mark_entry(busy, e + i * 12);
     }
 
-    /* the neighbours but aluka47, which the forge replaces */
     for (i = 0; (i < portalCount) && (portals + (i + 1) * 0x5C <= hd + hs); i++)
     {
         char name[17];
@@ -3249,7 +3264,7 @@ static int prepare_forge(Group *g)
         name[strcspn(name, ",")] = '\0';
         _strlwr(name);
 
-        if (strcmp(name, FORGE_AS) == 0)
+        if (strcmp(name, replaced) == 0)
         {
             continue;
         }
@@ -3268,15 +3283,7 @@ static int prepare_forge(Group *g)
         free(nd);
     }
 
-    if (!forge_portal(u, ad, as, g->error, sizeof(g->error)) || !forge_voice(u, g->error, sizeof(g->error)) ||
-        !forge_music(u, ad, as, g->error, sizeof(g->error)) || !forge_condition(u, g->error, sizeof(g->error)) ||
-        !forge_raziel_light(u, hd, hs, g->error, sizeof(g->error)) ||
-        !forge_objects(u, ad, as, g->error, sizeof(g->error)))
-    {
-        goto done;
-    }
-
-    memcpy(forge_host_header, hc, sizeof(forge_host_header));
+    memcpy(header, hc, 36);
     g->gateUnit = 0;
     g->gateImage = (uint16_t *)malloc(BLOCK_W * BLOCK_H * 2);
     g->preset = calloc((size_t)g->unitCount, sizeof(*g->preset));
@@ -3303,6 +3310,368 @@ done:
     free(busy);
     free(hd);
     free(hc);
+    return ok;
+}
+
+static int prepare_forge(Group *g)
+{
+    ProtoBigFile *bf = open_retail_disc();
+    unsigned char *hd = NULL, *ad = NULL;
+    long hs = 0, as = 0;
+    char path[MAX_PATH];
+    int ok = 0;
+    Unit *u = &g->units[0];
+
+    if (bf == NULL)
+    {
+        snprintf(g->error, sizeof(g->error), "the game's disc isn't in the disc folder");
+        return 0;
+    }
+
+    area_path(FORGE_HOST, "drm", path, sizeof(path));
+    hd = proto_bigfile_read(bf, path, &hs);
+    area_path(FORGE_AS, "drm", path, sizeof(path));
+    ad = proto_bigfile_read(bf, path, &as);
+
+    if ((hd == NULL) || (ad == NULL))
+    {
+        snprintf(g->error, sizeof(g->error), "%s or %s isn't on the disc as expected", FORGE_HOST, FORGE_AS);
+        goto done;
+    }
+
+    if (!forge_portal(u, ad, as, g->error, sizeof(g->error)) || !forge_voice(u, g->error, sizeof(g->error)) ||
+        !forge_music(u, ad, as, g->error, sizeof(g->error)) || !forge_condition(u, g->error, sizeof(g->error)) ||
+        !forge_raziel_light(u, FORGE_HOST, hd, hs, g->error, sizeof(g->error)) ||
+        !forge_objects(u, ad, as, NULL, NEW_UNIQUE_ID + 1, g->error, sizeof(g->error)))
+    {
+        goto done;
+    }
+
+    ok = host_block(g, bf, FORGE_HOST, FORGE_AS, forge_host_header);
+
+done:
+    free(hd);
+    free(ad);
+    proto_bigfile_close(bf);
+    return ok;
+}
+
+/* --- -uncut: the Sunlight Forge, in bonus1's place ---
+ * With -uncut, the Remaster's Sunlight Forge (forge6) takes bonus1's place,
+ * behind conecte1 (made at start-up: port/src/uncut_forges.c). Here, into
+ * lost\sunlight (forge6.drm, and forge6.crm: the block for both):
+ *  - a unit next to the main one is drawn with the main one's textures, so
+ *    the forge's are laid out in conecte1's block, beside conecte1's and
+ *    conectc1's (its other neighbour), at fewer colours where they don't
+ *    fit;
+ *  - Raziel is lit as in conecte1;
+ *  - its music is the other forges' (aluka47's "al"), with aluka47's unit
+ *    flags (0x100: the forge's part of it, RAZIEL.c ProcessInteractiveMusic);
+ *  - its scene says what the Water Forge's does (voice 395, forge_voice),
+ *    and its forge needs the Soul Reaver and the material realm
+ *    (forge_condition); its script gives Raziel the Sunlight Reaver's
+ *    ability (12), which uncut_content.c imbues him with, in the scene as
+ *    the Water Forge's does (sunlight_ability_in_scene), and the Water
+ *    Forge's camera (sunlight_camera);
+ *  - the Fire Forge's health recharger and portal to the material realm
+ *    stand as in the Water Forge, about 700 in from the forge's entrance
+ *    (its hostfor) either side of the hall: the forge is built the other way
+ *    round (hostfor turned 180), so they are too; the recharger in the
+ *    middle of the raised floor there (y -457 to 200, a step down to -83
+ *    after it), off the step's edge. */
+
+#define SUNLIGHT_FILE   "FORGE\\BIN\\FORGE6.PCM"
+#define SUNLIGHT_HOST   "conecte1"
+#define SUNLIGHT_AS     "bonus1"
+#define SUNLIGHT_IDS    6460    /* the recharger's and portal's: the forge's intros are 6454 on (uncut_forges.c) */
+
+static const short sunlight_objects[2][4] = {
+    { 4551, -120, -3, 2048 },   /* healthr (the Water Forge's at 704, 776) */
+    { 4607, 1649, -3, 2048 },   /* portal (at 648, -850) */
+};
+
+/* the Sunlight Reaver's ability (PLAYER .ABILITY = 12) as the Water
+ * Forge's comes: not as Raziel uses the forge (its trigger's action) but in
+ * the scene, after the reaver is held up (PLAYER .REAVER .13, as aluka13's
+ * scene) */
+static int sunlight_ability_in_scene(Unit *u, char *error, size_t errorSize)
+{
+    static const short give[7] = { 5, 29, 2, 111, 12, 12, 3 };
+    static const short after[6] = { 5, 29, 2, 29, 2, 13 };
+    uint32_t pi = le32(u->data + u->body + 0xDC), ev, sp[2], data[2];
+    int size[2], at[2] = { -1, -1 }, i, k;
+    short *code;
+    long newAt;
+
+    if ((pi == 0) || (le32(u->data + u->body + pi) < 2))
+    {
+        snprintf(error, errorSize, "%s: no scene and trigger", u->name);
+        return 0;
+    }
+
+    for (k = 0; k < 2; k++)
+    {
+        ev = le32(u->data + u->body + pi + 4 + k * 4);
+        sp[k] = le32(u->data + u->body + le32(u->data + u->body + ev + 24));
+        size[k] = u->data[u->body + sp[k]] | (u->data[u->body + sp[k] + 1] << 8);
+        data[k] = le32(u->data + u->body + sp[k] + 4);
+        code = (short *)(u->data + u->body + data[k]);
+
+        for (i = 0; (i + 7 <= size[k]) && (at[k] < 0); i++)
+        {
+            if ((k == 1) ? (memcmp(code + i, give, sizeof(give)) == 0) :
+                ((memcmp(code + i, after, sizeof(after)) == 0) && (i + 6 < size[k]) && (code[i + 6] == 5)))
+            {
+                at[k] = (k == 1) ? i : i + 6;
+            }
+        }
+    }
+
+    if ((at[0] < 0) || (at[1] < 0))
+    {
+        snprintf(error, errorSize, "%s: its scene and trigger aren't the ones expected", u->name);
+        return 0;
+    }
+
+    /* out of the trigger's action, in place */
+    code = (short *)(u->data + u->body + data[1]);
+    memmove(code + at[1], code + at[1] + 7, (size_t)(size[1] - at[1] - 7) * 2);
+    u->data[u->body + sp[1]] = (unsigned char)(size[1] - 7);
+    u->data[u->body + sp[1] + 1] = (unsigned char)((size[1] - 7) >> 8);
+
+    /* into the scene, a longer copy */
+    newAt = unit_grow(u, (long)(size[0] + 7) * 2);
+
+    if (newAt < 0)
+    {
+        snprintf(error, errorSize, "no memory");
+        return 0;
+    }
+
+    code = (short *)(u->data + u->body + data[0]);
+    memcpy(u->data + u->body + newAt, code, (size_t)at[0] * 2);
+    memcpy(u->data + u->body + newAt + at[0] * 2, give, sizeof(give));
+    memcpy(u->data + u->body + newAt + (at[0] + 7) * 2, code + at[0], (size_t)(size[0] - at[0]) * 2);
+    u->data[u->body + sp[0]] = (unsigned char)(size[0] + 7);
+    u->data[u->body + sp[0] + 1] = (unsigned char)((size[0] + 7) >> 8);
+    put32(u->data + u->body + sp[0] + 4, (uint32_t)newAt);
+    return 1;
+}
+
+/* The scene's camera follows its instance 1's spline (SPLINE0) and looks at
+ * instance 2's (SPLINE1), around instance 0, the marker Raziel is set on.
+ * forge6's look at a point below the marker (Raziel's legs, on the forge's
+ * dais); the Water Forge's (the Remaster's aluka13: the same scene) look at
+ * his chest from far behind him, sweeping across the hall. Those are carried
+ * over, about the marker: turned as the markers are (forge6 faces the other
+ * way), moved as from one marker to the other. Splines hold places in the
+ * level, so their keys (and slopes) are turned and moved; the intros' own
+ * positions too. */
+static long scene_intro(const unsigned char *data, long body, long size, int k)
+{
+    uint32_t pi = le32(data + body + 0xDC), ev, list, ob, id, t, il;
+    int count, i;
+
+    if ((pi == 0) || (le32(data + body + pi) == 0))
+    {
+        return -1;
+    }
+
+    ev = le32(data + body + pi + 4);
+    list = le32(data + body + ev + 0x10);
+    ob = le32(data + body + list + k * 4);
+    id = le32(data + body + ob + 8);
+    t = le32(data + body);
+    il = le32(data + body + t + 12);
+    count = (int)le32(data + body + t + 8);
+
+    for (i = 0; (i < count) && (body + (long)il + (i + 1) * 0x4C <= size); i++)
+    {
+        if (le32(data + body + il + i * 0x4C + 20) == id)
+        {
+            return (long)il + i * 0x4C;
+        }
+    }
+
+    return -1;
+}
+
+static short get16(const unsigned char *p)
+{
+    return (short)(p[0] | (p[1] << 8));
+}
+
+static void put16(unsigned char *p, int v)
+{
+    p[0] = (unsigned char)v;
+    p[1] = (unsigned char)((unsigned)v >> 8);
+}
+
+static int sunlight_camera(Unit *u, char *error, size_t errorSize)
+{
+    char file[MAX_PATH];
+    unsigned char *w;
+    long ws = 0, wb, wIntro[3], uIntro[3];
+    double turn, c, sn;
+    int k, i, mw[3], mu[3];
+
+    snprintf(file, sizeof(file), "%s\\AREA\\" FORGE_FILE, remaster_dir);
+    w = read_whole(file, &ws);
+
+    if (w == NULL)
+    {
+        snprintf(error, errorSize, "the Water Forge (%s) can't be read", FORGE_FILE);
+        return 0;
+    }
+
+    wb = (long)(((le32(w) + 512) / 512) * 512 * 4);
+
+    for (k = 0; k < 3; k++)
+    {
+        wIntro[k] = scene_intro(w, wb, ws, k);
+        uIntro[k] = scene_intro(u->data, u->body, u->size, k);
+
+        if ((wIntro[k] < 0) || (uIntro[k] < 0) || ((k > 0) &&
+            ((le32(w + wb + wIntro[k] + 0x38) == 0) || (le32(u->data + u->body + uIntro[k] + 0x38) == 0))))
+        {
+            snprintf(error, errorSize, "%s: its scene's camera isn't the one expected", u->name);
+            free(w);
+            return 0;
+        }
+    }
+
+    for (i = 0; i < 3; i++)
+    {
+        mw[i] = get16(w + wb + wIntro[0] + 32 + 2 * i);
+        mu[i] = get16(u->data + u->body + uIntro[0] + 32 + 2 * i);
+    }
+
+    turn = (get16(u->data + u->body + uIntro[0] + 28) - get16(w + wb + wIntro[0] + 28)) * (3.14159265358979 * 2 / 4096);
+    c = cos(turn);
+    sn = sin(turn);
+
+    for (k = 1; k < 3; k++)
+    {
+        uint32_t wSpline = le32(w + wb + le32(w + wb + wIntro[k] + 0x38));
+        uint32_t uSpline = le32(u->data + u->body + le32(u->data + u->body + uIntro[k] + 0x38));
+        uint32_t wKeys = le32(w + wb + wSpline);
+        int n = get16(w + wb + wSpline + 4), j;
+        long keys;
+        unsigned char *intro;
+
+        if ((wSpline == 0) || (uSpline == 0) || (n <= 0) || (wb + (long)wKeys + n * 0x20 > ws))
+        {
+            snprintf(error, errorSize, "%s: its scene's camera isn't the one expected", u->name);
+            free(w);
+            return 0;
+        }
+
+        /* the keys: in place when as many, else a new list */
+        if (get16(u->data + u->body + uSpline + 4) == n)
+        {
+            keys = (long)le32(u->data + u->body + uSpline);
+        }
+        else if ((keys = unit_grow(u, (long)n * 0x20)) < 0)
+        {
+            snprintf(error, errorSize, "no memory");
+            free(w);
+            return 0;
+        }
+
+        for (j = 0; j < n; j++)
+        {
+            const unsigned char *from = w + wb + wKeys + j * 0x20;
+            unsigned char *to = u->data + u->body + keys + j * 0x20;
+            double x = get16(from + 2) - mw[0], y = get16(from + 4) - mw[1];
+            int v;
+
+            memcpy(to, from, 0x20);
+            put16(to + 2, mu[0] + (int)floor(x * c - y * sn + 0.5));
+            put16(to + 4, mu[1] + (int)floor(x * sn + y * c + 0.5));
+            put16(to + 6, mu[2] + get16(from + 6) - mw[2]);
+
+            for (v = 8; v < 0x20; v += 12)
+            {
+                double dx = (int32_t)le32(from + v), dy = (int32_t)le32(from + v + 4);
+
+                put32(to + v, (uint32_t)(int32_t)floor(dx * c - dy * sn + 0.5));
+                put32(to + v + 4, (uint32_t)(int32_t)floor(dx * sn + dy * c + 0.5));
+            }
+        }
+
+        put32(u->data + u->body + uSpline, (uint32_t)keys);
+        put16(u->data + u->body + uSpline + 4, n);
+        memcpy(u->data + u->body + uSpline + 6, w + wb + wSpline + 6, 2);   /* type, flags */
+
+        intro = u->data + u->body + uIntro[k];
+
+        {
+            const unsigned char *wi = w + wb + wIntro[k];
+            double x = get16(wi + 32) - mw[0], y = get16(wi + 34) - mw[1];
+
+            put16(intro + 32, mu[0] + (int)floor(x * c - y * sn + 0.5));
+            put16(intro + 34, mu[1] + (int)floor(x * sn + y * c + 0.5));
+            put16(intro + 36, mu[2] + get16(wi + 36) - mw[2]);
+        }
+    }
+
+    free(w);
+    return 1;
+}
+
+static int prepare_sunlight(Group *g)
+{
+    ProtoBigFile *bf = open_retail_disc();
+    unsigned char header[36];
+    unsigned char *hd = NULL, *ad = NULL;
+    long hs = 0, as = 0;
+    char path[MAX_PATH];
+    Unit *u = &g->units[0];
+    int ok = 0;
+
+    if (bf == NULL)
+    {
+        snprintf(g->error, sizeof(g->error), "the game's disc isn't in the disc folder");
+        return 0;
+    }
+
+    area_path(SUNLIGHT_HOST, "drm", path, sizeof(path));
+    hd = proto_bigfile_read(bf, path, &hs);
+    area_path(FORGE_AS, "drm", path, sizeof(path));
+    ad = proto_bigfile_read(bf, path, &as);
+
+    if ((hd == NULL) || (ad == NULL))
+    {
+        snprintf(g->error, sizeof(g->error), "%s or %s isn't on the disc as expected", SUNLIGHT_HOST, FORGE_AS);
+        goto done;
+    }
+
+    if (!forge_raziel_light(u, SUNLIGHT_HOST, hd, hs, g->error, sizeof(g->error)) ||
+        !forge_music(u, ad, as, g->error, sizeof(g->error)) || !forge_voice(u, g->error, sizeof(g->error)) ||
+        !forge_condition(u, g->error, sizeof(g->error)) || !sunlight_ability_in_scene(u, g->error, sizeof(g->error)) ||
+        !sunlight_camera(u, g->error, sizeof(g->error)) ||
+        !forge_objects(u, ad, as, sunlight_objects, SUNLIGHT_IDS, g->error, sizeof(g->error)))
+    {
+        goto done;
+    }
+
+    /* aluka47's unit flags */
+    {
+        long ab = (long)(((le32(ad) + 512) / 512) * 512 * 4);
+
+        if (ab + 0xD0 > as)
+        {
+            snprintf(g->error, sizeof(g->error), "%s isn't on the disc as expected", FORGE_AS);
+            goto done;
+        }
+
+        memcpy(u->data + u->body + 0xCC, ad + ab + 0xCC, 4);
+    }
+
+    ok = host_block(g, bf, SUNLIGHT_HOST, SUNLIGHT_AS, header);
+
+done:
+    free(hd);
     free(ad);
     proto_bigfile_close(bf);
     return ok;
@@ -4000,6 +4369,40 @@ int lost_levels_extract(const char *remaster, LostLevelsProgress progress, void 
                 }
 
                 free(block);
+            }
+        }
+
+        if (g != NULL)
+        {
+            free_group(g);
+            free(g);
+        }
+    }
+
+    /* -uncut: the Sunlight Forge's textures in conecte1's block
+     * (lost\sunlight) */
+    if (ok)
+    {
+        Group *g = (Group *)calloc(1, sizeof(Group));
+        int reduced = 0;
+        char file[MAX_PATH];
+
+        say(progress, ctx, "Laying the Sunlight Forge's textures out beside conecte1's, for -uncut...");
+        snprintf(file, sizeof(file), "%s\\AREA\\" SUNLIGHT_FILE, remaster_dir);
+
+        if ((g == NULL) || !load_unit(g, file))
+        {
+            append(report, reportSize, "The Sunlight Forge (%s) can't be read.\n", SUNLIGHT_FILE);
+            ok = 0;
+        }
+        else
+        {
+            snprintf(g->units[0].path, sizeof(g->units[0].path), "sunlight\\%s", g->units[0].name);
+
+            if (!prepare_sunlight(g) || !convert_group(g, lost, &reduced))
+            {
+                append(report, reportSize, "The Sunlight Forge for -uncut: %s\n", g->error);
+                ok = 0;
             }
         }
 
