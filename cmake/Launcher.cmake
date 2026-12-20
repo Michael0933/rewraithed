@@ -35,3 +35,13 @@ target_link_libraries(rewraithed-launcher PRIVATE comctl32 winhttp advapi32 shel
 
 # the game and the launcher go together
 add_dependencies(rewraithed-launcher rewraithed rewraithed-jly14)
+
+# rewraithed-editor: starts Rewraithed Editor (the level editor: a portable
+# Blender with the editor's add-on, which tools/make_editor.ps1 puts in
+# editor/ next to the game). Built next to rewraithed.exe.
+add_executable(rewraithed-editor WIN32
+    "${PORT_DIR}/editor/editor.c"
+    "${PORT_DIR}/res/editor.rc"
+)
+
+target_compile_definitions(rewraithed-editor PRIVATE _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE)
