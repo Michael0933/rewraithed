@@ -914,6 +914,37 @@ static void open_editor(void)
     CloseHandle(pi.hProcess);
 }
 
+/* The April 14, 1999 prototype's disc is in the proto folder: 1. Otherwise
+ * the folder is made and a message box (`title`) tells where the disc goes. */
+static int april_disc_found(HWND hwnd, const wchar_t *title)
+{
+    char problem[700];
+    char folder[MAX_PATH];
+    wchar_t text[2000];
+    HCURSOR old = SetCursor(LoadCursor(NULL, IDC_WAIT));
+    int found = proto_disc_locate(NULL, 0, problem, sizeof(problem));
+
+    SetCursor(old);
+
+    if (found)
+    {
+        return 1;
+    }
+
+    proto_disc_folder(folder, sizeof(folder));
+    CreateDirectoryA(folder, NULL);
+
+    swprintf(text, 2000,
+        L"%ls needs your own copy of the April 14, 1999 prototype of Soul Reaver.\n\n"
+        L"Place your image of its disc (the .cue and .bin, or the .bin alone) in this folder, or in a folder "
+        L"inside it:\n\n%hs\n\n"
+        L"or place the prototype's archive (.7z or .zip, with its date in the name) there and press "
+        L"Load Earlier Areas, which unpacks it into the 1999-04-14 folder. Then try again.\n\n(%hs)",
+        title, folder, problem);
+    MessageBoxW(hwnd, text, title, MB_ICONINFORMATION);
+    return 0;
+}
+
 /* the Parameters box names `flag` (as a whole word) */
 static int parameter_given(const char *flag)
 {
@@ -1031,6 +1062,13 @@ static int play(void)
                 return 0;
             }
         }
+    }
+
+    /* -uncut requires the April disc: the Spirit Glyph's cast and icon come
+     * from it */
+    if (parameter_given("-uncut") && !april_disc_found(main_window, L"-uncut"))
+    {
+        return 0;
     }
 
     /* -uncut with the Lost Levels converted by an older version: part of
@@ -1187,35 +1225,8 @@ static LRESULT CALLBACK main_proc_options(HWND hwnd, UINT msg, WPARAM wp, LPARAM
             yes_no_set(ID_DC_YES, 0);
             return 0;
         case ID_PROTO_YES:
-        {
-            char problem[700];
-            char folder[MAX_PATH];
-            wchar_t text[2000];
-            HCURSOR old = SetCursor(LoadCursor(NULL, IDC_WAIT));
-            int found = proto_disc_locate(NULL, 0, problem, sizeof(problem));
-
-            SetCursor(old);
-
-            if (!found)
-            {
-                proto_disc_folder(folder, sizeof(folder));
-                CreateDirectoryA(folder, NULL);
-
-                swprintf(text, 2000,
-                    L"The prototype assets are read from your own copy of the April 14, 1999 prototype of Soul Reaver.\n\n"
-                    L"Place your image of its disc (the .cue and .bin, or the .bin alone) in this folder, or in a folder "
-                    L"inside it:\n\n%hs\n\n"
-                    L"or place the prototype's archive (.7z or .zip, with its date in the name) there and press "
-                    L"Load Earlier Areas, which unpacks it into the 1999-04-14 folder. Then choose Yes again.\n\n(%hs)",
-                    folder, problem);
-                MessageBoxW(hwnd, text, L"Use Proto Assets", MB_ICONINFORMATION);
-                yes_no_set(ID_PROTO_YES, 0);
-                return 0;
-            }
-
-            yes_no_set(ID_PROTO_YES, 1);
+            yes_no_set(ID_PROTO_YES, april_disc_found(hwnd, L"Use Proto Assets"));
             return 0;
-        }
         case ID_PROTO_NO:
             yes_no_set(ID_PROTO_YES, 0);
             return 0;

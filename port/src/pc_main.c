@@ -8,6 +8,7 @@
 
 #include "PsyX/PsyX_public.h"
 #include "settings.h"
+#include "proto_disc.h"
 #include "port/gpu_hooks.h"
 
 extern void PsyX_CDFS_Init(const char *imageFileName, int track, int sectorSize);
@@ -88,6 +89,24 @@ int port_has_flag(const char *name)
     }
 
     return 0;
+}
+
+/* Removes every `name` from the options. */
+static void drop_flag(const char *name)
+{
+    int i;
+    int n = 1;
+
+    for (i = 1; i < port_argc; i++)
+    {
+        if (SDL_strcasecmp(port_argv[i], name) != 0)
+        {
+            port_argv[n++] = port_argv[i];
+        }
+    }
+
+    port_argc = n;
+    port_argv[n] = NULL;
 }
 
 /* PsyCross reads the raw MODE2/2352 image. Accepts the image itself, or a
@@ -311,6 +330,21 @@ int main(int argc, char **argv)
     if (port_settings.logging || port_has_flag("-log"))
     {
         port_start_logging();
+    }
+
+    /* -uncut requires the April 14, 1999 prototype's disc in the proto
+     * folder: the Spirit Glyph's cast and icon come from it. */
+    if (port_has_flag("-uncut"))
+    {
+        char image[600];
+        char problem[700];
+
+        if (!proto_disc_locate(image, sizeof(image), problem, sizeof(problem)))
+        {
+            printf("[rewraithed] -uncut is off: %s\n", problem);
+            drop_flag("-uncut");
+            argc = port_argc;
+        }
     }
 
     port_map_psx_memory();

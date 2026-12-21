@@ -706,10 +706,11 @@ game_fixup(Game/RAZIEL/RAZIEL.c
     REPLACE "            {\n                extern void port_uncut_cutscene(int on);\n\n                port_uncut_cutscene(0);\n            }\n\n            Raziel.Senses.Flags &= ~0x10;\n\n            ControlFlag &= ~0x20000;\n")
 
 # -uncut: the Spirit Glyph (port/src/uncut_spirit.c), glyph 8 of an eight
-# glyph menu: the menu's size and turn, the glyph's bit, cost and message.
+# glyph menu. Its slot is between the Sunlight and plane shift glyphs. The
+# menu takes each slot's glyph from port_uncut_slot_glyph.
 game_fixup(Game/GLYPH.c
     FIND    "static short fx_going = 0;\n"
-    REPLACE "static short fx_going = 0;\n\nint port_uncut_glyphs(void);\nint port_uncut_glyph_step(void);\nlong port_uncut_spirit_ability(void);\nint port_uncut_spirit_cost(void);\n")
+    REPLACE "static short fx_going = 0;\n\n#include \"uncut_spirit.h\"\n")
 
 game_fixup(Game/GLYPH.c
     FIND    "    abilities = INSTANCE_Query(gameTrackerX.playerInstance, queryRazielAbilities) | debugRazielFlags3;\n\n    return (1 << (glyph + 17)) & abilities;\n"
@@ -717,54 +718,97 @@ game_fixup(Game/GLYPH.c
 
 game_fixup(Game/GLYPH.c
     FIND    "    return glyphtunedata->glyph_costs[glyphNum - 1];\n"
-    REPLACE "    if (glyphNum == 8)\n    {\n        return port_uncut_spirit_cost();\n    }\n\n    return glyphtunedata->glyph_costs[glyphNum - 1];\n")
+    REPLACE "    if (glyphNum == 8)\n    {\n        return PORT_SPIRIT_COST;\n    }\n\n    return glyphtunedata->glyph_costs[glyphNum - 1];\n")
 
+# The menu draws the glyph of each slot. "n + 1)" is the glyph number in
+# four places of the loop. FX_MakeGlyphIcon draws the Spirit Glyph as glyph
+# 8 (cell 7).
 game_fixup(Game/GLYPH.c
-    FIND    "    for (n = 0; n < 7; rot -= 585, n++)\n"
-    REPLACE "    for (n = 0; n < port_uncut_glyphs(); rot -= port_uncut_glyph_step(), n++)\n")
+    FIND    "    for (n = 0; n < 7; rot -= 585, n++)\n    {\n"
+    REPLACE "    for (n = 0; n < port_uncut_glyphs(); rot -= port_uncut_glyph_step(), n++)\n    {\n        int glyph = port_uncut_slot_glyph(n);\n")
+game_fixup(Game/GLYPH.c FIND "n + 1)" REPLACE "glyph)")
+game_fixup(Game/GLYPH.c FIND "num = n;" REPLACE "num = (glyph == 8) ? 8 : glyph - 1;")
 
-game_fixup(Game/GLYPH.c
-    FIND    "        if (_GlyphIsGlyphSet(n + 1) != 0)\n        {\n            num = n;\n"
-    REPLACE "        if (_GlyphIsGlyphSet(n + 1) != 0)\n        {\n            num = (n == 7) ? 8 : n;\n")
-
+# The menu turns to the selected glyph's slot, and steps from slot to slot.
 game_fixup(Game/GLYPH.c
     FIND    "data->target_glyph_rotation = 3510;"
-    REPLACE "data->target_glyph_rotation = 6 * port_uncut_glyph_step();")
+    REPLACE "data->target_glyph_rotation = port_uncut_glyph_rotation(data->selectedGlyph);")
 
 game_fixup(Game/GLYPH.c
     FIND    "(data->selectedGlyph - 1) * 585;"
-    REPLACE "(data->selectedGlyph - 1) * port_uncut_glyph_step();")
+    REPLACE "port_uncut_glyph_rotation(data->selectedGlyph);")
 
 game_fixup(Game/GLYPH.c
-    FIND    "                    if (--data->selectedGlyph <= 0)\n                    {\n                        data->selectedGlyph = 7;\n"
-    REPLACE "                    if (--data->selectedGlyph <= 0)\n                    {\n                        data->selectedGlyph = port_uncut_glyphs();\n")
+    FIND    "                    if (--data->selectedGlyph <= 0)\n                    {\n                        data->selectedGlyph = 7;\n                    }\n"
+    REPLACE "                    data->selectedGlyph = port_uncut_glyph_turn(data->selectedGlyph, -1);\n")
 
 game_fixup(Game/GLYPH.c
-    FIND    "                    if (data->selectedGlyph >= 8)\n"
-    REPLACE "                    if (data->selectedGlyph > port_uncut_glyphs())\n")
+    FIND    "                    data->selectedGlyph++;\n\n                    data->glyph_movement = 1;\n\n                    if (data->selectedGlyph >= 8)\n                    {\n                        data->selectedGlyph = 1;\n                    }\n"
+    REPLACE "                    data->glyph_movement = 1;\n\n                    data->selectedGlyph = port_uncut_glyph_turn(data->selectedGlyph, 1);\n")
 
 game_fixup(Game/GLYPH.c
     FIND    "    case 7:\n        message = 0x80007;\n        break;\n    }\n"
     REPLACE "    case 7:\n        message = 0x80007;\n        break;\n    case 8:\n        message = 0x80008;\n        break;\n    }\n")
 
 # The Spirit Glyph's ring (April's Glyph_DoSpell): green, from 10752 away,
-# closing in on Raziel; it ends once it reaches him. Monsters and humans it
-# crosses on its way in get 0x80008.
+# it closes in on Raziel and ends when it reaches him. It posts 0x80008 to
+# the monsters and humans it strikes or passes (port_uncut_spirit_broadcast).
 game_fixup(Game/GLYPH.c
     FIND    "    case 7:\n        return;\n    }\n"
     REPLACE "    case 7:\n        return;\n    case 8:\n        whatAmIMask = 0xA;\n        Message     = 0x80008;\n        break;\n    }\n")
 
 game_fixup(Game/GLYPH.c
     FIND    "            if (((dist <= radius) && (radius_old < old_dist)) && ("
-    REPLACE "            if ((((glyphnum == 8) ? ((dist >= radius) && (old_dist < radius_old)) : ((dist <= radius) && (radius_old < old_dist)))) && (")
+    REPLACE "            if ((((glyphnum == 8) ? (port_uncut_spirit_broadcast(dist, old_dist, radius, radius_old) != 0) : ((dist <= radius) && (radius_old < old_dist)))) && (")
 
 game_fixup(Game/GLYPH.c
     FIND    "    case 7:\n        break;\n    }\n\n    if (fx_going != 0)\n    {\n"
-    REPLACE "    case 7:\n        break;\n    case 8:\n        blast_range = 10752;\n\n        fx_blastring = FX_DoBlastRing(NULL, (SVector *)&instance->position, &mat, -1, 10752, 0, 7168, 80, 160, -1048576, 12288, 0, 512, 1024, 0xFF00, 0, 0, -99, 0);\n\n        if (fx_blastring != NULL)\n        {\n            fx_going = 8;\n        }\n\n        break;\n    }\n\n    if ((fx_going != 0) && (glyphnum != 8))\n    {\n")
+    REPLACE "    case 7:\n        break;\n    case 8:\n    {\n        Position position = gameTrackerX.playerInstance->position;\n        SVector center = {position.x, position.y, position.z, 0};\n\n        blast_range = PORT_SPIRIT_RADIUS;\n        fx_blastring = FX_DoBlastRing(NULL, &center, &mat, -1, PORT_SPIRIT_RADIUS, PORT_SPIRIT_RADIUS, 7168, 80, 160, 0, 0, 0, 512, 1024, PORT_SPIRIT_COLOR, 0, 0, -99, 0);\n\n        if (fx_blastring != NULL)\n        {\n            port_uncut_spirit_begin();\n            fx_going = 8;\n            fx_radius_old = fx_blastring->radius + 4096;\n        }\n\n        break;\n    }\n    }\n\n    if ((fx_going != 0) && (glyphnum != 8))\n    {\n")
+
+# The ring stays where Raziel cast it. Its radius comes from material time
+# (port_uncut_spirit_radius), and it ends when the radius reaches 0.
+game_fixup(Game/GLYPH.c
+    FIND    "    color_change_radius = glyphtunedata->glyph_range[glyphnum - 1];"
+    REPLACE "    color_change_radius = (glyphnum == 8) ? 0 : glyphtunedata->glyph_range[glyphnum - 1];")
 
 game_fixup(Game/GLYPH.c
-    FIND    "        if (fx_blastring->radius > blast_range)\n"
-    REPLACE "        if ((fx_going == 8) ? ((fx_blastring->radius < 0) || (fx_blastring->vel >= 0)) : (fx_blastring->radius > blast_range))\n")
+    FIND    "    range = blast_range >> 12;"
+    REPLACE "    Position center = sender->position;\n    if (glyphnum == 8)\n    {\n        center.x = fx_blastring->position.x;\n        center.y = fx_blastring->position.y;\n        center.z = fx_blastring->position.z;\n    }\n\n    range = blast_range >> 12;")
+
+game_fixup(Game/GLYPH.c FIND "sender->position." REPLACE "center.")
+
+game_fixup(Game/GLYPH.c
+    FIND    "                INSTANCE_Post(instance, Message, 0);"
+    REPLACE "                INSTANCE_Post(instance, Message, (glyphnum == 8) ? port_uncut_spirit_broadcast(dist, old_dist, radius, radius_old) : 0);")
+
+game_fixup(Game/GLYPH.c
+    FIND    "        Glyph_Broadcast(instance, fx_going);"
+    REPLACE [=[        if (fx_going == 8)
+        {
+            int radius = port_uncut_spirit_radius();
+            if (radius < 0)
+            {
+                Glyph_EndFX();
+                return;
+            }
+            if (gameTrackerX.timeMult == 0)
+            {
+                return;
+            }
+            fx_blastring->radius = radius;
+        }
+
+        Glyph_Broadcast(instance, fx_going);]=])
+
+game_fixup(Game/GLYPH.c
+    FIND    "        if (fx_blastring->radius > blast_range)"
+    REPLACE "        if ((fx_going == 8) ? (fx_blastring->radius == 0) : (fx_blastring->radius > blast_range))")
+
+# A glyph ring has no owning instance (FX_DoBlastRing(NULL, ...)), so a plane
+# shift does not fade it. This also covers the other glyphs' rings.
+game_fixup(Game/FX.c
+    FIND    "    if (gameTrackerX.gameData.asmData.MorphTime != 1000)\n    {\n        unsigned long *colorPtr;"
+    REPLACE "    if (blast->instance != NULL && gameTrackerX.gameData.asmData.MorphTime != 1000)\n    {\n        unsigned long *colorPtr;")
 
 # Its icon: the sheet's eighth cell, in April's Spirit Glyph colours.
 game_fixup(Game/FX.c
@@ -775,11 +819,11 @@ game_fixup(Game/FX.c
     FIND    "    glyphnum *= 4;\n\n    color_array = glyphtunedata->color_array;\n"
     REPLACE "    if (glyphnum == 8)\n    {\n        static long spirit_colors[4] = {0x2D852F, 0x2D852F, 0x3FE917, 0x3FE917};\n\n        glyphnum = 0;\n\n        color_array = spirit_colors;\n    }\n    else\n    {\n        glyphnum *= 4;\n\n        color_array = glyphtunedata->color_array;\n    }\n")
 
-# Raziel casts it (with the Sound Glyph's motions, without its sound),
-# outside water and the spectral realm only, as the other glyphs.
+# Raziel casts it with April's cast animation (port_uncut_spirit_cast), in
+# the material realm and out of water only, as the other glyphs.
 game_fixup(Game/RAZIEL/RAZIEL.c
-    FIND    "        case 0x80002:\n            if (CurrentSection == 0)\n            {\n                razPrepGlyph();\n\n                razSwitchStringAnimation(In->CharacterInstance, 2);\n"
-    REPLACE "        case 0x80008:\n            if (CurrentSection == 0)\n            {\n                razPrepGlyph();\n\n                razSwitchStringAnimation(In->CharacterInstance, 4);\n            }\n\n            In->SectionList[CurrentSection].Data1 = 0;\n            break;\n        case 0x80002:\n            if (CurrentSection == 0)\n            {\n                razPrepGlyph();\n\n                razSwitchStringAnimation(In->CharacterInstance, 2);\n")
+    FIND    "        case 0x80002:\n"
+    REPLACE "        case 0x80008:\n            if (CurrentSection == 0)\n            {\n                extern SAnim *port_uncut_spirit_cast(Instance *player, SAnim *sound, SAnim *sunlight);\n\n                razPrepGlyph();\n\n                Raziel.currentSAnim = port_uncut_spirit_cast(In->CharacterInstance, PlayerData->stringAnimations[4], PlayerData->stringAnimations[6]);\n            }\n\n            In->SectionList[CurrentSection].Data1 = 0;\n            break;\n        case 0x80002:\n")
 
 game_fixup(Game/RAZIEL/RAZIEL-JLY14.c
     FIND    "        ability = Raziel.Abilities & 0x1FC0000;\n"
@@ -791,10 +835,133 @@ if(GAME_VERSION STREQUAL "RETAIL")
         REPLACE "        {\n            extern long port_uncut_spirit_ability(void);\n\n            ability = ((Raziel.Abilities | debugRazielFlags3) & 0x1FC0000) | port_uncut_spirit_ability();\n        }\n")
 endif()
 
-# The ring kills the monsters and humans it reaches.
+# The ring strikes a living monster or human, or draws out its soul
+# (port_uncut_spirit_hit). A Spirit soul flies to Raziel
+# (port_uncut_spirit_soul). The corpse fades and births its mana after the
+# soul arrives (port_uncut_spirit_body_cleanup).
 game_fixup(Game/MONSTER/MONMSG.c
-    FIND    "    case 0x80002:\n        if (instance->petrifyValue == 0)\n"
-    REPLACE "    case 0x80008:\n    {\n        extern void port_uncut_spirit_hit(Instance *instance);\n\n        port_uncut_spirit_hit(instance);\n        break;\n    }\n    case 0x80002:\n        if (instance->petrifyValue == 0)\n")
+    FIND    "    case 0x80002:\n        if (instance->petrifyValue == 0)"
+    REPLACE "    case 0x80008:\n    {\n        extern void port_uncut_spirit_hit(Instance *instance, long data);\n\n        port_uncut_spirit_hit(instance, message->Data);\n        break;\n    }\n    case 0x80002:\n        if (instance->petrifyValue == 0)")
+
+game_fixup(Game/MONSTER/SOUL.c
+    FIND    "    sucker = NULL;\n"
+    REPLACE [=[    extern int port_uncut_spirit_soul(Instance *instance);
+
+    if (port_uncut_spirit_soul(instance))
+    {
+        return;
+    }
+
+    sucker = NULL;
+]=])
+
+game_fixup(Game/MONSTER/MONSTER.c
+    FIND    "    }\n}\n\nvoid MON_Dead("
+    REPLACE [=[    }
+
+    {
+        extern void port_uncut_spirit_body_cleanup(Instance *instance);
+        port_uncut_spirit_body_cleanup(instance);
+    }
+}
+
+void MON_Dead(]=])
+
+# The Spirit death of the February 4, 1999 prototype (MON_GeneralDeathEntry,
+# 0x8008010C): AGONY loops with cause of death 5. MON_GeneralDeath starts
+# FALLOVER at the first AGONY loop point, as for a Fire or Sunlight death.
+# February waited 3000 time units. July removed this case.
+game_fixup(Game/MONSTER/MONSTER.c
+    FIND    "    case 1024:\n"
+    REPLACE [=[    case 0x800:
+        MON_PlayAnim(instance, MONSTER_ANIM_AGONY, 2);
+
+        mv->causeOfDeath = MONSTER_CAUSEOFDEATH_SPIRIT;
+
+        mv->generalTimer = MON_GetTime(instance);
+
+        instance->xAccl = 0;
+        instance->yAccl = 0;
+
+        instance->xVel = 0;
+        instance->yVel = 0;
+        break;
+    case 1024:
+]=])
+
+# A swimming Aluka (mvFlags 0x400) dies in its own state. The Spirit death
+# loops SWIMAGONY and plays SWIMDEATH at the first loop point, as a Fire or
+# Sunlight death in water does.
+game_fixup(Overlays/aluka/aluka.c
+    FIND    "    case 512:\n"
+    REPLACE "    case 0x800:\n        MON_PlayAnimFromList(instance, ma->auxAnimList, ALUKA_ANIM_SWIMAGONY, 2);\n        mv->causeOfDeath = MONSTER_CAUSEOFDEATH_SPIRIT;\n        mv->generalTimer = MON_GetTime(instance);\n        break;\n    case 512:\n")
+
+game_fixup(Overlays/aluka/aluka.c
+    FIND    "mv->causeOfDeath == MONSTER_CAUSEOFDEATH_FIRE || mv->causeOfDeath == MONSTER_CAUSEOFDEATH_SUN"
+    REPLACE "mv->causeOfDeath == MONSTER_CAUSEOFDEATH_FIRE || mv->causeOfDeath == MONSTER_CAUSEOFDEATH_SUN || mv->causeOfDeath == MONSTER_CAUSEOFDEATH_SPIRIT")
+
+# ALUKA_GeneralDeath drains its queue in water, so the ring's 0x80008 is
+# lost there. The Spirit victim screams and gives its soul as on land.
+game_fixup(Overlays/aluka/aluka.c
+    FIND    "    while (DeMessageQueue(&mv->messageQueue) != NULL);"
+    REPLACE [=[    {
+        extern void port_uncut_spirit_dying(Instance *instance);
+        extern void port_uncut_spirit_hit(Instance *instance, long data);
+        Message *message;
+
+        port_uncut_spirit_dying(instance);
+
+        while ((message = DeMessageQueue(&mv->messageQueue)) != NULL)
+        {
+            if (message->ID == 0x80008)
+            {
+                port_uncut_spirit_hit(instance, message->Data);
+            }
+        }
+    }]=])
+
+# MON_GeneralDeath drops all messages but 0x100000B. The ring's 0x80008
+# draws out the soul of a body in that state.
+game_fixup(Game/MONSTER/MONSTER.c
+    FIND    "            instance->zAccl = -16;\n        }\n"
+    REPLACE [=[            instance->zAccl = -16;
+        }
+        else if (message->ID == 0x80008)
+        {
+            extern void port_uncut_spirit_hit(Instance *instance, long data);
+
+            port_uncut_spirit_hit(instance, message->Data);
+        }
+]=])
+
+# A Spirit victim screams as a burning one does (port_uncut_spirit_dying).
+game_fixup(Game/MONSTER/MONSTER.c
+    FIND    "    dead = 0;\n"
+    REPLACE "    dead = 0;\n\n    {\n        extern void port_uncut_spirit_dying(Instance *instance);\n\n        port_uncut_spirit_dying(instance);\n    }\n")
+
+# A body saved in GeneralDeath gets a new soul when it loads, unless its
+# soul already reached Raziel. MON_Dead then fades it (mvFlags 0x200, which
+# July does not set here).
+game_fixup(Game/MONSTER/MONLIB.c
+    FIND    "    case 16:\n        instance->flags2 &= ~0x40;\n\n        mv->soulID = ~0x80000000;"
+    REPLACE [=[    case 16:
+        instance->flags2 &= ~0x40;
+
+        {
+            extern int port_uncut_spirit_body_collected(Instance *instance);
+            if (!port_uncut_spirit_body_collected(instance))
+            {
+                mv->soulID = ~0x80000000;
+            }
+            else
+            {
+                mv->mvFlags |= 0x200;
+            }
+        }]=])
+
+game_fixup(Game/MONSTER/MONSTER.c
+    FIND    "    reanimate = 0;\n"
+    REPLACE "    reanimate = 0;\n\n    {\n        extern void port_uncut_spirit_body_cleanup(Instance *instance);\n        port_uncut_spirit_body_cleanup(instance);\n    }\n")
 
 # -uncut: the debug menu's Cut Content page (port/src/uncut_content.c). A
 # spare line after the main debug menu's end; with -uncut it becomes the
