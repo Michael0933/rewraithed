@@ -9,10 +9,11 @@
  * 4, 1999 prototype. When the ring passes a victim, its soul flies to Raziel.
  *
  * Fixups call in from GLYPH.c (the menu and the ring) and RAZIEL.c (the
- * cast). MONMSG.c and MON_GeneralDeath call in for the strike, the soul and
- * the scream. SOUL_SoulSuck calls in for the flight. MON_DeadEntry, MON_Dead
- * and MON_GetSaveInfo call in for the corpse. Glyph numbers are July's. The
- * Spirit Glyph is 8, and its cast and ring post 0x80008.
+ * cast). MONMSG.c, MON_GeneralDeath and ALUKA_GeneralDeath (in water) call
+ * in for the strike, the soul and the scream. SOUL_SoulSuck calls in for the
+ * flight. MON_DeadEntry, MON_Dead and MON_GetSaveInfo call in for the corpse.
+ * Glyph numbers are July's. The Spirit Glyph is 8, and its cast and ring post
+ * 0x80008.
  */
 #include "uncut_spirit.h"
 #include "Game/G2/ANMG2ILF.h"

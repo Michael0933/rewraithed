@@ -33,6 +33,7 @@
 #include "Game/SAVEINFO.h"
 #include "Game/SOUND.h"
 #include "Game/STATE.h"
+#include "Overlays/aluka/aluka.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -102,6 +103,7 @@ typedef struct
     char anim_list[MONSTER_NUM_ANIMS];
     MonsterAnim anims[3];
     MonsterSubAttributes sub;
+    void (*death)(Instance *instance);  /* its dying state, MON_GeneralDeath if NULL */
     Observation seen;
 } Target;
 
@@ -326,7 +328,7 @@ static void advance(int clock, int delta)
          * fixup), a living one's to its message handler (MONMSG.c fixup). */
         if (t->body.currentMainState == MONSTER_STATE_GENERALDEATH && !(t->body.flags & 0x20))
         {
-            MON_GeneralDeath(&t->body);
+            (t->death != NULL ? t->death : MON_GeneralDeath)(&t->body);
         }
         while ((message = DeMessageQueue(&t->vars.messageQueue)) != NULL)
         {
@@ -1423,6 +1425,79 @@ static void check_menu_and_unlock(void)
     CHECK(port_uncut_spirit_ability() == 0 && port_uncut_slot_glyph(6) == 8);
 }
 
+/* A swimming Aluka (mvFlags 0x400) has its own death state
+ * (ALUKA_GeneralDeathEntry, ALUKA_GeneralDeath). A Spirit victim in water
+ * writhes in SWIMAGONY and screams. The ring draws out its soul as it
+ * passes, and the victim plays SWIMDEATH at the first loop point. A
+ * swimming Aluka that other damage kills keeps Retail's SWIMDEATH. */
+static void check_swimming_aluka(void)
+{
+    static AlukaAttributes tune;
+    static AlukaVars swim;
+    static char aux[ALUKA_ANIM_SWIMDEATH + 1];
+
+    for (int spirit = 1; spirit >= 0; spirit--)
+    {
+        reset(spirit ? "a swimming Aluka writhes, screams and gives its soul to the Spirit ring"
+                     : "a swimming Aluka that other damage kills keeps its swim death");
+        Target *t = dying_target(2, 4096, 3000);
+        unsigned long struck;
+        int clock;
+
+        memset(aux, -1, sizeof(aux));
+        aux[ALUKA_ANIM_SWIMAGONY] = 1;
+        aux[ALUKA_ANIM_SWIMDEATH] = 2;
+        t->attributes.auxAnimList = aux;
+        t->attributes.tunData = &tune;
+        t->vars.extraVars = &swim;
+        t->vars.mvFlags |= 0x400;  /* in water */
+        t->death = ALUKA_GeneralDeath;
+        make_ronin_sounds();
+        monster_object.soundData = ronin_sounds;
+        monster_object.oflags2 = 0x4;
+
+        if (!spirit)
+        {
+            t->vars.damageType = 0x10;
+            t->body.currentMainState = MONSTER_STATE_GENERALDEATH;
+            ALUKA_GeneralDeathEntry(&t->body);
+            CHECK(MON_AnimPlayingFromList(&t->body, aux, ALUKA_ANIM_SWIMDEATH));
+            CHECK(t->vars.causeOfDeath == MONSTER_CAUSEOFDEATH_DAMAGE);
+            continue;
+        }
+
+        begin();
+        advance(TRIGGER + 100, 4096);  /* the monster handles the queued strike */
+        CHECK(t->body.currentMainState == MONSTER_STATE_GENERALDEATH && t->vars.damageType == 0x800);
+        ALUKA_GeneralDeathEntry(&t->body);
+        struck = MON_GetTime(&t->body);
+        CHECK(MON_AnimPlayingFromList(&t->body, aux, ALUKA_ANIM_SWIMAGONY));
+        CHECK(t->vars.causeOfDeath == MONSTER_CAUSEOFDEATH_SPIRIT && t->vars.generalTimer == struck);
+        CHECK(!(t->vars.mvFlags & 0x400000));  /* no burning */
+
+        for (clock = TRIGGER + 200; clock < ARRIVAL - 3; clock += 100)
+        {
+            advance(clock, 4096);
+        }
+        advance(ARRIVAL - 3, 4096);
+        CHECK(heard.calls == 1 && heard.sfx == 111);
+        CHECK(t->seen.posts == 2 && t->seen.births == 1 && t->seen.absorbed == 0);
+        advance(ARRIVAL, 4096);
+        CHECK(t->seen.absorbed == 1 && Raziel.HitPoints == 120000);
+        CHECK(MON_AnimPlayingFromList(&t->body, aux, ALUKA_ANIM_SWIMAGONY));
+
+        t->body.flags2 |= 0x2;  /* the agony loop ended */
+        advance(ARRIVAL + 30, 4096);
+        t->body.flags2 &= ~0x2;
+        CHECK(MON_AnimPlayingFromList(&t->body, aux, ALUKA_ANIM_SWIMDEATH));
+        CHECK(t->body.currentMainState == MONSTER_STATE_GENERALDEATH);
+
+        t->body.flags2 |= 0x10;  /* SWIMDEATH ended */
+        advance(ARRIVAL + 60, 4096);
+        CHECK(t->body.currentMainState == MONSTER_STATE_DEAD && heard.calls == 1);
+    }
+}
+
 static void check_long_step(void)
 {
     reset("large step spans several ring crossings");
@@ -1514,6 +1589,7 @@ int main(void)
     check_death_animation();
     check_fall_at_loop_point();
     check_scream();
+    check_swimming_aluka();
     check_menu_and_unlock();
     check_fire_and_sunlight_deaths();
     check_long_step();

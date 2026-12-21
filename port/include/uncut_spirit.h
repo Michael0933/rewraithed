@@ -22,7 +22,7 @@ void port_uncut_spirit_begin(void);
 int port_uncut_spirit_radius(void);
 long port_uncut_spirit_broadcast(int dist, int old_dist, int radius, int radius_old);
 
-/* the victims (MONMSG.c, MONSTER.c, MONLIB.c, SOUL.c) */
+/* the victims (MONMSG.c, MONSTER.c, MONLIB.c, SOUL.c, aluka.c) */
 void port_uncut_spirit_hit(Instance *instance, long data);
 void port_uncut_spirit_dying(Instance *instance);
 int port_uncut_spirit_soul(Instance *instance);

@@ -56,7 +56,7 @@ if(TARGET rewraithed-jly14)
         game_regression(rng_${variant} ${game_target} native/rng_contract.c "skinbos"
             native/rng_contract_peer.c native/rng_contract_host.c)
         game_regression(spirit_glyph_${variant} ${game_target}
-            "${PORT_DIR}/tests/glyphs/spirit_glyph.c" "uncut_spirit;GLYPH;FX;COLLIDE;MONLIB;MONSTER;HUMAN;SOUL;ANIMG2;ANMG2ILF;MATH3D;STATE;POOLMMG2")
+            "${PORT_DIR}/tests/glyphs/spirit_glyph.c" "uncut_spirit;GLYPH;FX;COLLIDE;MONLIB;MONSTER;HUMAN;SOUL;ANIMG2;ANMG2ILF;MATH3D;STATE;POOLMMG2;aluka")
         target_link_options(test_spirit_glyph_${variant} PRIVATE -Wl,--wrap=_FX_BuildSplinters
             -Wl,--wrap=MON_MonsterGlow -Wl,--wrap=FX_DoInstanceTwoSegmentGlow)
         game_regression(spirit_cast_anim_${variant} ${game_target}

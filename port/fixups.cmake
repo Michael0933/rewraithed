@@ -889,6 +889,37 @@ game_fixup(Game/MONSTER/MONSTER.c
     case 1024:
 ]=])
 
+# A swimming Aluka (mvFlags 0x400) dies in its own state. The Spirit death
+# loops SWIMAGONY and plays SWIMDEATH at the first loop point, as a Fire or
+# Sunlight death in water does.
+game_fixup(Overlays/aluka/aluka.c
+    FIND    "    case 512:\n"
+    REPLACE "    case 0x800:\n        MON_PlayAnimFromList(instance, ma->auxAnimList, ALUKA_ANIM_SWIMAGONY, 2);\n        mv->causeOfDeath = MONSTER_CAUSEOFDEATH_SPIRIT;\n        mv->generalTimer = MON_GetTime(instance);\n        break;\n    case 512:\n")
+
+game_fixup(Overlays/aluka/aluka.c
+    FIND    "mv->causeOfDeath == MONSTER_CAUSEOFDEATH_FIRE || mv->causeOfDeath == MONSTER_CAUSEOFDEATH_SUN"
+    REPLACE "mv->causeOfDeath == MONSTER_CAUSEOFDEATH_FIRE || mv->causeOfDeath == MONSTER_CAUSEOFDEATH_SUN || mv->causeOfDeath == MONSTER_CAUSEOFDEATH_SPIRIT")
+
+# ALUKA_GeneralDeath drains its queue in water, so the ring's 0x80008 is
+# lost there. The Spirit victim screams and gives its soul as on land.
+game_fixup(Overlays/aluka/aluka.c
+    FIND    "    while (DeMessageQueue(&mv->messageQueue) != NULL);"
+    REPLACE [=[    {
+        extern void port_uncut_spirit_dying(Instance *instance);
+        extern void port_uncut_spirit_hit(Instance *instance, long data);
+        Message *message;
+
+        port_uncut_spirit_dying(instance);
+
+        while ((message = DeMessageQueue(&mv->messageQueue)) != NULL)
+        {
+            if (message->ID == 0x80008)
+            {
+                port_uncut_spirit_hit(instance, message->Data);
+            }
+        }
+    }]=])
+
 # MON_GeneralDeath drops all messages but 0x100000B. The ring's 0x80008
 # draws out the soul of a body in that state.
 game_fixup(Game/MONSTER/MONSTER.c
