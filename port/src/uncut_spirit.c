@@ -4,14 +4,14 @@
  *
  * It is always known and costs nothing, as April's glyphs. Its green ring
  * starts 10752 units away and closes in on him. The first sweep strikes each
- * monster and human inside it. A victim flashes green, writhes, then falls at
- * the first AGONY loop point, as in the February 4, 1999 prototype. When the
- * ring passes a victim, its soul flies to Raziel.
+ * monster and human inside it. A victim flashes green, writhes and screams,
+ * then falls at the first AGONY loop point, as in the February 4, 1999
+ * prototype. When the ring passes a victim, its soul flies to Raziel.
  *
  * Fixups call in from GLYPH.c (the menu and the ring) and RAZIEL.c (the
- * cast). MONMSG.c and MON_GeneralDeath call in for the strike and the soul.
- * SOUL_SoulSuck calls in for the flight. MON_DeadEntry, MON_Dead and
- * MON_GetSaveInfo call in for the corpse. Glyph numbers are July's. The
+ * cast). MONMSG.c and MON_GeneralDeath call in for the strike, the soul and
+ * the scream. SOUL_SoulSuck calls in for the flight. MON_DeadEntry, MON_Dead
+ * and MON_GetSaveInfo call in for the corpse. Glyph numbers are July's. The
  * Spirit Glyph is 8, and its cast and ring post 0x80008.
  */
 #include "uncut_spirit.h"
@@ -27,6 +27,7 @@
 #include "Game/STATE.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 
 extern GameTracker gameTrackerX;
 void GainHealth(int data);
@@ -122,6 +123,7 @@ enum
  * body whose soul arrived before the body was dead. */
 #define SPIRIT_COLLECTED 0x04000000UL
 #define SPIRIT_FLIGHT    0x02000000UL
+#define SPIRIT_SCREAMED  0x01000000UL
 
 static struct
 {
@@ -309,6 +311,88 @@ void port_uncut_spirit_body_cleanup(Instance *instance)
             MON_SoulSucked(instance);
         }
     }
+}
+
+/* --- the scream ---
+ * INSTANCE.c reads mvFlags as PhysObData.Mode. Thus the burn flag (0x400000)
+ * plays a victim's burning-only object sounds: the flames (sfx 46) and a
+ * scream. A Spirit victim plays the scream only. Humans have no object
+ * sounds. */
+#define FLAME_SFX 46
+
+/* the object's burning-only periodic sound that is not the flames, or NULL */
+static const ObjectPeriodicSound *spirit_scream(const Instance *instance)
+{
+    const unsigned char *data = instance->object->soundData;
+    int count;
+    int i;
+
+    if (!(instance->object->oflags2 & 0x4) || data == NULL || data[0] != 190 || data[1] != 239)
+    {
+        return NULL;
+    }
+
+    count = data[2];
+    data += 4;
+
+    for (i = 0; i < count; i++)
+    {
+        int size = (data[0] == 0) ? 18 : 14;
+        const ObjectPeriodicSound *sound = (const ObjectPeriodicSound *)data;
+
+        if (data[0] == 0 && (sound->flags & 0x80) && sound->numSfxIDs != 0 &&
+            ((const unsigned short *)(data + size))[0] != FLAME_SFX)
+        {
+            return sound;
+        }
+
+        data += size + 2 * data[1];
+    }
+
+    return NULL;
+}
+
+/* Each frame of MON_GeneralDeath. generalTimer holds the time of the strike. */
+void port_uncut_spirit_dying(Instance *instance)
+{
+    MonsterVars *mv = (MonsterVars *)instance->extraData;
+    const ObjectPeriodicSound *sound;
+    const unsigned short *sfx;
+    int pitch;
+    int volume;
+
+    if (mv->causeOfDeath != MONSTER_CAUSEOFDEATH_SPIRIT || (mv->auxFlags & SPIRIT_SCREAMED))
+    {
+        return;
+    }
+
+    sound = spirit_scream(instance);
+    if (sound != NULL && MON_GetTime(instance) < (unsigned long)mv->generalTimer + sound->initialDelay * 1000 / 30)
+    {
+        return;
+    }
+
+    mv->auxFlags |= SPIRIT_SCREAMED;
+    if (sound == NULL)
+    {
+        return;
+    }
+
+    /* the variations of processPeriodicSound */
+    sfx = (const unsigned short *)&sound[1];
+    pitch = sound->pitch;
+    volume = sound->maxVolume;
+    if (sound->pitchVariation != 0)
+    {
+        pitch += sound->pitchVariation - rand() % (sound->pitchVariation * 2);
+    }
+    if (sound->maxVolVariation != 0)
+    {
+        volume += sound->maxVolVariation - rand() % (sound->maxVolVariation * 2);
+    }
+
+    SOUND_Play3dSound(&instance->position, sfx[(sound->numSfxIDs >= 2) ? rand() % sound->numSfxIDs : 0], pitch,
+                      volume, sound->minVolDistance);
 }
 
 static short spirit_advance_axis(short from, short to, int step, int remaining)

@@ -900,6 +900,11 @@ game_fixup(Game/MONSTER/MONSTER.c
         }
 ]=])
 
+# A Spirit victim screams as a burning one does (port_uncut_spirit_dying).
+game_fixup(Game/MONSTER/MONSTER.c
+    FIND    "    dead = 0;\n"
+    REPLACE "    dead = 0;\n\n    {\n        extern void port_uncut_spirit_dying(Instance *instance);\n\n        port_uncut_spirit_dying(instance);\n    }\n")
+
 # A body saved in GeneralDeath gets a new soul when it loads, unless its
 # soul already reached Raziel. MON_Dead then fades it (mvFlags 0x200, which
 # July does not set here).

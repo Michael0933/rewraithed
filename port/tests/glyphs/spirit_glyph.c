@@ -125,6 +125,16 @@ static int enabled;
 static int fail_allocation;
 static int reaver_calls;
 static int sound_calls;
+/* the sounds a dying victim plays (port_uncut_spirit_dying) */
+static struct
+{
+    int calls;
+    int sfx;
+    int pitch;
+    int volume;
+    int range;
+    Position *at;
+} heard;
 static int history_calls;
 static int trigger_calls;
 static int done_calls;
@@ -223,6 +233,9 @@ static void reset(const char *name)
     reaver_calls = 0;
     sound_calls = 0;
     history_calls = 0;
+    memset(&heard, 0, sizeof(heard));
+    monster_object.soundData = NULL;
+    monster_object.oflags2 = 0;
     memset(targets, 0, sizeof(targets));
     memset(player_pose, 0, sizeof(player_pose));
     list = (InstanceList){0};
@@ -531,11 +544,17 @@ void SAVE_MarkDeadDead(Instance *instance)
 
 unsigned long SOUND_Play3dSound(Position *pos, int id, int pitch, int volume, int distance)
 {
-    (void)pos;
-    (void)pitch;
-    (void)volume;
-    (void)distance;
-    CHECK(id == 8);
+    if (id != 8)
+    {
+        heard.calls++;
+        heard.sfx = id;
+        heard.pitch = pitch;
+        heard.volume = volume;
+        heard.range = distance;
+        heard.at = pos;
+        return 0;
+    }
+
     sound_calls++;
     return 0;
 }
@@ -1264,6 +1283,99 @@ static void check_fall_at_loop_point(void)
     }
 }
 
+/* Ronin's object sounds (Retail ronin.drm): a one-shot, then three
+ * burning-only periodic sounds. The flames (sfx 46) start at once and the
+ * scream (sfx 111) after 10 ticks. */
+static unsigned char ronin_sounds[4 + 16 + 3 * 20];
+
+static void make_ronin_sounds(void)
+{
+    static const struct
+    {
+        int flags;
+        int pitch;
+        int variation;
+        int volume;
+        int delay;
+        int sfx;
+    } periodic[3] = {{0x80, -300, 40, 85, 0, 46}, {0x80, -140, 30, 115, 10, 111}, {0x80, -440, 40, 85, 0, 46}};
+    unsigned char *p = ronin_sounds;
+    int i;
+
+    memset(ronin_sounds, 0, sizeof(ronin_sounds));
+    *p++ = 190;
+    *p++ = 239;
+    *p++ = 4;
+    p++;
+    p[0] = 2;  /* one-shot: 14 bytes, then its sfx */
+    p[1] = 1;
+    p[10] = 120;
+    p[14] = 111;
+    p += 16;
+    for (i = 0; i < 3; i++, p += 20)
+    {
+        ObjectPeriodicSound *sound = (ObjectPeriodicSound *)p;
+
+        sound->numSfxIDs = 1;
+        sound->flags = (unsigned char)periodic[i].flags;
+        sound->minVolDistance = 13000;
+        sound->pitch = (short)periodic[i].pitch;
+        sound->pitchVariation = (unsigned short)periodic[i].variation;
+        sound->maxVolume = (unsigned char)periodic[i].volume;
+        sound->initialDelay = (unsigned char)periodic[i].delay;
+        ((unsigned short *)&sound[1])[0] = (unsigned short)periodic[i].sfx;
+    }
+}
+
+/* A Spirit victim screams as a burning one does, without the flames. It
+ * plays its object's burning-only scream one time, 10 ticks (333 ms) after
+ * the strike, with its pitch, volume and range. An object without sounds
+ * does not scream. A victim that the Sunlight Glyph kills again burns and
+ * screams as in Retail. */
+static void check_scream(void)
+{
+    static const char *const names[] = {
+        "a Spirit victim screams 333 ms after the strike, without the flames",
+        "no scream for an object without object sounds",
+        "a victim burnt during its agony gets no Spirit scream",
+    };
+
+    for (int variant = 0; variant < 3; variant++)
+    {
+        reset(names[variant]);
+        Target *t = dying_target(2, 4096, 3000);
+        unsigned long struck;
+
+        make_ronin_sounds();
+        monster_object.soundData = ronin_sounds;
+        monster_object.oflags2 = (variant == 1) ? 0 : 0x4;
+        begin();
+        advance(TRIGGER + 100, 4096);  /* the monster handles the queued strike */
+        MON_GeneralDeathEntry(&t->body);
+        struck = MON_GetTime(&t->body);
+        if (variant == 2)
+        {
+            t->vars.causeOfDeath = MONSTER_CAUSEOFDEATH_SUN;
+        }
+
+        advance(3 * (int)(struck + 333) - 3, 4096);
+        CHECK(heard.calls == 0);
+        advance(3 * (int)(struck + 333), 4096);
+        if (variant != 0)
+        {
+            CHECK(heard.calls == 0);
+            continue;
+        }
+        CHECK(heard.calls == 1 && heard.sfx == 111 && heard.at == &t->body.position);
+        CHECK(heard.pitch > -170 && heard.pitch <= -110 && heard.volume == 115 && heard.range == 13000);
+        for (int clock = 3 * (int)(struck + 333) + 100; clock < SPIRIT_DONE; clock += 100)
+        {
+            advance(clock, 4096);
+        }
+        CHECK(heard.calls == 1);
+    }
+}
+
 static void check_long_step(void)
 {
     reset("large step spans several ring crossings");
@@ -1354,6 +1466,7 @@ int main(void)
     check_absorption_collision();
     check_death_animation();
     check_fall_at_loop_point();
+    check_scream();
     check_fire_and_sunlight_deaths();
     check_long_step();
     check_save_and_debug_gate();
