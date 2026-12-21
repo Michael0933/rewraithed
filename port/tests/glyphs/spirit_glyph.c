@@ -59,8 +59,9 @@ _Static_assert(sizeof(void *) == 4, "game instance ABI must be 32-bit");
  * time. Raziel's cast animation (the Sound Glyph's keylist 179) triggers the
  * ring at 3840 and ends at 6000. The ring closes from 10752 as the other
  * glyphs' rings move: 256 units per 30 Hz tick, 0.5 slower each tick. It
- * reaches the center 1462 ms after the trigger. Souls arrive two ticks
- * (67 ms) later. Two more ticks end the cast. */
+ * reaches the center 1462 ms after the trigger. Souls arrive two ticks (67 ms) later,
+ * after April's cast animation (keylist 117: 2868 units after its trigger)
+ * ends. Two more ticks end the cast. */
 enum
 {
     TARGETS = 7,
@@ -69,10 +70,12 @@ enum
     TRIGGER = 3840,
     ANIMATION_DONE = 6000,
     RING_MS = 1462,
+    APRIL_REST = 8668 - 5800,
     RING_CLOSE = TRIGGER + 3 * RING_MS,
     ARRIVAL = TRIGGER + 3 * (RING_MS + 67),
     SPIRIT_DONE = TRIGGER + 3 * (RING_MS + 134),
 };
+_Static_assert(RING_MS + 67 > APRIL_REST / 3, "the souls arrive after April's cast ends");
 
 typedef struct
 {
@@ -107,7 +110,7 @@ static InstanceList list;
 static Instance player;
 static MATRIX player_pose[16];
 static Model player_model = {.numSegments = 16};
-static Object player_object;
+static Object player_object = {.numAnims = 231};
 static Object glyph_object;
 static GlyphTuneData glyph_tune;
 static GlyphData glyph_data;
@@ -183,6 +186,20 @@ static long animation_effect(G2Anim *anim, int section, G2AnimCallbackMsg msg, l
     return 0;
 }
 
+/* Raziel's cast keylists: the Sound Glyph's 179 (the fixture's keylist) and
+ * keylist 230, which uncut_spirit_cast.c copies from April's keylist 117. Its
+ * ring trigger is at 5800 of 8668 units. */
+static struct
+{
+    G2AnimFxHeader header;
+    ObjectEffect effect;
+    G2AnimFxHeader end;
+} april_key = {{0x20, 1, 58}, {8, {0, 0, 0}}, {0, -1, 0}};
+static G2AnimKeylist april_keylist = {
+    .sectionCount = 3, .s0TailTime = 100, .keyCount = 43, .timePerKey = 204, .fxList = &april_key.header,
+};
+static G2AnimKeylist *spirit_keylist;
+
 static void reset(const char *name)
 {
     gameTrackerX.playerInstance = NULL;
@@ -210,6 +227,8 @@ static void reset(const char *name)
     memset(player_pose, 0, sizeof(player_pose));
     list = (InstanceList){0};
     player = (Instance){.instanceID = 1, .matrix = player_pose, .object = &player_object};
+    player_object.numAnims = 231;
+    spirit_keylist = &april_keylist;
     player.anim.modelData = &player_model;
     player.anim.section[0] = (G2AnimSection){
         .keylistID = 179, .keylist = &keylist, .speedAdjustment = 4096, .firstSeg = 1,
@@ -687,7 +706,8 @@ static void check_pause_and_late_impact(void)
 
 /* The other glyphs' ring profile: 10752 - 256n + n(n - 1)/4 after n 30 Hz
  * ticks. Every third tick falls on a whole 100 ms, so the radius must match
- * exactly there. It closes 1462 ms after the trigger. */
+ * exactly there. It closes 1462 ms after the trigger, 0.5 s after April's
+ * cast animation ends. */
 static void check_ring_speed(void)
 {
     static const int ticks[] = {0, 3, 30, 42};
@@ -1027,6 +1047,115 @@ static void check_fire_and_sunlight_deaths(void)
     expect_glow.fade = 20;
 }
 
+static VAnim *switched[3];
+static int switch_calls;
+/* the Sound Glyph's cast step (string animation 4) */
+static VAnim sound_pose = {.anim0 = 179, .anim1 = 179, .anim2 = 179, .frames = 15, .mode = 1};
+static SAnim sound = {.anim = &sound_pose, .mode = 1, .speedAdjust = 4096};
+
+void razSwitchVAnim(Instance *instance, int section, VAnim *vAnim, int frame, int frames)
+{
+    CHECK(instance == &player && section >= 0 && section < 3 && frame == -1 && frames == -1);
+    switched[section] = vAnim;
+    switch_calls++;
+}
+
+/* The Spirit cast (RAZIEL.c fixup): keylist 230, April's cast, with April's
+ * 4 interpolation frames, then the Sunlight Glyph's last step (keylist 37,
+ * with sfx 24). Raziel is switched to the first step as
+ * razSwitchStringAnimation switches him. Without keylist 230, the Spirit
+ * Glyph is off. */
+static void check_cast_steps(void)
+{
+    VAnim sunlight_poses[4] = {{.anim0 = 111}, {.anim0 = 206}, {.anim0 = 208}, {.anim0 = 37, .anim1 = 37, .anim2 = 37}};
+    SAnim sunlight[4] = {
+        {.anim = &sunlight_poses[0], .nextAnim = &sunlight[1], .mode = 1, .speedAdjust = 4072},
+        {.anim = &sunlight_poses[1], .nextAnim = &sunlight[2], .mode = 2, .data = 15, .speedAdjust = 4096},
+        {.anim = &sunlight_poses[2], .nextAnim = &sunlight[3], .mode = 2, .data = 20, .speedAdjust = 4096},
+        {.anim = &sunlight_poses[3], .mode = 1, .speedAdjust = 4096},
+    };
+    SAnim *steps;
+
+    reset("April's Spirit cast");
+    player.anim.sectionCount = 3;
+    player.anim.section[0].speedAdjustment = 1000;
+    switch_calls = 0;
+    steps = port_uncut_spirit_cast(&player, &sound, &sunlight[0]);
+    CHECK(steps != &sound && steps->mode == 1 && steps->speedAdjust == 4096);
+    CHECK(steps->anim->anim0 == 230 && steps->anim->anim1 == 230 && steps->anim->anim2 == 230);
+    CHECK(steps->anim->frames == 4 && steps->anim->mode == 1 && steps->anim->frame == 0);
+    CHECK(switch_calls == 3 && switched[0] == steps->anim && switched[1] == steps->anim && switched[2] == steps->anim);
+    CHECK(player.anim.section[0].speedAdjustment == 4096);
+    CHECK(steps->nextAnim == &sunlight[3] && sound.nextAnim == NULL && sunlight[3].nextAnim == NULL);
+
+    for (int off = 0; off < 2; off++)
+    {
+        reset(off ? "no keylist 230: the Spirit Glyph is off" : "ordinary Sound Glyph cast with Spirit disabled");
+        if (off)
+        {
+            player_object.numAnims = 230;
+            CHECK(port_uncut_glyphs() == 7 && port_uncut_spirit_ability() == 0);
+        }
+        else
+        {
+            enabled = 0;
+        }
+        switch_calls = 0;
+        CHECK(port_uncut_spirit_cast(&player, &sound, &sunlight[0]) == &sound && sound.nextAnim == NULL);
+        CHECK(switch_calls == 3 && switched[0] == &sound_pose && switched[2] == &sound_pose);
+    }
+}
+
+/* At the ring trigger, the rest of the cast keylist slows so that it ends as
+ * the souls arrive. April's last 2868 units take 1529 ms, at 2561 of 4096.
+ * Raziel keeps moving, and the next step (keylist 37) gets its own speed.
+ * At 30 FPS and 60 FPS, the keylist ends in the frame the souls arrive. */
+static void check_cast_slowdown(void)
+{
+    VAnim end_pose = {.anim0 = 37, .anim1 = 37, .anim2 = 37, .mode = 1};
+    SAnim end = {.anim = &end_pose, .mode = 1, .speedAdjust = 4096};
+    static const struct
+    {
+        const char *name;
+        int step;
+    } casts[] = {
+        {"April's cast slows after the trigger, 30 FPS", 100},
+        {"April's cast slows after the trigger, 60 FPS", 50},
+    };
+
+    for (size_t c = 0; c < sizeof(casts) / sizeof(casts[0]); c++)
+    {
+        G2AnimKeylist *k = &april_keylist;
+        G2AnimSection *section = &player.anim.section[0];
+        int duration = (k->keyCount - 1) * k->timePerKey + k->s0TailTime;
+        int clock;
+
+        reset(casts[c].name);
+        player.anim.sectionCount = 1;
+        port_uncut_spirit_cast(&player, &sound, &end);
+        section->keylistID = 230;
+        section->keylist = k;
+        for (clock = casts[c].step; trigger_calls == 0; clock += casts[c].step)
+        {
+            G2AnimSection_AdvanceOverInterval(section, (short)casts[c].step);
+        }
+        CHECK(clock - casts[c].step >= 5800 && clock - 2 * casts[c].step < 5800);
+        gameTrackerX.currentMaterialTime = (unsigned long)(clock - casts[c].step) / 3;
+        _GlyphGenericProcess(&glyph, 0, 0);
+        CHECK(fx_blastring != NULL);
+        CHECK(section->speedAdjustment == (duration - section->elapsedTime) * 4096 / (3 * (RING_MS + 67)));
+        CHECK(section->speedAdjustment == 2561);
+
+        /* the rest takes the souls' time, at game time from the trigger */
+        for (now = 0; done_calls == 0; now += casts[c].step)
+        {
+            G2AnimSection_AdvanceOverInterval(section, (short)casts[c].step);
+        }
+        CHECK(now >= 3 * (RING_MS + 67) && now - casts[c].step < 3 * (RING_MS + 67) + casts[c].step);
+        CHECK(section->elapsedTime == duration - 1);
+    }
+}
+
 /* The ring's first sweep strikes every monster and human inside it: the
  * green flash and the death state at once, and no soul yet. As the ring
  * closes, it draws out the soul of each one it passes. A strike again, or a
@@ -1215,6 +1344,8 @@ int main(void)
     check_pause_and_late_impact();
     check_ring_speed();
     check_other_glyph_rings();
+    check_cast_steps();
+    check_cast_slowdown();
     check_strike_then_extract();
     check_moving_crossing();
     check_dead_body_and_health_cap();
@@ -1316,11 +1447,11 @@ unsigned long INSTANCE_DefaultAnimCallback(G2Anim *anim, int section, G2AnimCall
     return 0;
 }
 
+/* Raziel's cast keylists: 179, and 230 when his object has it. */
 G2AnimKeylist *G2Instance_GetKeylist(Instance *instance, int id)
 {
-    (void)instance; (void)id;
-    CHECK(0 && "body animation assets");
-    return NULL;
+    CHECK(instance == &player && (id == 179 || (id == 230 && player_object.numAnims > 230)) && "body animation assets");
+    return (id == 179) ? &keylist : spirit_keylist;
 }
 
 void MORPH_SetupInstanceFlags(Instance *instance)

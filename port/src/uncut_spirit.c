@@ -8,13 +8,15 @@
  * the first AGONY loop point, as in the February 4, 1999 prototype. When the
  * ring passes a victim, its soul flies to Raziel.
  *
- * Fixups call in from GLYPH.c (the menu and the ring). MONMSG.c and
- * MON_GeneralDeath call in for the strike and the soul. SOUL_SoulSuck calls
- * in for the flight. MON_DeadEntry, MON_Dead and MON_GetSaveInfo call in for
- * the corpse. Glyph numbers are July's. The Spirit Glyph is 8, and its cast
- * and ring post 0x80008.
+ * Fixups call in from GLYPH.c (the menu and the ring) and RAZIEL.c (the
+ * cast). MONMSG.c and MON_GeneralDeath call in for the strike and the soul.
+ * SOUL_SoulSuck calls in for the flight. MON_DeadEntry, MON_Dead and
+ * MON_GetSaveInfo call in for the corpse. Glyph numbers are July's. The
+ * Spirit Glyph is 8, and its cast and ring post 0x80008.
  */
 #include "uncut_spirit.h"
+#include "Game/G2/ANMG2ILF.h"
+#include "Game/G2/INSTNCG2.h"
 #include "Game/INSTANCE.h"
 #include "Game/MONSTER/MONLIB.h"
 #include "Game/MONSTER/MONSTER.h"
@@ -53,9 +55,32 @@ static int uncut_flag(void)
     return uncut;
 }
 
+/* April's cast, added to raziel.drm by uncut_spirit_cast.c */
+#define SPIRIT_CAST_KEYLIST 230
+
 static int spirit_enabled(void)
 {
-    return uncut_flag() && port_cut_spirit_on();
+    static int told;
+    Instance *player = gameTrackerX.playerInstance;
+
+    if (!uncut_flag() || !port_cut_spirit_on() || player == NULL || player->object == NULL)
+    {
+        return 0;
+    }
+
+    if (player->object->numAnims <= SPIRIT_CAST_KEYLIST)
+    {
+        if (!told)
+        {
+            told = 1;
+            printf("[rewraithed] -uncut: the Spirit Glyph is off: Raziel's object has no keylist %d\n",
+                   SPIRIT_CAST_KEYLIST);
+        }
+
+        return 0;
+    }
+
+    return 1;
 }
 
 /* glyphs in the menu, and the turn from one to the next */
@@ -122,13 +147,15 @@ static int spirit_time(void)
     return (int)elapsed;
 }
 
+static void spirit_slow_cast(Instance *player);
+
 /* A new cast ends the last one. */
 void port_uncut_spirit_begin(void)
 {
     Instance *player = gameTrackerX.playerInstance;
 
     cast.player_id = 0;
-    if (player == NULL || !spirit_enabled())
+    if (!spirit_enabled())
     {
         return;
     }
@@ -141,6 +168,7 @@ void port_uncut_spirit_begin(void)
     cast.player_id = player->instanceID;
     cast.start = gameTrackerX.currentMaterialTime;
     cast.feedback = 0;
+    spirit_slow_cast(player);
 }
 
 /* The other glyphs' ring speed (FX_ContinueBlastRing): 256 units per 30 Hz
@@ -384,4 +412,77 @@ int port_uncut_spirit_soul(Instance *instance)
     SAVE_DeleteInstance(instance);
     MON_KillMonster(instance);
     return 1;
+}
+
+/* --- the cast ---
+ * Keylist 230 blends in over April's 4 frames (StateHandlerGlyphs). The
+ * Sunlight Glyph's last step (keylist 37) ends it, as for the Fire and
+ * Water Glyphs. */
+#define APRIL_CAST_FRAMES 4
+
+static VAnim cast_pose;
+static SAnim cast_step;
+
+/* At the ring trigger, slow the rest of the cast keylist so that it ends as
+ * the souls arrive. Raziel holds his cast for the ring, as each Retail
+ * glyph does. The next step sets its own speed. */
+static void spirit_slow_cast(Instance *player)
+{
+    G2AnimSection *section = &player->anim.section[0];
+    int rest;
+    int speed;
+
+    if (cast_pose.anim0 == 0 || section->keylist == NULL || section->keylistID != cast_pose.anim0)
+    {
+        return;
+    }
+
+    rest = G2AnimKeylist_GetDuration(section->keylist) - section->elapsedTime;
+    speed = rest * 4096 / (SPIRIT_SOUL_TIME * 3);
+    if (rest > 0 && speed < section->speedAdjustment)
+    {
+        G2Anim_SetSpeedAdjustment(&player->anim, speed);
+    }
+}
+
+SAnim *port_uncut_spirit_cast(Instance *player, SAnim *sound, SAnim *sunlight)
+{
+    SAnim *first = sound;
+    SAnim *end = sunlight;
+    int i;
+
+    cast_pose.anim0 = 0;
+    if (spirit_enabled() && player == gameTrackerX.playerInstance && sound != NULL && sound->anim != NULL &&
+        end != NULL)
+    {
+        while (end->nextAnim != NULL)
+        {
+            end = end->nextAnim;
+        }
+
+        if (G2Instance_GetKeylist(player, SPIRIT_CAST_KEYLIST) != NULL)
+        {
+            cast_pose = *sound->anim;
+            cast_pose.anim0 = cast_pose.anim1 = cast_pose.anim2 = SPIRIT_CAST_KEYLIST;
+            cast_pose.frames = APRIL_CAST_FRAMES;
+
+            cast_step = *sound;
+            cast_step.anim = &cast_pose;
+            cast_step.nextAnim = end;
+            first = &cast_step;
+        }
+    }
+
+    /* as razSwitchStringAnimation */
+    if (player != NULL && first != NULL && first->anim != NULL)
+    {
+        for (i = 0; i < 3; i++)
+        {
+            razSwitchVAnim(player, i, first->anim, -1, -1);
+        }
+
+        G2Anim_SetSpeedAdjustment(&player->anim, first->speedAdjust);
+    }
+
+    return first;
 }

@@ -14,6 +14,7 @@
 #include "Game/LOAD3D.h"
 #include "port/cd_drive.h"
 #include "uncut_forges.h"
+#include "uncut_spirit_cast.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -397,16 +398,18 @@ static void build_unit_directories(void)
     }
 }
 
-/* --- prototype assets ("Use Proto Assets", ProtoAssets in rewraithed.ini) ---
- * The Spirit Glyph's icon (-uncut, uncut_spirit.c) is drawn from the eighth
- * cell of the glyph icon sheet, an unused swirl on the July disc. With the
- * April 14, 1999 prototype's disc in the proto folder (port/shared/
- * proto_disc.c), that cell and its palette are replaced by the Spirit
- * Glyph's icon from April's sheet (its fifth cell), and the sheet is served
- * as a mods file. A glphicon.crm in the mods folder comes first. The same
- * as tools/uncut_spirit_icon.py. */
+/* --- the Spirit Glyph's icon (-uncut, uncut_spirit.c) ---
+ * The menu draws it from the eighth cell of the glyph icon sheet, an unused
+ * swirl on the July disc. -uncut requires the April 14, 1999 prototype's
+ * disc in the proto folder (port/shared/proto_disc.c, pc_main.c). That cell
+ * and its palette are replaced by the Spirit Glyph's icon from April's
+ * sheet (its fifth cell), and the sheet is served as a mods file. A
+ * glphicon.crm in the mods folder comes first. The same as
+ * tools/uncut_spirit_icon.py. */
 #include "settings.h"
 #include "proto_disc.h"
+
+int port_has_flag(const char *name);  /* pc_main.c */
 
 #define ICON_SHEET          "\\kain2\\object\\glphicon\\glphicon.crm"
 #define ICON_SHEET_SIZE     8228
@@ -488,14 +491,14 @@ static void add_proto_assets(void)
     long julySize = 0;
     long aprilSize = 0;
 
-    if (!port_settings.protoAssets || have_mod_file(ICON_SHEET))
+    if (!port_has_flag("-uncut") || have_mod_file(ICON_SHEET))
     {
         return;
     }
 
     if (!proto_disc_locate(image, sizeof(image), problem, sizeof(problem)))
     {
-        printf("[rewraithed] prototype assets: %s\n", problem);
+        printf("[rewraithed] -uncut: no Spirit Glyph icon: %s\n", problem);
         return;
     }
 
@@ -513,7 +516,7 @@ static void add_proto_assets(void)
     }
     else
     {
-        printf("[rewraithed] prototype assets: the glyph icon sheets are not as expected\n");
+        printf("[rewraithed] -uncut: no Spirit Glyph icon: the glyph icon sheets are not as expected\n");
     }
 
     free(july);
@@ -774,8 +777,6 @@ static void add_earlier_areas(void)
  * gate leads to one, warpgate_hooks.c), when they are converted and none
  * were chosen to start in: their files, units.txt and objects, but not the
  * units the disc has (the Remaster's city4 is the Spirit Forge's). */
-int port_has_flag(const char *name);
-
 static void add_lost_new_unit_file(const char *game_path, const char *disk_path, void *ctx)
 {
     const char *bin = strstr(game_path, "\\bin\\");
@@ -1004,6 +1005,41 @@ static void add_uncut_huba16(void)
     printf("[rewraithed] -uncut: huba16's %s\n", report);
 }
 
+/* -uncut: Raziel's Spirit Glyph cast as one more keylist of the disc's
+ * raziel.drm (uncut_spirit_cast.c), from the April disc in the proto
+ * folder. A raziel.drm in the mods folder comes first. Without the keylist,
+ * the Spirit Glyph is off (uncut_spirit.c). */
+static unsigned char *april_read(void *ctx, const char *path, long *size)
+{
+    return proto_disc_read((const char *)ctx, path, size);
+}
+
+static void spirit_cast_add(void *ctx, const char *path, const unsigned char *data, long size)
+{
+    (void)ctx;
+    add_mod_data(path, data, size, "-uncut's Spirit Glyph cast");
+}
+
+static void add_uncut_spirit_cast(void)
+{
+    char image[600];
+    char report[700];
+
+    if (!port_has_flag("-uncut") || have_mod_file(UNCUT_RAZIEL_DRM))
+    {
+        return;
+    }
+
+    if (!proto_disc_locate(image, sizeof(image), report, sizeof(report)) ||
+        !uncut_spirit_cast_anim(fire_forge_read, april_read, spirit_cast_add, image, report, sizeof(report)))
+    {
+        printf("[rewraithed] -uncut: the Spirit Glyph is off: %s\n", report);
+        return;
+    }
+
+    printf("[rewraithed] -uncut: the Spirit Glyph's cast, %s\n", report);
+}
+
 /* For LOAD_ChangeDirectoryByID: the index in the directory table that stands
  * in for an earlier map's missing directory, or -1. Another map of its area
  * (the same name up to the number) if the disc has one, else the first map's. */
@@ -1184,6 +1220,7 @@ void LOAD_InitCdLoader(char *bigFileName, char *voiceFileName)
         add_mod_folders();
         port_scan_mods_folder(add_mod_file, NULL);
         add_proto_assets();
+        add_uncut_spirit_cast();
 
         for (i = 0; i < mod_count; i++)
         {

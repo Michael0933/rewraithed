@@ -25,4 +25,7 @@ int port_uncut_spirit_soul(Instance *instance);
 void port_uncut_spirit_body_cleanup(Instance *instance);
 int port_uncut_spirit_body_collected(Instance *instance);
 
+/* the cast (RAZIEL.c) */
+SAnim *port_uncut_spirit_cast(Instance *player, SAnim *sound, SAnim *sunlight);
+
 #endif

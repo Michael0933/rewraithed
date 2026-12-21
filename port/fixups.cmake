@@ -816,11 +816,11 @@ game_fixup(Game/FX.c
     FIND    "    glyphnum *= 4;\n\n    color_array = glyphtunedata->color_array;\n"
     REPLACE "    if (glyphnum == 8)\n    {\n        static long spirit_colors[4] = {0x2D852F, 0x2D852F, 0x3FE917, 0x3FE917};\n\n        glyphnum = 0;\n\n        color_array = spirit_colors;\n    }\n    else\n    {\n        glyphnum *= 4;\n\n        color_array = glyphtunedata->color_array;\n    }\n")
 
-# Raziel casts it with the Sound Glyph's motion, in the material realm and
-# out of water only, as the other glyphs.
+# Raziel casts it with April's cast animation (port_uncut_spirit_cast), in
+# the material realm and out of water only, as the other glyphs.
 game_fixup(Game/RAZIEL/RAZIEL.c
     FIND    "        case 0x80002:\n"
-    REPLACE "        case 0x80008:\n            if (CurrentSection == 0)\n            {\n                razPrepGlyph();\n\n                razSwitchStringAnimation(In->CharacterInstance, 4);\n            }\n\n            In->SectionList[CurrentSection].Data1 = 0;\n            break;\n        case 0x80002:\n")
+    REPLACE "        case 0x80008:\n            if (CurrentSection == 0)\n            {\n                extern SAnim *port_uncut_spirit_cast(Instance *player, SAnim *sound, SAnim *sunlight);\n\n                razPrepGlyph();\n\n                Raziel.currentSAnim = port_uncut_spirit_cast(In->CharacterInstance, PlayerData->stringAnimations[4], PlayerData->stringAnimations[6]);\n            }\n\n            In->SectionList[CurrentSection].Data1 = 0;\n            break;\n        case 0x80002:\n")
 
 game_fixup(Game/RAZIEL/RAZIEL-JLY14.c
     FIND    "        ability = Raziel.Abilities & 0x1FC0000;\n"
