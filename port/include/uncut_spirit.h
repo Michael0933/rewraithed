@@ -7,11 +7,14 @@
 #define PORT_SPIRIT_RADIUS 10752
 /* April's ring colour (0x00BBGGRR), also the victims' flash */
 #define PORT_SPIRIT_COLOR 0x00FF00
-#define PORT_SPIRIT_COST 0
+#define PORT_SPIRIT_COST 12
 
 /* the glyph menu (GLYPH.c) */
 int port_uncut_glyphs(void);
 int port_uncut_glyph_step(void);
+int port_uncut_glyph_rotation(int glyph);
+int port_uncut_slot_glyph(int slot);
+int port_uncut_glyph_turn(int glyph, int way);
 long port_uncut_spirit_ability(void);
 
 /* the ring (GLYPH.c) */

@@ -706,7 +706,8 @@ game_fixup(Game/RAZIEL/RAZIEL.c
     REPLACE "            {\n                extern void port_uncut_cutscene(int on);\n\n                port_uncut_cutscene(0);\n            }\n\n            Raziel.Senses.Flags &= ~0x10;\n\n            ControlFlag &= ~0x20000;\n")
 
 # -uncut: the Spirit Glyph (port/src/uncut_spirit.c), glyph 8 of an eight
-# glyph menu: the menu's size and turn, the glyph's bit, cost and message.
+# glyph menu. Its slot is between the Sunlight and plane shift glyphs. The
+# menu takes each slot's glyph from port_uncut_slot_glyph.
 game_fixup(Game/GLYPH.c
     FIND    "static short fx_going = 0;\n"
     REPLACE "static short fx_going = 0;\n\n#include \"uncut_spirit.h\"\n")
@@ -719,29 +720,31 @@ game_fixup(Game/GLYPH.c
     FIND    "    return glyphtunedata->glyph_costs[glyphNum - 1];\n"
     REPLACE "    if (glyphNum == 8)\n    {\n        return PORT_SPIRIT_COST;\n    }\n\n    return glyphtunedata->glyph_costs[glyphNum - 1];\n")
 
+# The menu draws the glyph of each slot. "n + 1)" is the glyph number in
+# four places of the loop. FX_MakeGlyphIcon draws the Spirit Glyph as glyph
+# 8 (cell 7).
 game_fixup(Game/GLYPH.c
-    FIND    "    for (n = 0; n < 7; rot -= 585, n++)\n"
-    REPLACE "    for (n = 0; n < port_uncut_glyphs(); rot -= port_uncut_glyph_step(), n++)\n")
+    FIND    "    for (n = 0; n < 7; rot -= 585, n++)\n    {\n"
+    REPLACE "    for (n = 0; n < port_uncut_glyphs(); rot -= port_uncut_glyph_step(), n++)\n    {\n        int glyph = port_uncut_slot_glyph(n);\n")
+game_fixup(Game/GLYPH.c FIND "n + 1)" REPLACE "glyph)")
+game_fixup(Game/GLYPH.c FIND "num = n;" REPLACE "num = (glyph == 8) ? 8 : glyph - 1;")
 
-game_fixup(Game/GLYPH.c
-    FIND    "        if (_GlyphIsGlyphSet(n + 1) != 0)\n        {\n            num = n;\n"
-    REPLACE "        if (_GlyphIsGlyphSet(n + 1) != 0)\n        {\n            num = (n == 7) ? 8 : n;\n")
-
+# The menu turns to the selected glyph's slot, and steps from slot to slot.
 game_fixup(Game/GLYPH.c
     FIND    "data->target_glyph_rotation = 3510;"
-    REPLACE "data->target_glyph_rotation = 6 * port_uncut_glyph_step();")
+    REPLACE "data->target_glyph_rotation = port_uncut_glyph_rotation(data->selectedGlyph);")
 
 game_fixup(Game/GLYPH.c
     FIND    "(data->selectedGlyph - 1) * 585;"
-    REPLACE "(data->selectedGlyph - 1) * port_uncut_glyph_step();")
+    REPLACE "port_uncut_glyph_rotation(data->selectedGlyph);")
 
 game_fixup(Game/GLYPH.c
-    FIND    "                    if (--data->selectedGlyph <= 0)\n                    {\n                        data->selectedGlyph = 7;\n"
-    REPLACE "                    if (--data->selectedGlyph <= 0)\n                    {\n                        data->selectedGlyph = port_uncut_glyphs();\n")
+    FIND    "                    if (--data->selectedGlyph <= 0)\n                    {\n                        data->selectedGlyph = 7;\n                    }\n"
+    REPLACE "                    data->selectedGlyph = port_uncut_glyph_turn(data->selectedGlyph, -1);\n")
 
 game_fixup(Game/GLYPH.c
-    FIND    "                    if (data->selectedGlyph >= 8)\n"
-    REPLACE "                    if (data->selectedGlyph > port_uncut_glyphs())\n")
+    FIND    "                    data->selectedGlyph++;\n\n                    data->glyph_movement = 1;\n\n                    if (data->selectedGlyph >= 8)\n                    {\n                        data->selectedGlyph = 1;\n                    }\n"
+    REPLACE "                    data->glyph_movement = 1;\n\n                    data->selectedGlyph = port_uncut_glyph_turn(data->selectedGlyph, 1);\n")
 
 game_fixup(Game/GLYPH.c
     FIND    "    case 7:\n        message = 0x80007;\n        break;\n    }\n"

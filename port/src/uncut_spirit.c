@@ -1,12 +1,12 @@
 /*
- * -uncut: the Spirit Glyph of the April 14, 1999 prototype, the eighth glyph
- * of the menu, after the plane shift glyph.
+ * -uncut: the Spirit Glyph of the April 14, 1999 prototype, between the
+ * Sunlight and plane shift glyphs of the menu.
  *
- * It is always known and costs nothing, as April's glyphs. Its green ring
- * starts 10752 units away and closes in on him. The first sweep strikes each
- * monster and human inside it. A victim flashes green, writhes and screams,
- * then falls at the first AGONY loop point, as in the February 4, 1999
- * prototype. When the ring passes a victim, its soul flies to Raziel.
+ * Raziel knows it once he knows the other seven glyphs. It costs 12. Its
+ * green ring starts 10752 units away and closes in on him. The first sweep
+ * strikes each monster and human inside it. A victim flashes green, writhes
+ * and screams, then falls at the first AGONY loop point, as in the February
+ * 4, 1999 prototype. When the ring passes a victim, its soul flies to Raziel.
  *
  * Fixups call in from GLYPH.c (the menu and the ring) and RAZIEL.c (the
  * cast). MONMSG.c and MON_GeneralDeath call in for the strike, the soul and
@@ -36,6 +36,7 @@ int port_has_flag(const char *name);  /* pc_main.c */
 
 #define SPIRIT_GLYPH    8
 #define SPIRIT_ABILITY  (1 << (SPIRIT_GLYPH + 17))
+#define OTHER_GLYPHS    0x1FC0000   /* the bits of glyphs 1 to 7 */
 
 int port_cut_spirit_on(void);  /* uncut_content.c: the debug menu's switch */
 
@@ -49,7 +50,7 @@ static int uncut_flag(void)
 
         if (uncut)
         {
-            printf("[rewraithed] -uncut: the Spirit Glyph (glyph menu, after the plane shift glyph)\n");
+            printf("[rewraithed] -uncut: the Spirit Glyph (glyph menu, between the Sunlight and plane shift glyphs)\n");
         }
     }
 
@@ -95,11 +96,56 @@ int port_uncut_glyph_step(void)
     return spirit_enabled() ? (4096 / SPIRIT_GLYPH) : 585;
 }
 
-/* the Spirit Glyph's bit among Raziel's glyphs: known (_GlyphIsGlyphSet)
- * and usable (queryGlyphStatus) */
+/* The glyph of each menu slot, from right to left. Only the slots change:
+ * the glyphs keep July's numbers, bits, costs and messages. */
+static const signed char spirit_menu[SPIRIT_GLYPH] = {1, 2, 3, 4, 5, 6, SPIRIT_GLYPH, 7};
+
+int port_uncut_slot_glyph(int slot)
+{
+    return spirit_enabled() ? spirit_menu[slot] : slot + 1;
+}
+
+static int glyph_slot(int glyph)
+{
+    int slot;
+
+    for (slot = 0; spirit_enabled() && slot < SPIRIT_GLYPH; slot++)
+    {
+        if (spirit_menu[slot] == glyph)
+        {
+            return slot;
+        }
+    }
+
+    return glyph - 1;
+}
+
+int port_uncut_glyph_rotation(int glyph)
+{
+    return glyph_slot(glyph) * port_uncut_glyph_step();
+}
+
+/* the glyph of the next slot to the left (way 1) or right (way -1) */
+int port_uncut_glyph_turn(int glyph, int way)
+{
+    int slots = port_uncut_glyphs();
+
+    return port_uncut_slot_glyph((glyph_slot(glyph) + way + slots) % slots);
+}
+
+/* Known once glyphs 1 to 7 are, with the cheat codes' glyphs, as
+ * _GlyphIsGlyphSet counts them. */
 long port_uncut_spirit_ability(void)
 {
-    return spirit_enabled() ? SPIRIT_ABILITY : 0;
+    extern unsigned long debugRazielFlags3;
+
+    if (!spirit_enabled() || ((INSTANCE_Query(gameTrackerX.playerInstance, queryRazielAbilities) | debugRazielFlags3) &
+                              OTHER_GLYPHS) != OTHER_GLYPHS)
+    {
+        return 0;
+    }
+
+    return SPIRIT_ABILITY;
 }
 
 /* Material milliseconds from the ring trigger, the clock of monster timers.

@@ -122,6 +122,7 @@ static HSphere soul_sphere = {.attr = 0x3000, .id = 8, .radius = 65};
 static HSphere raziel_sphere = {.attr = 0x3000, .id = 8, .rank = 1, .position = {-4, 2, 90}, .radius = 108};
 ObjectAccess objectAccess[10];
 static int enabled;
+static unsigned long abilities;  /* Raziel's (queryRazielAbilities) */
 static int fail_allocation;
 static int reaver_calls;
 static int sound_calls;
@@ -229,6 +230,8 @@ static void reset(const char *name)
     devour_energy = 0;
     force_posts = 0;
     enabled = 1;
+    abilities = 0x1FC0000;  /* glyphs 1 to 7 */
+    debugRazielFlags3 = 0;
     fail_allocation = 0;
     reaver_calls = 0;
     sound_calls = 0;
@@ -369,7 +372,7 @@ uintptr_t INSTANCE_Query(Instance *instance, int query)
 {
     if (instance == &player)
     {
-        return (query == queryWhatAmI) ? 1 : 0;
+        return (query == queryWhatAmI) ? 1 : (query == queryRazielAbilities) ? abilities : 0;
     }
     if (query == queryWhatAmI && instance->data != NULL)
     {
@@ -398,7 +401,8 @@ void INSTANCE_Post(Instance *instance, int message, intptr_t data)
         }
         else
         {
-            CHECK(message == 0x40008 && data == 0);
+            /* the cast's cost: the Spirit Glyph's 12, the fixture's others 0 */
+            CHECK(message == 0x40008 && data == ((glyph_data.selectedGlyph == 8) ? 12 : 0));
         }
         return;
     }
@@ -1376,6 +1380,49 @@ static void check_scream(void)
     }
 }
 
+/* The menu's slots put the Spirit Glyph between the Sunlight (6) and plane
+ * shift (7) glyphs. The test checks the step left and right with its wrap,
+ * and July's seven slots with the Spirit Glyph off. Raziel knows it once he
+ * knows glyphs 1 to 7 (a cheat code's glyph counts). Until then its slot
+ * shows the dot of an unknown glyph. */
+static void check_menu_and_unlock(void)
+{
+    static const int order[8] = {1, 2, 3, 4, 5, 6, 8, 7};
+
+    reset("the Spirit Glyph's slot is between Sunlight and plane shift");
+    CHECK(port_uncut_glyphs() == 8 && port_uncut_glyph_step() == 512);
+    for (int slot = 0; slot < 8; slot++)
+    {
+        int left = order[(slot + 1) % 8];
+        int right = order[(slot + 7) % 8];
+
+        CHECK(port_uncut_slot_glyph(slot) == order[slot] && port_uncut_glyph_rotation(order[slot]) == slot * 512);
+        CHECK(port_uncut_glyph_turn(order[slot], 1) == left && port_uncut_glyph_turn(order[slot], -1) == right);
+    }
+
+    reset("July's seven slots with the Spirit Glyph off");
+    enabled = 0;
+    CHECK(port_uncut_glyphs() == 7 && port_uncut_glyph_step() == 585);
+    for (int glyph = 1; glyph <= 7; glyph++)
+    {
+        CHECK(port_uncut_slot_glyph(glyph - 1) == glyph && port_uncut_glyph_rotation(glyph) == (glyph - 1) * 585);
+        CHECK(port_uncut_glyph_turn(glyph, 1) == glyph % 7 + 1);
+    }
+
+    reset("the Spirit Glyph is known once glyphs 1 to 7 are");
+    CHECK(port_uncut_spirit_ability() == (1 << 25));
+    for (int glyph = 1; glyph <= 7; glyph++)
+    {
+        abilities = 0x1FC0000 & ~(1UL << (glyph + 17));
+        CHECK(port_uncut_spirit_ability() == 0 && port_uncut_glyphs() == 8);
+        debugRazielFlags3 = 1UL << (glyph + 17);  /* the glyph's cheat code */
+        CHECK(port_uncut_spirit_ability() == (1 << 25));
+        debugRazielFlags3 = 0;
+    }
+    abilities = 0;
+    CHECK(port_uncut_spirit_ability() == 0 && port_uncut_slot_glyph(6) == 8);
+}
+
 static void check_long_step(void)
 {
     reset("large step spans several ring crossings");
@@ -1467,6 +1514,7 @@ int main(void)
     check_death_animation();
     check_fall_at_loop_point();
     check_scream();
+    check_menu_and_unlock();
     check_fire_and_sunlight_deaths();
     check_long_step();
     check_save_and_debug_gate();
