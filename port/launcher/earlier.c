@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "defiance_level.h"
 #include "earlier.h"
 #include "lost_levels.h"
 #include "proto_areas.h"
@@ -590,6 +591,78 @@ int lost_levels_convert(HWND owner, HFONT font, int dpi)
     return 1;
 }
 
+/* Cathedral Pinnacle, from the Defiance Remaster: found in Steam's libraries
+ * or chosen by hand, converted once (a moment) */
+static int convert_defiance(HWND owner)
+{
+    char folder[MAX_PATH];
+    char error[512];
+    wchar_t text[800];
+
+    if (defiance_converted())
+    {
+        return 1;
+    }
+
+    if (!defiance_find(folder, sizeof(folder)))
+    {
+        BROWSEINFOW bi;
+        PIDLIST_ABSOLUTE list;
+        wchar_t chosen[MAX_PATH];
+        DWORD attr;
+        char file[MAX_PATH];
+
+        if (MessageBoxW(owner, L"Cathedral Pinnacle comes from Legacy of Kain: Defiance Remastered, which wasn't "
+            L"found in Steam's libraries.\n\nChoose the folder it is installed in?", L"Load Lost Levels",
+            MB_ICONQUESTION | MB_YESNO) != IDYES)
+        {
+            return 0;
+        }
+
+        memset(&bi, 0, sizeof(bi));
+        bi.hwndOwner = owner;
+        bi.lpszTitle = L"The folder Legacy of Kain: Defiance Remastered is installed in";
+        bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+        CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+        list = SHBrowseForFolderW(&bi);
+
+        if (list == NULL)
+        {
+            return 0;
+        }
+
+        SHGetPathFromIDListW(list, chosen);
+        CoTaskMemFree(list);
+        WideCharToMultiByte(CP_ACP, 0, chosen, -1, folder, sizeof(folder), NULL, NULL);
+        snprintf(file, sizeof(file), "%s\\bigfile.x64.dat", folder);
+        attr = GetFileAttributesA(file);
+
+        if ((attr == INVALID_FILE_ATTRIBUTES) || (attr & FILE_ATTRIBUTE_DIRECTORY))
+        {
+            MessageBoxW(owner, L"That folder doesn't have the Defiance Remaster's files (bigfile.x64.dat).",
+                L"Load Lost Levels", MB_ICONWARNING);
+            return 0;
+        }
+    }
+
+    {
+        HCURSOR old = SetCursor(LoadCursorW(NULL, (LPCWSTR)IDC_WAIT));
+        int ok = defiance_convert(folder, error, sizeof(error));
+
+        SetCursor(old);
+
+        if (ok)
+        {
+            return 1;
+        }
+    }
+
+    _snwprintf(text, 800, L"Cathedral Pinnacle couldn't be converted.\n\n%hs", error);
+    text[799] = L'\0';
+    MessageBoxW(owner, text, L"Load Lost Levels", MB_ICONWARNING);
+    return 0;
+}
+
 int lost_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
 {
     HINSTANCE inst = GetModuleHandleW(NULL);
@@ -610,7 +683,7 @@ int lost_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
 
     hwnd = popup(owner, L"RewraithedLost", lost_proc, L"Load Lost Levels", 340, 444, dpi);
 
-    c = CHILD(L"STATIC", L"The areas cut from the game that Soul Reaver 1 & 2 Remastered brings back. "
+    c = CHILD(L"STATIC", L"The cut areas that Soul Reaver 1 & 2 Remastered and Defiance Remastered bring back. "
         L"Choose one to start in:", 0, 16, 12, 308, 36, 0);
     FONT(c);
     state.list = CHILD(L"LISTBOX", L"", LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_BORDER | WS_TABSTOP,
@@ -655,6 +728,12 @@ int lost_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     EnableWindow(state.load, SendMessageW(state.list, LB_GETCURSEL, 0, 0) >= 0);
     modal_loop(owner, hwnd, &state.done, 1);
     lst = NULL;
+
+    if ((state.done == 1) && (state.chosen >= 0) && (_stricmp(lost_levels[state.chosen].unit, DEFIANCE_UNIT) == 0) &&
+        !convert_defiance(owner))
+    {
+        return 0;
+    }
 
     if ((state.done == 1) && (state.chosen >= 0))
     {

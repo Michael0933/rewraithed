@@ -225,24 +225,76 @@ static DWORD WINAPI watchdog_main(void *param)
     }
 }
 
+/* REWRAITHED_HITCHMS=<ms>: when a frame takes longer than that, print the
+ * main thread's stack while it is still in that frame (up to 3 times per
+ * frame, <ms> apart), for finding what a hitch spends its time on */
+static DWORD WINAPI hitch_main(void *param)
+{
+    int ms = (int)(intptr_t)param;
+    LONG last = -1;
+    DWORD since = 0;
+    int samples = 0;
+
+    for (;;)
+    {
+        LONG now;
+
+        Sleep(1);
+        now = watchdog_frames;
+
+        if (now != last)
+        {
+            last = now;
+            since = GetTickCount();
+            samples = 0;
+            continue;
+        }
+
+        if ((samples < 3) && (GetTickCount() - since >= (DWORD)(ms * (samples + 1))))
+        {
+            samples++;
+            fprintf(stderr, "\n[rewraithed] HITCH: frame %ld over %d ms, main thread:\n", now, ms * samples);
+            dump_thread_stack(watchdog_target);
+        }
+    }
+}
+
 static void port_start_watchdog(void)
 {
     const char *env = getenv("REWRAITHED_WATCHDOG");
     const char *at = getenv("REWRAITHED_STACKAT");
+    const char *hitch = getenv("REWRAITHED_HITCHMS");
     int seconds = (env != NULL) ? atoi(env) : 0;
+    int hitch_ms = (hitch != NULL) ? atoi(hitch) : 0;
 
     watchdog_stack_at = (at != NULL) ? atoi(at) : 0;
 
-    if ((seconds <= 0) && (watchdog_stack_at <= 0))
+    if ((seconds <= 0) && (watchdog_stack_at <= 0) && (hitch_ms <= 0))
     {
         return;
     }
 
-    DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &watchdog_target,
-        0, FALSE, DUPLICATE_SAME_ACCESS);
+    if (hitch_ms > 0)
+    {
+        DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &watchdog_target,
+            0, FALSE, DUPLICATE_SAME_ACCESS);
+        SymSetOptions(SYMOPT_LOAD_LINES | SYMOPT_DEFERRED_LOADS | SYMOPT_UNDNAME);
+        SymInitialize(GetCurrentProcess(), NULL, TRUE);
+        CreateThread(NULL, 0, hitch_main, (void *)(intptr_t)hitch_ms, 0, NULL);
 
-    SymSetOptions(SYMOPT_LOAD_LINES | SYMOPT_DEFERRED_LOADS | SYMOPT_UNDNAME);
-    SymInitialize(GetCurrentProcess(), NULL, TRUE);
+        if ((seconds <= 0) && (watchdog_stack_at <= 0))
+        {
+            return;
+        }
+    }
+    else
+    {
+        DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &watchdog_target,
+            0, FALSE, DUPLICATE_SAME_ACCESS);
+
+        SymSetOptions(SYMOPT_LOAD_LINES | SYMOPT_DEFERRED_LOADS | SYMOPT_UNDNAME);
+        SymInitialize(GetCurrentProcess(), NULL, TRUE);
+    }
 
     CreateThread(NULL, 0, watchdog_main, (void *)(intptr_t)seconds, 0, NULL);
 }

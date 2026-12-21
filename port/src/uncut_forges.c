@@ -1,5 +1,9 @@
 /*
- * -uncut: the Fire Forge as huba12, in huba18's place.
+ * -uncut: the forges this file makes, at start-up, for mod_files.c to serve:
+ * the Fire Forge as huba12 (below) and the Sunlight Forge as forge6 in
+ * bonus1's place (further down, "the Sunlight Forge").
+ *
+ * The Fire Forge as huba12, in huba18's place.
  *
  * With -uncut, aluka47 is the Water Forge (lost_levels.c). The disc's own
  * aluka47, the Fire Forge, comes back as a new unit, huba12, behind
@@ -31,11 +35,12 @@
  * hold pointers, then the body (Level at 0). Growing a list moves what
  * follows it, and every pointer to the moved data follows (grow()).
  */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "uncut_fire_forge.h"
+#include "uncut_forges.h"
 
 #define FORGE           "aluka47"
 #define FORGE_HOST      "aluka14"
@@ -489,19 +494,22 @@ static int retarget_signals(Drm *d, const char *old, const char *name, long id)
 
 /* --- huba12: renaming --- */
 
-static void rename_unit(Drm *d, long oldID, long newID)
+/* the unit `oldName` (ID oldID) becomes `newName` (newID; no longer than
+ * oldName) */
+static void rename_unit(Drm *d, const char *oldName, const char *newName, long oldID, long newID)
 {
     long t = T(d), intros = ptr(d, t + 0x0C), wn = ptr(d, 0x98), pi = ptr(d, 0xDC);
     long i, n = g32(d, t + 0x08);
 
-    if ((wn == 0) || (wn + (long)sizeof(FORGE) > d->size) || (strcmp((const char *)d->body + wn, FORGE) != 0))
+    if ((wn == 0) || (wn + (long)strlen(oldName) + 1 > d->size) || (strcmp((const char *)d->body + wn, oldName) != 0) ||
+        (strlen(newName) > strlen(oldName)))
     {
         d->bad = 1;
         return;
     }
 
-    memset(d->body + wn, 0, sizeof(FORGE));
-    memcpy(d->body + wn, NEW_UNIT, strlen(NEW_UNIT));
+    memset(d->body + wn, 0, strlen(oldName) + 1);
+    memcpy(d->body + wn, newName, strlen(newName));
     p32(d, 0xF8, newID);
 
     /* monsters' valid units (intro data, command 14) */
@@ -1340,7 +1348,8 @@ static int share_block(Drm *forge, const unsigned short *forgeImage, unsigned sh
         read_tex(forge->body + tex[i].off, &tex[i]);
         parent[i] = i;
 
-        if ((tex[i].x0 < 0) || (tex[i].clutX < 0) || (((forge->body[tex[i].off + 7] >> 7) & 3) != 0))
+        if ((tex[i].x0 < 0) || (tex[i].clutX < 0) ||
+            ((((forge->body[tex[i].off + 6] | (forge->body[tex[i].off + 7] << 8)) >> 7) & 3) != 0))
         {
             ok = 0;         /* 4-bit textures in the block only, as aluka47's */
             goto done;
@@ -1665,7 +1674,7 @@ int uncut_fire_forge(UncutReadFile read, UncutAddFile add, void *ctx, char *repo
     }
 
     /* huba12 */
-    rename_unit(&forge, forgeID, newID);
+    rename_unit(&forge, FORGE, NEW_UNIT, forgeID, newID);
 
     if (forge.bad || !turn_level(&forge, report, reportSize))
     {
@@ -1846,5 +1855,1454 @@ done:
     free(taken);
     free(block);
     free(forgeImage);
+    return ok;
+}
+
+/* --- the Sunlight Forge as forge6, in bonus1's place ---
+ *
+ * With -uncut, the Remaster's Sunlight Forge (forge6, as Load Lost Levels
+ * converts it into lost\) takes the place of bonus1, behind conecte1's far
+ * doorway: the April 14, 1999 prototype has the forge there (its conecte1,
+ * shorter, ends at the forge's doorway; the release lengthened the corridor
+ * and put bonus1 behind it), the same way round, its doorway on the
+ * corridor's middle line.
+ *
+ *  forge6.drm   forge6's, with its own name and unit ID as the April 14
+ *               prototype's (bonus1 is no longer reached), its intros with
+ *               UniqueIDs no unit uses (scripts find instances by them in
+ *               every loaded unit, and saved games keep their states by
+ *               them: forge6's 1312-1317 are out1's and add7's). The
+ *               Remaster took its doorway's portal and signal away: they
+ *               come back as the disc's bonus1 has them (to conecte1).
+ *               conecte1's doorway is narrower than the forge's tunnel and
+ *               higher than its roof: the tunnel's last stretch narrows and
+ *               rises to end on conecte1's doorway exactly (its mouth's
+ *               vertices moved; the faces' normals and the BSP bounds over
+ *               them follow, as editor/leveldump/edit.py rebuilds them).
+ *  conecte1.drm its doorway to bonus1 (portal and stream signal) leads to
+ *               forge6 instead.
+ *  forge6.crm   a unit next to the main one is drawn with the main one's
+ *  conecte1.crm textures, so the two share one block: conecte1's (holding
+ *               conectc1's too) with the forge's textures laid out beside
+ *               them, at fewer colours where they don't fit. Load Lost
+ *               Levels does that (lost_levels.c, prepare_sunlight): the
+ *               forge6 read here is that one, its .crm the block.
+ */
+
+#define SUN_FORGE       "forge6"
+#define SUN_AS          "bonus1"      /* the unit it stands in for */
+#define SUN_HOST        "conecte1"
+#define SUN_FIRST_ID    6454        /* lost_levels.c, NEW_UNIQUE_ID: 6450-6453 are taken; its recharger and portal are 6460, 6461 (SUNLIGHT_IDS) */
+#define MORPH_SIZE      14
+
+/* the tunnel's mouth, forge6's (y, z) in the doorway's plane, to its place on
+ * conecte1's doorway (moved to the forge): the bottom corners, the walls' tops
+ * on its sides, the top corners; the floor's middle stays */
+static const int sun_mouth[8][4] = {
+    { 191, 0, 257, 0 }, { 1471, 0, 1405, 0 }, { 831, 0, 831, 0 },
+    { 191, 639, 292, 640 }, { 1471, 639, 1370, 640 },
+    { 364, 1177, 328, 1280 }, { 1298, 1177, 1334, 1280 }, { 831, 1188, 831, 1280 },
+};
+#define SUN_MIDDLE      831         /* the tunnel floor's middle (y) */
+
+typedef struct
+{
+    double x, y, z;
+} Vec;
+
+static double dist3(const Vec *a, const Vec *b)
+{
+    double dx = a->x - b->x, dy = a->y - b->y, dz = a->z - b->z;
+
+    return sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+/* a sphere around points (Ritter's, then tight around its rounded centre),
+ * as edit.py's bounding_sphere: x, y, z, radius at `at` */
+static void put_sphere(Drm *d, long at, const Vec *p, int n)
+{
+    Vec c, ci;
+    double r, worst = 0;
+    int a = 0, b = 0, i;
+
+    for (i = 0; i < n; i++)
+    {
+        a = (dist3(&p[0], &p[i]) > dist3(&p[0], &p[a])) ? i : a;
+    }
+
+    for (i = 0; i < n; i++)
+    {
+        b = (dist3(&p[a], &p[i]) > dist3(&p[a], &p[b])) ? i : b;
+    }
+
+    c.x = (p[a].x + p[b].x) / 2;
+    c.y = (p[a].y + p[b].y) / 2;
+    c.z = (p[a].z + p[b].z) / 2;
+    r = dist3(&p[a], &p[b]) / 2;
+
+    for (i = 0; i < n; i++)
+    {
+        double dd = dist3(&c, &p[i]);
+
+        if (dd > r)
+        {
+            double nr = (r + dd) / 2;
+
+            c.x += (p[i].x - c.x) * (nr - r) / dd;
+            c.y += (p[i].y - c.y) * (nr - r) / dd;
+            c.z += (p[i].z - c.z) * (nr - r) / dd;
+            r = nr;
+        }
+    }
+
+    ci.x = rint(c.x);
+    ci.y = rint(c.y);
+    ci.z = rint(c.z);
+
+    for (i = 0; i < n; i++)
+    {
+        worst = (dist3(&ci, &p[i]) > worst) ? dist3(&ci, &p[i]) : worst;
+    }
+
+    p16(d, at, (int)ci.x);
+    p16(d, at + 2, (int)ci.y);
+    p16(d, at + 4, (int)ci.z);
+    p16(d, at + 6, (int)((ceil(worst) > 0xFFFF) ? 0xFFFF : ceil(worst)));
+}
+
+static void put_box(Drm *d, long at, const Vec *p, int n)
+{
+    int lo[3] = { 0x7FFF, 0x7FFF, 0x7FFF }, hi[3] = { -0x8000, -0x8000, -0x8000 }, i, k;
+
+    for (i = 0; i < n; i++)
+    {
+        int v[3] = { (int)p[i].x, (int)p[i].y, (int)p[i].z };
+
+        for (k = 0; k < 3; k++)
+        {
+            lo[k] = (v[k] < lo[k]) ? v[k] : lo[k];
+            hi[k] = (v[k] > hi[k]) ? v[k] : hi[k];
+        }
+    }
+
+    for (k = 0; k < 3; k++)
+    {
+        p16(d, at + 2 * k, lo[k]);
+        p16(d, at + 6 + 2 * k, hi[k]);
+    }
+}
+
+/* the normal list, with lookup and appending (edit.py's NormalPool): kept
+ * with x >= 0 (read as x & 0x1FFF), the dominant axis in x's top 3 bits; the
+ * other half is reached by a negative index. Index 0 is never handed out */
+typedef struct
+{
+    int (*n)[4];            /* x, y, z, axis */
+    int count, first, room;
+} NormalPool;
+
+/* the index of unit normal `unit`, facing as `old` (a face's index) did;
+ * 0 when the pool is full */
+static int pool_index(NormalPool *pool, const Vec *unit, int old)
+{
+    double v[3];
+    int comp[3], axis = 0, sign = 1, k, i;
+
+    v[0] = unit->x;
+    v[1] = unit->y;
+    v[2] = unit->z;
+
+    if ((old != 0) && (abs(old) < pool->count))
+    {
+        int s = (old < 0) ? -1 : 1;
+        const int *o = pool->n[abs(old)];
+
+        if (v[0] * o[0] * s + v[1] * o[1] * s + v[2] * o[2] * s < 0)
+        {
+            v[0] = -v[0];
+            v[1] = -v[1];
+            v[2] = -v[2];
+        }
+    }
+
+    for (k = 0; k < 3; k++)
+    {
+        comp[k] = (int)rint(v[k] * 4096);
+        axis = (fabs(v[k]) > fabs(v[axis])) ? k : axis;
+    }
+
+    if (comp[0] < 0)
+    {
+        comp[0] = -comp[0];
+        comp[1] = -comp[1];
+        comp[2] = -comp[2];
+        sign = -1;
+    }
+
+    for (i = 1; i < pool->count; i++)
+    {
+        if ((pool->n[i][0] == comp[0]) && (pool->n[i][1] == comp[1]) && (pool->n[i][2] == comp[2]) && (pool->n[i][3] == axis))
+        {
+            return sign * i;
+        }
+    }
+
+    if (comp[0] == 0)
+    {
+        for (i = 1; i < pool->count; i++)
+        {
+            if ((pool->n[i][0] == 0) && (pool->n[i][1] == -comp[1]) && (pool->n[i][2] == -comp[2]) && (pool->n[i][3] == axis))
+            {
+                return -sign * i;
+            }
+        }
+    }
+
+    if (pool->count >= pool->room)
+    {
+        return 0;
+    }
+
+    pool->n[pool->count][0] = comp[0];
+    pool->n[pool->count][1] = comp[1];
+    pool->n[pool->count][2] = comp[2];
+    pool->n[pool->count][3] = axis;
+
+    return sign * pool->count++;
+}
+
+static int face_normal(const Vec *pos, const int v[3], Vec *out)
+{
+    Vec u, w;
+    double len;
+
+    u.x = pos[v[1]].x - pos[v[0]].x;
+    u.y = pos[v[1]].y - pos[v[0]].y;
+    u.z = pos[v[1]].z - pos[v[0]].z;
+    w.x = pos[v[2]].x - pos[v[0]].x;
+    w.y = pos[v[2]].y - pos[v[0]].y;
+    w.z = pos[v[2]].z - pos[v[0]].z;
+    out->x = u.y * w.z - u.z * w.y;
+    out->y = u.z * w.x - u.x * w.z;
+    out->z = u.x * w.y - u.y * w.x;
+    len = sqrt(out->x * out->x + out->y * out->y + out->z * out->z);
+
+    if (len == 0)
+    {
+        return 0;
+    }
+
+    out->x /= len;
+    out->y /= len;
+    out->z /= len;
+    return 1;
+}
+
+/* the faces under a BSP tree's node or leaf `off`, appended to `list` */
+static void tree_faces(Drm *d, long tree, long off, long faces, int *list, int *count, int room)
+{
+    long leaves = ptr(d, tree + 4), end = ptr(d, tree + 8);
+
+    if ((off == 0) || d->bad)
+    {
+        return;
+    }
+
+    if ((off >= leaves) && (off < end))
+    {
+        long lf = ptr(d, off + 8), k, n = g16(d, off + 0xC);
+
+        for (k = 0; (lf != 0) && (k < n) && (*count < room); k++)
+        {
+            list[(*count)++] = (int)((lf - faces) / FACE_SIZE + k);
+        }
+
+        return;
+    }
+
+    tree_faces(d, tree, ptr(d, off + 0x14), faces, list, count, room);
+    tree_faces(d, tree, ptr(d, off + 0x18), faces, list, count, room);
+}
+
+/* the vertices of faces `list` (each once), in `realm` */
+static int face_points(Drm *d, long faces, const int *list, int n, const Vec *realm, unsigned char *seen, long nv, Vec *out)
+{
+    int i, k, count = 0;
+
+    memset(seen, 0, (size_t)nv);
+
+    for (i = 0; i < n; i++)
+    {
+        for (k = 0; k < 3; k++)
+        {
+            int v = g16(d, faces + (long)list[i] * FACE_SIZE + 2 * k) & 0xFFFF;
+
+            if ((v < nv) && !seen[v])
+            {
+                seen[v] = 1;
+                out[count++] = realm[v];
+            }
+        }
+    }
+
+    return count;
+}
+
+/* how far points reach in front of a node's plane (the most; 0 if none
+ * does) when `ahead`, else behind it (the least) */
+static double plane_reach(Drm *d, long node, const Vec *p, int n, int ahead)
+{
+    double a = g16(d, node + 8), b = g16(d, node + 0xA), c = g16(d, node + 0xC), dd = g32(d, node + 0x10), best = 0;
+    int k;
+
+    for (k = 0; k < n; k++)
+    {
+        double dist = (a * p[k].x + b * p[k].y + c * p[k].z) / 4096.0 - dd;
+
+        best = ahead ? ((dist > best) ? dist : best) : ((dist < best) ? dist : best);
+    }
+
+    return best;
+}
+
+/* the tunnel's mouth onto conecte1's doorway: the vertices in the plane x =
+ * planeX (but the doorway's signal faces') moved as sun_mouth says, then the
+ * faces' normals and the BSP leaves' and nodes' bounds that depend on them
+ * (as edit.py's LevelEditor.build) */
+static int sun_taper(Drm *d, int planeX, const unsigned char *signalVertex, int *movedOut, char *error, size_t errorSize)
+{
+    long t = T(d), nv = g32(d, t + T_NUMVERTICES), nf = g32(d, t + T_NUMFACES), nn = g32(d, t + T_NUMNORMALS);
+    long verts = ptr(d, t + T_VERTICES), faces = ptr(d, t + T_FACES), normals = ptr(d, t + T_NORMALS), o;
+    Vec *mat = (Vec *)calloc((size_t)nv, sizeof(Vec)), *spec = (Vec *)calloc((size_t)nv, sizeof(Vec));
+    Vec *pts = (Vec *)calloc((size_t)nv, sizeof(Vec));
+    unsigned char *moved = (unsigned char *)calloc((size_t)nv, 1), *changed = (unsigned char *)calloc((size_t)nf, 1);
+    unsigned char *morphs = (unsigned char *)calloc((size_t)nv, 1), *seen = (unsigned char *)calloc((size_t)nv, 1);
+    int *newNormal = (int *)calloc((size_t)nf, sizeof(int)), *newMorphNormal = (int *)calloc((size_t)nf, sizeof(int));
+    int *list = (int *)calloc((size_t)nf, sizeof(int)), *front = (int *)calloc((size_t)nf, sizeof(int));
+    int *back = (int *)calloc((size_t)nf, sizeof(int));
+    int found[8] = { 0 };
+    NormalPool pool;
+    long i, k, tr, numTrees, morphNormals;
+    int ok = 0, movedCount = 0;
+
+    pool.n = (int (*)[4])calloc((size_t)(nn + 2 * nf + 1), sizeof(*pool.n));
+    pool.count = (int)nn;
+    pool.first = (int)nn;
+    pool.room = (int)(nn + 2 * nf + 1);
+
+    if ((mat == NULL) || (spec == NULL) || (pts == NULL) || (moved == NULL) || (changed == NULL) || (morphs == NULL) ||
+        (seen == NULL) || (newNormal == NULL) || (newMorphNormal == NULL) || (list == NULL) || (front == NULL) ||
+        (back == NULL) || (pool.n == NULL) || (verts == 0) || (faces == 0) || (normals == 0))
+    {
+        snprintf(error, errorSize, "%s isn't laid out as expected", SUN_FORGE);
+        goto done;
+    }
+
+    for (i = 0; i < nv; i++)
+    {
+        mat[i].x = g16(d, verts + i * VERTEX_SIZE);
+        mat[i].y = g16(d, verts + i * VERTEX_SIZE + 2);
+        mat[i].z = g16(d, verts + i * VERTEX_SIZE + 4);
+        spec[i] = mat[i];
+    }
+
+    /* spectral = material + the morph delta (delta x y z, vertex, material
+     * x y z; a negative vertex ends the list) */
+    for (o = ptr(d, t + T_MORPHDIFF); (o != 0) && (o + MORPH_SIZE <= d->size) && (g16(d, o + 6) >= 0); o += MORPH_SIZE)
+    {
+        int v = g16(d, o + 6);
+
+        if (v < nv)
+        {
+            spec[v].x = g16(d, o + 8) + g16(d, o);
+            spec[v].y = g16(d, o + 10) + g16(d, o + 2);
+            spec[v].z = g16(d, o + 12) + g16(d, o + 4);
+            morphs[v] = 1;
+        }
+    }
+
+    for (i = 1; i < nn; i++)
+    {
+        int sx = g16(d, normals + i * 6);
+
+        pool.n[i][0] = sx & 0x1FFF;
+        pool.n[i][1] = g16(d, normals + i * 6 + 2);
+        pool.n[i][2] = g16(d, normals + i * 6 + 4);
+        pool.n[i][3] = (sx >> 13) & 7;
+    }
+
+    /* the mouth (its vertices don't change shape in the spectral realm) */
+    for (i = 0; i < nv; i++)
+    {
+        if (((int)mat[i].x != planeX) || signalVertex[i])
+        {
+            continue;
+        }
+
+        for (k = 0; k < 8; k++)
+        {
+            if (((int)mat[i].y == sun_mouth[k][0]) && ((int)mat[i].z == sun_mouth[k][1]))
+            {
+                break;
+            }
+        }
+
+        if ((k == 8) || morphs[i])
+        {
+            snprintf(error, errorSize, "%s's doorway isn't as expected (vertex %ld)", SUN_FORGE, i);
+            goto done;
+        }
+
+        found[k] = 1;
+        mat[i].y = spec[i].y = sun_mouth[k][2];
+        mat[i].z = spec[i].z = sun_mouth[k][3];
+        moved[i] = (sun_mouth[k][0] != sun_mouth[k][2]) || (sun_mouth[k][1] != sun_mouth[k][3]);
+        movedCount += moved[i];
+    }
+
+    for (k = 0; k < 8; k++)
+    {
+        if (!found[k])
+        {
+            snprintf(error, errorSize, "%s's doorway isn't as expected", SUN_FORGE);
+            goto done;
+        }
+    }
+
+    /* the faces' normals, material and spectral */
+    morphNormals = ptr(d, t + T_MORPHNORMALS);
+
+    for (i = 0; i < nf; i++)
+    {
+        int v[3];
+        Vec n;
+
+        for (k = 0; k < 3; k++)
+        {
+            v[k] = g16(d, faces + i * FACE_SIZE + 2 * k) & 0xFFFF;
+        }
+
+        if ((v[0] >= nv) || (v[1] >= nv) || (v[2] >= nv) || !(moved[v[0]] || moved[v[1]] || moved[v[2]]))
+        {
+            continue;
+        }
+
+        changed[i] = 1;
+        newNormal[i] = newMorphNormal[i] = 0x7FFFFFFF;
+
+        if (face_normal(mat, v, &n))
+        {
+            newNormal[i] = pool_index(&pool, &n, g16(d, faces + i * FACE_SIZE + 8));
+        }
+
+        if ((morphNormals != 0) && face_normal(spec, v, &n))
+        {
+            newMorphNormal[i] = pool_index(&pool, &n, g16(d, morphNormals + i * 2));
+        }
+
+        if ((newNormal[i] == 0) || (newMorphNormal[i] == 0) || (pool.count > 0x7FFF))
+        {
+            snprintf(error, errorSize, "%s has too many normals", SUN_FORGE);
+            goto done;
+        }
+    }
+
+    /* the new normals at the list's end (what follows it moves) */
+    if (pool.count > pool.first)
+    {
+        grow(d, normals, nn * 6, (long)pool.count * 6);
+        t = T(d);
+        normals = ptr(d, t + T_NORMALS);
+
+        for (i = pool.first; i < pool.count; i++)
+        {
+            p16(d, normals + i * 6, pool.n[i][0] | (pool.n[i][3] << 13));
+            p16(d, normals + i * 6 + 2, pool.n[i][1]);
+            p16(d, normals + i * 6 + 4, pool.n[i][2]);
+        }
+
+        p32(d, t + T_NUMNORMALS, pool.count);
+    }
+
+    verts = ptr(d, t + T_VERTICES);
+    faces = ptr(d, t + T_FACES);
+    morphNormals = ptr(d, t + T_MORPHNORMALS);
+
+    for (i = 0; i < nv; i++)
+    {
+        if (moved[i])
+        {
+            p16(d, verts + i * VERTEX_SIZE + 2, (int)mat[i].y);
+            p16(d, verts + i * VERTEX_SIZE + 4, (int)mat[i].z);
+        }
+    }
+
+    for (i = 0; i < nf; i++)
+    {
+        if (changed[i] && (newNormal[i] != 0x7FFFFFFF))
+        {
+            p16(d, faces + i * FACE_SIZE + 8, newNormal[i]);
+        }
+
+        if (changed[i] && (morphNormals != 0) && (newMorphNormal[i] != 0x7FFFFFFF))
+        {
+            p16(d, morphNormals + i * 2, newMorphNormal[i]);
+        }
+    }
+
+    /* the BSP trees: the leaves with a changed face (spheres, boxes), the
+     * nodes above one (spheres, and how far the geometry on each side of
+     * the plane reaches across it); the planes stay */
+    numTrees = g32(d, t + T_NUMTREES);
+
+    for (tr = 0; (tr < numTrees) && !d->bad; tr++)
+    {
+        long tree = ptr(d, t + T_TREES) + tr * TREE_SIZE;
+        long root = ptr(d, tree), leaves = ptr(d, tree + 4), end = ptr(d, tree + 8), off;
+
+        for (off = leaves; (off != 0) && (off < end); off += LEAF_SIZE)
+        {
+            int n = 0, any = 0, c;
+
+            tree_faces(d, tree, off, faces, list, &n, (int)nf);
+
+            for (k = 0; k < n; k++)
+            {
+                any |= changed[list[k]];
+            }
+
+            if (any)
+            {
+                c = face_points(d, faces, list, n, mat, seen, nv, pts);
+                put_sphere(d, off, pts, c);
+                put_box(d, off + 0x10, pts, c);
+                c = face_points(d, faces, list, n, spec, seen, nv, pts);
+                put_sphere(d, off + 0x28, pts, c);
+                put_box(d, off + 0x1C, pts, c);
+            }
+        }
+
+        for (off = root; (off != 0) && (off < leaves); off += NODE_SIZE)
+        {
+            int n = 0, nfr = 0, nbk = 0, any = 0, c, realm;
+
+            tree_faces(d, tree, off, faces, list, &n, (int)nf);
+
+            for (k = 0; k < n; k++)
+            {
+                any |= changed[list[k]];
+            }
+
+            if (!any)
+            {
+                continue;
+            }
+
+            tree_faces(d, tree, ptr(d, off + 0x14), faces, front, &nfr, (int)nf);
+            tree_faces(d, tree, ptr(d, off + 0x18), faces, back, &nbk, (int)nf);
+
+            /* material: sphere at 0, errors at 0x28; spectral: 0x1C, 0x24 */
+            for (realm = 0; realm < 2; realm++)
+            {
+                const Vec *pos = (realm == 0) ? mat : spec;
+                double fErr, bErr;
+
+                c = face_points(d, faces, list, n, pos, seen, nv, pts);
+                put_sphere(d, off + ((realm == 0) ? 0 : 0x1C), pts, c);
+                c = face_points(d, faces, back, nbk, pos, seen, nv, pts);
+                fErr = ceil(plane_reach(d, off, pts, c, 1));
+                c = face_points(d, faces, front, nfr, pos, seen, nv, pts);
+                bErr = floor(plane_reach(d, off, pts, c, 0));
+                p16(d, off + ((realm == 0) ? 0x28 : 0x24), (int)((fErr > 32767) ? 32767 : fErr));
+                p16(d, off + ((realm == 0) ? 0x2A : 0x26), (int)((bErr < -32768) ? -32768 : bErr));
+            }
+        }
+    }
+
+    *movedOut = movedCount;
+    ok = !d->bad;
+
+    if (!ok)
+    {
+        snprintf(error, errorSize, "%s isn't laid out as expected", SUN_FORGE);
+    }
+
+done:
+    free(mat);
+    free(spec);
+    free(pts);
+    free(moved);
+    free(changed);
+    free(morphs);
+    free(seen);
+    free(newNormal);
+    free(newMorphNormal);
+    free(list);
+    free(front);
+    free(back);
+    free(pool.n);
+    return ok;
+}
+
+/* its intros' UniqueIDs from SUN_FIRST_ID, and its scripts' instance
+ * objects (kind 1: id, flags, unitID, introUniqueID) with them */
+static int sun_renumber(Drm *d)
+{
+    long t = T(d), intros = ptr(d, t + 0x0C), n = g32(d, t + 0x08), pi = ptr(d, 0xDC), i;
+    long *old = (long *)calloc((size_t)(n > 0 ? n : 1), sizeof(long));
+
+    if ((old == NULL) || (intros == 0))
+    {
+        free(old);
+        return 0;
+    }
+
+    for (i = 0; i < n; i++)
+    {
+        old[i] = g32(d, intros + i * INTRO_SIZE + 0x14);
+        p32(d, intros + i * INTRO_SIZE + 0x14, SUN_FIRST_ID + i);
+    }
+
+    if (pi != 0)
+    {
+        long e, count = g32(d, pi);
+
+        for (e = 0; (e < count) && !d->bad; e++)
+        {
+            long ev = ptr(d, pi + 4 + e * 4), list, k, objects;
+
+            if (ev == 0)
+            {
+                continue;
+            }
+
+            objects = g16(d, ev + 2);
+            list = ptr(d, ev + 16);
+
+            for (k = 0; (list != 0) && (k < objects); k++)
+            {
+                long ob = ptr(d, list + k * 4), m;
+
+                if ((ob == 0) || (g16(d, ob) != 1))
+                {
+                    continue;
+                }
+
+                for (m = 0; m < n; m++)
+                {
+                    if (g32(d, ob + 8) == old[m])
+                    {
+                        p32(d, ob + 8, SUN_FIRST_ID + m);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    free(old);
+    return !d->bad;
+}
+
+/* the doorway's signal: the signal list copied to the body's end with
+ * `msig` (40 bytes: one stream signal) after it, every pointer into the list
+ * following; the doorway's signal faces the size of the April 14 forge's
+ * portal (in the plane x = planeX, from the tunnel's floor up; the other
+ * pair there had no signal then either) point at it: how many */
+static int sun_signal(Drm *d, const unsigned char *msig, int planeX)
+{
+    long start = ptr(d, 0xD0), end = ptr(d, 0xD4), at, i, t, faces, signals, nf, verts;
+    int n = 0;
+
+    if ((start == 0) || (end < start) || !is_reloc(d, 0xD4))
+    {
+        return 0;
+    }
+
+    at = append(d, end - start + 40);
+
+    if (d->bad)
+    {
+        return 0;
+    }
+
+    memcpy(d->body + at, d->body + start, (size_t)(end - start));
+    memcpy(d->body + at + (end - start), msig, 40);
+
+    for (i = 0; i < d->count; i++)
+    {
+        long v = g32(d, d->relocs[i]);
+
+        if ((v >= start) && (v < end))
+        {
+            p32(d, d->relocs[i], v - start + at);
+        }
+    }
+
+    p32(d, 0xD4, at + (end - start) + 40);
+
+    t = T(d);
+    faces = ptr(d, t + T_FACES);
+    verts = ptr(d, t + T_VERTICES);
+    signals = ptr(d, t + T_SIGNALS);
+    nf = g32(d, t + T_NUMFACES);
+
+    if ((signals < at) || (signals >= at + (end - start)) || (verts == 0))
+    {
+        return 0;
+    }
+
+    for (i = 0; i < nf; i++)
+    {
+        long f = faces + i * FACE_SIZE;
+        int k, inPlane = 1, lowest = 0x7FFF;
+
+        if (!(d->body[f + 6] & 0x40) || ((g16(d, f + 10) & 0xFFFF) != 0xFFFF))
+        {
+            continue;
+        }
+
+        for (k = 0; k < 3; k++)
+        {
+            long v = verts + (long)(g16(d, f + 2 * k) & 0xFFFF) * VERTEX_SIZE;
+
+            inPlane &= (g16(d, v) == planeX);
+            lowest = (g16(d, v + 4) < lowest) ? g16(d, v + 4) : lowest;
+        }
+
+        if (inPlane && (lowest == 0))
+        {
+            p16(d, f + 10, (int)(at + (end - start) - signals));
+            n++;
+        }
+    }
+
+    return n;
+}
+
+/* the doorway's portal: `portal` (the disc's bonus1's, to conecte1) moved by
+ * (dx, dy, dz), as the only one */
+static int sun_portal(Drm *d, const unsigned char *portal, int dx, int dy, int dz)
+{
+    long t = T(d), at, e, k;
+
+    if ((ptr(d, t + T_PORTALS) == 0) || (g32(d, ptr(d, t + T_PORTALS)) != 0))
+    {
+        return 0;
+    }
+
+    at = append(d, 4 + PORTAL_SIZE);
+
+    if (d->bad)
+    {
+        return 0;
+    }
+
+    e = at + 4;
+    p32(d, at, 1);
+    memcpy(d->body + e, portal, PORTAL_SIZE);
+    p32(d, e + 0x28, 0);                    /* toStreamUnit */
+
+    for (k = 0; k < 2; k++)                 /* min, max */
+    {
+        p16(d, e + 0x18 + 8 * k, g16(d, e + 0x18 + 8 * k) + dx);
+        p16(d, e + 0x1A + 8 * k, g16(d, e + 0x1A + 8 * k) + dy);
+        p16(d, e + 0x1C + 8 * k, g16(d, e + 0x1C + 8 * k) + dz);
+    }
+
+    for (k = 0; k < 6; k++)                 /* t1, t2 */
+    {
+        long v = e + 0x2C + 8 * k;
+
+        p16(d, v, g16(d, v) + dx);
+        p16(d, v + 2, g16(d, v + 2) + dy);
+        p16(d, v + 4, g16(d, v + 4) + dz);
+    }
+
+    p32(d, T(d) + T_PORTALS, at);
+    return !d->bad;
+}
+
+/* conecte1's doorway to bonus1 (its portal and that portal's stream signal)
+ * to the forge, by name and unit ID: how many places changed */
+static int sun_host_doorway(Drm *host)
+{
+    long portal = find_portal(host, SUN_AS), start = ptr(host, 0xD0), end = ptr(host, 0xD4), r;
+    long id = hash_unit(SUN_FORGE);
+    char name[17];
+    int n = 0;
+
+    if (portal < 0)
+    {
+        return 0;
+    }
+
+    snprintf(name, sizeof(name), "%s%.*s", SUN_FORGE, (int)(16 - strlen(SUN_AS)), (const char *)host->body + portal + strlen(SUN_AS));
+    set_name16(host, portal, name);
+    p32(host, portal + 0x14, id);
+    n++;
+
+    for (r = start; (r != 0) && (r + 40 <= end); r += 4)
+    {
+        if ((g32(host, r) == 1) && (g32(host, r + 4) == g32(host, portal + 0x10)) &&
+            ((g32(host, r + 8) & 0x7FFFFFFF) == SIGNAL_STREAM) && ((g32(host, r + 36) & 0x7FFFFFFF) == SIGNAL_END) &&
+            (g32(host, r + 16) == hash_unit(SUN_AS)))
+        {
+            p32(host, r + 16, id);
+            set_name16(host, r + 20, name);
+            n++;
+            break;
+        }
+    }
+
+    return n;
+}
+
+int uncut_sunlight_forge(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t reportSize)
+{
+    unsigned char *fd = NULL, *fc = NULL, *od = NULL, *hc = NULL, *hd = NULL;
+    unsigned char *outForge = NULL, *outCrm = NULL, *outHost = NULL, *signalVertex = NULL;
+    long fds, fcs, ods, hcs, hds, outForgeSize = 0, outHostSize = 0;
+    Drm forge, old, host;
+    long oldPortal, start, end, r;
+    const unsigned char *msig = NULL;
+    int planeX = 0x7FFF, doorway = 0, signalFaces = 0, movedVerts = 0, ok = 0, k;
+    int dx = 0, dy = 0, dz = 0;
+
+    memset(&forge, 0, sizeof(forge));
+    memset(&old, 0, sizeof(old));
+    memset(&host, 0, sizeof(host));
+
+    fd = read_unit(read, ctx, SUN_FORGE, "drm", &fds);
+    fc = read_unit(read, ctx, SUN_FORGE, "crm", &fcs);
+    od = read_unit(read, ctx, SUN_AS, "drm", &ods);
+    hd = read_unit(read, ctx, SUN_HOST, "drm", &hds);
+    hc = read_unit(read, ctx, SUN_HOST, "crm", &hcs);
+
+    if ((fd == NULL) || (fc == NULL) || (fcs != CRM_SIZE) || !drm_load(&forge, fd, fds))
+    {
+        snprintf(report, reportSize, "the Lost Levels' %s for it isn't there (Load Lost Levels makes it)", SUN_FORGE);
+        goto done;
+    }
+
+    if ((od == NULL) || (hd == NULL) || (hc == NULL) || (hcs != CRM_SIZE) || !drm_load(&old, od, ods) ||
+        !drm_load(&host, hd, hds))
+    {
+        snprintf(report, reportSize, "%s or %s isn't on the disc as expected", SUN_AS, SUN_HOST);
+        goto done;
+    }
+
+    /* the disc's bonus1: its doorway to conecte1 and that doorway's signal
+     * (one signal, the portal's signal number, a stream signal, the end) */
+    oldPortal = find_portal(&old, SUN_HOST);
+    start = ptr(&old, 0xD0);
+    end = ptr(&old, 0xD4);
+
+    for (r = start; (oldPortal >= 0) && (r != 0) && (r + 40 <= end); r += 4)
+    {
+        if ((g32(&old, r) == 1) && (g32(&old, r + 4) == g32(&old, oldPortal + 0x10)) &&
+            ((g32(&old, r + 8) & 0x7FFFFFFF) == SIGNAL_STREAM) && ((g32(&old, r + 36) & 0x7FFFFFFF) == SIGNAL_END))
+        {
+            msig = old.body + r;
+            break;
+        }
+    }
+
+    if ((oldPortal < 0) || (msig == NULL))
+    {
+        snprintf(report, reportSize, "%s on the disc has no doorway to %s", SUN_AS, SUN_HOST);
+        goto done;
+    }
+
+    /* the forge's doorway: at its far end (the plane x = planeX, its
+     * greatest x), its signal faces that point at no signal (two pairs) */
+    {
+        long t = T(&forge), f = ptr(&forge, t + T_FACES), v = ptr(&forge, t + T_VERTICES), i;
+        long nv = g32(&forge, t + T_NUMVERTICES), nf = g32(&forge, t + T_NUMFACES);
+
+        signalVertex = (unsigned char *)calloc((size_t)(nv > 0 ? nv : 1), 1);
+        planeX = -0x8000;
+
+        for (i = 0; (v != 0) && (i < nv); i++)
+        {
+            planeX = (g16(&forge, v + i * VERTEX_SIZE) > planeX) ? g16(&forge, v + i * VERTEX_SIZE) : planeX;
+        }
+
+        for (i = 0; (signalVertex != NULL) && (f != 0) && (v != 0) && (i < nf); i++)
+        {
+            int vi[3], inPlane = 1;
+
+            if (!(forge.body[f + i * FACE_SIZE + 6] & 0x40) || ((g16(&forge, f + i * FACE_SIZE + 10) & 0xFFFF) != 0xFFFF))
+            {
+                continue;
+            }
+
+            for (k = 0; k < 3; k++)
+            {
+                vi[k] = g16(&forge, f + i * FACE_SIZE + 2 * k) & 0xFFFF;
+                inPlane &= (vi[k] < nv) && (g16(&forge, v + (long)vi[k] * VERTEX_SIZE) == planeX);
+            }
+
+            if (inPlane)
+            {
+                signalVertex[vi[0]] = signalVertex[vi[1]] = signalVertex[vi[2]] = 1;
+                doorway++;
+            }
+        }
+
+        if ((signalVertex == NULL) || (doorway == 0))
+        {
+            snprintf(report, reportSize, "%s's doorway wasn't found", SUN_FORGE);
+            goto done;
+        }
+    }
+
+    /* the game lines the two portals' boxes up (minimum on minimum): the
+     * disc's doorway moved onto the forge's plane, its middle on the
+     * tunnel's, its floor on the tunnel's (0); its corners must be where
+     * sun_mouth takes the tunnel's */
+    {
+        long p = oldPortal;
+        int y0 = g16(&old, p + 0x1A), y1 = g16(&old, p + 0x22), z0 = g16(&old, p + 0x1C), z1 = g16(&old, p + 0x24);
+        int top0 = 0x7FFF, top1 = -0x8000;
+
+        dx = planeX - g16(&old, p + 0x18);
+        dy = SUN_MIDDLE - (y0 + y1) / 2;
+        dz = -z0;
+
+        for (k = 0; k < 6; k++)
+        {
+            if (g16(&old, p + 0x2C + 8 * k + 4) == z1)
+            {
+                int y = g16(&old, p + 0x2C + 8 * k + 2);
+
+                top0 = (y < top0) ? y : top0;
+                top1 = (y > top1) ? y : top1;
+            }
+        }
+
+        if ((g16(&old, p + 0x18) != g16(&old, p + 0x20)) || (y0 + dy != sun_mouth[0][2]) || (y1 + dy != sun_mouth[1][2]) ||
+            (top0 + dy != sun_mouth[5][2]) || (top1 + dy != sun_mouth[6][2]) || (z1 + dz != sun_mouth[5][3]))
+        {
+            snprintf(report, reportSize, "%s's doorway to %s isn't as expected", SUN_AS, SUN_HOST);
+            goto done;
+        }
+    }
+
+    if (!sun_taper(&forge, planeX, signalVertex, &movedVerts, report, reportSize))
+    {
+        goto done;
+    }
+
+    /* it keeps its own name and unit ID, as the April 14 prototype's */
+    if (forge.bad || (hash_unit(SUN_FORGE) != g32(&forge, 0xF8)) || !sun_renumber(&forge) ||
+        ((signalFaces = sun_signal(&forge, msig, planeX)) != 2) || !sun_portal(&forge, old.body + oldPortal, dx, dy, dz))
+    {
+        snprintf(report, reportSize, "%s isn't laid out as expected", SUN_FORGE);
+        goto done;
+    }
+
+    if ((sun_host_doorway(&host) != 2) || host.bad)
+    {
+        snprintf(report, reportSize, "%s's doorway to %s isn't as expected", SUN_HOST, SUN_AS);
+        goto done;
+    }
+
+    /* the block both share: the forge's, conecte1's with its header */
+    outForge = drm_save(&forge, &outForgeSize);
+    outHost = drm_save(&host, &outHostSize);
+    outCrm = (unsigned char *)malloc(CRM_SIZE);
+
+    if (forge.bad || host.bad || (outForge == NULL) || (outHost == NULL) || (outCrm == NULL))
+    {
+        snprintf(report, reportSize, "no memory");
+        goto done;
+    }
+
+    memcpy(outCrm, hc, CRM_HEADER);
+    memcpy(outCrm + CRM_HEADER, fc + CRM_HEADER, CRM_SIZE - CRM_HEADER);
+    add_unit(add, ctx, SUN_FORGE, "drm", outForge, outForgeSize);
+    add_unit(add, ctx, SUN_FORGE, "crm", fc, CRM_SIZE);
+    add_unit(add, ctx, SUN_HOST, "drm", outHost, outHostSize);
+    add_unit(add, ctx, SUN_HOST, "crm", outCrm, CRM_SIZE);
+
+    snprintf(report, reportSize, "%s in %s's place (its tunnel ending on %s's doorway: %d vertices moved; %d signal faces)",
+        SUN_FORGE, SUN_AS, SUN_HOST, movedVerts, signalFaces);
+    ok = 1;
+
+done:
+    drm_free(&forge);
+    drm_free(&old);
+    drm_free(&host);
+    free(fd);
+    free(fc);
+    free(od);
+    free(hd);
+    free(hc);
+    free(outForge);
+    free(outHost);
+    free(outCrm);
+    free(signalVertex);
+    return ok;
+}
+
+/* --- huba16's health upgrade ---
+ *
+ * With -uncut, huba16's EAGGOTS (3290, on its ledge; never in the unit's
+ * object list, so it never appeared) becomes a health upgrade, healthu,
+ * turned toward the room, and healthu joins the object list. Its UniqueID
+ * is one no unit uses (lost_levels.c, NEW_UNIQUE_ID): scripts find
+ * instances by it in every loaded unit, and huba16's highest + 1, 3297, is
+ * the camera path of huba10's lever, which then found the upgrade.
+ *
+ * Every health upgrade on the disc comes with an event of its unit's: as
+ * Raziel nears it (640), the first of the whole game (a flag of unit
+ * -9233's event 1, every one's) shows it, Raziel looking at it and saying
+ * so (voice 402). huba16 gets huba18's, with its markers and camera paths:
+ * placed about the upgrade as huba18's are about its own, the floor (242
+ * under huba18's upgrade) on the ledge's (4800), turned 225 so the cameras
+ * look from over the room (the ledge's open side) and Raziel along the
+ * ledge, the far shot (huba18's 4991 away, outside huba16) 2800 away, over
+ * the room's floor. They take UniqueIDs 6462 on, the event number after
+ * huba16's own. */
+
+#define HUBA16              "huba16"
+#define HUBA16_SCENE_FROM   "huba18"
+#define HUBA16_UPGRADE_ID   6453
+#define HUBA16_SCENE_ID     6462        /* lost_levels.c, NEW_UNIQUE_ID: 6450-6461 are taken */
+#define HUBA16_TURN         2560        /* 225 degrees */
+#define HUBA16_FAR          2800
+
+static const unsigned char huba16_healthu[INTRO_SIZE] =
+{
+    'h', 'e', 'a', 'l', 't', 'h', 'u', 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0,                         /* intronum */
+    0x35, 0x19, 0, 0,                   /* UniqueID 6453 */
+    0, 0, 0, 0, 0x00, 0x02, 0, 0,       /* rotation z 512 */
+    0xC0, 0x2D, 0xF1, 0xDE, 0xC0, 0x12, /* position 11712, -8463, 4800 */
+    0xBD, 0x00,                         /* maxRad 189 */
+    0xFC, 0x8C, 0, 0,                   /* maxRadSq */
+};
+
+/* the intro list grown by `more` at the body's end: its new place (the old
+ * one's pointers and the pointers into it follow) */
+static long grow_intros(Drm *d, int more)
+{
+    long t = T(d), list = ptr(d, t + 0x0C), count = g32(d, t + 0x08), at, i, bytes = count * INTRO_SIZE;
+
+    at = append(d, (count + more) * INTRO_SIZE);
+
+    if (d->bad)
+    {
+        return 0;
+    }
+
+    memcpy(d->body + at, d->body + list, (size_t)bytes);
+
+    for (i = 0; i < d->count; i++)
+    {
+        long v = g32(d, d->relocs[i]);
+
+        if ((v >= list) && (v < list + bytes))
+        {
+            p32(d, d->relocs[i], v - list + at);
+        }
+    }
+
+    for (i = 0; i < d->count; i++)
+    {
+        if ((d->relocs[i] >= list) && (d->relocs[i] < list + bytes))
+        {
+            d->relocs[i] += at - list;
+        }
+    }
+
+    qsort(d->relocs, d->count, sizeof(long), compare_longs);
+
+    p32(d, t + 0x08, count + more);
+
+    if ((g32(d, 0x78) == count) && (g32(d, 0x7C) == at))
+    {
+        p32(d, 0x78, count + more);
+    }
+
+    return at;
+}
+
+/* `n` bytes of `s` at `from` copied to the end of `d`: their offset */
+static long copy_in(Drm *d, Drm *s, long from, long n)
+{
+    long at;
+
+    if ((from <= 0) || (from + n > s->size))
+    {
+        d->bad = 1;
+        return 0;
+    }
+
+    at = append(d, n);
+
+    if (!d->bad)
+    {
+        memcpy(d->body + at, s->body + from, (size_t)n);
+    }
+
+    return at;
+}
+
+/* a place of huba18's scene in huba16 */
+static void huba16_place(const int from[3], const int to[3], int x, int y, int z, int far, int out[3])
+{
+    double a = HUBA16_TURN * (3.14159265358979 * 2 / 4096), c = cos(a), s = sin(a);
+    double dx = x - from[0], dy = y - from[1], k = 1;
+
+    if (far)
+    {
+        k = HUBA16_FAR / sqrt(dx * dx + dy * dy);
+    }
+
+    out[0] = to[0] + (int)floor((dx * c - dy * s) * k + 0.5);
+    out[1] = to[1] + (int)floor((dx * s + dy * c) * k + 0.5);
+    out[2] = to[2] + z - from[2];
+}
+
+static void huba16_turn_vector(Drm *d, long off)
+{
+    double a = HUBA16_TURN * (3.14159265358979 * 2 / 4096), c = cos(a), s = sin(a);
+    double x = g32(d, off), y = g32(d, off + 4);
+
+    p32(d, off, (long)floor(x * c - y * s + 0.5));
+    p32(d, off + 4, (long)floor(x * s + y * c + 0.5));
+}
+
+/* huba18's upgrade scene, as huba16's: the new event's number, or 0 */
+static int huba16_scene(Drm *d, Drm *s, long upgrade)
+{
+    long sIntros = ptr(s, T(s) + 0x0C), sCount = g32(s, T(s) + 0x08), pi = ptr(s, 0xDC), ev, list, i, k;
+    long dIntros, dCount = g32(d, T(d) + 0x08), dpi = ptr(d, 0xDC), newEv, newList, events, unit = g32(d, 0xF8);
+    int from[3] = { 0, 0, 0 }, to[3], n, made = 0, number = 0, nact;
+    long source[8];
+    int far[8];
+
+    to[0] = g16(d, upgrade + 0x20);
+    to[1] = g16(d, upgrade + 0x22);
+    to[2] = g16(d, upgrade + 0x24) + 242;   /* huba18's upgrade, over its floor */
+
+    if ((pi == 0) || (g32(s, pi) != 1) || (dpi == 0) || (g32(d, dpi) <= 0))
+    {
+        return 0;
+    }
+
+    ev = ptr(s, pi + 4);
+    n = g16(s, ev + 2);
+    nact = s->body[ev + 4];
+    list = ptr(s, ev + 0x10);
+
+    /* its instances: the upgrade, and the intros that go with it */
+    for (k = 0; k < n; k++)
+    {
+        long ob = ptr(s, list + k * 4), id;
+
+        if (g16(s, ob) != 1)
+        {
+            continue;
+        }
+
+        id = g32(s, ob + 8);
+
+        for (i = 0; (i < sCount) && (g32(s, sIntros + i * INTRO_SIZE + 0x14) != id); i++)
+        {
+        }
+
+        if (i == sCount)
+        {
+            return 0;
+        }
+
+        if (memcmp(s->body + sIntros + i * INTRO_SIZE, "healthu", 8) == 0)
+        {
+            from[0] = g16(s, sIntros + i * INTRO_SIZE + 0x20);
+            from[1] = g16(s, sIntros + i * INTRO_SIZE + 0x22);
+            from[2] = g16(s, sIntros + i * INTRO_SIZE + 0x24);
+            source[k] = -1;
+        }
+        else if (made < 6)
+        {
+            source[k] = sIntros + i * INTRO_SIZE;
+            made++;
+        }
+        else
+        {
+            return 0;
+        }
+    }
+
+    if ((from[0] == 0) && (from[1] == 0) && (from[2] == 0))
+    {
+        return 0;
+    }
+
+    /* the intros: copied, placed, with UniqueIDs of their own */
+    dIntros = grow_intros(d, made);
+    made = 0;
+
+    for (k = 0; (k < n) && !d->bad; k++)
+    {
+        long ob = ptr(s, list + k * 4), it, ms;
+        int p[3], dx, dy;
+
+        far[k] = 0;
+
+        if ((g16(s, ob) != 1) || (source[k] < 0))
+        {
+            continue;
+        }
+
+        it = dIntros + (dCount + made) * INTRO_SIZE;
+        memcpy(d->body + it, s->body + source[k], INTRO_SIZE);
+        p32(d, it + 0x14, HUBA16_SCENE_ID + made);
+        dx = g16(s, source[k] + 0x20) - from[0];
+        dy = g16(s, source[k] + 0x22) - from[1];
+        far[k] = (dx * dx + dy * dy > 2000 * 2000);
+        huba16_place(from, to, g16(s, source[k] + 0x20), g16(s, source[k] + 0x22), g16(s, source[k] + 0x24), far[k], p);
+        p16(d, it + 0x20, p[0]);
+        p16(d, it + 0x22, p[1]);
+        p16(d, it + 0x24, p[2]);
+        p16(d, it + 0x1C, g16(s, source[k] + 0x1C) + HUBA16_TURN);
+
+        if ((g32(s, source[k] + 0x30) != 0) || (g32(s, source[k] + 0x3C) != 0))
+        {
+            return 0;       /* data or a signal: not as expected */
+        }
+
+        /* a camera path: its MultiSpline, positional only */
+        if ((ms = ptr(s, source[k] + 0x38)) != 0)
+        {
+            long spline = ptr(s, ms), keys, nms, nsp, nk;
+            int nkeys, j;
+
+            if ((spline == 0) || (g32(s, ms + 4) != 0) || (g32(s, ms + 8) != 0) || (g32(s, ms + 12) != 0))
+            {
+                return 0;
+            }
+
+            keys = ptr(s, spline);
+            nkeys = g16(s, spline + 4);
+            nms = copy_in(d, s, ms, 0x50);
+            nsp = copy_in(d, s, spline, 8);
+            nk = copy_in(d, s, keys, (long)nkeys * 0x20);
+
+            if (d->bad)
+            {
+                return 0;
+            }
+
+            p32(d, it + 0x38, nms);
+            add_reloc(d, it + 0x38);
+            p32(d, nms, nsp);
+            add_reloc(d, nms);
+            p32(d, nsp, nk);
+            add_reloc(d, nsp);
+
+            for (j = 0; j < nkeys; j++)
+            {
+                long key = nk + j * 0x20;
+
+                huba16_place(from, to, g16(d, key + 2), g16(d, key + 4), g16(d, key + 6), far[k], p);
+                p16(d, key + 2, p[0]);
+                p16(d, key + 4, p[1]);
+                p16(d, key + 6, p[2]);
+                huba16_turn_vector(d, key + 8);
+                huba16_turn_vector(d, key + 20);
+            }
+        }
+
+        source[k] = HUBA16_SCENE_ID + made;     /* now its UniqueID */
+        made++;
+    }
+
+    /* the event: numbered after huba16's own */
+    for (i = 0; i < g32(d, dpi); i++)
+    {
+        int e = g16(d, ptr(d, dpi + 4 + i * 4));
+
+        number = (e >= number) ? e + 1 : number;
+    }
+
+    newEv = copy_in(d, s, ev, 0x1C);
+    newList = append(d, (long)n * 4);
+
+    if (d->bad)
+    {
+        return 0;
+    }
+
+    p16(d, newEv, number);
+    p32(d, newEv + 0x10, newList);
+    add_reloc(d, newEv + 0x10);
+
+    for (k = 0; (k < n) && !d->bad; k++)
+    {
+        long ob = ptr(s, list + k * 4), nob;
+        int type = g16(s, ob);
+
+        if ((type != 1) && (type != 3))
+        {
+            return 0;
+        }
+
+        nob = copy_in(d, s, ob, (type == 1) ? 0x14 : 0x0C);
+
+        if (type == 1)
+        {
+            p32(d, nob + 4, unit);
+            p32(d, nob + 8, (source[k] < 0) ? HUBA16_UPGRADE_ID : source[k]);
+        }
+
+        p32(d, newList + k * 4, nob);
+        add_reloc(d, newList + k * 4);
+    }
+
+    /* its conditions and actions, with their code */
+    for (i = 0x14; (i <= 0x18) && !d->bad; i += 4)
+    {
+        long sl = ptr(s, ev + i), nl;
+
+        if (sl == 0)
+        {
+            continue;
+        }
+
+        nl = append(d, (long)nact * 4);
+        p32(d, newEv + i, nl);
+        add_reloc(d, newEv + i);
+
+        for (k = 0; (k < nact) && !d->bad; k++)
+        {
+            long sp = ptr(s, sl + k * 4), np, code;
+
+            if (sp == 0)
+            {
+                continue;
+            }
+
+            np = copy_in(d, s, sp, 8);
+            code = copy_in(d, s, ptr(s, sp + 4), (long)(g16(s, sp) & 0xFFFF) * 2);
+            p32(d, np + 4, code);
+            add_reloc(d, np + 4);
+            p32(d, nl + k * 4, np);
+            add_reloc(d, nl + k * 4);
+        }
+    }
+
+    /* huba16's events, and the new one */
+    events = append(d, 4 + (g32(d, dpi) + 1) * 4);
+
+    if (d->bad)
+    {
+        return 0;
+    }
+
+    p32(d, events, g32(d, dpi) + 1);
+
+    for (i = 0; i < g32(d, dpi); i++)
+    {
+        p32(d, events + 4 + i * 4, ptr(d, dpi + 4 + i * 4));
+        add_reloc(d, events + 4 + i * 4);
+    }
+
+    p32(d, events + 4 + i * 4, newEv);
+    add_reloc(d, events + 4 + i * 4);
+    p32(d, 0xDC, events);
+
+    return d->bad ? 0 : number;
+}
+
+int uncut_huba16(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t reportSize)
+{
+    unsigned char *hd = NULL, *sd = NULL, *out = NULL;
+    long hds, sds, outSize = 0, intros, count, names, end, newNames, i, upgrade = -1;
+    Drm d, s;
+    int ok = 0, number;
+
+    memset(&d, 0, sizeof(d));
+    memset(&s, 0, sizeof(s));
+
+    hd = read_unit(read, ctx, HUBA16, "drm", &hds);
+    sd = read_unit(read, ctx, HUBA16_SCENE_FROM, "drm", &sds);
+
+    if ((hd == NULL) || (sd == NULL) || !drm_load(&d, hd, hds) || !drm_load(&s, sd, sds))
+    {
+        snprintf(report, reportSize, "%s or %s isn't on the disc as expected", HUBA16, HUBA16_SCENE_FROM);
+        goto done;
+    }
+
+    intros = ptr(&d, T(&d) + 0x0C);
+    count = g32(&d, T(&d) + 0x08);
+
+    for (i = 0; i < count; i++)
+    {
+        long it = intros + i * INTRO_SIZE;
+
+        if ((memcmp(d.body + it, "EAGGOTS", 8) == 0) && (g32(&d, it + 0x14) == 3290))
+        {
+            upgrade = it;
+        }
+    }
+
+    /* not the disc's huba16, or its EAGGOTS has data, a spline or a signal */
+    if ((upgrade < 0) || g32(&d, upgrade + 0x30) || g32(&d, upgrade + 0x38) || g32(&d, upgrade + 0x3C) ||
+        ((names = ptr(&d, 0x8C)) == 0))
+    {
+        snprintf(report, reportSize, "%s isn't the disc's", HUBA16);
+        goto done;
+    }
+
+    memcpy(d.body + upgrade, huba16_healthu, INTRO_SIZE);
+
+    /* the object list (16-byte names, then 255), a longer copy at the end
+     * with healthu */
+    for (end = names; (end + 16 <= d.size) && (d.body[end] != 255); end += 16)
+    {
+    }
+
+    newNames = append(&d, end - names + 16 + 4);
+
+    if (d.bad)
+    {
+        snprintf(report, reportSize, "no memory");
+        goto done;
+    }
+
+    memcpy(d.body + newNames, d.body + names, (size_t)(end - names));
+    memcpy(d.body + newNames + (end - names), "healthu", 8);
+    d.body[newNames + (end - names) + 16] = 255;
+    p32(&d, 0x8C, newNames);
+
+    /* the upgrade's intro, found again: the scene moves the intro list */
+    if ((number = huba16_scene(&d, &s, upgrade)) == 0)
+    {
+        snprintf(report, reportSize, "%s's health upgrade scene isn't as expected", HUBA16_SCENE_FROM);
+        goto done;
+    }
+
+    out = drm_save(&d, &outSize);
+
+    if (d.bad || (out == NULL))
+    {
+        snprintf(report, reportSize, "no memory");
+        goto done;
+    }
+
+    add_unit(add, ctx, HUBA16, "drm", out, outSize);
+    snprintf(report, reportSize, "EAGGOTS is a health upgrade (healthu), with %s's scene as event %d", HUBA16_SCENE_FROM, number);
+    ok = 1;
+
+done:
+    drm_free(&d);
+    drm_free(&s);
+    free(hd);
+    free(sd);
+    free(out);
     return ok;
 }

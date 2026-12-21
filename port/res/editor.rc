@@ -1,0 +1,4 @@
+/* The icon of rewraithed-editor.exe (art/rewraithed-editor.ico, made by
+ * tools/make_icon.ps1 from art/Rewraithed_Editor.png). */
+
+1 ICON "../../art/rewraithed-editor.ico"

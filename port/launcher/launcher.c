@@ -37,6 +37,7 @@ enum
     ID_SKIP, ID_DITHER, ID_PRELOAD_YES, ID_PRELOAD_NO, ID_DEBUG_YES, ID_DEBUG_NO,
     ID_LOG_YES, ID_LOG_NO, ID_DISCORD_YES, ID_DISCORD_NO, ID_DC_YES, ID_DC_NO, ID_PROTO_YES, ID_PROTO_NO, ID_MOV_DC, ID_MOV_PC, ID_MOV_PSX, ID_NOLB_YES, ID_NOLB_NO, ID_FPS, ID_CONTROLS, ID_JOYSTICK,
     ID_PARAMS, ID_PLAY, ID_UPDATE, ID_QOLS, ID_ACHIEVEMENTS, ID_FOCUS, ID_LOAD_EARLIER, ID_LOAD_LOST, ID_MODS, ID_BLEND, ID_GAME_VERSION,
+    ID_EDITOR,
 };
 
 typedef struct { int w, h; } Resolution;
@@ -379,11 +380,17 @@ static void build_ui(HWND hwnd)
     combo_row(hwnd, L"FPS Limit", 24, y, 96, 124, 176, ID_FPS,
         L"How many frames a second the game runs at. 30 is the original rate of the game, 60 is smoother.");
 
-    /* last row of the box, just above Load Earlier Areas */
+    /* the last rows of the box, just above Load Earlier Areas */
     combo_row(hwnd, L"Game Version", 24, 408, 96, 124, 176, ID_GAME_VERSION,
         L"Which game Play starts. Retail: the game as released in the US, from its disc image in the disc folder "
         L"next to the game. July 14: the prototype of July 14, 1999, once Load Earlier Areas has unpacked its "
         L"archive from the proto folder.");
+
+    lbl = label(hwnd, L"Level Editor", 24, 444, 96);
+    control(hwnd, L"BUTTON", L"Open Rewraithed Editor", BS_PUSHBUTTON | WS_TABSTOP, 124, 444, 176, 26, ID_EDITOR);
+    option_tip(hwnd, lbl, ID_EDITOR, 0,
+        L"Opens Rewraithed Editor, the level editor (built on Blender), to edit the game's areas and play them. "
+        L"It is a download of its own: unzip it into the game's folder.");
 
     /* --- right: game --- */
     control(hwnd, L"BUTTON", L"Game", BS_GROUPBOX, 324, 18, 316, 470, 0);
@@ -873,6 +880,40 @@ static const wchar_t *game_exe_name(void)
     return (settings.gameVersion == GAME_RETAIL) ? L"rewraithed.exe" : L"rewraithed-jly14.exe";
 }
 
+/* Level Editor: rewraithed-editor.exe next to the launcher starts it (and
+ * says so if the editor's folder isn't there) */
+static void open_editor(void)
+{
+    wchar_t exe[MAX_PATH];
+    wchar_t dir[MAX_PATH];
+    wchar_t *slash;
+    STARTUPINFOW si;
+    PROCESS_INFORMATION pi;
+
+    GetModuleFileNameW(NULL, dir, MAX_PATH);
+    slash = wcsrchr(dir, L'\\');
+
+    if (slash != NULL)
+    {
+        *slash = L'\0';
+    }
+
+    swprintf(exe, MAX_PATH, L"%s\\rewraithed-editor.exe", dir);
+    memset(&si, 0, sizeof(si));
+    si.cb = sizeof(si);
+
+    if (!CreateProcessW(exe, NULL, NULL, NULL, FALSE, 0, NULL, dir, &si, &pi))
+    {
+        MessageBoxW(main_window, L"Rewraithed Editor isn't installed. It is a download of its own: unzip it into the "
+            L"game's folder, so that rewraithed-editor.exe and its editor folder sit next to the launcher.",
+            L"Level Editor", MB_ICONINFORMATION);
+        return;
+    }
+
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+}
+
 /* the Parameters box names `flag` (as a whole word) */
 static int parameter_given(const char *flag)
 {
@@ -1278,6 +1319,9 @@ static LRESULT CALLBACK main_proc_options(HWND hwnd, UINT msg, WPARAM wp, LPARAM
                 area_earlier_item();
                 combo_set(ID_AREA, COUNT(launcher_areas) + 1);
             }
+            return 0;
+        case ID_EDITOR:
+            open_editor();
             return 0;
         case ID_PLAY:
             if (play())
