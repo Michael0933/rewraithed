@@ -646,7 +646,7 @@ static int convert_defiance(HWND owner)
     }
 
     {
-        HCURSOR old = SetCursor(LoadCursorW(NULL, (LPCWSTR)IDC_WAIT));
+        HCURSOR old = SetCursor(LoadCursor(NULL, IDC_WAIT));
         int ok = defiance_convert(folder, error, sizeof(error));
 
         SetCursor(old);
