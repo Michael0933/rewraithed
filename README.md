@@ -20,7 +20,7 @@ The port currently works only with the **1999-07-14** build of the game, for whi
 - Python 3
 - Git
 
-*The port is currently available for Microsoft Windows only. Testers are required for a potential Linux version.
+*For Linux, see [below](#linux).
 
 ## Steps
 
@@ -43,3 +43,31 @@ cmake --build build --config Release
 ```
 
 You can set the config parameter above to Debug instead of Release to compile an unoptimized binary. The executables are written to the `build/<config>` path. SDL2 and OpenAL Soft are downloaded automatically during configuration.
+
+## Linux
+
+Install the requirements on Ubuntu or Debian:
+
+```
+sudo dpkg --add-architecture i386
+sudo apt update
+sudo apt install git cmake ninja-build pkg-config python3 g++-multilib qt6-base-dev libarchive-tools libcurl4t64 libcurl4t64:i386 libpipewire-0.3-dev:i386 libpulse-dev libpulse0:i386 libgl-dev:i386 libx11-dev:i386 libxext-dev:i386 libxrandr-dev:i386 libxcursor-dev:i386 libxi-dev:i386
+```
+
+Or on Arch Linux, with the multilib repository enabled:
+
+```
+sudo pacman -S --needed git cmake ninja pkgconf python gcc lib32-gcc-libs qt6-base libarchive curl lib32-curl lib32-pipewire lib32-libpulse lib32-libglvnd lib32-libx11 lib32-libxext lib32-libxrandr lib32-libxcursor lib32-libxi
+```
+
+Clone the repository as above, then configure a build:
+
+```
+cmake -S . -B build -G Ninja
+```
+
+Build:
+
+```
+cmake --build build
+```

@@ -517,7 +517,7 @@ static int make_folders(const char *path)
 
 static unsigned long checksum(const unsigned char *data, long size)
 {
-    unsigned long sum = 0;
+    unsigned int sum = 0;
     long i;
 
     for (i = 0; i + 4 <= size; i += 4)

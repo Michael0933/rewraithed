@@ -1,5 +1,10 @@
 cmake_minimum_required(VERSION 3.24)
 
+cmake_host_system_information(RESULT _os QUERY OS_NAME)
+if(_os STREQUAL "Linux" AND NOT CMAKE_TOOLCHAIN_FILE)
+    set(CMAKE_TOOLCHAIN_FILE "${CMAKE_CURRENT_LIST_DIR}/cmake/Linux-i686.cmake")
+endif()
+
 project(rewraithed LANGUAGES C CXX)
 
 # Shown by the launcher; bump with each release (v0.99x is Beta 24).
@@ -33,6 +38,9 @@ if(MSVC)
     string(REPLACE "/RTC1" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
 endif()
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    include(cmake/Linux.cmake)
+endif()
 include(cmake/Dependencies.cmake)
 include(cmake/Hasm.cmake)
 include(cmake/Rcheevos.cmake)
@@ -49,3 +57,6 @@ include(cmake/Game.cmake)
 
 include(cmake/PsyCross.cmake)
 include(cmake/Launcher.cmake)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    linux_targets()
+endif()

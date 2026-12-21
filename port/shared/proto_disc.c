@@ -93,7 +93,7 @@ static long hash_path(const char *path, int skipSlash)
         length++;
     }
 
-    return (long)(((unsigned long)length << 27) | ((unsigned long)total << 15) | ((unsigned long)xorValue << 3) | (unsigned long)ext);
+    return (int)(((unsigned long)length << 27) | ((unsigned long)total << 15) | ((unsigned long)xorValue << 3) | (unsigned long)ext);
 }
 
 long proto_hash_name(const char *path)
@@ -165,7 +165,7 @@ static int cd_read(CdImage *cd, long lba, long offset, long length, unsigned cha
 
 static long le32(const unsigned char *p)
 {
-    return (long)((unsigned long)p[0] | ((unsigned long)p[1] << 8) | ((unsigned long)p[2] << 16) | ((unsigned long)p[3] << 24));
+    return (int)((unsigned long)p[0] | ((unsigned long)p[1] << 8) | ((unsigned long)p[2] << 16) | ((unsigned long)p[3] << 24));
 }
 
 /* BIGFILE.DAT in the root directory */

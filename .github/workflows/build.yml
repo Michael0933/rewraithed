@@ -1,0 +1,107 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  windows:
+    name: Windows / ${{ matrix.config }}
+    runs-on: windows-2022
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [Debug, Release]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Configure Win32
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A Win32
+      - name: Build
+        run: cmake --build build --config ${{ matrix.config }} --parallel 4
+      - name: Verify executables
+        run: |
+          foreach ($exe in 'rewraithed.exe', 'rewraithed-jly14.exe', 'rewraithed-launcher.exe') {
+            $output = Get-Item -LiteralPath "build/${{ matrix.config }}/$exe"
+            if ($output -isnot [System.IO.FileInfo] -or $output.Length -le 0) {
+              throw "Expected a nonempty executable: $($output.FullName)"
+            }
+          }
+
+  linux:
+    name: Linux / ${{ matrix.config }}
+    # Release on the oldest supported system: the AppImage runs there and on newer ones
+    runs-on: ${{ matrix.config == 'Release' && 'ubuntu-24.04' || 'ubuntu-26.04' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [Debug, Release]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Install dependencies
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y ninja-build pkg-config g++-multilib qt6-base-dev libarchive-tools \
+            libcurl4t64 libcurl4t64:i386 libpipewire-0.3-dev:i386 libpulse-dev libpulse0:i386 libgl-dev:i386 \
+            libx11-dev:i386 libxext-dev:i386 libxrandr-dev:i386 libxcursor-dev:i386 libxi-dev:i386
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.config }} -DBUILD_TESTING=ON
+      - name: Build
+        run: cmake --build build --parallel 4
+      - name: Verify executables
+        shell: bash
+        run: |
+          for exe in build/rewraithed build/rewraithed-jly14; do
+            file -b "$exe" | grep -E '^ELF 32-bit.*executable, Intel (80386|i386)'
+          done
+          file -b build/rewraithed-launcher | grep -E '^ELF 64-bit.*executable, x86-64'
+          build/rewraithed-launcher --version
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --no-tests=error
+      - name: Package
+        if: matrix.config == 'Release'
+        run: |
+          tools/make_release.sh --no-build
+          APPIMAGE_EXTRACT_AND_RUN=1 build/release-v*/rewraithedv*_linux/Rewraithed --version
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.config == 'Release'
+        with:
+          path: build/release-v*/*.tar.gz
+          archive: false
+          retention-days: 7
+
+  release:
+    name: Attach to the release
+    if: github.event_name == 'release'
+    needs: linux
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          merge-multiple: true
+      - run: gh release upload "$TAG" ./*_linux.tar.gz --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}

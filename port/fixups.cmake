@@ -1293,3 +1293,7 @@ game_fixup(Game/FX.c
 game_fixup(Game/LIGHT3D.c
     FIND    "    if (li != NULL)\n    {\n        dist = li->radius - dist;"
     REPLACE "    {\n        extern LightInstance *port_qol_nearest_light(Instance *instance, LightInstance *light, long *distance);\n\n        li = port_qol_nearest_light(instance, li, &dist);\n    }\n\n    if (li != NULL)\n    {\n        dist = li->radius - dist;")
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    include("${PORT_DIR}/linux/fixups.cmake")
+endif()

@@ -814,7 +814,7 @@ static void link_neighbours(Group *g)
 
 static unsigned long hash_pixels(const uint16_t *pix, int n, int tw, int th)
 {
-    unsigned long h = 2166136261u ^ (unsigned long)(tw * 977 + th);
+    uint32_t h = 2166136261u ^ (unsigned long)(tw * 977 + th);
     int i;
 
     for (i = 0; i < n; i++)
