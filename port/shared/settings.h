@@ -56,6 +56,9 @@ typedef struct
     int underChargers;      /* QoLs: the modded under1 with health and energy rechargers */
     int fireReaverLight;    /* QoLs: dynamic lighting for every Reaver */
     int abbeyJumps;         /* QoLs: the Drowned Abbey gate opens with the window */
+    int damageTaken;        /* Difficulty: % of the damage Raziel takes (difficulty.c) */
+    int enemyHealth;        /* Difficulty: % of the enemies' health (they take 100/% of the damage) */
+    int healthDrain;        /* Difficulty: % of the Material Realm's health drain; 0 none */
     int focusWindow;        /* fullscreen: the game holds the focus and the sound device */
     int filtering;          /* textures: 0 off, 1 bilinear */
     int pgxp;               /* PGXP: sub-pixel vertex precision */
@@ -126,6 +129,12 @@ extern PortSettings port_settings;
 void port_settings_defaults(PortSettings *s);
 
 /* both return 0 on failure (missing file: defaults are kept) */
+/* Difficulty: the percentages offered for damageTaken, enemyHealth and
+ * healthDrain (which also offers 0, no drain) */
+#define DIFFICULTY_CHOICES 5
+extern const int port_difficulty_percent[DIFFICULTY_CHOICES];
+int port_difficulty_valid(int percent, int allowZero);
+
 int port_settings_load(PortSettings *s, const char *path);
 int port_settings_save(const PortSettings *s, const char *path);
 

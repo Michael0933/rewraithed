@@ -1043,6 +1043,11 @@ static int play(void)
             wcscat(list, L"\n\u2022 Parameters are given");
         }
 
+        if ((settings.damageTaken < 100) || (settings.enemyHealth < 100) || (settings.healthDrain < 100))
+        {
+            wcscat(list, L"\n\u2022 a Difficulty setting is below 100%");
+        }
+
 #ifndef NDEBUG
         /* a Release build has no debug menu, whatever the settings say */
         if (settings.debugMenu)

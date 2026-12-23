@@ -103,6 +103,9 @@ void port_settings_defaults(PortSettings *s)
     s->underChargers = 1;
     s->noPuzzleRespawn = 1;
     s->fireReaverLight = 1;
+    s->damageTaken = 100;
+    s->enemyHealth = 100;
+    s->healthDrain = 100;
 
     for (i = 0; i < BIND_COUNT; i++)
     {
@@ -161,6 +164,28 @@ static char *trim(char *s)
     }
 
     return s;
+}
+
+const int port_difficulty_percent[DIFFICULTY_CHOICES] = { 50, 75, 100, 150, 200 };
+
+int port_difficulty_valid(int percent, int allowZero)
+{
+    int i;
+
+    if ((percent == 0) && allowZero)
+    {
+        return 1;
+    }
+
+    for (i = 0; i < DIFFICULTY_CHOICES; i++)
+    {
+        if (port_difficulty_percent[i] == percent)
+        {
+            return 1;
+        }
+    }
+
+    return 0;
 }
 
 static int yes(const char *v)
@@ -343,6 +368,9 @@ int port_settings_load(PortSettings *s, const char *path)
         else if (_stricmp(key, "NoPuzzleRespawn") == 0) s->noPuzzleRespawn = yes(value);
         else if (_stricmp(key, "UnderworldChargers") == 0) s->underChargers = yes(value);
         else if (_stricmp(key, "ForgivingAbbeyJumps") == 0) s->abbeyJumps = yes(value);
+        else if (_stricmp(key, "DamageTaken") == 0)     s->damageTaken = atoi(value);
+        else if (_stricmp(key, "EnemyHealth") == 0)     s->enemyHealth = atoi(value);
+        else if (_stricmp(key, "HealthDrain") == 0)     s->healthDrain = atoi(value);
         else if (_stricmp(key, "FocusGameWindow") == 0) s->focusWindow = yes(value);
         else if (_stricmp(key, "Filtering") == 0)       s->filtering = _stricmp(value, "Off") != 0;
         else if (_stricmp(key, "PGXP") == 0)            s->pgxp = yes(value);
@@ -393,6 +421,22 @@ int port_settings_load(PortSettings *s, const char *path)
         s->fpsLimit = 30;
     }
 
+    /* Difficulty: only the launcher's choices (port_difficulty_percent) */
+    if (!port_difficulty_valid(s->damageTaken, 0))
+    {
+        s->damageTaken = 100;
+    }
+
+    if (!port_difficulty_valid(s->enemyHealth, 0))
+    {
+        s->enemyHealth = 100;
+    }
+
+    if (!port_difficulty_valid(s->healthDrain, 1))
+    {
+        s->healthDrain = 100;
+    }
+
     return 1;
 }
 
@@ -426,6 +470,9 @@ int port_settings_save(const PortSettings *s, const char *path)
     fprintf(f, "DisableLetterboxing=%s\n", s->noLetterbox ? "Yes" : "No");
     fprintf(f, "UnderworldChargers=%s\n", s->underChargers ? "Yes" : "No");
     fprintf(f, "ForgivingAbbeyJumps=%s\n", s->abbeyJumps ? "Yes" : "No");
+    fprintf(f, "DamageTaken=%d\n", s->damageTaken);
+    fprintf(f, "EnemyHealth=%d\n", s->enemyHealth);
+    fprintf(f, "HealthDrain=%d\n", s->healthDrain);
     fprintf(f, "FocusGameWindow=%s\n", s->focusWindow ? "Yes" : "No");
     fprintf(f, "FireReaverLight=%s\n", s->fireReaverLight ? "Yes" : "No");
     fprintf(f, "NoPuzzleRespawn=%s\n", s->noPuzzleRespawn ? "Yes" : "No");

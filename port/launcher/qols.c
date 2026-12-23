@@ -1,8 +1,10 @@
 /*
  * QoLs window: Yes/No options that change the game's own behaviour for
- * convenience. Each one is read by the game (port/src/qol.c).
+ * convenience. Each one is read by the game (port/src/qol.c). Below them, the
+ * Difficulty group: three percentages, read by port/src/difficulty.c.
  */
 #include <string.h>
+#include <wchar.h>
 
 #include "qols.h"
 
@@ -16,7 +18,12 @@
 #define QOLS_ROWS       (3 + QOLS_SHOW_ABBEY)
 #define QOLS_ROW_HEIGHT 32
 
-enum { ID_CHARGERS_YES = 500, ID_CHARGERS_NO, ID_NOREGEN_YES, ID_NOREGEN_NO, ID_ABBEY_YES, ID_ABBEY_NO, ID_FIRELIGHT_YES, ID_FIRELIGHT_NO, ID_OK = 560, ID_CANCEL };
+/* the Difficulty group below, and how much it adds to the window */
+#define DIFF_ROWS       3
+#define DIFF_TOP        (8 + 124 - (3 - QOLS_ROWS) * QOLS_ROW_HEIGHT + 8)
+#define DIFF_EXTRA      (28 + DIFF_ROWS * QOLS_ROW_HEIGHT + 8)
+
+enum { ID_CHARGERS_YES = 500, ID_CHARGERS_NO, ID_NOREGEN_YES, ID_NOREGEN_NO, ID_ABBEY_YES, ID_ABBEY_NO, ID_FIRELIGHT_YES, ID_FIRELIGHT_NO, ID_DAMAGE = 540, ID_ENEMY, ID_DRAIN, ID_OK = 560, ID_CANCEL };
 
 typedef struct
 {
@@ -29,6 +36,7 @@ typedef struct
     HWND noRegenNo;
     HWND fireLightYes;
     HWND fireLightNo;
+    HWND difficulty[DIFF_ROWS];     /* damage taken, enemy health, health drain */
     int done;               /* 1 OK, -1 cancel */
 } QolsState;
 
@@ -133,7 +141,7 @@ int qols_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     r.left = 0;
     r.top = 0;
     r.right = S(464);
-    r.bottom = S(184 - (3 - QOLS_ROWS) * QOLS_ROW_HEIGHT);
+    r.bottom = S(184 - (3 - QOLS_ROWS) * QOLS_ROW_HEIGHT + DIFF_EXTRA);
     AdjustWindowRect(&r, WS_CAPTION | WS_SYSMENU, FALSE);
 
     {
@@ -224,11 +232,87 @@ int qols_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
         }
     }
 
+    c = CHILD(L"BUTTON", L"Difficulty", BS_GROUPBOX, 12, DIFF_TOP, 440, 28 + DIFF_ROWS * QOLS_ROW_HEIGHT, 0);
+    FONT(c);
+
+    {
+        static const struct
+        {
+            const wchar_t *label;
+            const wchar_t *tip;
+            int id;
+            int canBeOff;
+        } rows[DIFF_ROWS] = {
+            { L"Damage taken",
+              L"How much health Raziel loses to enemies' blows and to water, sunlight and fire, in both realms. "
+              L"100% is the original game. Below 100% keeps achievements off.", ID_DAMAGE, 0 },
+            { L"Enemy health",
+              L"How many blows enemies take before they are stunned: at 200% twice as many. What kills outright "
+              L"(sunlight, water, impaling) still does. 100% is the original game. Below 100% keeps achievements off.", ID_ENEMY, 0 },
+            { L"Health drain in the Material Realm",
+              L"How fast Raziel's health slowly drains while he is in the Material Realm. Off: it does not drain. "
+              L"100% is the original game. Below 100% keeps achievements off.", ID_DRAIN, 1 },
+        };
+        const int values[DIFF_ROWS] = { state.work.damageTaken, state.work.enemyHealth, state.work.healthDrain };
+        int row;
+
+        for (row = 0; row < DIFF_ROWS; row++)
+        {
+            int y = DIFF_TOP + 20 + row * QOLS_ROW_HEIGHT;
+            HWND targets[2];
+            TOOLINFOW ti;
+            int i, sel = 0, n = 0;
+
+            targets[0] = CHILD(L"STATIC", rows[row].label, SS_CENTERIMAGE | SS_NOTIFY, 24, y, 300, 24, 0);
+            targets[1] = CHILD(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 328, y, 116, 200, rows[row].id);
+            state.difficulty[row] = targets[1];
+
+            if (rows[row].canBeOff)
+            {
+                SendMessageW(targets[1], CB_ADDSTRING, 0, (LPARAM)L"Off");
+                n++;
+            }
+
+            for (i = 0; i < DIFFICULTY_CHOICES; i++, n++)
+            {
+                wchar_t text[32];
+
+                swprintf(text, 32, (port_difficulty_percent[i] == 100) ? L"%d%% (original)" : L"%d%%", port_difficulty_percent[i]);
+                SendMessageW(targets[1], CB_ADDSTRING, 0, (LPARAM)text);
+
+                if (port_difficulty_percent[i] == values[row])
+                {
+                    sel = n;
+                }
+            }
+
+            if (rows[row].canBeOff && (values[row] == 0))
+            {
+                sel = 0;
+            }
+
+            SendMessageW(targets[1], CB_SETCURSEL, sel, 0);
+
+            for (i = 0; i < 2; i++)
+            {
+                FONT(targets[i]);
+
+                memset(&ti, 0, sizeof(ti));
+                ti.cbSize = sizeof(ti);
+                ti.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+                ti.hwnd = hwnd;
+                ti.uId = (UINT_PTR)targets[i];
+                ti.lpszText = (wchar_t *)rows[row].tip;
+                SendMessageW(tip, TTM_ADDTOOLW, 0, (LPARAM)&ti);
+            }
+        }
+    }
+
     show_all();
 
-    c = CHILD(L"BUTTON", L"OK", WS_TABSTOP | BS_DEFPUSHBUTTON, 276, 142 - (3 - QOLS_ROWS) * QOLS_ROW_HEIGHT, 84, 30, ID_OK);
+    c = CHILD(L"BUTTON", L"OK", WS_TABSTOP | BS_DEFPUSHBUTTON, 276, 142 - (3 - QOLS_ROWS) * QOLS_ROW_HEIGHT + DIFF_EXTRA, 84, 30, ID_OK);
     FONT(c);
-    c = CHILD(L"BUTTON", L"Cancel", WS_TABSTOP | BS_PUSHBUTTON, 368, 142 - (3 - QOLS_ROWS) * QOLS_ROW_HEIGHT, 84, 30, ID_CANCEL);
+    c = CHILD(L"BUTTON", L"Cancel", WS_TABSTOP | BS_PUSHBUTTON, 368, 142 - (3 - QOLS_ROWS) * QOLS_ROW_HEIGHT + DIFF_EXTRA, 84, 30, ID_CANCEL);
     FONT(c);
 
 #undef FONT
@@ -261,6 +345,27 @@ int qols_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
         }
     }
 
+    if (state.done == 1)
+    {
+        /* the Difficulty choices, read before the window goes */
+        int *fields[DIFF_ROWS] = { &state.work.damageTaken, &state.work.enemyHealth, &state.work.healthDrain };
+        int row;
+
+        for (row = 0; row < DIFF_ROWS; row++)
+        {
+            int sel = (int)SendMessageW(state.difficulty[row], CB_GETCURSEL, 0, 0);
+
+            if (row == 2)
+            {
+                *fields[row] = (sel <= 0) ? 0 : port_difficulty_percent[(sel - 1) % DIFFICULTY_CHOICES];
+            }
+            else if (sel >= 0)
+            {
+                *fields[row] = port_difficulty_percent[sel % DIFFICULTY_CHOICES];
+            }
+        }
+    }
+
     EnableWindow(owner, TRUE);
     DestroyWindow(hwnd);
     SetForegroundWindow(owner);
@@ -271,6 +376,9 @@ int qols_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
         s->noPuzzleRespawn = state.work.noPuzzleRespawn;
         s->underChargers = state.work.underChargers;
         s->abbeyJumps = state.work.abbeyJumps;
+        s->damageTaken = state.work.damageTaken;
+        s->enemyHealth = state.work.enemyHealth;
+        s->healthDrain = state.work.healthDrain;
         return 1;
     }
 

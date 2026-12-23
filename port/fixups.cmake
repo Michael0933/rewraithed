@@ -1538,6 +1538,23 @@ game_fixup(Game/REAVER.c
     FIND    "                pData->birthInstance->collideFunc = CollideReaverProjectile;\n"
     REPLACE "                pData->birthInstance->collideFunc = CollideReaverProjectile;\n\n                if (reaverData->CurrentReaver == 9)\n                {\n                    reaverData->CurrentReaver = 2;\n                }\n")
 
+# Difficulty (port/src/difficulty.c): the damage Raziel takes, from hits
+# (LoseHealth) and drains (DrainHealth), in either realm...
+game_fixup(Game/RAZIEL/HEALTH.c
+    FIND    "void LoseHealth(int amount)\n{\n"
+    REPLACE "void LoseHealth(int amount)\n{\n    {\n        extern int port_difficulty_damage(int amount);\n\n        amount = port_difficulty_damage(amount);\n    }\n\n")
+game_fixup(Game/RAZIEL/HEALTH.c
+    FIND    "void DrainHealth(int amount)\n{\n"
+    REPLACE "void DrainHealth(int amount)\n{\n    {\n        extern int port_difficulty_damage(int amount);\n\n        amount = port_difficulty_damage(amount);\n    }\n\n")
+# ...the Material Realm's slow drain (ProcessHealth)...
+game_fixup(Game/RAZIEL/HEALTH.c
+    FIND    "                Raziel.HitPoints += (int)(PlayerData->healthMaterialRate * gameTrackerX.timeMult) / 4096;\n"
+    REPLACE "                {\n                    extern int port_difficulty_drain(int change);\n\n                    Raziel.HitPoints += port_difficulty_drain((int)(PlayerData->healthMaterialRate * gameTrackerX.timeMult) / 4096);\n                }\n")
+# ...and the damage enemies take (MON_TakeDamage).
+game_fixup(Game/MONSTER/MONLIB.c
+    FIND    "                mv->hitPoints -= damage;\n"
+    REPLACE "                {\n                    extern int port_difficulty_enemy_damage(int damage);\n\n                    damage = port_difficulty_enemy_damage(damage);\n                }\n\n                mv->hitPoints -= damage;\n")
+
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     include("${PORT_DIR}/linux/fixups.cmake")
 endif()

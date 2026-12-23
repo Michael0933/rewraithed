@@ -7,9 +7,10 @@
  * Off, for the whole session, in the July 14 prototype, with Earlier Areas or
  * Lost Levels loaded, when starting in an area of the launcher's Area list,
  * with any command-line option or launcher Parameter at all (-uncut, -area,
- * ...), with the debug menu unlocked, and from the moment a pause-menu cheat
- * code is entered: each changes what the set watches (units, abilities,
- * scripts) or hands out what it rewards. The launcher warns of these on Play.
+ * ...), with a Difficulty setting below 100%, with the debug menu unlocked,
+ * and from the moment a pause-menu cheat code is entered: each changes what
+ * the set watches (units, abilities, scripts) or hands out what it rewards,
+ * or makes it easier to earn. The launcher warns of these on Play.
  *
  * The memory: RetroAchievements reads the PlayStation's 2 MB of RAM as
  * $000000-$1FFFFF, and the scratchpad as $200000-$2003FF. The set reads
@@ -178,6 +179,15 @@ static const char *ra_off_reason(void)
     if (port_option_count() > 0)
     {
         return "command-line options";
+    }
+
+    {
+        extern int port_difficulty_easier(void);    /* difficulty.c */
+
+        if (port_difficulty_easier())
+        {
+            return "an easier difficulty";
+        }
     }
 
     /* Debug builds only: a Release build has no debug menu, whatever the

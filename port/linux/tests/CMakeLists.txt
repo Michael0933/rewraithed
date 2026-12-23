@@ -109,6 +109,10 @@ if(TARGET rewraithed-jly14)
         target_link_libraries(test_daylight_${variant} PRIVATE rewraithed_hasm)
         game_regression(warp_gates_${variant} ${game_target}
             "${PORT_DIR}/tests/warpgates/warp_gates.c" "warpgate_hooks;STREAM")
+        game_regression(difficulty_${variant} ${game_target}
+            "${PORT_DIR}/tests/difficulty/difficulty.c" "difficulty;MONLIB")
+        # MONLIB.c names functions of other modules, which the test does not call
+        target_link_options(test_difficulty_${variant} PRIVATE -Wl,--unresolved-symbols=ignore-all)
         game_regression(cutscene_skip_${variant} ${game_target}
             "${PORT_DIR}/tests/cutscene_skip/cutscene_skip.c" "cutscene_hooks")
         game_regression(debug_menu_${variant} ${game_target}
