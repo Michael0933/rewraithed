@@ -13,10 +13,10 @@
 #define QOLS_SHOW_ABBEY 0
 
 /* the dialog's rows of options, and the height of each */
-#define QOLS_ROWS       (3 + QOLS_SHOW_ABBEY)
+#define QOLS_ROWS       (4 + QOLS_SHOW_ABBEY)
 #define QOLS_ROW_HEIGHT 32
 
-enum { ID_CHARGERS_YES = 500, ID_CHARGERS_NO, ID_NOREGEN_YES, ID_NOREGEN_NO, ID_ABBEY_YES, ID_ABBEY_NO, ID_FIRELIGHT_YES, ID_FIRELIGHT_NO, ID_OK = 560, ID_CANCEL };
+enum { ID_CHARGERS_YES = 500, ID_CHARGERS_NO, ID_NOREGEN_YES, ID_NOREGEN_NO, ID_ABBEY_YES, ID_ABBEY_NO, ID_FIRELIGHT_YES, ID_FIRELIGHT_NO, ID_TRACKER_YES, ID_TRACKER_NO, ID_OK = 560, ID_CANCEL };
 
 typedef struct
 {
@@ -29,6 +29,8 @@ typedef struct
     HWND noRegenNo;
     HWND fireLightYes;
     HWND fireLightNo;
+    HWND trackerYes;
+    HWND trackerNo;
     int done;               /* 1 OK, -1 cancel */
 } QolsState;
 
@@ -47,6 +49,8 @@ static void show_all(void)
     SendMessageW(qs->fireLightNo, BM_SETCHECK, qs->work.fireReaverLight ? BST_UNCHECKED : BST_CHECKED, 0);
     SendMessageW(qs->noRegenYes, BM_SETCHECK, qs->work.noPuzzleRespawn ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(qs->noRegenNo, BM_SETCHECK, qs->work.noPuzzleRespawn ? BST_UNCHECKED : BST_CHECKED, 0);
+    SendMessageW(qs->trackerYes, BM_SETCHECK, qs->work.collectibleTracker ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(qs->trackerNo, BM_SETCHECK, qs->work.collectibleTracker ? BST_UNCHECKED : BST_CHECKED, 0);
 }
 
 static LRESULT CALLBACK qols_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
@@ -75,6 +79,11 @@ static LRESULT CALLBACK qols_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         else if ((id == ID_FIRELIGHT_YES) || (id == ID_FIRELIGHT_NO))
         {
             qs->work.fireReaverLight = (id == ID_FIRELIGHT_YES);
+            show_all();
+        }
+        else if ((id == ID_TRACKER_YES) || (id == ID_TRACKER_NO))
+        {
+            qs->work.collectibleTracker = (id == ID_TRACKER_YES);
             show_all();
         }
         else if (id == ID_OK)
@@ -174,6 +183,10 @@ int qols_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
               L"The Zephonim of the block puzzle rooms stay dead once killed.", ID_NOREGEN_YES },
             { L"Enable Reaver dynamic lighting",
               L"The Reaver, its projectiles and their impacts light up the surroundings in the Reaver's colour.", ID_FIRELIGHT_YES },
+            { L"Show found collectibles",
+              L"The pause screen shows how many of the 15 health upgrades, 5 energy upgrades and 6 glyphs "
+              L"have been found, and the upgrades of the region Raziel is in. Finding one shows a note "
+              L"in the corner. US release only.", ID_TRACKER_YES },
         };
         int row;
 
@@ -215,6 +228,11 @@ int qols_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
             {
                 state.fireLightYes = targets[1];
                 state.fireLightNo = targets[2];
+            }
+            else if (rows[row].yesId == ID_TRACKER_YES)
+            {
+                state.trackerYes = targets[1];
+                state.trackerNo = targets[2];
             }
             else
             {
@@ -268,6 +286,7 @@ int qols_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     if (state.done == 1)
     {
         s->fireReaverLight = state.work.fireReaverLight;
+        s->collectibleTracker = state.work.collectibleTracker;
         s->noPuzzleRespawn = state.work.noPuzzleRespawn;
         s->underChargers = state.work.underChargers;
         s->abbeyJumps = state.work.abbeyJumps;

@@ -966,6 +966,20 @@ static void fire_forge_add(void *ctx, const char *path, const unsigned char *dat
     add_mod_data(path, data, size, "-uncut's Fire Forge");
 }
 
+/* what -uncut built: the collectible tracker counts what is reached */
+static int uncut_fire_forge_built;
+static int uncut_huba16_built;
+
+int port_uncut_fire_forge_built(void)
+{
+    return uncut_fire_forge_built;
+}
+
+int port_uncut_huba16_built(void)
+{
+    return uncut_huba16_built;
+}
+
 static void add_uncut_fire_forge(void)
 {
     const char *earlier = port_arg("-earlierareas");
@@ -986,6 +1000,8 @@ static void add_uncut_fire_forge(void)
         printf("[rewraithed] -uncut: no Fire Forge: %s\n", report);
         return;
     }
+
+    uncut_fire_forge_built = 1;
 
     if (new_unit_count < MAX_NEW_UNITS)
     {
@@ -1080,6 +1096,8 @@ static void add_uncut_huba16(void)
         printf("[rewraithed] -uncut: no health upgrade in huba16: %s\n", report);
         return;
     }
+
+    uncut_huba16_built = 1;
 
     printf("[rewraithed] -uncut: huba16's %s\n", report);
 }

@@ -109,6 +109,11 @@ if(TARGET rewraithed-jly14)
         target_link_libraries(test_daylight_${variant} PRIVATE rewraithed_hasm)
         game_regression(warp_gates_${variant} ${game_target}
             "${PORT_DIR}/tests/warpgates/warp_gates.c" "warpgate_hooks;STREAM")
+        if(variant STREQUAL "retail")   # the tracker counts the US release's units only
+            game_regression(collectibles_${variant} ${game_target}
+                "${PORT_DIR}/tests/collectibles/collectibles.c" "collectibles")
+            target_include_directories(test_collectibles_${variant} PRIVATE "${PORT_DIR}/src")
+        endif()
         game_regression(cutscene_skip_${variant} ${game_target}
             "${PORT_DIR}/tests/cutscene_skip/cutscene_skip.c" "cutscene_hooks")
         game_regression(debug_menu_${variant} ${game_target}

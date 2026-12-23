@@ -4,7 +4,8 @@
  * F12) or Alt+Enter just changed. It shows for two seconds, added to the
  * game's text as that is drawn (FONT_Flush, fixup), so it is seen wherever
  * the game draws text: playing, its menus and the pause menu; not over
- * movies or loading screens.
+ * movies or loading screens. The collectible tracker's lines
+ * (collectibles.c) are added there too.
  */
 #include "common.h"
 #include "Game/FONT.h"
@@ -13,6 +14,8 @@
 #include <stdio.h>
 
 #include <SDL.h>
+
+#include "collectibles.h"
 
 #define OSD_SHOW_MS 2000
 
@@ -35,6 +38,8 @@ void port_osd_note(const char *fmt, ...)
 void port_osd_draw(void)
 {
     long color;
+
+    port_collectibles_draw();
 
     if ((osd_text[0] == '\0') || ((SDL_GetTicks() - osd_since) > OSD_SHOW_MS))
     {
