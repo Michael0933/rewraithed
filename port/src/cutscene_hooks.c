@@ -1,7 +1,8 @@
 /*
  * Skipping in-engine cutscenes: hold Cross for 1 second during one, or all
  * of them with -skipcutscene or the debug menu's "Skip All Puppet Shows"
- * (debugFlags2 0x800000, which nothing else reads any more).
+ * (debugFlags2 0x800000, which nothing else reads any more). Cross does not
+ * skip the scenes that carry Raziel through a shaft (flight_scene).
  * (Original definitions renamed to <name>_psx through port/overrides.txt.)
  *
  * The game has no way to skip an in-engine cutscene: a level's event script
@@ -69,6 +70,16 @@ static int in_cutscene(void)
            (gameTrackerX.gameMode != 6) && (gameTrackerX.levelDone == 0);
 }
 
+/* A scene that carries a gliding Raziel, up or down: the cathedral's shaft
+ * (cathy15), or the Smokestack's (lair33, and retreat6 where the way up
+ * ends). The player glides into it with Cross held. */
+static int flight_scene(void)
+{
+    long unit = gameTrackerX.playerInstance->currentStreamUnitID;
+
+    return (unit == -4784) || (unit == -4575) || (unit == -29623);
+}
+
 static int cross_held(void)
 {
     return !(CINE_Pad(0) & PAD_CROSS) || !(CINE_Pad(1) & PAD_CROSS);
@@ -79,7 +90,7 @@ static int held_to_skip(void)
 {
     Uint32 now = SDL_GetTicks();
 
-    if (!cross_held())
+    if (!cross_held() || flight_scene())
     {
         hold_since = 0;
         return 0;

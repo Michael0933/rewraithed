@@ -105,8 +105,13 @@ typedef struct
 
 /* The words of a script of the disc room's event `number`: malloc'd, or NULL.
  * The script is in the list at `field` (E_CONDITIONS or E_ACTIONS). The disc's
- * object that `part[k]` names becomes object `index[part[k].object]`. */
+ * object that `part[k]` names becomes object `index[part[k].object]`.
+ * There is room for some statements more. */
 short *disc_words(Drm *disc, int number, long field, int action, const Part *part, int parts, const int *index, int *n);
+
+/* `count` words in place of those from `from` to `to`: the new length, or -1
+ * if one of the two was not found */
+int replace_words(short *w, int n, int from, int to, const short *with, int count);
 
 /* the scene joins the event, with its condition (NULL for none): 1, or 0 if
  * it is not as expected */

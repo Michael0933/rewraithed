@@ -25,7 +25,7 @@ int uncut_sunlight_forge(UncutReadFile read, UncutAddFile add, void *ctx, char *
  * uncut_fire_forge */
 int uncut_huba16(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t reportSize);
 
-/* --- a level's memory image, for the files that change one (uncut_kain2.c) --- */
+/* --- a level's memory image, for the files that change one (uncut_kain2.c, uncut_link.c) --- */
 
 #define INTRO_SIZE      0x4C
 
@@ -55,6 +55,15 @@ void add_reloc(Drm *d, long off);
 /* `n` zero bytes at the end of the body, 4-byte aligned: their offset */
 long append(Drm *d, long n);
 
+/* `n` zero bytes at `at` (a multiple of 4). Pointers to `at` or after follow */
+void insert(Drm *d, long at, long n);
+
+/* the list of 2-byte entries at the pointer `field`, from `oldBytes` to `newBytes`: its new place */
+long move_to_end(Drm *d, long field, long oldBytes, long newBytes);
+
+/* a 16-byte name field */
+void set_name16(Drm *d, long off, const char *name);
+
 /* the intro list grown by `more` at the body's end: its new place */
 long grow_intros(Drm *d, int more);
 
@@ -63,5 +72,22 @@ long hash_unit(const char *name);
 
 /* `name` joins the object list */
 void add_object_name(Drm *d, const char *name);
+
+/* the game path of a unit's file */
+void area_path(const char *unit, const char *ext, char *out, size_t size);
+
+/* what a texture entry reads of the unit's texture block */
+typedef struct
+{
+    long off;               /* in the unit's body */
+    int x0, y0, x1, y1;     /* its texels in the block, inclusive */
+    int clutX, clutY, clutW;
+    int region;
+} Tex;
+
+void read_tex(const unsigned char *e, Tex *x);
+
+/* a rectangle of one block to a place of another */
+void copy_rect(unsigned short *to, int tx, int ty, const unsigned short *from, int fx, int fy, int w, int h);
 
 #endif

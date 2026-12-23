@@ -1213,6 +1213,25 @@ static void reduce(Region *r)
     r->pw = (r->tw + per_word(r->mode) - 1) / per_word(r->mode);
 }
 
+void lost_levels_sixteen_colours(unsigned short *pix, int w, int h, unsigned short colours[16])
+{
+    Region r = { 0 };
+
+    r.pix = pix;
+    r.tw = w;
+    r.th = h;
+    r.mode = 1;
+    region_colours(&r);
+
+    if (r.colourCount > 16)
+    {
+        reduce(&r);
+    }
+
+    memcpy(colours, r.colours, (size_t)r.colourCount * sizeof(*colours));
+    free(r.colours);
+}
+
 /* --- layout --- */
 
 static void row_masks(int x, int w, uint64_t masks[BLOCK_WORDS])

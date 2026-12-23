@@ -251,7 +251,7 @@ void add_reloc(Drm *d, long off)
 }
 
 /* `n` zero bytes at `at` (a multiple of 4); pointers to `at` or after follow */
-static void insert(Drm *d, long at, long n)
+void insert(Drm *d, long at, long n)
 {
     unsigned char *grown;
     long i;
@@ -329,7 +329,7 @@ long append(Drm *d, long n)
 /* a list of 2-byte entries (packed against what follows, so it can't grow
  * where it is) pointed to by the pointer at `field`, from `oldBytes` to
  * `newBytes`: moved to the end of the body; its new place */
-static long move_to_end(Drm *d, long field, long oldBytes, long newBytes)
+long move_to_end(Drm *d, long field, long oldBytes, long newBytes)
 {
     long from = ptr(d, field), at;
 
@@ -396,7 +396,7 @@ long hash_unit(const char *name)
     return (short)(hash + num);
 }
 
-static void area_path(const char *unit, const char *ext, char *out, size_t size)
+void area_path(const char *unit, const char *ext, char *out, size_t size)
 {
     snprintf(out, size, "\\kain2\\area\\%.*s\\bin\\%s.%s", (int)strcspn(unit, "0123456789"), unit, unit, ext);
 }
@@ -427,7 +427,7 @@ static long find_portal(Drm *d, const char *unit)
     return -1;
 }
 
-static void set_name16(Drm *d, long off, const char *name)
+void set_name16(Drm *d, long off, const char *name)
 {
     if ((off < 0) || (off + 16 > d->size))
     {
@@ -1153,14 +1153,6 @@ static int add_wall(Drm *d, int planeY, int x0, int x1, int z0, int z1, int *fac
 
 /* --- the shared texture block --- */
 
-typedef struct
-{
-    long off;               /* in the unit's body */
-    int x0, y0, x1, y1;     /* its texels in the block, inclusive */
-    int clutX, clutY, clutW;
-    int region;
-} Tex;
-
 static void mark(unsigned char *map, int x, int y, int w, int h)
 {
     int i, j;
@@ -1178,7 +1170,7 @@ static void mark(unsigned char *map, int x, int y, int w, int h)
 }
 
 /* a texture entry's texels and colour table, in the block (x - 512) */
-static void read_tex(const unsigned char *e, Tex *x)
+void read_tex(const unsigned char *e, Tex *x)
 {
     int clut = e[2] | (e[3] << 8), tpage = e[6] | (e[7] << 8);
     int mode = (tpage >> 7) & 3, per = (mode == 0) ? 4 : ((mode == 1) ? 2 : 1);
@@ -1291,7 +1283,7 @@ static int is_free(const unsigned char *taken, int x, int y, int w, int h)
     return 1;
 }
 
-static void copy_rect(unsigned short *to, int tx, int ty, const unsigned short *from, int fx, int fy, int w, int h)
+void copy_rect(unsigned short *to, int tx, int ty, const unsigned short *from, int fx, int fy, int w, int h)
 {
     int j;
 

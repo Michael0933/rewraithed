@@ -15,6 +15,7 @@
 #include "port/cd_drive.h"
 #include "uncut_forges.h"
 #include "uncut_kain2.h"
+#include "uncut_lair_retreat.h"
 #include "uncut_lost_music.h"
 #include "uncut_spirit_cast.h"
 #include "uncut_turel_scene.h"
@@ -763,6 +764,34 @@ static void add_uncut_lost_music(void)
     }
 }
 
+/* -uncut: the way from the Smokestack to Kain's Retreat (uncut_lair_retreat.c).
+ * Its rooms name their music, so this comes before add_uncut_lost_music. The
+ * scenes come from the disc's cathedral. */
+static unsigned char *lair_retreat_read(void *ctx, const char *path, long *size)
+{
+    unsigned char *data = lost_music_read(ctx, path, size);
+
+    return (data != NULL) ? data : read_july_file(LOAD_HashName((char *)path), size);
+}
+
+static void lair_retreat_add(void *ctx, const char *path, const unsigned char *data, long size)
+{
+    (void)ctx;
+    add_mod_data(path, data, size, "-uncut's way to the Retreat");
+}
+
+static void add_uncut_lair_retreat(void)
+{
+    char report[256];
+
+    if (port_has_flag("-uncut"))
+    {
+        printf("[rewraithed] -uncut: %s: %s\n",
+            uncut_lair_retreat(lair_retreat_read, lair_retreat_add, NULL, report, sizeof(report)) ?
+                "from the Smokestack to Kain's Retreat" : "no way from the Smokestack to Kain's Retreat", report);
+    }
+}
+
 static void add_earlier_areas(void)
 {
     const char *date = port_arg("-earlierareas");
@@ -790,6 +819,7 @@ static void add_earlier_areas(void)
         }
 
         lost_levels_folder(earlier_folder, sizeof(earlier_folder));
+        add_uncut_lair_retreat();
         add_uncut_lost_music();
         scan_lost_mods(earlier_folder, add_mod_file);
         port_scan_folder(earlier_folder, add_lost_file, NULL);
@@ -913,6 +943,7 @@ static void add_uncut_lost_units(void)
     }
 
     read_disc_directories();
+    add_uncut_lair_retreat();
     add_uncut_lost_music();
     scan_lost_mods(folder, add_lost_new_unit_file);
     port_scan_folder(folder, add_lost_new_unit_file, NULL);

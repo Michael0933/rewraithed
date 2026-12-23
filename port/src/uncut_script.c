@@ -8,7 +8,8 @@
  * SPLINE.c reads the paths (_SplineS2Pos). The sound code reads the .snf
  * files with their .smf files (AADSFX.c).
  *
- * Called from the builders of uncut_kain2.c and uncut_turel_scene.c.
+ * Called from the level builders (uncut_kain2.c, uncut_turel_scene.c and
+ * uncut_lair_retreat.c).
  */
 #include <stdlib.h>
 #include <string.h>
@@ -344,6 +345,7 @@ long find_intro(Drm *d, const char *name, int num)
 /* --- scenes from the disc --- */
 
 #define MAX_OBJECTS     64
+#define MORE_WORDS      64      /* room for the statements that join a scene */
 
 /* the words of a script of the disc room's event, with the objects here */
 short *disc_words(Drm *disc, int number, long field, int action, const Part *part, int parts, const int *index, int *n)
@@ -375,7 +377,7 @@ short *disc_words(Drm *disc, int number, long field, int action, const Part *par
         }
     }
 
-    out = objects_fit(w, *n, count) ? (short *)malloc((size_t)*n * sizeof(*out)) : NULL;
+    out = objects_fit(w, *n, count) ? (short *)malloc((size_t)(*n + MORE_WORDS) * sizeof(*out)) : NULL;
 
     if (out != NULL)
     {
@@ -385,6 +387,21 @@ short *disc_words(Drm *disc, int number, long field, int action, const Part *par
     free(w);
 
     return out;
+}
+
+/* `count` words in place of those from `from` to `to`: the new length, or -1
+ * if one of the two was not found */
+int replace_words(short *w, int n, int from, int to, const short *with, int count)
+{
+    if ((from < 0) || (to < from))
+    {
+        return -1;
+    }
+
+    memmove(w + from + count, w + to, (size_t)(n - to) * sizeof(*w));
+    memcpy(w + from, with, (size_t)count * sizeof(*w));
+
+    return n - (to - from) + count;
 }
 
 /* the scene joins the event: 1, or 0 if it is not as expected */

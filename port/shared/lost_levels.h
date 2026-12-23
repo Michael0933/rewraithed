@@ -66,4 +66,7 @@ int lost_levels_check_remaster(const char *folder, char *out, size_t size);
 typedef void (*LostLevelsProgress)(void *ctx, const char *text);
 int lost_levels_extract(const char *remaster, LostLevelsProgress progress, void *ctx, char *report, size_t reportSize);
 
+/* `pix` with at most 16 colours, as the conversion does it, and the colours */
+void lost_levels_sixteen_colours(unsigned short *pix, int w, int h, unsigned short colours[16]);
+
 #endif

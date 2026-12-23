@@ -44,6 +44,7 @@ if(TARGET rewraithed-jly14)
     set_source_files_properties(
         "${LINUX_DIR}/src/psx_rng.c"
         "${LINUX_DIR}/src/startup.c"
+        "${PORT_DIR}/shared/lost_levels.c"
         PROPERTIES COMPILE_DEFINITIONS "PORT_NATIVE;_GNU_SOURCE"
     )
     set_source_files_properties(native/rng_contract_host.c PROPERTIES COMPILE_DEFINITIONS PORT_NATIVE)   # libc's rand
@@ -89,6 +90,12 @@ if(TARGET rewraithed-jly14)
             -Wl,--wrap=G2EmulationInstanceQueryPassedFrame -Wl,--wrap=G2EmulationInstanceSetAnimation
             -Wl,--wrap=G2EmulationInstanceSetMode)
         target_link_libraries(test_turel_bolt_${variant} PRIVATE rewraithed_hasm)
+        game_regression(lair_retreat_${variant} ${game_target}
+            "${PORT_DIR}/tests/lair_retreat/lair_retreat.c"
+            "uncut_lair_retreat;uncut_link;uncut_script;uncut_forges;lost_levels;COLLIDE;EVENT;LOAD3D;RESOLVE;SIGNAL;SPLINE")
+        target_include_directories(test_lair_retreat_${variant} PRIVATE "${PORT_DIR}/src")
+        # the modules name functions of others, which the test does not call
+        target_link_options(test_lair_retreat_${variant} PRIVATE -Wl,--unresolved-symbols=ignore-all)
         game_regression(lost_music_${variant} ${game_target}
             "${PORT_DIR}/tests/lost_music/lost_music.c" "uncut_lost_music;uncut_forges;LOAD3D;RESOLVE;SOUND")
         target_include_directories(test_lost_music_${variant} PRIVATE "${PORT_DIR}/src")
@@ -102,6 +109,8 @@ if(TARGET rewraithed-jly14)
         target_link_libraries(test_daylight_${variant} PRIVATE rewraithed_hasm)
         game_regression(warp_gates_${variant} ${game_target}
             "${PORT_DIR}/tests/warpgates/warp_gates.c" "warpgate_hooks;STREAM")
+        game_regression(cutscene_skip_${variant} ${game_target}
+            "${PORT_DIR}/tests/cutscene_skip/cutscene_skip.c" "cutscene_hooks")
         game_regression(debug_menu_${variant} ${game_target}
             "${PORT_DIR}/tests/debug_menu/debug_menu.c" "DEBUG")
         # the menus name functions of other modules, which the test does not call
