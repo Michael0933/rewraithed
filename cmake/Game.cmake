@@ -585,7 +585,16 @@ if(MSVC)
         /wd4333  # (unsigned char)x >> 8: always 0, as in the original
     )
 else()
-    target_compile_options(${GAME_TARGET} PRIVATE -include "${PORT_DIR}/include/port/prefix.h")
+    target_compile_options(${GAME_TARGET} PRIVATE -include "${PORT_DIR}/include/port/prefix.h"
+        -Wno-format-truncation  # a path that is cut to its buffer names no file
+        -Wno-overflow           # termPrim() puts 0xFFFFFFFF into 24 bits
+        -Wno-unused-result      # fread() without a check
+    )
+    # Only for soul-re's files, as above.
+    set_property(SOURCE ${GAME_SRCS} ${OVERLAY_SRCS} APPEND PROPERTY COMPILE_OPTIONS
+        -Wno-implicit-function-declaration  # calls without a prototype, as in the original
+        -Wno-format  # %d for a long, and names that fit their buffer
+    )
 endif()
 
 target_link_libraries(${GAME_TARGET} PRIVATE rewraithed_libgte psycross rcheevos SDL2::SDL2-static mfplat mfuuid ole32 winhttp)

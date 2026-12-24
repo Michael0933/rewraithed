@@ -1,5 +1,9 @@
 # The Linux side of the build: settings the common files read, then (linux_targets, once
 # the games exist) port/linux in place of the Windows libraries.
+# The launcher's build has no install folder (cmake 4.5 and later warn).
+if(POLICY CMP0225)
+    cmake_policy(SET CMP0225 NEW)
+endif()
 option(BUILD_TESTING "Build the Linux regression tests" OFF)
 if(BUILD_TESTING)
     enable_testing()

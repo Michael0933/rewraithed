@@ -6,7 +6,7 @@ add_test(NAME memory COMMAND ${PORT_TEST_RUNNER} $<TARGET_FILE:test_memory>)
 
 add_executable(test_proto_disc native/proto_disc.c "${PORT_DIR}/shared/proto_disc.c" "${PORT_DIR}/shared/proto_areas.c"
     "${PORT_DIR}/shared/proto_convert.c" "${PORT_DIR}/shared/game_folders.c")
-target_compile_options(test_proto_disc PRIVATE -UNDEBUG "SHELL:-include '${LINUX_DIR}/include/port/linux_crt.h'")
+target_compile_options(test_proto_disc PRIVATE -UNDEBUG -Wno-format-truncation "SHELL:-include '${LINUX_DIR}/include/port/linux_crt.h'")
 target_compile_definitions(test_proto_disc PRIVATE PORT_NATIVE)
 target_include_directories(test_proto_disc PRIVATE "${PORT_DIR}/shared")
 target_link_libraries(test_proto_disc PRIVATE psycross winhttp)
@@ -14,7 +14,7 @@ add_test(NAME proto_disc COMMAND ${PORT_TEST_RUNNER} $<TARGET_FILE:test_proto_di
 
 add_executable(test_uncut_map_files native/uncut_map_files.c "${PORT_DIR}/src/native/uncut_map_files.c" "${PORT_DIR}/src/native/disc_folder_win32.c"
     "${PORT_DIR}/shared/game_folders.c")
-target_compile_options(test_uncut_map_files PRIVATE "SHELL:-include '${LINUX_DIR}/include/port/linux_crt.h'")
+target_compile_options(test_uncut_map_files PRIVATE -Wno-format-truncation "SHELL:-include '${LINUX_DIR}/include/port/linux_crt.h'")
 target_compile_definitions(test_uncut_map_files PRIVATE PORT_NATIVE _GNU_SOURCE PORT_RETAIL=1 VERSION_RETAIL)
 target_include_directories(test_uncut_map_files PRIVATE "${PORT_DIR}/src" "${PORT_DIR}/shared" common)
 target_link_libraries(test_uncut_map_files PRIVATE psycross winhttp)
@@ -114,6 +114,9 @@ if(TARGET rewraithed-jly14)
     )
     set_source_files_properties(native/rng_contract_host.c PROPERTIES COMPILE_DEFINITIONS PORT_NATIVE)   # libc's rand
     set_source_files_properties(game/frame_flip.c PROPERTIES COMPILE_DEFINITIONS _GNU_SOURCE)     # a signal's registers
+    # these include files of soul-re, which call functions without a prototype
+    set_source_files_properties(game/possession_health.c game/reaver_element.c
+        PROPERTIES COMPILE_OPTIONS -Wno-implicit-function-declaration)
 
     # the port's files that make level files
     set(room_modules "uncut_link;uncut_script;uncut_image;lost_levels;game_folders")
@@ -146,16 +149,16 @@ if(TARGET rewraithed-jly14)
     game_regression(spirit_cast_anim builders/spirit_cast_anim.c
         "uncut_spirit_cast;uncut_image;uncut_script;LOAD3D;RESOLVE;ANIMG2;ANMG2ILF;POOLMMG2" RETAIL)
     game_regression(monster_clip builders/monster_clip.c
-        "uncut_monster_clip;uncut_spirit_cast;uncut_image;LOAD3D;RESOLVE;MONLIB" RETAIL)
+        "uncut_monster_clip;uncut_spirit_cast;uncut_image;LOAD3D;RESOLVE;MONLIB" RETAIL PARTIAL)
 
-    game_regression(ramp_clips builders/ramp_clips.c "uncut_ramp_clips;uncut_spirit_cast;uncut_image;LOAD3D;RESOLVE" RETAIL)
+    game_regression(ramp_clips builders/ramp_clips.c "uncut_ramp_clips;uncut_spirit_cast;uncut_image;LOAD3D;RESOLVE" RETAIL PARTIAL)
 
     game_regression(reaver_icons builders/reaver_icons.c
         "uncut_reaver_icons;uncut_image;LOAD3D;RESOLVE;VRAM;GLYPH;FX;CAMERA" RETAIL PARTIAL WRAP FX_DrawModel)
 
     # all builders with the player's own files (REWRAITHED_TEST_FILES), or skipped
     game_regression(disc disc/disc.c
-        "uncut_force_altar;uncut_forges;uncut_huba16;uncut_ids;uncut_kain2;uncut_lair_retreat;uncut_lost_music;uncut_monster_clip;uncut_morlock_caves;uncut_morlock_water;uncut_oracle_route;uncut_ramp_clips;uncut_reaver_icons;uncut_routes;uncut_smokestack;uncut_sound_forge;uncut_sound_way;uncut_spirit_cast;uncut_spirit_forge;uncut_stone_forge;uncut_sunlight_way;uncut_turel_scene;uncut_turel_water;uncut_undercity;uncut_undercity_rooms;${room_modules};proto_convert;proto_disc;LOAD3D;RESOLVE;STREAM;warpgate_hooks" RETAIL
+        "uncut_force_altar;uncut_forges;uncut_huba16;uncut_ids;uncut_kain2;uncut_lair_retreat;uncut_lost_music;uncut_monster_clip;uncut_morlock_caves;uncut_morlock_water;uncut_oracle_route;uncut_ramp_clips;uncut_reaver_icons;uncut_routes;uncut_smokestack;uncut_sound_forge;uncut_sound_way;uncut_spirit_cast;uncut_spirit_forge;uncut_stone_forge;uncut_sunlight_way;uncut_turel_scene;uncut_turel_water;uncut_undercity;uncut_undercity_rooms;${room_modules};proto_convert;proto_disc;LOAD3D;RESOLVE;STREAM;warpgate_hooks" RETAIL PARTIAL
         WRAP lost_levels_folder)
     set_tests_properties(disc_retail PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
 
@@ -183,14 +186,14 @@ if(TARGET rewraithed-jly14)
     game_regression(possession_health game/possession_health.c "uncut_possession_bolt" RETAIL PARTIAL)
     game_regression(daylight game/daylight.c
         "uncut_daylight;GAMELOOP;STREAM;MONLIB;RAZIEL;RAZLIB;SOUND;AADLIB;SAVEINFO;VM;warpgate_hooks" HASM PARTIAL)
-    game_regression(warp_gates game/warp_gates.c "warpgate_hooks;STREAM")
+    game_regression(warp_gates game/warp_gates.c "warpgate_hooks;STREAM" PARTIAL)
     game_regression(reaver game/reaver.c "REAVER;FX" HASM PARTIAL)
     game_regression(reaver_hold game/reaver_hold.c "" PARTIAL)     # includes ATTACK.c
     game_regression(reaver_element game/reaver_element.c "uncut_content;uncut_reaver;STATE;MATH3D" RETAIL PARTIAL      # includes RAZIEL.c
         WRAP StateSwitchStateData)
     game_regression(reaver_hits game/reaver_hits.c "uncut_reaver;uncut_spirit;uncut_force;REAVER;MONMSG;MONSTER;MONLIB;STATE;aluka" PARTIAL
         WRAP MonsterMessage MON_PlayAnim MON_AnimPlaying MON_SetUpKnockBack)
-    game_regression(room_change game/room_change.c "load_hooks;GAMELOOP;STRMLOAD" WRAP SDL_GetTicks)
+    game_regression(room_change game/room_change.c "load_hooks;GAMELOOP;STRMLOAD" PARTIAL WRAP SDL_GetTicks)
     game_regression(saved_room game/saved_room.c "SAVEINFO" PARTIAL)
     game_regression(frame_flip game/frame_flip.c "GAMELOOP;MAIN;hasm_system" PARTIAL WRAP PutDispEnv DrawSync)
     game_regression(cutscene_skip game/cutscene_skip.c "cutscene_hooks")

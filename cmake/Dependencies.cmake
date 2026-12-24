@@ -40,4 +40,7 @@ FetchContent_MakeAvailable(SDL2 openal pl_mpeg)
 # compiled in (C4293), and a signed limit compared with an unsigned (C4018).
 if(MSVC)
     target_compile_options(OpenAL PRIVATE /wd4293 /wd4018)
+else()
+    # GCC's list for the two libraries is long and changes with its version.
+    set_property(TARGET SDL2-static OpenAL APPEND PROPERTY COMPILE_OPTIONS -w)
 endif()

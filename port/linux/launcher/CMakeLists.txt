@@ -13,6 +13,7 @@ set(SDL_TEST OFF CACHE BOOL "")
 set(SDL_AUDIO OFF CACHE BOOL "")
 FetchContent_Declare(SDL2)   # the games' copy
 FetchContent_MakeAvailable(SDL2)
+target_compile_options(SDL2-static PRIVATE -w)
 
 file(GLOB sources CONFIGURE_DEPENDS "${PORT_DIR}/launcher/*.c" "${PORT_DIR}/shared/*.c")
 list(FILTER sources EXCLUDE REGEX "/update[.]c$")   # installs Windows releases
@@ -20,6 +21,7 @@ add_library(launcher_qt STATIC ${sources} win32_qt.cpp "${LINUX_DIR}/src/win32.c
 target_include_directories(launcher_qt PUBLIC "${LINUX_DIR}/win32" "${PORT_DIR}/launcher" "${PORT_DIR}/shared" .)
 target_compile_definitions(launcher_qt PUBLIC UNICODE _UNICODE REWRAITHED_VERSION=L"${REWRAITHED_VERSION}")
 target_compile_options(launcher_qt PRIVATE
+    -Wno-format-truncation  # a path that is cut to its buffer names no file
     "$<$<COMPILE_LANGUAGE:C>:SHELL:-DPORT_NATIVE -include '${LINUX_DIR}/include/port/linux_crt.h'>")
 target_link_libraries(launcher_qt PUBLIC Qt6::Widgets SDL2-static)
 

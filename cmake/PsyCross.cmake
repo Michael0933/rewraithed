@@ -64,6 +64,10 @@ if(MSVC)
         /wd4477  # %p given a ULONG_PTR
         /wd4838  # -1 and shorts in unsigned initialisers
     )
+else()
+    # By name is not enough here: GCC has no option for a struct that is declared
+    # in a parameter list, or for a macro that is defined twice.
+    set_property(SOURCE ${PSYCROSS_SRCS_C} ${PSYCROSS_SRCS_CPP} APPEND PROPERTY COMPILE_OPTIONS -w)
 endif()
 
 target_link_libraries(psycross PUBLIC SDL2::SDL2-static OpenAL::OpenAL)

@@ -28,6 +28,7 @@
 
 int port_earlier_areas_on(void);   /* port/src/mod_files.c */
 void PHYSOB_EndLighting(Instance *instance, PhysObLight *pLight);
+long INSTANCE_Introduced(Intro *intro, short streamUnitID);   /* INSTANCE.c */
 
 static const char *const port_puzzle_units[] = { "cathy13", "cathy59", "cathy60" };
 

@@ -14,6 +14,8 @@
 #include <stddef.h>
 #include <string.h>
 
+long hash_unit(const char *name);     /* uncut_image.c */
+
 /* the offsets the builder writes at */
 _Static_assert(sizeof(void *) == 4, "game level ABI must be 32-bit");
 _Static_assert(offsetof(Level, objectNameList) == 0x8C && offsetof(Level, PuzzleInstances) == 0xDC &&
