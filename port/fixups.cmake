@@ -578,6 +578,20 @@ psycross_fixup(gpu/PsyX_GPU.cpp
     FIND    "\t// next code ideally should be called before EndScene\n"
     REPLACE "\t// the Software renderer collects none\n\tif (g_splitIndex == 0 && g_vertexIndex == 0)\n\t{\n\t\tClearSplits();\n\t\treturn;\n\t}\n\n\t// next code ideally should be called before EndScene\n")
 
+# The Direct3D 11 renderer (port/psycross/direct3d.cpp, the launcher's Renderer
+# option): the same OpenGL renderer, with ANGLE's OpenGL ES 3.0.
+psycross_fixup(render/PsyX_render.cpp
+    FIND    "#include \"port/software.h\"\n"
+    REPLACE "#include \"port/software.h\"\n#include \"port/direct3d.h\"\n")
+
+psycross_fixup(render/PsyX_render.cpp
+    FIND    "\tint major_version = 3;\n\tint minor_version = 3;\n\tint profile = SDL_GL_CONTEXT_PROFILE_CORE;\n"
+    REPLACE "\tif (g_port_direct3d)\n\t{\n\t\tif (!SDL_GL_CreateContext(g_window))\n\t\t\tport_direct3d_failed();\n\n\t\treturn 1;\n\t}\n\n\tint major_version = 3;\n\tint minor_version = 3;\n\tint profile = SDL_GL_CONTEXT_PROFILE_CORE;\n")
+
+psycross_fixup(render/PsyX_render.cpp
+    FIND    "\tGLenum err = gladLoadGL();\n"
+    REPLACE "\tGLenum err = g_port_direct3d ? port_direct3d_load() : gladLoadGL();\n")
+
 # GNU C: zero-length array object.
 game_fixup(Game/DEBUG.c
     FIND    "DebugMenuLine debugSoundMenu[0];"

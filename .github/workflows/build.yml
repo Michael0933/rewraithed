@@ -48,6 +48,9 @@ jobs:
           name: rewraithed_win32
           path: |
             build/Release/rewraithed*.exe
+            build/Release/libEGL.dll
+            build/Release/libGLESv2.dll
+            build/Release/ANGLE-LICENSE.txt
             !build/Release/rewraithed-editor.exe
           retention-days: 3
 

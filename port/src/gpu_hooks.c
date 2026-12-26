@@ -20,6 +20,7 @@
 #include "common.h"
 #include "settings.h"
 #include "port/software.h"
+#include "port/direct3d.h"
 #include "PsyX/PsyX_public.h"
 #include "Game/GAMELOOP.h"
 
@@ -833,8 +834,9 @@ void port_setup_vsync_pacing(int vsync)
         return;
     }
 
-    /* the Software renderer waits for one refresh at most */
-    if ((rate >= 30) && ((rate % 30) == 0) && !g_port_software)
+    /* the Software renderer waits for one refresh at most, and so does Direct3D, or
+     * for none in fullscreen: the game would run too fast */
+    if ((rate >= 30) && ((rate % 30) == 0) && !g_port_software && !g_port_direct3d)
     {
         vsync_mode = 1;
         PsyX_SetSwapInterval(rate / 30);

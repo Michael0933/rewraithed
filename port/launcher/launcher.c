@@ -361,7 +361,8 @@ static void build_ui(HWND hwnd)
         L"Nearest keeps their pixels sharp, Bilinear smooths them.");
     y += 36;
     combo_row(hwnd, L"Renderer", 24, y, 96, 124, 176, ID_RENDERER,
-        L"What draws the game. OpenGL 3.3 uses the graphics card, at the full resolution. Software uses only the "
+        L"What draws the game. OpenGL 3.3 uses the graphics card, at the full resolution. Direct3D 11 looks the same, for "
+        L"graphics cards whose OpenGL crashes (older Intel ones). Software uses only the "
         L"processor and draws as the PlayStation did: at its own resolution and in its 15-bit colors, which Dithering "
         L"was made for. It has no Filtering, PGXP or Antialiasing.");
     y += 36;
@@ -538,6 +539,9 @@ static void build_ui(HWND hwnd)
     /* in RENDERER_* order */
     combo_add(ID_RENDERER, L"Software");
     combo_add(ID_RENDERER, L"OpenGL 3.3");
+#ifdef _WIN32
+    combo_add(ID_RENDERER, L"Direct3D 11");
+#endif
 
     combo_add(ID_FILTERING, L"Off");
     combo_add(ID_FILTERING, L"Bilinear");
@@ -770,7 +774,7 @@ static void read_settings(void)
     }
 
     settings.scaleLinear = combo_get(ID_SCALING) == 1;
-    settings.renderer = (combo_get(ID_RENDERER) == RENDERER_SOFTWARE) ? RENDERER_SOFTWARE : RENDERER_OPENGL;
+    settings.renderer = combo_get(ID_RENDERER);
     settings.vsync = yes_no_get(ID_VSYNC_YES);
     settings.pillarbox = yes_no_get(ID_PILLAR_YES);
     settings.noLetterbox = yes_no_get(ID_NOLB_YES);

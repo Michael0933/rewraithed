@@ -3,7 +3,7 @@
 #   rewraithedv<version>_win32.zip        the Release build
 #   rewraithedv<version>_debug-win32.zip  the Debug build
 # Each holds the three executables, their .lib/.exp files, the libraries'
-# .lib files and the empty disc and proto folders, at the top of the zip
+# .lib files, ANGLE (the Direct3D 11 renderer) and the empty disc and proto folders, at the top of the zip
 # (no .pdb files). The zips go in build/release-v<version>.
 #   powershell -File tools/make_release.ps1
 #   powershell -File tools/make_release.ps1 -NoBuild     (package the last build)
@@ -42,7 +42,8 @@ $BuildDir = Resolve-Path $BuildDir
 $files = "psycross.lib", "rcheevos.lib",
          "rewraithed.exe", "rewraithed.exp", "rewraithed.lib",
          "rewraithed-jly14.exe", "rewraithed-jly14.exp", "rewraithed-jly14.lib",
-         "rewraithed-launcher.exe"
+         "rewraithed-launcher.exe",
+         "libEGL.dll", "libGLESv2.dll", "ANGLE-LICENSE.txt"
 $exes = "rewraithed.exe", "rewraithed-jly14.exe", "rewraithed-launcher.exe"
 
 Add-Type -AssemblyName System.IO.Compression

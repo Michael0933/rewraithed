@@ -60,6 +60,20 @@ set(GAME_VERSION RETAIL)
 set(GAME_TARGET rewraithed)
 include(cmake/Game.cmake)
 
+# ANGLE, for the Direct3D 11 renderer (port/psycross/direct3d.cpp)
+if(WIN32)
+    set(ANGLE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/angle")
+    add_custom_target(angle ALL
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:rewraithed>"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${ANGLE_DIR}/libEGL.dll" "${ANGLE_DIR}/libGLESv2.dll"
+            "$<TARGET_FILE_DIR:rewraithed>"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${ANGLE_DIR}/LICENSE" "$<TARGET_FILE_DIR:rewraithed>/ANGLE-LICENSE.txt"
+        VERBATIM
+    )
+    add_dependencies(rewraithed angle)
+    add_dependencies(rewraithed-jly14 angle)
+endif()
+
 include(cmake/PsyCross.cmake)
 include(cmake/Launcher.cmake)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

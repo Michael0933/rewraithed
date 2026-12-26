@@ -13,6 +13,7 @@
 #include "port/gpu_hooks.h"
 #include "port/pgxp.h"
 #include "port/software.h"
+#include "port/direct3d.h"
 
 extern void PsyX_CDFS_Init(const char *imageFileName, int track, int sectorSize);
 
@@ -472,6 +473,27 @@ int main(int argc, char **argv)
     g_port_pgxp = port_settings.pgxp && !g_port_software;
     g_cfg_dithering = port_settings.dithering;
     g_cfg_pillarbox = port_settings.pillarbox;
+
+#ifdef _WIN32
+    g_port_direct3d = (port_settings.renderer == RENDERER_DIRECT3D);
+#endif
+
+    if (g_port_direct3d)
+    {
+        char missing[64];
+
+        if (!port_direct3d_prepare(missing, sizeof(missing)))
+        {
+            char message[512];
+
+            SDL_snprintf(message, sizeof(message),
+                "The Direct3D 11 renderer needs %s, which is not next to the game.\n\n"
+                "Unpack all the files of the port's archive, or choose another Renderer in the launcher.", missing);
+            fprintf(stderr, "[rewraithed] %s\n", message);
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Rewraithed", message, NULL);
+            return 1;
+        }
+    }
 
     if ((port_settings.antialiasing > 1) && !g_port_software)
     {

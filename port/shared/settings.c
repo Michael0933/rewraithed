@@ -356,7 +356,8 @@ int port_settings_load(PortSettings *s, const char *path)
             }
         }
         else if (_stricmp(key, "Scaling") == 0)         s->scaleLinear = _stricmp(value, "Nearest") != 0;
-        else if (_stricmp(key, "Renderer") == 0)        s->renderer = (_stricmp(value, "Software") == 0) ? RENDERER_SOFTWARE : RENDERER_OPENGL;
+        else if (_stricmp(key, "Renderer") == 0)        s->renderer = (_stricmp(value, "Software") == 0) ? RENDERER_SOFTWARE :
+                (_stricmp(value, "Direct3D11") == 0) ? RENDERER_DIRECT3D : RENDERER_OPENGL;
         else if (_stricmp(key, "VSync") == 0)           s->vsync = yes(value);
         else if (_stricmp(key, "Pillarboxing") == 0)    s->pillarbox = yes(value);
         else if (_stricmp(key, "DisableLetterboxing") == 0) s->noLetterbox = yes(value);
@@ -437,7 +438,8 @@ int port_settings_save(const PortSettings *s, const char *path)
         fprintf(f, "Resolution=%dx%d\n", s->width, s->height);
     }
     fprintf(f, "Scaling=%s\n", s->scaleLinear ? "Bilinear" : "Nearest");
-    fprintf(f, "Renderer=%s\n", (s->renderer == RENDERER_SOFTWARE) ? "Software" : "OpenGL");
+    fprintf(f, "Renderer=%s\n", (s->renderer == RENDERER_SOFTWARE) ? "Software" :
+        (s->renderer == RENDERER_DIRECT3D) ? "Direct3D11" : "OpenGL");
     fprintf(f, "VSync=%s\n", s->vsync ? "Yes" : "No");
     fprintf(f, "Pillarboxing=%s\n", s->pillarbox ? "Yes" : "No");
     fprintf(f, "DisableLetterboxing=%s\n", s->noLetterbox ? "Yes" : "No");
