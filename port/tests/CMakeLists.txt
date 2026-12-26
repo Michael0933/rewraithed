@@ -13,7 +13,7 @@ target_link_libraries(test_proto_disc PRIVATE psycross winhttp)
 add_test(NAME proto_disc COMMAND ${PORT_TEST_RUNNER} $<TARGET_FILE:test_proto_disc>)
 
 add_executable(test_uncut_map_files native/uncut_map_files.c "${PORT_DIR}/src/native/uncut_map_files.c" "${PORT_DIR}/src/native/disc_folder_win32.c"
-    "${PORT_DIR}/shared/game_folders.c")
+    "${PORT_DIR}/shared/game_folders.c" "${PORT_DIR}/shared/proto_disc.c")
 target_compile_options(test_uncut_map_files PRIVATE -Wno-format-truncation "SHELL:-include '${LINUX_DIR}/include/port/linux_crt.h'")
 target_compile_definitions(test_uncut_map_files PRIVATE PORT_NATIVE _GNU_SOURCE PORT_RETAIL=1 VERSION_RETAIL)
 target_include_directories(test_uncut_map_files PRIVATE "${PORT_DIR}/src" "${PORT_DIR}/shared" common)

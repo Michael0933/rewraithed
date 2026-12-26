@@ -155,9 +155,9 @@ static long le32(const unsigned char *p)
     return (int)((unsigned long)p[0] | ((unsigned long)p[1] << 8) | ((unsigned long)p[2] << 16) | ((unsigned long)p[3] << 24));
 }
 
-/* The record of BIGFILE.DAT in the root directory. It has the file's position at 2, the
- * size at 10 and the date at 18: years from 1900, month, day. */
-static int cd_find_bigfile(CdImage *cd, unsigned char record[21])
+/* The record of the first file in the root directory whose name starts so. It has the
+ * file's position at 2, the size at 10 and the date at 18: years from 1900, month, day. */
+static int cd_find_file(CdImage *cd, const char *start, unsigned char record[21])
 {
     unsigned char pvd[USER_DATA];
     unsigned char *dir;
@@ -194,7 +194,8 @@ static int cd_find_bigfile(CdImage *cd, unsigned char record[21])
             continue;
         }
 
-        if ((pos + n <= rootSize) && (dir[pos + 32] >= 11) && (_strnicmp((char *)&dir[pos + 33], "BIGFILE.DAT", 11) == 0))
+        if ((n > 33) && (pos + n <= rootSize) && (dir[pos + 32] >= strlen(start)) &&
+            (_strnicmp((char *)&dir[pos + 33], start, strlen(start)) == 0))
         {
             memcpy(record, &dir[pos], 21);
             free(dir);
@@ -206,6 +207,11 @@ static int cd_find_bigfile(CdImage *cd, unsigned char record[21])
 
     free(dir);
     return 0;
+}
+
+static int cd_find_bigfile(CdImage *cd, unsigned char record[21])
+{
+    return cd_find_file(cd, "BIGFILE.DAT", record);
 }
 
 struct ProtoBigFile
@@ -759,6 +765,147 @@ int proto_disc_date(const char *image, char *date, size_t size)
     }
 
     return found;
+}
+
+int proto_disc_is_game(const char *image, int version, char *problem, size_t problemSize)
+{
+    static const char *const months[] = { "January", "February", "March", "April", "May", "June", "July", "August",
+        "September", "October", "November", "December" };
+    char date[PROTO_DATE_SIZE] = "";
+    char day[32] = "";
+    unsigned char record[21];
+    unsigned char other[21];
+    long long sectors;
+    const char *wrong = NULL;
+    int isUs;
+    int isForeign;
+    CdImage cd;
+
+    if (problemSize > 0)
+    {
+        problem[0] = '\0';
+    }
+
+    if (!cd_open(&cd, image))
+    {
+        snprintf(problem, problemSize, "It cannot be read.");
+        return 0;
+    }
+
+    if (!cd_find_bigfile(&cd, record))
+    {
+        fclose(cd.f);
+        snprintf(problem, problemSize, "It is not a disc of Soul Reaver, or the image is damaged.");
+        return 0;
+    }
+
+    isUs = cd_find_file(&cd, "SLUS_007.08", other);
+    isForeign = cd_find_file(&cd, "SLES_", other) || cd_find_file(&cd, "SLPS_", other) || cd_find_file(&cd, "SLPM_", other);
+    _fseeki64(cd.f, 0, SEEK_END);
+    sectors = _ftelli64(cd.f) / cd.sectorSize;
+    fclose(cd.f);
+
+    if (proto_disc_date(image, date, sizeof(date)))
+    {
+        snprintf(day, sizeof(day), "%s %d, %d", months[record[19] - 1], record[20], 1900 + record[18]);
+    }
+
+    if (version == GAME_JULY14)
+    {
+        if (strcmp(date, "1999-07-14") != 0)
+        {
+            snprintf(problem, problemSize, "It is another build%s%s.",
+                (day[0] != '\0') ? ", from " : "", day);
+            return 0;
+        }
+    }
+    else if (isForeign)
+    {
+        wrong = "It is another region's release.";
+    }
+    else if (strcmp(date, "1999-07-14") == 0)
+    {
+        wrong = "It is the July 14, 1999 prototype, which is another Game Version in the launcher.";
+    }
+    else if ((date[0] != '\0') && (strcmp(date, "1999-07-14") < 0))
+    {
+        snprintf(problem, problemSize, "It is a prototype from %s. Prototypes go in the proto folder, for the launcher's "
+            "Load Earlier Areas.", day);
+        return 0;
+    }
+    else if (!isUs)
+    {
+        wrong = "It doesn't have the US release's program (SLUS_007.08).";
+    }
+
+    if ((wrong == NULL) && (cd.sectorSize != RAW_SECTOR))
+    {
+        wrong = "It only has the data of each sector, as .iso files do. The game needs an image with whole sectors "
+            "(.bin or .img).";
+    }
+
+    if ((wrong == NULL) && (le32(record + 2) + ((long long)le32(record + 10) + USER_DATA - 1) / USER_DATA > sectors))
+    {
+        wrong = "It is incomplete: the image ends before the game's data does.";
+    }
+
+    if (wrong != NULL)
+    {
+        snprintf(problem, problemSize, "%s", wrong);
+    }
+
+    return wrong == NULL;
+}
+
+typedef struct
+{
+    int version;
+    char image[MAX_PATH];       /* the first one that is not it */
+    char problem[256];
+} WantedGame;
+
+static int is_wanted_game(const char *image, void *ctx)
+{
+    WantedGame *wanted = (WantedGame *)ctx;
+    char problem[256];
+
+    if (proto_disc_is_game(image, wanted->version, problem, sizeof(problem)))
+    {
+        return 1;
+    }
+
+    if (wanted->image[0] == '\0')
+    {
+        snprintf(wanted->image, sizeof(wanted->image), "%s", image);
+        snprintf(wanted->problem, sizeof(wanted->problem), "%s", problem);
+    }
+
+    return 0;
+}
+
+int proto_disc_game_image(const char *folder, int version, char *image, size_t imageSize, char *problem, size_t problemSize)
+{
+    WantedGame wanted;
+
+    memset(&wanted, 0, sizeof(wanted));
+    wanted.version = version;
+
+    if (each_image(folder, is_wanted_game, &wanted, image, imageSize, NULL))
+    {
+        return 1;
+    }
+
+    if (image != NULL)
+    {
+        snprintf(image, imageSize, "%s", wanted.image);
+    }
+
+    if (problem != NULL)
+    {
+        snprintf(problem, problemSize, "%s", wanted.problem);
+    }
+
+    return 0;
 }
 
 static int has_date(const char *image, void *ctx)

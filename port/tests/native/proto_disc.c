@@ -216,6 +216,81 @@ static void missing(ProtoDisc disc, const char *why)
     assert(strstr(problem, why) != NULL);
 }
 
+static int plays(int version, const char *why)
+{
+    char path[128];
+    char problem[256];
+    char found[256];
+    int ok;
+
+    snprintf(path, sizeof(path), "%s/proto/game", root);
+    ok = proto_disc_game_image(path, version, found, sizeof(found), problem, sizeof(problem));
+    assert(strstr(found, "KAIN2.img") != NULL);
+
+    return ok ? (why == NULL) : ((why != NULL) && (strstr(problem, why) != NULL));
+}
+
+/* the disc that each version of the game needs, and what is said of the others */
+static void game_discs(void)
+{
+    static unsigned char raw[(IMAGE_SIZE / SECTOR) * 2352];
+    static const char *const programs[] = { "SLUS_007.08;1", "SLES_020.25;1" };
+    static const struct
+    {
+        int program, year, month, day, sectors;
+        const char *retail, *july;
+    } cases[] =
+    {
+        { 0, 1999, 7, 28, 96, NULL, "from July 28, 1999" },
+        { 0, 1999, 7, 14, 96, "July 14, 1999", NULL },
+        { 0, 1999, 1, 24, 96, "prototype from January 24, 1999", "from January 24, 1999" },
+        { 1, 1999, 7, 6, 96, "another region", "from July 6, 1999" },
+        { 0, 1999, 7, 28, 60, "incomplete", "from July 28, 1999" },
+    };
+    char path[128];
+    size_t i;
+
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+    {
+        unsigned char *entry = image + 17 * SECTOR + 46;
+        FILE *f;
+        int s;
+
+        new_image();
+        set_date(cases[i].year, cases[i].month, cases[i].day);
+        entry[0] = 48;
+        entry[32] = 13;
+        memcpy(entry + 33, programs[cases[i].program], 13);
+        save("game");
+        snprintf(path, sizeof(path), "%s/proto/game/KAIN2.img", root);
+
+        /* only the data of each sector: no disc to play, whichever it is */
+        assert(!proto_disc_is_game(path, GAME_RETAIL, NULL, 0));
+
+        /* with whole sectors */
+        memset(raw, 0, sizeof(raw));
+
+        for (s = 0; s < IMAGE_SIZE / SECTOR; s++)
+        {
+            memset(raw + s * 2352 + 1, 0xFF, 10);
+            raw[s * 2352 + 15] = 2;
+            memcpy(raw + s * 2352 + 24, image + s * SECTOR, SECTOR);
+        }
+
+        f = fopen(path, "wb");
+        assert((f != NULL) && (fwrite(raw, 2352, cases[i].sectors, f) == (size_t)cases[i].sectors));
+        fclose(f);
+        assert(plays(GAME_RETAIL, cases[i].retail) && plays(GAME_JULY14, cases[i].july));
+        drop("game");
+    }
+
+    new_image();
+    memset(image + 17 * SECTOR, 0, SECTOR);     /* no BIGFILE.DAT */
+    save("game");
+    assert(plays(GAME_RETAIL, "not a disc of Soul Reaver"));
+    drop("game");
+}
+
 int main(void)
 {
     char exe[256];
@@ -271,6 +346,7 @@ int main(void)
     drop("winter");
     drop("caves");
 
+    game_discs();
     maps_of_each_disc();
     snprintf(path, sizeof(path), "rm -rf %s", root);
     assert(system(path) == 0);

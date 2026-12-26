@@ -25,6 +25,9 @@ int find_folder(HWND owner, PortSettings *s, int which, const wchar_t *title, co
 /* 1 if `folder` has a disc image as the game opens one (.cue, .bin or .img) */
 int disc_image_in_folder(const char *folder);
 
+/* the disc folder has an image, but not of the US release: 1, and what it is */
+int disc_problem(wchar_t *text, int size);
+
 /* checks for find_folder: the US release's disc, the July 14 prototype's */
 int retail_disc_found(void *ctx);
 int july14_disc_found(void *ctx);

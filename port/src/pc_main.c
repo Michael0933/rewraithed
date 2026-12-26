@@ -433,6 +433,31 @@ int main(int argc, char **argv)
         fclose(probe);
     }
 
+    {
+        char problem[256];
+
+        if (!proto_disc_is_game(cue, PORT_RETAIL ? GAME_RETAIL : GAME_JULY14, problem, sizeof(problem)))
+        {
+            char folder[1024];
+            char message[2600];
+
+            port_disc_folder(folder, sizeof(folder));
+
+            SDL_snprintf(message, sizeof(message),
+#if PORT_RETAIL
+                "The game needs the disc image of the US release of Soul Reaver. This one is not it:\n%s\n\n%s\n\n"
+                "Put the US release's image (the .cue sheet with its .bin) in this folder:\n%s",
+#else
+                "This version of the game needs the disc image of the July 14, 1999 prototype. This one is not it:\n%s\n\n%s\n\n"
+                "Put the prototype's image in this folder:\n%s",
+#endif
+                cue, problem, folder);
+            fprintf(stderr, "[rewraithed] %s\n", message);
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Rewraithed", message, NULL);
+            return 1;
+        }
+    }
+
     /* PsyCross serves the ISO 9660 lookups (CdSearchFile), port/cd_drive.c
      * the sector streaming. */
     PsyX_CDFS_Init(cue, 0, 0);

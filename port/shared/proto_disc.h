@@ -14,6 +14,7 @@
 #include <stddef.h>
 
 #include "game_folders.h"  /* FOLDER_PATH */
+#include "settings.h"      /* GAME_* */
 
 /* The folders where the prototypes are looked for: "<folder of the running exe>\proto",
  * and the one that the user chose, if any ([Folders] in rewraithed.ini). Returns how
@@ -48,6 +49,15 @@ int proto_disc_locate(ProtoDisc disc, char *image, size_t imageSize, char *probl
  * its BIGFILE.DAT. 0 if it has none. A player can name the image and its folder at will. */
 #define PROTO_DATE_SIZE 16
 int proto_disc_date(const char *image, char *date, size_t size);
+
+/* What a disc must be to play a version of the game on it (GAME_*): the US release,
+ * or the July 14, 1999 prototype. 1, or 0 and what is wrong with it, as sentences. */
+int proto_disc_is_game(const char *image, int version, char *problem, size_t problemSize);
+
+/* The first image in `folder` that is that game: 1 and its path. With none, 0: the
+ * path of the first image there and what is wrong with it, or "" with no image. All
+ * the buffers may be NULL. */
+int proto_disc_game_image(const char *folder, int version, char *image, size_t imageSize, char *problem, size_t problemSize);
 
 /* The disc of that day: 1 and its image's path. The folder with that name comes first,
  * then any disc with that date in a proto folder or one of its folders. */

@@ -55,7 +55,25 @@ int retail_disc_found(void *ctx)
 
     (void)ctx;
     game_folder(FOLDER_DISC, folder, sizeof(folder));
-    return disc_image_in_folder(folder);
+    return proto_disc_game_image(folder, GAME_RETAIL, NULL, 0, NULL, 0);
+}
+
+int disc_problem(wchar_t *text, int size)
+{
+    char folder[FOLDER_PATH];
+    char image[MAX_PATH] = "";
+    char problem[256] = "";
+
+    game_folder(FOLDER_DISC, folder, sizeof(folder));
+
+    if (proto_disc_game_image(folder, GAME_RETAIL, image, sizeof(image), problem, sizeof(problem)) || (image[0] == '\0'))
+    {
+        return 0;
+    }
+
+    _snwprintf(text, size, L"The game needs the disc image of the US release of Soul Reaver. This one is not it:\n%hs\n\n%hs",
+        image, problem);
+    return 1;
 }
 
 int july14_disc_found(void *ctx)

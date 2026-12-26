@@ -1095,7 +1095,17 @@ static int play(void)
     {
         int july = settings.gameVersion == GAME_JULY14;
 
-        if (!(july ? july14_disc_found(NULL) : retail_disc_found(NULL)) &&
+        wchar_t wrong[1024];
+
+        /* an image is there, but of another disc: say which one */
+        if (!july && disc_problem(wrong, COUNT(wrong)))
+        {
+            if (!find_folder(main_window, &settings, FOLDER_DISC, L"Game Version", wrong, retail_disc_found, NULL))
+            {
+                return 0;
+            }
+        }
+        else if (!(july ? july14_disc_found(NULL) : retail_disc_found(NULL)) &&
             !find_folder(main_window, &settings, july ? FOLDER_JULY14 : FOLDER_DISC, L"Game Version",
                 july ? L"The July 14, 1999 prototype's disc image (its .cue and .bin, or its .bin or .img alone) "
                        L"wasn't found. Load Earlier Areas unpacks it from the prototype's archive, or it can be in "

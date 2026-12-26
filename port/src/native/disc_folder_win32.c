@@ -5,8 +5,8 @@
  * (rewraithed-jly14.exe), where the launcher's Extract Earlier Areas unpacks
  * its archive, or the disc of that day anywhere in "proto".
  *
- * Otherwise the first .cue sheet found there is used, else the first raw
- * image (.bin / .img).
+ * Otherwise the first image there of the right game is used; with none, the first
+ * .cue sheet, .bin or .img, and pc_main.c says what is wrong with it.
  */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -86,6 +86,12 @@ static int find_image(const char *folder, char *out, size_t size)
 #if PORT_RETAIL
     if (find_first(folder, "Legacy of Kain - Soul Reaver (v1.1).cue", out, size) ||
         find_first(folder, "Legacy of Kain - Soul Reaver (v1.1).bin", out, size))
+    {
+        return 1;
+    }
+
+    /* the folder can have other discs too */
+    if (proto_disc_game_image(folder, GAME_RETAIL, out, size, NULL, 0))
     {
         return 1;
     }
