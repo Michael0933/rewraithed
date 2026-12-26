@@ -22,7 +22,7 @@ Yes. No game executable contains recompiled assembly any more.
   without a C version in the game. The game never calls it. There is a translation in
   `port/reference/hasm`.
 - `tools/hasm2c.py` still recompiles the assembly, but only as the reference of the
-  test. It would also recompile the maths library if its disassembly were there.
+  test.
 
 ## 2. Bugs of the original
 
@@ -76,34 +76,23 @@ as `clear_differences` does.
    number of faces. A full leaf of divided faces can need more, and write past the end
    of the pool.
 
-## 3. The missing PsyQ maths library
+## 3. PsyQ's maths library
 
-`cmake/Hasm.cmake` can recompile the game's own copy of PsyQ's `libgte`. It looks for
-soul-re's splat output in `soul-re/asm/lib/libgte`, which is not in its git tree.
-Without it CMake warns, sets `PORT_GAME_LIBGTE` to 0, and the game uses PsyCross's
-versions. **Nobody has compared those with the originals**, so this is a risk and not a
-list of visible faults.
+The game's own copy of PsyQ's `libgte` is not in the port. PsyCross and
+`port/src/psyq_extra.c` take its place. `port/tests/native/hasm.c` compares the first row
+with the game's assembly. The other functions were compared once with the code in
+`SLUS_007.08` of both versions, with random input. Both sides used the same software GTE,
+so a fault of the GTE itself would not show.
 
 | Function | State |
 | --- | --- |
-| `RotMatrix`, `RotMatrixX/Y/Z`, `RotMatrixZYX`, `ScaleMatrix`, `rsin`, `rcos` | Safe: from the game's own assembly, in C and tested. PsyCross's `ScaleMatrix` scales rows where PsyQ's scales columns. |
-| `MulMatrix`, `MulMatrix2` | Was wrong: they also overwrote the translation with whatever was on the stack, and push blocks vanished. Fixed (fixup). |
-| `CompMatrix` | Marked `UNTESTED` in PsyCross. It joins most models' matrices with the camera's. It cuts the second translation to 16 bits. **Compare this one first.** |
-| `InitGeom` | Suspected: it starts the fog with a `DQB` of 340, where PsyCross's own `SetFogNear` uses 20971520. The game sets the fog itself afterwards. |
-| `SetFogNearFar` | Not compared. It does nothing if near and far are less than 100 apart, and so keeps the fog from before. |
-| `MulMatrix0`, `ApplyMatrix`, `ApplyMatrixSV`, `ApplyMatrixLV`, `ratan2` | PsyCross says they follow PsyQ. Not compared. |
-| `TransposeMatrix`, `LoadAverageShort12`, `LoadAverageCol` | Our own, in `psyq_extra.c`. Not compared. |
-| `RotTrans`, `TransMatrix`, `PushMatrix`, `PopMatrix`, the `Set...` functions | Simple register or memory copies. Low risk. |
-
-To close the gap:
-
-1. Take `SLUS_007.08` from the disc, and run splat on it in soul-re (`make split-exe`
-   for the July 14 prototype, `make split-retail` for retail).
-2. Retail's output goes to `soul-re/retail/asm`, where `LIBGTE_ASM_DIR` does not look.
-   Point it there.
-3. Do not ship the recompiled code. Compare it with the C in a test like that of
-   `port/src/hasm`, then fix what differs. `PushMatrix`, `PopMatrix`, `InitGeom`,
-   `SetFogNearFar` and `ratan2` use the library's data, and need a separate check.
+| `RotMatrix`, `RotMatrixX/Y/Z`, `RotMatrixZYX`, `ScaleMatrix`, `rsin`, `rcos` | From the game's own assembly, in C and tested. PsyCross's `ScaleMatrix` scales rows where PsyQ's scales columns. |
+| `LoadAverageCol` | Was wrong: it rounded each colour's part, not the sum. The game blends characters' light and the fog's colour into the last value in each frame, so both were a few shades too dark (`city1`). Fixed, with a test. |
+| `MulMatrix2` | Was wrong: it also overwrote the translation with whatever was on the stack, and push blocks vanished. Fixed (fixup). `MulMatrix`, which the game does not have, got the same fixup. |
+| `CompMatrix` | The same, except if the result is also the first matrix. No caller does that. PsyQ's also cuts the second translation to 16 bits. |
+| `InitGeom` | Starts the fog with other values. Nothing shows them: the game sets the fog itself before it draws. |
+| `SetFogNearFar` | The same, except for the lowest `DQA`: -32767, where PsyQ has -32768. No level of the retail game reaches it. |
+| `MulMatrix0`, `ApplyMatrix`, `ApplyMatrixSV`, `ApplyMatrixLV`, `TransposeMatrix`, `LoadAverageShort12`, `ratan2`, `RotTrans`, `TransMatrix`, `PushMatrix`, `PopMatrix`, the `Set...` functions | The same. |
 
 ## 4. The patches over the recompiled assembly
 

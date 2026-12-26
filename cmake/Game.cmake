@@ -523,7 +523,6 @@ if(_psycross_first_pass)
 endif()
 
 add_executable(${GAME_TARGET} ${GAME_SRCS} ${OVERLAY_SRCS} ${PORT_SRCS} ${GAME_ASM_OUTPUTS})
-target_compile_definitions(${GAME_TARGET} PRIVATE PORT_GAME_LIBGTE=${PORT_GAME_LIBGTE})
 
 # the exe's icon (art/rewraithed.ico, by MsULTIMATEMAX), which SDL also gives the window
 if(WIN32)
@@ -597,4 +596,4 @@ else()
     )
 endif()
 
-target_link_libraries(${GAME_TARGET} PRIVATE rewraithed_libgte psycross rcheevos SDL2::SDL2-static mfplat mfuuid ole32 winhttp)
+target_link_libraries(${GAME_TARGET} PRIVATE psycross rcheevos SDL2::SDL2-static mfplat mfuuid ole32 winhttp)

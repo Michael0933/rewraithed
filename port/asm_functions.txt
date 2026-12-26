@@ -11,10 +11,9 @@
 # counts. Needs soul-re's splat output (asm/), which is not in its git tree;
 # without it these entries are skipped and the decomp's C is used.
 
-# Callee spec <callee>:<args>[:<C name>]; libgte callees go to the game's own
-# recompiled routines (port_<name>, cmake/Hasm.cmake).
+# Callee spec <callee>:<args>[:<C name>].
 
-# Game/PIPE3D.c  PIPE3D_TransformAnimatedSplitInstanceVertices:9:ret  CompMatrix:3:port_CompMatrix MulMatrix0:3:port_MulMatrix0 SetLightMatrix:1:port_SetLightMatrix SetRotMatrix:1:port_SetRotMatrix SetTransMatrix:1:port_SetTransMatrix
+# Game/PIPE3D.c  PIPE3D_TransformAnimatedSplitInstanceVertices:9:ret  CompMatrix:3 MulMatrix0:3 SetLightMatrix:1 SetRotMatrix:1 SetTransMatrix:1
 
 # (The PIPE3D line above is an example; swapping it in made no visible difference.)
 #

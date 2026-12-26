@@ -26,31 +26,4 @@ int port_rcos(int a);
 #define rsin        port_rsin
 #define rcos        port_rcos
 
-/* PsyQ libgte routines recompiled from soul-re's disassembly of the
- * executable (cmake/Hasm.cmake), when available. Their prototypes come from
- * the game's own headers, which these macros rename along with the calls. */
-#if PORT_GAME_LIBGTE
-#define TransposeMatrix    port_TransposeMatrix
-#define LoadAverageShort12 port_LoadAverageShort12
-#define LoadAverageCol     port_LoadAverageCol
-#define MulMatrix0         port_MulMatrix0
-#define MulMatrix2         port_MulMatrix2
-#define CompMatrix         port_CompMatrix
-#define ApplyMatrix        port_ApplyMatrix
-#define ApplyMatrixSV      port_ApplyMatrixSV
-#define ApplyMatrixLV      port_ApplyMatrixLV
-#define TransMatrix        port_TransMatrix
-#define RotTrans           port_RotTrans
-#define SetRotMatrix       port_SetRotMatrix
-#define SetLightMatrix     port_SetLightMatrix
-#define SetColorMatrix     port_SetColorMatrix
-#define SetTransMatrix     port_SetTransMatrix
-#define SetDQA             port_SetDQA
-#define SetDQB             port_SetDQB
-#define SetBackColor       port_SetBackColor
-#define SetFarColor        port_SetFarColor
-#define SetGeomOffset      port_SetGeomOffset
-#define SetGeomScreen      port_SetGeomScreen
-#endif
-
 #endif
