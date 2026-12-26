@@ -95,6 +95,7 @@ UNUSED(void GAMEPAD_Shock1(int speed, int time))
 UNUSED(void GAMEPAD_EnableDualShock())
 UNUSED(void ExitCriticalSection(void))
 UNUSED(void aadUpdateSlotVolPan(AadSequenceSlot *unused))
+UNUSED(void SpuSetCommonAttr(SpuCommonAttr *unused))
 UNUSED(void GAMEPAD_DisableDualShock())
 
 int EnterCriticalSection(void)

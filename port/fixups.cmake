@@ -343,6 +343,13 @@ game_fixup(Game/SOUND.c
     FIND    "void SOUND_ProcessMusicLoad()\n{\n"
     REPLACE "extern int port_uncut_music_change(const char *from, const char *to);\n\nvoid SOUND_ProcessMusicLoad()\n{\n")
 
+# The menu's Speech slider: the mixer got a new level only when a line
+# started. A line that the menu paused went on at its old level. Send the
+# level at once, as the Music and Sound sliders do.
+game_fixup(Game/SOUND.c
+    FIND    "    gameTrackerX.sound.gVoiceVol = newVolume;\n"
+    REPLACE "    gameTrackerX.sound.gVoiceVol = newVolume;\n\n    {\n        SpuCommonAttr attr;\n\n        attr.mask = SPU_COMMON_CDVOLL | SPU_COMMON_CDVOLR;\n        attr.cd.volume.left = attr.cd.volume.right = (short)(newVolume << 8);\n\n        SpuSetCommonAttr(&attr);\n    }\n")
+
 # Debug menu "MUSIC ON": the prototype moved it to the main menu but only
 # its (now empty) sound menu ever applied it, so it did nothing. Apply it
 # when the debug menu (game mode 4, not the pause menu) closes.
