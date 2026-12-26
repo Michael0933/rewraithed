@@ -1,5 +1,6 @@
 /* uncut_sunlight_way.c: the niche behind train9's bars opens into the tunnel, the
  * tunnel leads to the lighthouse's lake, and cathy1 has a wall in the gate's place.
+ * Dumah's vampires are in the lighthouse.
  * The rooms are the test's own. Only the places that the builder looks for are the
  * game's. The file is included, for its table of pictures. */
 #include "../../src/uncut_sunlight_way.c"
@@ -57,6 +58,11 @@ static const SmallObject niche_object[] =
     { "healthu", 1, 3923, { -285, -3075, -1019 }, 0 }, { "marker", 101, 3924, { 49, -3257, -1357 }, 0 }, { "raziel", 1, 3932, { 2269, 239, 1222 }, 0 }
 };
 static const SmallObject start_object[] = { { "raziel", 1, 3207, { -13458, 6280, 5128 }, 0 } };
+static const SmallObject vampire_object[] =
+{
+    { "sluagh", 1, 40, { 10, 20, 30 }, 0 }, { "morlock", 3, 41, { 11, 21, 31 }, 0 },
+    { "morlock", 2, 42, { 12, 22, 32 }, 0 }, { "morlock", 1, 43, { 13, 23, 33 }, 0 }
+};
 static const SmallObject gate_object[] = { { "soul", 1, 1500, { 1, 2, 3 }, 0 }, { "wportal", 1, 1499, { 9030, -10063, -639 }, 0 }, { "raziel", 0, 1503, { 4, 5, 6 }, 0 } };
 
 static const SmallRoom plan[FILES] =
@@ -64,7 +70,15 @@ static const SmallRoom plan[FILES] =
     [TRAIN9] = { "train9", 0, niche_piece, COUNT(niche_piece), niche_object, COUNT(niche_object), 2, 0 },
     [TRAIN10] = { "train10", 0, tunnel1_piece, COUNT(tunnel1_piece), start_object, 1, 0, 0 },
     [FILL5] = { "fill5", 0, tunnel2_piece, COUNT(tunnel2_piece), start_object, 1, 0, 0 },
-    [FILL1] = { "fill1", 0, lake_piece, COUNT(lake_piece), NULL, 0, 0, 0 },
+    [FILL1] = { "fill1", 0, lake_piece, COUNT(lake_piece), vampire_object, COUNT(vampire_object), 0, 0 },
+    [FILTUNA1] = { "filtuna1", 0, water_piece, 1, vampire_object, COUNT(vampire_object), 0, 0 },
+    [INTVALY1] = { "intvaly1", 0, water_piece, 1, vampire_object, COUNT(vampire_object), 0, 0 },
+    [LITRNDA1] = { "litrnda1", 0, water_piece, 1, vampire_object, COUNT(vampire_object), 0, 0 },
+    [SUNTNLB1] = { "suntnlb1", 0, water_piece, 1, vampire_object, COUNT(vampire_object), 0, 0 },
+    [GASRM1] = { "gasrm1", 0, water_piece, 1, vampire_object, COUNT(vampire_object), 0, 0 },
+    [LITEIN1] = { "litein1", 0, water_piece, 1, vampire_object, COUNT(vampire_object), 0, 0 },
+    [PISTON1] = { "piston1", 0, water_piece, 1, vampire_object, COUNT(vampire_object), 0, 0 },
+    [PISTAIR1] = { "pistair1", 0, water_piece, 1, vampire_object, COUNT(vampire_object), 0, 0 },
     [CATHY1] = { "cathy1", 0, gate_piece, CATHEDRAL_PIECES, gate_object, COUNT(gate_object), 0, 0 },
     [FEBRUARY_CATHY1] = { "cathy1", 0, february_piece, COUNT(february_piece), NULL, 0, 0, 0 },
     [CATHY72] = { "cathy72", 0, water_piece, 1, NULL, 0, 0, 0 }
@@ -112,6 +126,12 @@ static void make_rooms(void)
     p32(water, offsetof(Level, backColorR), 0x141E28);
     p32(water, offsetof(Level, specturalColorR), 0x3C2800);
     add_object_name(tunnel, "force");       /* the disc does not have April's objects */
+
+    for (i = FILL1; i <= PISTAIR1; i++)
+    {
+        add_object_name(&level[i], "morlock");
+        add_object_name(&level[i], "sluagh");
+    }
 
     for (i = 0; i < FILES; i++)     /* the block of each room has a word of its own */
     {
@@ -218,6 +238,26 @@ static void test_objects(void)
     CHECK(g16(&level[TRAIN10], find_intro(&level[TRAIN10], "raziel", 1) + 0x22) == 5511);
 }
 
+static void test_vampires(void)
+{
+    int i, k;
+
+    scenario = "Dumah's vampires are in the places of Turel's, with their numbers for a save";
+
+    for (i = FILL1; i <= PISTAIR1; i++)
+    {
+        for (k = 0; k < COUNT(vampire_object); k++)
+        {
+            const SmallObject *o = &vampire_object[k];
+            long it = find_intro(&level[i], (strcmp(o->name, "morlock") == 0) ? "ronin" : o->name, o->num);
+
+            CHECK((it != 0) && (g32(&level[i], it + 0x14) == o->id) && (g16(&level[i], it + 0x20) == o->at[0]));
+        }
+
+        CHECK(has_object(&level[i], "ronin") && !has_object(&level[i], "morlock") && has_object(&level[i], "sluagh"));
+    }
+}
+
 static void test_lake(void)
 {
     Drm *d = &level[FILL5];
@@ -280,6 +320,8 @@ static void no_lake(void) { other_number(FILL1, LAKE_DOORWAY); }
 static void no_start(void) { cut_pointer(&level[FILL5], T(&level[FILL5]) + 0x0C); }
 static void no_scene(void) { rename_object(TRAIN9, "marker", 101); }
 static void no_portal(void) { rename_object(CATHY1, "wportal", 1); }
+static void no_vampire(void) { rename_object(FILTUNA1, "morlock", 1); }
+static void no_vampire_name(void) { name_objects(&level[PISTAIR1], NULL, 0); append(&level[PISTAIR1], 16); }
 static void other_wall(void) { move_corner(FEBRUARY_CATHY1, 0, 7750); }
 static void open_gate(void) { p16(&level[CATHY1], ptr(&level[CATHY1], T(&level[CATHY1]) + T_FACES) + GATE_BACK * 2 * FACE_SIZE + 6, 0); }
 static void no_gate_doorway(void) { other_number(CATHY1, GATE_DOORWAY); }
@@ -297,6 +339,7 @@ static void test_refusals(void)
         { "a tunnel without a start", no_start, "no start" }, { "a train9 without the scene's marker", no_scene, "scene of train9" },
         { "a cathy1 without the portal", no_portal, "portal of cathy1" }, { "a February wall of another shape", other_wall, "gate of cathy1" },
         { "a gate with one side less", open_gate, "gate of cathy1" }, { "a gate without a doorway", no_gate_doorway, "gate of cathy1" },
+        { "a room without its vampire", no_vampire, "vampires" }, { "a room that does not load the vampire", no_vampire_name, "vampires" },
         { "a tunnel with another picture", other_picture, "textures" }, { "a room whose list of pictures ends at an odd place", odd_end, "gate of cathy1" }
     };
     int i;
@@ -317,6 +360,7 @@ int main(void)
 {
     test_bars();
     test_objects();
+    test_vampires();
     test_lake();
     test_gate();
     test_pictures();

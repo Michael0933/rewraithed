@@ -11,6 +11,8 @@
  *    with the upgrade and its scene. Behind them is cathy1's portal to the
  *    material realm, where he can swim.
  *  - cathy1 has February's wall in the gate's place.
+ *  - Dumah's vampires are in the lighthouse again, from the lake to the glyph. The
+ *    retail game has Turel's there.
  *
  * Called from uncut_routes.c.
  */
@@ -19,7 +21,8 @@
 #include "uncut_routes.h"
 #include "uncut_script.h"
 
-enum { TRAIN9, TRAIN10, FILL5, FILL1, CATHY1, TRAIN8, TRAIN11, FEBRUARY_CATHY1, CATHY72, FILES };
+enum { TRAIN9, TRAIN10, FILL5, FILL1, FILTUNA1, INTVALY1, LITRNDA1, SUNTNLB1, GASRM1, LITEIN1, PISTON1, PISTAIR1,
+       CATHY1, TRAIN8, TRAIN11, FEBRUARY_CATHY1, CATHY72, FILES };
 
 #define BARS_DOORWAY    24      /* train9's, as in April */
 #define LAKE_DOORWAY    76      /* fill1's. In the retail game it leads to cathy73 */
@@ -112,6 +115,33 @@ static int put_object(Drm *d, const char *name, int num, const short at[3])
     }
 
     return it != 0;
+}
+
+/* Turel's vampires in the room become Dumah's. They keep their UniqueIDs, so a save
+ * knows which ones are dead. 1, or 0 for a room without them. */
+static int swap_vampires(Drm *d)
+{
+    long it, name = ptr(d, 0x8C);       /* the object list */
+    int num;
+
+    for (num = 1; (it = find_intro(d, "morlock", num)) != 0; num++)
+    {
+        set_name16(d, it, "ronin");
+    }
+
+    while ((name + 16 <= d->size) && (d->body[name] != 255) && (strncmp((const char *)d->body + name, "morlock", 16) != 0))
+    {
+        name += 16;
+    }
+
+    if ((num == 1) || (name + 16 > d->size) || (d->body[name] == 255))
+    {
+        return 0;
+    }
+
+    set_name16(d, name, "ronin");
+
+    return 1;
 }
 
 /* --- textures --- */
@@ -259,6 +289,14 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
         return "the scene of train9 or the portal of cathy1 is not as expected";
     }
 
+    for (i = FILL1; i <= PISTAIR1; i++)
+    {
+        if (!swap_vampires(&level[i]))
+        {
+            return "the vampires of the lighthouse are not as expected";
+        }
+    }
+
     if (!close_gate(&level[CATHY1], &level[FEBRUARY_CATHY1]))
     {
         return "the gate of cathy1 is not as expected";
@@ -274,6 +312,14 @@ const Route sunlight_way_route =
         { "train10", NULL, APRIL, NEW_LEVEL | NEW_BLOCK, "uw" },
         { "fill5", NULL, APRIL, NEW_LEVEL | NEW_BLOCK, "ml" },
         { "fill1", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
+        { "filtuna1", NULL, NULL, NEW_LEVEL },
+        { "intvaly1", NULL, NULL, NEW_LEVEL },
+        { "litrnda1", NULL, NULL, NEW_LEVEL },
+        { "suntnlb1", NULL, NULL, NEW_LEVEL },
+        { "gasrm1", NULL, NULL, NEW_LEVEL },
+        { "litein1", NULL, NULL, NEW_LEVEL },
+        { "piston1", NULL, NULL, NEW_LEVEL },
+        { "pistair1", NULL, NULL, NEW_LEVEL },
         { "cathy1", NULL, NULL, NEW_LEVEL },
         { "train8", NULL, NULL, NEW_BLOCK },
         { "train11", NULL, NULL, NEW_BLOCK },
