@@ -1977,4 +1977,6 @@ game_fixup(Game/PHYSOBS.c
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     include("${PORT_DIR}/linux/fixups.cmake")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "WASI")
+    include("${PORT_DIR}/macos/fixups.cmake")
 endif()
