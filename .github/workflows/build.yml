@@ -101,10 +101,52 @@ jobs:
           archive: false
           retention-days: 3
 
+  macos:
+    name: macOS / ${{ matrix.config }}
+    # The oldest supported system: Homebrew's Qt runs there and on newer ones
+    runs-on: macos-15
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [Debug, Release]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Install dependencies
+        run: brew install ninja qtbase
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.config }} -DBUILD_TESTING=ON
+      - name: Build
+        run: cmake --build build --parallel 4
+      - name: Verify executables
+        shell: bash
+        run: |
+          for exe in build/rewraithed build/rewraithed-jly14 build/rewraithed-launcher; do
+            file -b "$exe" | grep -E '^Mach-O 64-bit executable arm64$'
+          done
+          build/rewraithed-launcher --version
+      - name: Test
+        # -L game leaves out the tests of w2c2
+        run: ctest --test-dir build -L game --output-on-failure --no-tests=error
+      - name: Package
+        run: |
+          tools/make_release_macos.sh --no-build
+          tools/verify_release_macos.sh build/release-v*/*.dmg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        # Release for a published release, or Debug to test
+        if: matrix.config == (github.event_name == 'release' && 'Release' || 'Debug')
+        with:
+          path: build/release-v*/*.dmg
+          archive: false
+          retention-days: 3
+
   release:
     name: Attach to the release
     if: github.event_name == 'release'
-    needs: linux
+    needs: [linux, macos]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -112,7 +154,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           merge-multiple: true
-      - run: gh release upload "$TAG" ./*_linux.tar.gz --repo "$GITHUB_REPOSITORY"
+      - run: gh release upload "$TAG" ./*_linux.tar.gz ./*_macos.dmg --repo "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}

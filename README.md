@@ -20,7 +20,7 @@ The port currently works only with the **1999-07-14** build of the game, for whi
 - Python 3
 - Git
 
-*For Linux, see [below](#linux).
+*For [Linux](#linux) and [macOS](#macos), see below.
 
 ## Steps
 
@@ -45,6 +45,9 @@ cmake --build build --config Release
 You can set the config parameter above to Debug instead of Release to compile an unoptimized binary. The executables are written to the `build/<config>` path. SDL2 and OpenAL Soft are downloaded automatically during configuration.
 
 ## Linux
+
+<details>
+<summary>Steps</summary>
 
 Install the requirements on Ubuntu or Debian:
 
@@ -71,3 +74,31 @@ Build:
 ```
 cmake --build build
 ```
+
+</details>
+
+## macOS
+
+<details>
+<summary>Steps</summary>
+
+Install the requirements on a Mac with Apple silicon and macOS 15 or newer, with [Homebrew](https://brew.sh):
+
+```
+brew install cmake ninja qtbase python3
+```
+
+Clone the repository as above, then configure a build:
+
+```
+cmake -S . -B build -G Ninja
+```
+
+Build, then make the disk image:
+
+```
+cmake --build build
+tools/make_release_macos.sh --no-build
+```
+
+</details>

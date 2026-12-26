@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
+set(CMAKE_OSX_DEPLOYMENT_TARGET 15.0 CACHE STRING "The oldest macOS the build is for")
+
 cmake_host_system_information(RESULT _os QUERY OS_NAME)
 if(_os STREQUAL "Linux" AND NOT CMAKE_TOOLCHAIN_FILE)
     set(CMAKE_TOOLCHAIN_FILE "${CMAKE_CURRENT_LIST_DIR}/cmake/Linux-i686.cmake")
@@ -19,6 +21,12 @@ set(REWRAITHED_VERSION "0.99x")
 # in the Discord Developer Portal (discord.com/developers/applications).
 # Empty leaves Rich Presence out.
 set(REWRAITHED_DISCORD_APP_ID "1573080556147576943")
+
+# Macs run no 32-bit programs. Their build starts this one again, for WebAssembly.
+if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    include(cmake/MacOS.cmake)
+    return()
+endif()
 
 # The decompiled game stores pointers in 32-bit fields and links GPU primitives
 # through 24-bit addresses, so the port is 32-bit only for now.
@@ -46,7 +54,11 @@ endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     include(cmake/Linux.cmake)
 endif()
-include(cmake/Dependencies.cmake)
+if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
+    include(cmake/MacOS-game.cmake)
+else()
+    include(cmake/Dependencies.cmake)
+endif()
 include(cmake/Hasm.cmake)
 include(cmake/Rcheevos.cmake)
 
