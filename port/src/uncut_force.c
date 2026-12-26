@@ -2,10 +2,10 @@
  * -uncut: the plain force that Raziel starts with, and the amplified force that
  * Turel's soul gives.
  *
- * The plain force pushes an enemy back and does no damage. The amplified force
- * does the retail game's damage, throws the enemy three times as fast, and
- * opens the doors that ask for it. The Soul Reaver's projectiles follow the
- * same rules.
+ * The plain force throws an enemy as the retail game does. The hit and a wall
+ * in the way do no damage. The amplified force does the retail game's damage,
+ * throws the enemy three times as fast, and opens the doors that ask for it.
+ * The Soul Reaver's projectiles follow the same rules.
  *
  * Also the end of a projectile that something absorbs (Turel's, and the bolt of
  * Raziel's possession), and the speed of a force field's pulse above 30 FPS.
@@ -14,14 +14,19 @@
  * EVENT_GetTGroupValue (EVENT.c).
  *
  * Called from PhysObGetWeapon, GetPhysObCollisionType and CheckForceCollision
- * (PHYSOBS.c), CollideReaverProjectile (REAVER.c), FX_StartInstanceEffect
- * and FX_DrawFField (FX.c) and RONINBSS_Message (roninbss.c) (fixups).
+ * (PHYSOBS.c), CollideReaverProjectile (REAVER.c), MON_DefaultMessageHandler
+ * (MONMSG.c), MON_LaunchMonster (MONLIB.c), MON_ImpactEntry (MONSTER.c),
+ * FX_StartInstanceEffect and FX_DrawFField (FX.c) and RONINBSS_Message
+ * (roninbss.c) (fixups).
  */
 #include "uncut_force.h"
 #include "Game/COLLIDE.h"
 #include "Game/GAMELOOP.h"
 #include "Game/INSTANCE.h"
 #include "Game/PHYSOBS.h"
+
+/* An unused MonsterVars.auxFlags bit: the plain force threw this enemy */
+#define FORCE_HARMLESS 0x00800000UL
 
 extern GameTracker gameTrackerX;
 
@@ -70,13 +75,27 @@ PhysObWeaponAttributes *port_uncut_force_weapon(Instance *instance, PhysObWeapon
 
 int port_uncut_force_throw(void)
 {
-    if (port_uncut_force_plain())
-    {
-        return 0;
-    }
-
     /* 100 is the retail game's. The amplified push is three times as long too. */
     return port_uncut_force_amplified() ? 300 : 100;
+}
+
+void port_uncut_force_mark(Instance *instance, int speed)
+{
+    MonsterVars *mv;
+
+    mv = (MonsterVars *)instance->extraData;
+
+    mv->auxFlags &= ~FORCE_HARMLESS;
+
+    if ((speed != 0) && port_uncut_force_plain())
+    {
+        mv->auxFlags |= FORCE_HARMLESS;
+    }
+}
+
+int port_uncut_force_impact(Instance *instance)
+{
+    return (((MonsterVars *)instance->extraData)->auxFlags & FORCE_HARMLESS) ? 0 : 0x3000;
 }
 
 int port_uncut_force_ripples(Instance *instance)

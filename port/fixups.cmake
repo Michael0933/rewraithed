@@ -1890,14 +1890,24 @@ game_fixup(Game/PHYSOBS.c
     FIND    "        weapon = temp[temp2->joint].weapon;\n"
     REPLACE "        {\n            extern PhysObWeaponAttributes *port_uncut_force_weapon(Instance *instance, PhysObWeaponAttributes *weapon);\n\n            weapon = port_uncut_force_weapon(instance, temp[temp2->joint].weapon);\n        }\n")
 
-# port_uncut_force_throw decides if a hit throws the enemy, and how fast. The
-# message carries the speed. The Force Glyph sends none, and keeps retail's.
+# port_uncut_force_throw decides how fast a hit throws the enemy. The message
+# carries the speed. The Force Glyph sends none, and keeps retail's.
 game_fixup(Game/PHYSOBS.c
     FIND    "(instance->parent == gameTrackerX.playerInstance))\n                    {\n                        INSTANCE_Post(target, 0x80001, 0);\n"
-    REPLACE "(instance->parent == gameTrackerX.playerInstance))\n                    {\n                        extern int port_uncut_force_throw(void);\n                        int speed;\n\n                        speed = port_uncut_force_throw();\n\n                        if (speed != 0)\n                        {\n                            INSTANCE_Post(target, 0x80001, speed);\n                        }\n")
+    REPLACE "(instance->parent == gameTrackerX.playerInstance))\n                    {\n                        extern int port_uncut_force_throw(void);\n\n                        INSTANCE_Post(target, 0x80001, port_uncut_force_throw());\n")
 game_fixup(Game/MONSTER/MONMSG.c
     FIND    "            MON_LaunchMonster(instance, temp3, 100, 70);\n"
-    REPLACE "            MON_LaunchMonster(instance, temp3, (message->Data != 0) ? message->Data : 100, 70);\n")
+    REPLACE "            extern void port_uncut_force_mark(Instance *instance, int speed);\n\n            MON_LaunchMonster(instance, temp3, (message->Data != 0) ? message->Data : 100, 70);\n\n            port_uncut_force_mark(instance, message->Data);\n")
+
+# port_uncut_force_impact gives the damage of a wall that a thrown enemy hits.
+# port_uncut_force_mark marks an enemy that the plain force throws, and that
+# enemy takes none. Each other throw removes the mark.
+game_fixup(Game/MONSTER/MONLIB.c
+    FIND    "    instance->rotation.z = zDirection + 2048;\n"
+    REPLACE "    extern void port_uncut_force_mark(Instance *instance, int speed);\n\n    port_uncut_force_mark(instance, 0);\n\n    instance->rotation.z = zDirection + 2048;\n")
+game_fixup(Game/MONSTER/MONSTER.c
+    FIND    "    MON_TakeDamage(instance, 0x3000, 0x100);\n"
+    REPLACE "    extern int port_uncut_force_impact(Instance *instance);\n\n    MON_TakeDamage(instance, port_uncut_force_impact(instance), 0x100);\n")
 
 # port_uncut_force_plain removes two more sources of damage: the Reaver's own
 # hit, and Dumah's rule that each hit does the same damage.

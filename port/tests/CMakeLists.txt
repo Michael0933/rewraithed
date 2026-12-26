@@ -171,6 +171,8 @@ if(TARGET rewraithed-jly14)
         WRAP G2EmulationInstanceQueryPassedFrame G2EmulationInstanceSetAnimation G2EmulationInstanceSetMode)
     game_regression(force_projectile game/force_projectile.c "uncut_force;uncut_reaver;PHYSOBS;REAVER;EVENT;FX;MATH3D;MONMSG;STATE;roninbss" RETAIL
         PARTIAL)
+    game_regression(force_throw game/force_throw.c "uncut_force;PHYSOBS;MONAPI;MONMSG;MONTABLE;MONLIB;MONSTER;PHYSICS;MATH3D;STATE;VM" RETAIL
+        HASM PARTIAL WRAP G2EmulationInstancePlayAnimation G2EmulationInstanceSwitchAnimationAlpha G2EmulationInstanceSetAnimSpeed)
     game_regression(turel_evade game/turel_evade.c
         "uncut_turel;uncut_turel_route;MONAPI;MONLIB;MONSTER;MATH3D;PHYSICS;STATE;ANIMG2;INSTNCG2;POOLMMG2;QUATVM;TIMERG2;VM" RETAIL
         HASM PARTIAL)

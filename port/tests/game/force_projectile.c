@@ -21,6 +21,7 @@
 #include "uncut_turel.h"
 
 #include "../common/check.h"
+#include "../common/projectile.h"
 
 enum { RETAIL_RULES, RETAIL_ABILITY, PLAIN, AMPLIFIED, RULES };
 enum { FORCE = 0, RETAIL_AMPLIFIED = 1, MATERIAL = 4, WATER = 6, FIRE = 8, TURELIM = 11 };       /* evObjectBirthProjectileData.joint */
@@ -33,17 +34,7 @@ GameTracker gameTrackerX;
 
 static int uncut;
 static unsigned long abilities;
-static Instance raziel, enemy, shot;
-static PhysObData shotData;
-static MATRIX matrices[2];
-static HSphere weaponSphere = {.id = 9}, bodySphere = {.id = 8};
-static CollideInfo contact;
-static PhysObWeaponAttributes weapon = {.Damage = 4096, .knockBackDistance = 200, .knockBackFrames = 4};
-static PhysObProjData looks[12];
-static PhysObProjectileProperties properties = {.Properties = {.ID = 0xB00B, .family = 7}, .data = looks};
-static Model model;
-static Model *models[2] = {&model, &model};
-static Object force = {.data = &properties, .modelList = models};
+static Instance raziel, enemy;
 static BSPTree trees[3];
 static Normal normals[1];
 static Terrain terrain = {.BSPTreeArray = trees, .numBSPTrees = 3, .normalList = normals};
@@ -152,23 +143,10 @@ static void set_rules(int rules)
 /* `look` flies from `from` and touches the enemy, or the terrain's group 1 */
 static void hit(Instance *from, int look, int terrainToo)
 {
-    int i;
-
     memset(&got, 0, sizeof(got));
-    memset(&shotData, 0, sizeof(shotData));
     memset(&enemy, 0, sizeof(enemy));
     memset(trees, 0, sizeof(trees));
-
-    for (i = 0; i < COUNT(looks); i++)
-    {
-        looks[i] = (PhysObProjData){.model = 1, .startAnim = -1, .loopAnim = -1, .endAnim = -1, .weapon = &weapon};
-    }
-
-    shot = (Instance){.object = &force, .data = &properties, .extraData = &shotData, .parent = from, .xVel = 300, .matrix = matrices, .oldMatrix = matrices, .collideInfo = &contact};
-    shotData.Mode = 0x10;
-    shotData.throwingInstance = from;
-    ((evObjectBirthProjectileData *)&shotData)->joint = look;
-    contact = (CollideInfo){.type0 = 1, .prim0 = &weaponSphere, .inst0 = &shot, .level = &level, .bspID = 1};
+    touch(from, look, &enemy, &level);
 
     if (terrainToo)
     {
@@ -177,12 +155,7 @@ static void hit(Instance *from, int look, int terrainToo)
         contact.type1 = 3;
         contact.prim1 = &face;
         contact.inst1 = &trees[1];
-    }
-    else
-    {
-        contact.type1 = 1;
-        contact.prim1 = &bodySphere;
-        contact.inst1 = &enemy;
+        contact.bspID = 1;
     }
 }
 
@@ -206,7 +179,7 @@ static long read_object(long attribute)
 
 static void test_hit(int rules)
 {
-    static const struct { int power, push, frames, throwSpeed; } expected[RULES] = {{4096, 200, 4, 100}, {4096, 200, 4, 100}, {0, 200, 4, 0}, {4096, 600, 6, 300}};
+    static const struct { int power, push, frames, throwSpeed; } expected[RULES] = {{4096, 200, 4, 100}, {4096, 200, 4, 100}, {0, 200, 4, 100}, {4096, 600, 6, 300}};
 
     set_rules(rules);
     hit(&raziel, FORCE, 0);
@@ -242,7 +215,7 @@ static void test_reaver(int rules)
 
     CHECK(got.reaverHits == (rules != PLAIN));
     CHECK((got.hits == 1) && (got.power == ((rules == PLAIN) ? 0 : 4096)) && (got.push == ((rules == AMPLIFIED) ? 600 : 200)));
-    CHECK((got.throwSpeed != 0) == (rules != PLAIN));
+    CHECK(got.throwSpeed == ((rules == AMPLIFIED) ? 300 : 100));
 
     /* fire still burns */
     hit(&raziel, FIRE, 0);
