@@ -13,9 +13,9 @@
  * as they do for the Fire Reaver in the release. The page marks the element that he
  * holds, so he can pick a lost one again.
  *
- * The Water, Sunlight, Spirit, Stone and Sound Forges (`forges`) give Raziel the
- * ability of their reaver. When the forge's scene is over, that reaver is
- * picked for him as on the page. So it is when a game where he has it starts.
+ * The script of a forge (`forges`) gives Raziel the ability and the reaver
+ * (RazielPost). A loaded game starts with the plain blade, as in the release: the
+ * ability alone gives no element.
  */
 #include "common.h"
 #include "Game/GAMELOOP.h"
@@ -42,9 +42,6 @@ static long cutReavers;         /* 1 << reaver number, one at most */
 static long shownReavers;       /* what the page showed last frame */
 static int pendingReaver;       /* imbue this for a few more frames */
 static int pendingFrames;
-static long givenReavers;       /* those picked for their forge's ability, as in cutReavers */
-
-extern STracker StreamTracker;
 
 extern long debugGameTime;      /* DEBUG.c */
 
@@ -157,33 +154,6 @@ static void add_debug_menu_line(void)
     }
 }
 
-/* a level's scene (puppet show) is playing */
-static int scene_playing(void)
-{
-    int i, e;
-
-    for (i = 0; i < 16; i++)
-    {
-        StreamUnit *su = &StreamTracker.StreamList[i];
-        EventPointers *ev;
-
-        if ((su->used != 2) || (su->level == NULL) || ((ev = su->level->PuzzleInstances) == NULL))
-        {
-            continue;
-        }
-
-        for (e = 0; e < ev->numPuzzles; e++)
-        {
-            if ((ev->eventInstances[e] != NULL) && (ev->eventInstances[e]->processingPuppetShow != 0))
-            {
-                return 1;
-            }
-        }
-    }
-
-    return 0;
-}
-
 /* Each forge's scene has a line, but only the first forge speaks. When Raziel
  * already holds another forge's reaver, the line plays nothing and the scene goes
  * on silent (EVENT_ExecuteActionCommand, ATTR_VOICEPLAY, fixups). */
@@ -191,15 +161,14 @@ static const struct
 {
     long unit, voice;
     int reaver;
-    const char *name;           /* NULL: the game's own reaver, which needs no pick */
 } forges[] =
 {
-    { 7008, 409, 6, NULL },                 /* the Fire Forge: huba12, uncut_forges.c */
-    { 21429, 395, 4, "Water" },             /* aluka47, lost_levels.c */
-    { 18356, 395, 3, "Sunlight" },          /* forge6, uncut_forges.c */
-    { 3408, 395, 7, "Spirit" },             /* city4, uncut_spirit_forge.c */
-    { -27782, 395, 5, "Stone" },            /* nightb10, uncut_stone_forge.c */
-    { -4755, 395, 8, "Sound" }              /* cathy44, uncut_sound_forge.c */
+    { 7008, 409, 6 },       /* the Fire Forge: huba12, uncut_forges.c */
+    { 21429, 395, 4 },      /* aluka47, lost_levels.c */
+    { 18356, 395, 3 },      /* forge6, uncut_forges.c */
+    { 3408, 395, 7 },       /* city4, uncut_spirit_forge.c */
+    { -27782, 395, 5 },     /* nightb10, uncut_stone_forge.c */
+    { -4755, 395, 8 }       /* cathy44, uncut_sound_forge.c */
 };
 
 #define FORGES          ((int)(sizeof(forges) / sizeof(forges[0])))
@@ -280,40 +249,6 @@ long port_uncut_forge_voice(long number)
     return number;
 }
 
-/* each forge's ability: its reaver, after the scene */
-static void forge_reavers(void)
-{
-    long abilities = INSTANCE_Query(gameTrackerX.playerInstance, queryRazielAbilities), of = 0;
-    int i;
-
-    for (i = 0; i < FORGES; i++)
-    {
-        of |= 1 << forges[i].reaver;
-    }
-
-    for (i = 0; i < FORGES; i++)
-    {
-        long reaver = 1 << forges[i].reaver;
-
-        if (!(abilities & REAVER_BIT(forges[i].reaver)))
-        {
-            givenReavers &= ~reaver;        /* a game without it */
-        }
-        else if ((forges[i].name != NULL) && !(givenReavers & reaver) && in_material() && (gameTrackerX.gameMode == 0) && !scene_playing())
-        {
-            givenReavers |= reaver;
-
-            /* none picked, or another forge's: this one's (a pick on the page
-             * stays) */
-            if (!(cutReavers & ~of) && (cutReavers != reaver))
-            {
-                cutReavers = reaver;
-                printf("[rewraithed] -uncut: the %s Forge's %s Reaver\n", forges[i].name, forges[i].name);
-            }
-        }
-    }
-}
-
 /* once a frame with -uncut (port_uncut_frame) */
 void port_cut_content_frame(void)
 {
@@ -323,8 +258,6 @@ void port_cut_content_frame(void)
     {
         return;
     }
-
-    forge_reavers();
 
     if (cutReavers != shownReavers)
     {

@@ -183,7 +183,7 @@ if(TARGET rewraithed-jly14)
     game_regression(ramp game/ramp.c "uncut_ramp;PHYSOBS;PHYSICS;COLLIDE;MATH3D;STATE" RETAIL HASM PARTIAL
         WRAP G2EmulationInstancePlayAnimation PHYSICS_CheckLineInWorldMask)
     game_regression(spirit_pickup game/spirit_pickup.c "uncut_spirit;RAZIEL;STATE" RETAIL HASM PARTIAL)
-    game_regression(forge_gifts game/forge_gifts.c "uncut_content" RETAIL PARTIAL)
+    game_regression(forge_voices game/forge_voices.c "uncut_content" RETAIL PARTIAL)
     game_regression(possession game/possession.c "uncut_possession;uncut_possession_bolt;uncut_force;uncut_ramp;EVENT;MATH3D;PHYSOBS;VM" RETAIL HASM PARTIAL)
     game_regression(possession_health game/possession_health.c "uncut_possession_bolt" RETAIL PARTIAL)
     game_regression(daylight game/daylight.c

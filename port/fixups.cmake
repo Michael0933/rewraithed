@@ -1339,12 +1339,15 @@ if(GAME_VERSION STREQUAL "RETAIL")
         REPLACE "if ((StateHandlerDecodeHold(&message, &messageData) != 0) && ((unsigned int)message != 0x80000000) && ((message != 0x1000002) || (Raziel.Senses.heldClass != 0x1000) || (Raziel.Abilities & 0x4)))")
 endif()
 
-# -uncut: a source gives its element (StateHandlerBreakOff), where the release
-# knows only Fire (razReaverImbue). ProcessSpecialAbilities imbues it. Raziel
-# reaches it from the floor (port_uncut_source_reach).
-game_fixup(Game/RAZIEL/RAZIEL.c
-    FIND    "                razReaverImbue(action);\n"
-    REPLACE "                razReaverImbue(action);\n\n                if (port_has_flag(\"-uncut\") && (action >= 3) && (action <= 8))\n                {\n                    debugRazielFlags2 = 1 << (action + 9);\n                }\n")
+# -uncut: the script of a forge (RazielPost) and a source (StateHandlerBreakOff)
+# give each element. The release knows only Fire.
+if(GAME_VERSION STREQUAL "RETAIL")
+    game_fixup(Game/RAZIEL/RAZLIB.c
+        FIND    "(reaverType == 2) || (reaverType == 6))"
+        REPLACE "(reaverType == 2) || (reaverType == 6) || ((reaverType >= 3) && (reaverType <= 8) && port_has_flag(\"-uncut\")))")
+endif()
+
+# Raziel reaches a source from the floor (port_uncut_source_reach).
 game_fixup(Game/RAZIEL/SENSES.c
     FIND    "INSTANCE_Query(Ptr->instance, queryPhysicalInteractProperties);\n"
     REPLACE "INSTANCE_Query(Ptr->instance, queryPhysicalInteractProperties);\n\n            {\n                extern PhysObInteractProperties *port_uncut_source_reach(PhysObInteractProperties *source);\n\n                interactProp = port_uncut_source_reach(interactProp);\n            }\n")

@@ -1,5 +1,5 @@
 /* How Raziel wins and loses the element of his Reaver. The page "Cut Content", a source in a room and a forge give it. A wound,
- * the spectral realm and water take it. His code is the game's (RAZIEL.c with SENSES.c, HEALTH.c and RAZLIB.c), the page is
+ * the spectral realm, water and a loaded game take it. His code is the game's (RAZIEL.c with SENSES.c, HEALTH.c and RAZLIB.c), the page is
  * uncut_content.c. */
 #include "../common/check.h"
 #include "uncut_reaver.h"
@@ -12,9 +12,9 @@
 enum { SPECTRAL_BLADE = 1, MATERIAL_BLADE = 2, SUNLIGHT = 3, WATER = 4, STONE = 5, FIRE = 6, SPIRIT = 7, SOUND_ELEMENT = 8 };
 
 GameTracker gameTrackerX;
-STracker StreamTracker;
 DebugMenuLine standardMenu[] = { { DEBUG_LINE_TYPE_ENDLIST }, { DEBUG_LINE_TYPE_ENDLIST } };
 unsigned long debugRazielFlags1, debugRazielFlags2, debugRazielFlags3;
+ObjectAccess objectAccess[28];
 
 void port_cut_content_frame(void);
 extern DebugMenuLine port_cutContentMenu[];
@@ -57,6 +57,19 @@ Level *STREAM_GetLevelWithID(long id)
     (void)id;
 
     return &level;
+}
+
+/* Raziel's Reaver after a load (ProcessSpecialAbilities) */
+Instance *INSTANCE_BirthObject(Instance *parent, Object *object, int modelNum)
+{
+    CHECK((parent == &raziel) && (object == objectAccess[22].object) && (modelNum == 0));
+
+    return &reaver;
+}
+
+void HUD_Setup_Chit_Count(int chits)
+{
+    (void)chits;
 }
 
 void GAMEPAD_Shock0(int speed, int time)
@@ -254,25 +267,35 @@ static void check_lifts(void)
     CHECK(holds(MATERIAL_BLADE) && marked(0));
 }
 
-static void check_forge(void)
+static void check_forge(int number, int expected)
 {
-    start("a forge's gift is lost as the others", MATERIAL_BLADE);
-    Raziel.Abilities |= 1 << (WATER + 9);
+    unsigned long ability = REAVER_BIT(number);
+
+    start("a forge", MATERIAL_BLADE);
+    RazielPost(&raziel, 0x40015, ability);              /* the forge's script (EVENT.c) */
     frames(10);
-    CHECK(holds(WATER) && marked(WATER));
+    CHECK((Raziel.Abilities & ability) && holds(expected));
+    CHECK(!uncut || marked((expected == FIRE) ? 0 : expected));
     LoseHealth(4096);
     frames(10);
-    CHECK(holds(MATERIAL_BLADE) && marked(0));
+    CHECK((Raziel.Abilities & ability) && holds(MATERIAL_BLADE) && marked(0));
+}
 
-    /* a loaded game that has it, in the spectral realm */
-    start("a loaded game", MATERIAL_BLADE);
-    enter_realm(2);
-    Raziel.Abilities |= 1 << (WATER + 9);
+static void check_load(int number)
+{
+    unsigned long ability = REAVER_BIT(number);
+    PlayerSaveData saved = { .abilities = 0xC09 | ability, .currentPlane = 1, .healthScale = 1, .playerEventHistory = 0x1000 };
+    evControlSaveDataData load = { sizeof(saved), &saved };
+
+    start("a loaded game that has a forge's ability", MATERIAL_BLADE);
+    strcpy(gameTrackerX.baseAreaName, "under1");
+    RazielPost(&raziel, 0x100007, (uintptr_t)&load);
+    gameTrackerX.gameData.asmData.MorphType = 1;
     frames(10);
-    CHECK(holds(SPECTRAL_BLADE));
+    CHECK((Raziel.Abilities & ability) && holds(SPECTRAL_BLADE) && marked(0));
     enter_realm(1);
     frames(10);
-    CHECK(holds(WATER) && marked(WATER));
+    CHECK((Raziel.Abilities & ability) && holds(MATERIAL_BLADE) && marked(0));
 }
 
 static void *next_state;
@@ -306,10 +329,16 @@ int main(void)
     static const int elements[] = { SUNLIGHT, WATER, STONE, SPIRIT, SOUND_ELEMENT, FIRE };
     int i;
 
+    objectAccess[22].object = &source_object;
+
     for (i = 0; i < COUNT(elements); i++)
     {
-        check_source(elements[i], (elements[i] == FIRE) ? FIRE : MATERIAL_BLADE);
+        int expected = (elements[i] == FIRE) ? FIRE : MATERIAL_BLADE;
+
+        check_source(elements[i], expected);
         check_reach(elements[i], 0);
+        check_forge(elements[i], expected);
+        check_load(elements[i]);
     }
 
     check_wound(FIRE);
@@ -324,12 +353,13 @@ int main(void)
         check_water(elements[i]);
         check_source(elements[i], elements[i]);
         check_reach(elements[i], elements[i] != FIRE);
+        check_forge(elements[i], elements[i]);
+        check_load(elements[i]);
     }
 
     check_aim(0, 0);
     check_aim(0x4, 1);
     check_lifts();
-    check_forge();
 
     puts("PASS reaver element");
 
