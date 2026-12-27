@@ -1,9 +1,15 @@
 /*
- * What a save has of a room that -uncut changes (fixups of SAVEINFO.c). An object
- * that is in another room now must be made there, one time. A room that is under
- * water now stays so. A boulder that he broke returns, and nothing else does. The
- * canyon's doors have other IDs with the Lost Levels on, and stay open when their
- * event is done (canyon_doors.c).
+ * What a save has of a room that is not as it was (fixups of SAVEINFO.c and
+ * INSTANCE.c, canyon_doors.c). A save of retail and one of -uncut do not open in the
+ * other game (uncut_saves.c), but these cases stay possible. Each table has its rows in
+ * this order:
+ *
+ *  - One mode: the player saves and loads in the same game.
+ *  - Moved: a save that began in retail and went on with -uncut, before each had its
+ *    own card. An object is in another room now, or a room is under water.
+ *  - Unmarked: a save of -uncut without the time of day, which retail still lists.
+ *  - Lost Levels: they were on, and now they are off, or the other way around. The
+ *    canyon's doors have other IDs then.
  */
 #include "common.h"
 #include "Game/INSTANCE.h"
@@ -88,8 +94,10 @@ static void test_objects(void)
 {
     static const struct { const char *name; int room, now, asks, saved; } row[] =
     {
+        /* one mode */
         { "an object of this room is in the save", ALTAR, ALTAR, ALTAR, 1 }, { "the same in a room with a high number", FAR_ROOM, FAR_ROOM, FAR_ROOM, 1 },
         { "an object of this room was left in another one", ALTAR, OLD_ROOM, ALTAR, 1 },
+        /* moved */
         { "the save has it from the room where it was before", OLD_ROOM, OLD_ROOM, ALTAR, 0 }, { "the old room's object is here by chance", OLD_ROOM, ALTAR, ALTAR, 0 }
     };
     Intro upgrade = { .UniqueID = UPGRADE }, other = { .UniqueID = UPGRADE + 1 };
@@ -103,7 +111,7 @@ static void test_objects(void)
         CHECK(SAVE_HasSavedIntro(&other, row[i].asks) == 0);
     }
 
-    scenario = "an upgrade that he took in the old room is not here";
+    scenario = "moved: an upgrade that he took in the old room is not here";
     SAVE_Init_psx(&gameTrackerX);
     CHECK(SAVE_IsIntroDeadDead(&upgrade) == 0);
     SAVE_SetDeadDeadBit(UPGRADE, 1);
@@ -115,9 +123,12 @@ static void test_broken(void)
 {
     static const struct { const char *name; char object[16]; int uncut, broken, moved, there; } row[] =
     {
-        { "a broken boulder returns", "boldasc", 1, 1, 0, 0 }, { "a broken boulder without -uncut", "boldasc", 0, 1, 0, 1 },
+        /* one mode */
+        { "a broken boulder returns", "boldasc", 1, 1, 0, 0 },
         { "a boulder that he moved is in the save", "boldasc", 1, 0, 1, 1 }, { "a new boulder", "boldasc", 1, 0, 0, 0 },
-        { "a broken boulder that returned, and that he moved", "boldasc", 1, 1, 1, 1 }, { "another object that is gone", "urnx", 1, 1, 0, 1 }
+        { "a broken boulder that returned, and that he moved", "boldasc", 1, 1, 1, 1 }, { "another object that is gone", "urnx", 1, 1, 0, 1 },
+        /* unmarked, and in retail's own saves */
+        { "a broken boulder without -uncut", "boldasc", 0, 1, 0, 1 }
     };
     InstanceList none = { 0 };
     int i;
@@ -149,9 +160,13 @@ static void test_water(void)
 {
     static const struct { const char *name; int flags, now, saved, after; } row[] =
     {
-        { "a dry room is under water now", 1, FLOODED, DRY, FLOODED }, { "a room that is still under water", 1, FLOODED, FLOODED, FLOODED },
-        { "a room under water is dry without -uncut", 0, DRY, FLOODED, DRY },
-        { "a room whose water went away", 0, 500, DRY, DRY }, { "a room whose water is lower", 0, 500, 200, 210 }
+        /* one mode */
+        { "a room that is still under water", 1, FLOODED, FLOODED, FLOODED },
+        { "a room whose water went away", 0, 500, DRY, DRY }, { "a room whose water is lower", 0, 500, 200, 210 },
+        /* moved */
+        { "a dry room is under water now", 1, FLOODED, DRY, FLOODED },
+        /* unmarked */
+        { "a room under water is dry without -uncut", 0, DRY, FLOODED, DRY }
     };
     BSPTree tree = { .globalOffset = { 0, 0, 10 } };
     Terrain terrain = { .BSPTreeArray = &tree, .numBSPTrees = 1 };
@@ -230,14 +245,16 @@ static void test_doors(void)
 {
     static const struct { const char *name, *object; int room, opened, saved, frame; } row[] =
     {
-        { "the first door is open, as its event is done", "mrdoora", CANYON, 1, NOT_SAVED, OPEN },
-        { "the second door is open, as its event is done", "mrdoorb", CANYON, 1, NOT_SAVED, OPEN },
-        { "the event is done, but he was here with the other IDs and the save has the door as shut", "mrdoorb", CANYON, 1, SHUT, OPEN },
+        /* one mode */
         { "the doors are shut before the event", "mrdoora", CANYON, 0, NOT_SAVED, SHUT },
         { "a door stays where the save has it before the event", "mrdoora", CANYON, 0, HALF, HALF },
         { "the door that -uncut adds has its own event", "mrdoorc", CANYON, 1, HALF, HALF },
         { "a door with this name in another room", "mrdoora", ALTAR, 1, NOT_SAVED, SHUT },
-        { "a canyon without events", "mrdoora", CANYON, NO_EVENTS, NOT_SAVED, SHUT }
+        { "a canyon without events", "mrdoora", CANYON, NO_EVENTS, NOT_SAVED, SHUT },
+        /* Lost Levels */
+        { "the first door is open, as its event is done", "mrdoora", CANYON, 1, NOT_SAVED, OPEN },
+        { "the second door is open, as its event is done", "mrdoorb", CANYON, 1, NOT_SAVED, OPEN },
+        { "the event is done, but he was here with the other IDs and the save has the door as shut", "mrdoorb", CANYON, 1, SHUT, OPEN }
     };
     Instance *door;
     SavedIntroSpline *saved;

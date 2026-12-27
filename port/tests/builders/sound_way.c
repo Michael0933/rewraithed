@@ -289,7 +289,7 @@ static void test_hall(void)
         const SmallObject *o = &disc_hall_object[i];
 
         it = ptr(d, T(d) + 0x0C) + i * INTRO_SIZE;
-        CHECK((it == find_intro(d, o->name, o->num)) && (g32(d, it + 0x14) == o->id));      /* a save knows it by both */
+        CHECK((it == find_intro(d, o->name, o->num)) && (g32(d, it + 0x14) == o->id));      /* a moved save knows it by both */
         CHECK((g16(d, it + 0x20) == o->at[0] - 2959) && (g16(d, it + 0x22) == o->at[1] + 22138) && (g16(d, it + 0x24) == o->at[2] + 11160));
     }
 
@@ -297,7 +297,7 @@ static void test_hall(void)
     CHECK((g32(d, it + 0x14) == 4300) && (g16(d, it + 0x20) == -2703));
     CHECK(g32(d, find_intro(d, "marker", 1) + 0x14) == 6658);
 
-    scenario = "an old save finds the disc's groups";
+    scenario = "a moved save finds the disc's groups";
     CHECK((g32(d, T(d) + T_NUMTREES) == 4) && (g16(d, find_tree(d, 1) + 0x1A) == 1) && (find_tree(d, 2) != 0) && (signal_leaf(d) != 0));
 
     scenario = "the pit is dry";

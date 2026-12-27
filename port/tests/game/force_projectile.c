@@ -4,7 +4,7 @@
  * The hit, the enemies' answer, the marks on the terrain, the script's read
  * and the ripples are the game's code. A case runs without -uncut and with it,
  * each time without the ability and with it. Without -uncut the ability must
- * change nothing: a save from -uncut can have it.
+ * change nothing: an unmarked save (saved_room.c) can have it.
  */
 #include <string.h>
 

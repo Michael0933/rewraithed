@@ -3,9 +3,9 @@
  * city9 has the April prototype's layout and the pipe's two rooms have
  * February's. proto_convert.c converts them. The built rooms go through the
  * game's loader (LOAD_RelocBinaryData), and the game's code crosses their
- * triggers (COLLIDE.c). A retail save of the disc's city9 goes into the built
- * one (SAVEINFO.c, INSTANCE.c). The rooms that move the camera run their events
- * (EVENT.c) on the game's camera (CAMERA.c).
+ * triggers (COLLIDE.c). A moved save (game/saved_room.c) of the disc's city9 goes
+ * into the built one (SAVEINFO.c, INSTANCE.c). The rooms that move the camera run
+ * their events (EVENT.c) on the game's camera (CAMERA.c).
  *
  * uncut_undercity_rooms.c is included, for its table of images. Each room has
  * the images that the table looks for, of random colours. */
@@ -1306,7 +1306,7 @@ static void check_railing(void)
     }
 }
 
-/* --- a save of the disc's city9 --- */
+/* --- a moved save of the disc's city9 --- */
 
 static Instance raziel;
 static InstanceList instance_list;

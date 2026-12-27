@@ -230,7 +230,7 @@ static void test_objects(void)
     Drm *d = &level[OUT15];
     int i;
 
-    scenario = "what a save has at its old place gets a new number, and the obelisks keep theirs";
+    scenario = "what a moved save has at its old place gets a new number, and the obelisks keep theirs";
 
     for (i = 0; i < 3; i++)
     {

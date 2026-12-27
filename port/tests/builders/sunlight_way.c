@@ -242,7 +242,7 @@ static void test_vampires(void)
 {
     int i, k;
 
-    scenario = "Dumah's vampires are in the places of Turel's, with their numbers for a save";
+    scenario = "Dumah's vampires are in the places of Turel's, with their numbers for a moved save";
 
     for (i = FILL1; i <= PISTAIR1; i++)
     {

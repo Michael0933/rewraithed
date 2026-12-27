@@ -1239,7 +1239,7 @@ game_fixup(Game/INSTANCE.c
 # A save has an object by its place in the room's list. A room that -uncut
 # replaces can have that object at another place, or not at all. A marker at the
 # old place has no file, and the game waits for that file without end. So the game
-# looks for the object's UniqueID in the list.
+# looks for the object's UniqueID in the list. This is for a save that began in retail.
 game_fixup(Game/INSTANCE.c
     FIND    "    intro = &level->introList[savedIntro->introOffset];\n"
     REPLACE "    for (intro = level->introList; (intro < &level->introList[level->numIntros]) && (intro->UniqueID != savedIntro->introUniqueID); intro++)\n    {\n    }\n\n")
@@ -1249,14 +1249,16 @@ game_fixup(Game/INSTANCE.c
 
 # An object that a save has is not made again from its room's list. The game asks for
 # its UniqueID only. But -uncut moves some objects to another room, and with a save
-# from the old room nothing would make them. So the room that made it counts too.
+# from the old room nothing would make them. So the room that made it counts too. This
+# is for a save that began in retail.
 game_fixup(Game/SAVEINFO.c
     FIND    "        if ((saveIntro->savedID == SAVED_ID_INSTANCE && saveIntro->introUniqueID == intro->UniqueID)\n        || (saveIntro->savedID == SAVED_ID_INSTANCE_WITH_INTRO && ((SavedIntroWithIntro *)saveIntro)->introUniqueID == intro->UniqueID))\n"
     REPLACE "        if ((saveIntro->savedID == SAVED_ID_INSTANCE && saveIntro->introUniqueID == intro->UniqueID && saveIntro->birthUnitID == currentStreamID)\n        || (saveIntro->savedID == SAVED_ID_INSTANCE_WITH_INTRO && ((SavedIntroWithIntro *)saveIntro)->introUniqueID == intro->UniqueID && ((SavedIntroWithIntro *)saveIntro)->birthUnitID == currentStreamID))\n")
 
 # A save has the water's height in a room, also "none" and "all of it". A room that is
 # dry on the disc can be under water with -uncut. So these two count only for a room
-# that is still that way, with and without -uncut.
+# that is still that way, with and without -uncut. This is for a save that began in
+# retail.
 game_fixup(Game/SAVEINFO.c
     FIND    "        else\n        {\n            streamUnit->level->waterZLevel = savedLevel->waterZ;\n"
     REPLACE "        else if ((savedLevel->waterZ == 32767) == (streamUnit->level->unitFlags & 0x1))\n        {\n            streamUnit->level->waterZLevel = savedLevel->waterZ;\n")
@@ -1935,6 +1937,17 @@ game_fixup(Game/SAVEINFO.c
 game_fixup(Game/SAVEINFO.c
     FIND    "    GlobalSave->CurrentBirthID = 8192;\n"
     REPLACE "    GlobalSave->CurrentBirthID = 8192;\n\n    {\n        extern void port_daylight_restore(void);\n\n        port_daylight_restore();\n    }\n")
+
+# -uncut: the menu lists and makes saves with another name, so a save of retail and one
+# of -uncut stay apart (port/src/uncut_saves.c).
+if(GAME_VERSION STREQUAL "RETAIL")
+    game_fixup(Overlays/mcardx/mcardx.c
+        FIND    "int func_88002164(char *name)\n{\n\treturn strncmp(D_88005824[localstr_get_language()], name, 12) == 0;\n"
+        REPLACE "const char *port_save_id(const char *id);\n\nint func_88002164(char *name)\n{\n\treturn strncmp(port_save_id(D_88005824[localstr_get_language()]), name, 12) == 0;\n")
+    game_fixup(Overlays/mcardx/mcardx.c
+        FIND    "*(mcardx_id_t *)D_88005824[language];"
+        REPLACE "*(mcardx_id_t *)port_save_id(D_88005824[language]);")
+endif()
 
 # -uncut: Turel's fight (port/src/uncut_turel.c). The Lost Levels' morboss
 # object gets its function table before the game tests its module.

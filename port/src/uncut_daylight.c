@@ -374,7 +374,6 @@ long port_daylight_music(Level *level)
 /* The save has no field for the time. The minute of the day goes in the bits
  * of its flags that the game does not use. It counts from noon, where the
  * clock starts. So a new game and a save without the time are at noon. */
-#define SAVE_MINUTE_SHIFT   4
 #define SAVE_FLAGS          0xF
 #define MINUTE_MS           6000    /* 60000 / gameTrackerX.multGameTime */
 

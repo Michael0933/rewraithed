@@ -5,7 +5,8 @@
  * PC, over raw 128 KB card images (the .mcd format other PSX emulators use,
  * so saves can be moved between them):
  *   -memcard1 <file>   card in port 1 (default memcard1.mcd next to the
- *                      exe; created and formatted on first use)
+ *                      exe, with -uncut memcard1-uncut.mcd; created and
+ *                      formatted on first use)
  *   -memcard2 <file>   card in port 2 (default memcard2.mcd next to the
  *                      exe; only present if the file exists)
  *
@@ -22,15 +23,8 @@
 
 #include <libmcrd.h>
 
-#define CARD_SIZE     0x20000
-#define BLOCK_SIZE    0x2000
-#define FRAME_SIZE    128
-#define CARD_BLOCKS   15
-
-#define DIR_FIRST     0x51     /* in use: first, middle, last block */
-#define DIR_MIDDLE    0x52
-#define DIR_LAST      0x53
-#define DIR_FREE      0xA0
+#include "card_image.h"
+#include "uncut_saves.h"
 
 const char *port_arg(const char *name);   /* port/src/pc_main.c */
 void port_exe_folder(char *out, size_t size);  /* port/src/native */
@@ -55,19 +49,6 @@ static long sync_result;
 static unsigned char *dir_frame(Card *card, int block)
 {
     return &card->data[block * FRAME_SIZE];   /* block 1..15 -> frames 1..15 */
-}
-
-static void frame_checksum(unsigned char *frame)
-{
-    unsigned char x = 0;
-    int i;
-
-    for (i = 0; i < FRAME_SIZE - 1; i++)
-    {
-        x ^= frame[i];
-    }
-
-    frame[FRAME_SIZE - 1] = x;
 }
 
 static void card_format(Card *card)
@@ -139,7 +120,7 @@ static void card_load(int port)
         char folder[1024];
 
         port_exe_folder(folder, sizeof(folder));
-        snprintf(card->path, sizeof(card->path), "%s/memcard%d.mcd", folder, port + 1);
+        snprintf(card->path, sizeof(card->path), "%s/memcard%d%s.mcd", folder, port + 1, (port == 0) ? port_uncut_card(folder) : "");
     }
     card->present = 0;
 
@@ -205,12 +186,13 @@ static int file_size(Card *card, int first)
     return f[4] | (f[5] << 8) | (f[6] << 16) | (f[7] << 24);
 }
 
+/* 0 after the last block, and on a damaged card for a block that is not there */
 static int block_next(Card *card, int block)
 {
     unsigned char *f = dir_frame(card, block);
     int next = f[8] | (f[9] << 8);
 
-    return (next == 0xFFFF) ? 0 : next + 1;
+    return (next < CARD_BLOCKS) ? next + 1 : 0;
 }
 
 /* copies between a file and memory; returns 0 if out of the file */

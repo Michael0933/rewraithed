@@ -18,7 +18,10 @@ int port_daylight_sun(void);
 /* the night mixes (RAZIEL.c) */
 long port_daylight_music(Level *level);
 
-/* the memory card (SAVEINFO.c) */
+/* the memory card (SAVEINFO.c, port/src/uncut_saves.c): the minute of the day is
+ * in the save's flags from this bit on */
+#define SAVE_MINUTE_SHIFT   4
+
 void port_daylight_save(void);
 void port_daylight_restore(void);
 

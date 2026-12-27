@@ -209,7 +209,8 @@ static long intro_at(Drm *d, int i)
     return ptr(d, T(d) + 0x0C) + i * INTRO_SIZE;
 }
 
-/* A save finds a room's objects and groups by their places in its lists. */
+/* A save finds a room's objects and groups by their places in its lists. A moved save
+ * (game/saved_room.c) has the places of the disc. */
 static void test_lists(void)
 {
     long seen[64];
@@ -300,7 +301,7 @@ static void test_caves(void)
     CHECK(has_object(&room[M7], "spldum") && has_object(&room[M7], "plswtch") && has_object(d, "skinner") && has_object(d, "ISPIRIT") &&
           has_object(d, "hitme") && has_object(d, "soul") && has_object(d, "healthu"));
 
-    scenario = "the grate is there after a save of the disc's room, which hid a door in its place";
+    scenario = "the grate is there after a moved save, in which the disc's room hid a door in its place";
     ev = find_event(&room[M7], 2);
     CHECK((ev != 0) && (words_of(&room[M7], 2, E_CONDITIONS, 0, w, COUNT(w)) == 8) && (w[3] >= 0));
     ob = ptr(&room[M7], ptr(&room[M7], ev + E_OBJECTS) + w[3] * 4);
