@@ -228,6 +228,14 @@ game_fixup(Game/MONSTER/MONSTER.c
     FIND    "        if (target->distance < (range + MON_GetAnim(instance, mv->subAttr->animList, 2)->distance)) "
     REPLACE "        if (((target != NULL) ? target->distance : 0) < (range + MON_GetAnim(instance, mv->subAttr->animList, 2)->distance)) ")
 
+# Nor has it to have an enemy, as when it lost sight of the last one.
+game_fixup(Game/MONSTER/MONSTER.c
+    FIND    "            if (mv->enemy->distance < mv->subAttr->combatAttributes->combatRange)\n"
+    REPLACE "            if ((mv->enemy != NULL) && (mv->enemy->distance < mv->subAttr->combatAttributes->combatRange))\n")
+game_fixup(Game/MONSTER/MONSTER.c
+    FIND    "            if (mv->subAttr->combatAttributes->combatRange < mv->enemy->distance)\n"
+    REPLACE "            if ((mv->enemy == NULL) || (mv->subAttr->combatAttributes->combatRange < mv->enemy->distance))\n")
+
 # Spectral death effect: the displayed page is copied and drawn over itself
 # while the underworld loads. The port puts the frame being shown into VRAM
 # first and keeps it in the window between steps (port/src/gpu_hooks.c).
@@ -654,7 +662,11 @@ psycross_fixup(gpu/PsyX_GPU.cpp
 # last two of a quad. port_pgxp_clip and port_pgxp_swap follow them.
 game_fixup(Game/DRAW.c
     FIND    "            ((short *)ptr)[3] = y;\n            }\n"
-    REPLACE "            ((short *)ptr)[3] = y;\n            }\n\n            port_pgxp_clip(&ptr[1], n, &vertex0->vx, &vertex1->vx, &vertex2->vx);\n")
+    REPLACE "            ((short *)ptr)[3] = y;\n            }\n\n            port_pgxp_clip(&ptr[1], n, &vertex0->vx, &vertex1->vx, &vertex2->vx);\n            port_depth_terrain(&ptr[1], 160);\n")
+
+game_fixup(Game/DRAW.c
+    FIND    "            gte_stsz(&zval);\n"
+    REPLACE "            gte_stsz(&zval);\n            port_depth_terrain(&ptr[1], zval);\n")
 
 game_fixup(Game/DRAW.c
     FIND    "        *(long *)&prim->x3 = temp2;\n"
@@ -665,7 +677,7 @@ game_fixup(Game/DRAW.c
 # those that read the draw buffer (port/psycross/pgxp.cpp).
 psycross_fixup(gpu/PsyX_GPU.cpp
     FIND    "\tfor (int i = 1; i <= g_splitIndex; i++)\n\t\tDrawSplit(g_splits[i]);\n"
-    REPLACE "\tint draw;\n\n\tfor (int pass = 0; (draw = port_pgxp_pass(pass, g_vertexBuffer, g_vertexIndex)) != 0; pass++)\n\t{\n\t\tbool fades = false;\n\n\t\tfor (int i = 1; i <= g_splitIndex; i++)\n\t\t{\n\t\t\tif (g_splits[i].portFade && !fades && (draw != PORT_PGXP_OPAQUE))\n\t\t\t{\n\t\t\t\t// the depths of a model that fades, before any of it\n\t\t\t\tfades = true;\n\t\t\t\tport_depth_only(1);\n\n\t\t\t\tfor (int j = i; j <= g_splitIndex; j++)\n\t\t\t\t{\n\t\t\t\t\tif (g_splits[j].portFade)\n\t\t\t\t\t\tDrawSplit(g_splits[j]);\n\t\t\t\t}\n\n\t\t\t\tport_depth_only(0);\n\t\t\t}\n\n\t\t\tif ((draw != PORT_PGXP_OPAQUE) || ((g_splits[i].blendMode == BM_NONE) && !g_splits[i].portDepth && !g_splits[i].portReads))\n\t\t\t\tDrawSplit(g_splits[i]);\n\t\t}\n\t}\n")
+    REPLACE "\tint draw;\n\n\tfor (int pass = 0; (draw = port_pgxp_pass(pass, g_vertexBuffer, g_vertexIndex)) != 0; pass++)\n\t{\n\t\tbool fades = false;\n\n\t\tfor (int i = 1; i <= g_splitIndex; i++)\n\t\t{\n\t\t\tif (g_splits[i].portFade && !fades && (draw != PORT_PGXP_OPAQUE))\n\t\t\t{\n\t\t\t\t// the depths of a model that fades, before any of it\n\t\t\t\tfades = true;\n\t\t\t\tport_depth_only(1);\n\n\t\t\t\tfor (int j = i; j <= g_splitIndex; j++)\n\t\t\t\t{\n\t\t\t\t\tif (g_splits[j].portFade)\n\t\t\t\t\t\tDrawSplit(g_splits[j]);\n\t\t\t\t}\n\n\t\t\t\tport_depth_only(0);\n\t\t\t}\n\n\t\t\tif ((draw != PORT_PGXP_OPAQUE) || ((g_splits[i].blendMode == BM_NONE) && (g_splits[i].portDepth != PORT_DEPTH_MODEL) && !g_splits[i].portReads))\n\t\t\t\tDrawSplit(g_splits[i]);\n\t\t}\n\t}\n")
 
 # PGXP: a slot for each shader input. The linker gives an input without one
 # any free number, and the vertex buffer then feeds the wrong slot.
@@ -686,7 +698,7 @@ psycross_fixup(render/PsyX_render.cpp
     REPLACE "\"\tgl_Position = Projection * (a_zw.z > 0.0 ? vec4(a_zw.xy, 0.0, a_zw.z) : vec4(a_position.xy, 0.0, 1.0));\\n\"\\\n\t\t\"\tif (a_zw.w > 1.0) gl_Position.z = (1.0 - 128.0 / a_zw.w) * gl_Position.w;\\n\"")
 
 # The depth buffer, for the polygons that have depths (port/psycross/pgxp.cpp): the
-# Dreamcast models'. They are batches of their own. All others neither test nor
+# Dreamcast models', and the terrain of a mod's level. They are batches of their own. All others neither test nor
 # write it. A slot of `a_zw` that is off reads 1 in w, so depths are above 1.
 psycross_fixup(gpu/PsyX_GPU.cpp
     FIND    "\t\tAddSplit(semiTrans, false);\n\n\t\tGrVertex* firstVertex = &g_vertexBuffer[g_vertexIndex];\n\t\tMakeVertexTriangle("
@@ -699,6 +711,10 @@ psycross_fixup(gpu/PsyX_GPU.cpp
 psycross_fixup(gpu/PsyX_GPU.cpp
     FIND    "\t\t\tAddSplit(semiTrans, true);\n\n\t\t\tGrVertex* firstVertex = &g_vertexBuffer[g_vertexIndex];\n\t\t\tMakeVertexTriangle("
     REPLACE "\t\t\tAddSplit(semiTrans, true, &poly->x0);\n\n\t\t\tGrVertex* firstVertex = &g_vertexBuffer[g_vertexIndex];\n\t\t\tMakeVertexTriangle(")
+
+psycross_fixup(gpu/PsyX_GPU.cpp
+    FIND    "\t\tAddSplit(semiTrans, true);\n\n\t\tGrVertex* firstVertex = &g_vertexBuffer[g_vertexIndex];\n\t\tMakeVertexQuad("
+    REPLACE "\t\tAddSplit(semiTrans, true, &poly->x0);\n\n\t\tGrVertex* firstVertex = &g_vertexBuffer[g_vertexIndex];\n\t\tMakeVertexQuad(")
 
 psycross_fixup(gpu/PsyX_GPU.cpp
     FIND    "\tGR_DrawTriangles(split.startVertex, split.numVerts / 3);\n"
@@ -1675,7 +1691,7 @@ psycross_fixup(gpu/PsyX_GPU.cpp
 # the other changes to AddSplit
 psycross_fixup(gpu/PsyX_GPU.cpp
     FIND    "static void AddSplit(bool semiTrans, bool textured)\n{\n"
-    REPLACE "static void AddSplit(bool semiTrans, bool textured, const void* corner = NULL)\n{\n\tconst int portDepth = (corner != NULL) && port_depth_has(corner);\n\tconst int portFade = (portDepth && semiTrans) ? port_depth_fade(corner) : 0;\n\n")
+    REPLACE "static void AddSplit(bool semiTrans, bool textured, const void* corner = NULL)\n{\n\tconst int portDepth = (corner != NULL) ? port_depth_has(corner) : 0;\n\tconst int portFade = (portDepth && semiTrans) ? port_depth_fade(corner) : 0;\n\n")
 
 psycross_fixup(gpu/PsyX_GPU.cpp
     FIND    "\n\tint\t\t\t\tportFilter;"

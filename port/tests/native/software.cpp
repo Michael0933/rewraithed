@@ -13,6 +13,14 @@
 #include "PsyX/PsyX_globals.h"
 #include "PsyX/PsyX_render.h"
 #include "port/software.h"
+#include "port/pgxp.h"
+#include "port/memory_map.h"
+
+#ifdef _WIN32
+extern "C" __declspec(dllimport) void *__stdcall VirtualAlloc(void *address, size_t size, unsigned long type, unsigned long protect);
+#else
+#include <sys/mman.h>
+#endif
 
 extern "C" {
 #include "../common/psycross.h"
@@ -282,6 +290,81 @@ static void test_window(void)
     g_port_software_linear = 0;
 }
 
+/* The terrain of a mod: what is nearer stays, whatever the order. `z`: of each corner. */
+static void draw_deep(Word code, int left, int right, int z0, int z1, int count, bool deep = true)
+{
+    Word *packet = (Word *)PORT_PSX_RAM;
+    const Word corners[4] = {xy(left, 0), xy(right, 0), xy(left, 100), xy(right, 100)};
+
+    packet[0] = 0xFFFFFF | ((count + 1) << 24);
+    packet[1] = code;
+
+    for (int i = 0; i < count; i++)
+    {
+        packet[2 + i] = corners[i] + (deep ? 0 : 0x10000);
+
+        if (deep)
+        {
+            port_depth_terrain(&packet[2 + i], (i & 1) ? z1 : z0);
+        }
+    }
+
+    port_software_draw(packet, 1);
+}
+
+static void test_depth(void)
+{
+    const Word red = 0x28000000 | rgb(255, 0, 0), green = 0x28000000 | rgb(0, 255, 0);
+
+#ifdef _WIN32
+    void *memory = VirtualAlloc((void *)PORT_PSX_RAM, 0x10000, 0x3000 /* reserve, commit */, 4 /* read, write */);
+#else
+    void *memory = mmap((void *)PORT_PSX_RAM, 0x10000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+#endif
+
+    if (memory != (void *)PORT_PSX_RAM)
+    {
+        CHECK(!"the PSX's memory");
+        return;
+    }
+
+    /* off: the order alone */
+    reset();
+    draw_deep(red, 0, 200, 1000, 1000, 4);
+    draw_deep(green, 0, 200, 2000, 2000, 4);
+    CHECK(at(50, 50) == 31 << 5);
+
+    g_port_terrain_depth = 1;
+
+    for (int count = 3; count <= 4; count++)
+    {
+        const Word flat = (count == 3) ? 0x08000000 : 0;    /* a triangle's code */
+
+        reset();
+        port_software_begin();
+        draw_deep(red - flat, 0, 200, 1000, 1000, count);
+        draw_deep(green - flat, 0, 200, 2000, 2000, count);
+        CHECK(at(50, 20) == 31);
+
+        /* fog's second polygon adds to the first */
+        activeDrawEnv.tpage = 0x20;
+        draw_deep((green - flat) | 0x02000000, 0, 200, 1000, 1000, count);
+        CHECK(at(50, 20) == (31 | (31 << 5)));
+
+        /* what has no depth goes by the order */
+        draw_deep((green - flat), 0, 200, 0, 0, count, false);
+        CHECK(at(50, 20) == 31 << 5);
+    }
+
+    /* two walls that cross: each shows where it is in front */
+    reset();
+    port_software_begin();
+    draw_deep(red, 0, 200, 500, 4000, 4);
+    draw_deep(green, 0, 200, 4000, 500, 4);
+    CHECK((at(90, 50) == 31) && (at(110, 50) == 31 << 5));
+    g_port_terrain_depth = 0;
+}
+
 int main(void)
 {
     g_port_software = 1;
@@ -292,6 +375,7 @@ int main(void)
     test_blending();
     test_mask_and_fill();
     test_window();
+    test_depth();
 
     printf("software: %s\n", failed ? "FAILED" : "passed");
 

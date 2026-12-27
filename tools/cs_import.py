@@ -637,7 +637,11 @@ def main(argv=None):
 
     kinds = {int(e["model"][1:]): e["classname"] for e in level.entities if e.get("model", "").startswith("*")}
     drawn, sky = [], []
-    for f in level.faces:
+    hidden = sight.sealed(level)
+    print("%d faces of sealed pockets left out" % len(hidden))
+    for number, f in enumerate(level.faces):
+        if number in hidden:
+            continue
         name, kind = f.texture.name.lower(), kinds.get(f.model, "worldspawn")
         if name == "sky" and f.model == 0:
             sky.append(polygons.Patch(f.points, [f]))
@@ -701,6 +705,8 @@ def main(argv=None):
         if has_sky:
             f.write("sky=%s, sky.tga\n" % ROOMS[0][0].rstrip("0123456789"))
         f.write("mist=%s\n" % ROOMS[0][0].rstrip("0123456789"))
+        # polygons this large do not sort well
+        f.write("depth=%s\n" % ROOMS[0][0].rstrip("0123456789"))
         # the usual start first
         for room in sorted(rooms, key=lambda r: r.name != START):
             f.write("area=%s, %s: %s\n" % (room.name, MAP, room.title))

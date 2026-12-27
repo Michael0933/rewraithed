@@ -133,7 +133,16 @@ static void draw_fog(Drawing *d, int depth, const unsigned int uv[3], int hasHol
         prim[4] = color[1];
         prim[6] = color[2];
         gte_stsxy3(&prim[3], &prim[5], &prim[7]);
+
+        /* one word further than hasm_add_polygon has them */
+        for (i = 0; i < 3; i++)
+        {
+            port_depth_terrain(&prim[3 + i * 2], d->out.cornerDepth[i]);
+        }
+
+        d->out.hasCornerDepth = 0;
         hasm_add_polygon(&d->out, depth, 7);
+        d->out.hasCornerDepth = g_port_terrain_depth;
     }
     else
     {
@@ -189,6 +198,9 @@ static int draw_part(Drawing *d, const Corner *c0, const Corner *c1, const Corne
             return 0;
         }
 
+        d->out.cornerDepth[0] = z0;
+        d->out.cornerDepth[1] = z1;
+        d->out.cornerDepth[2] = z2;
         depth = (z0 < z1) ? z1 : z0;
         depth = (depth < z2) ? z2 : depth;
         depth = (depth & 0xFFFC) + sortPush * 16;
@@ -448,6 +460,9 @@ static void draw_face(Drawing *d, const TFace *face)
         return;
     }
 
+    d->out.cornerDepth[0] = z0;
+    d->out.cornerDepth[1] = z1;
+    d->out.cornerDepth[2] = z2;
     nearest = (z0 < z1) ? z0 : z1;
     nearest = (nearest < z2) ? nearest : z2;
     farthest = (z0 < z1) ? z1 : z0;
@@ -514,8 +529,8 @@ unsigned long *DRAW_DisplayPolytopeList_S(PolytopeList *polytopeList, Terrain *t
     d.vertices = terrain->vertexList;
     d.textures = (const char *)terrain->StartTextureList;
     d.out.ot = drawot;
-    d.out.hasCornerDepth = 0;
-    d.out.fade = 0;
+    d.out.hasCornerDepth = g_port_terrain_depth;
+    d.out.fade = PORT_FADE_TERRAIN;
     d.out.prim = (unsigned int *)primPool->nextPrim;
 
     gte_SetRotMatrix(camera->core.wcTransform);

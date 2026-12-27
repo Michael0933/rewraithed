@@ -28,6 +28,15 @@ void port_pgxp_swap(void *corner, void *other);
  * `fade`: how much of the picture behind it stays, up to 4096. The polygon is added. */
 void port_depth_store(void *corner, int z, int fade);
 
+/* The terrain of a mod's level (mod.ini's depth=) is drawn with the depth buffer: large
+ * polygons do not sort well. Objects still go where the ordering table has them. */
+extern int g_port_terrain_depth;
+
+#define PORT_FADE_TERRAIN   (-1)        /* `fade` of its polygons */
+
+/* a corner in the terrain's near clip */
+void port_depth_terrain(void *corner, int z);
+
 #ifdef __cplusplus
 }
 
@@ -43,7 +52,10 @@ int port_pgxp_pass(int pass, const GrVertex *vertices, int count);
 /* the depth of a polygon's corner, 0 without */
 float port_depth_at(const void *corner);
 
-/* the polygon with this first corner has depths */
+/* what the polygon with this first corner is, if it has depths */
+#define PORT_DEPTH_MODEL    1
+#define PORT_DEPTH_TERRAIN  2
+
 int port_depth_has(const void *corner);
 int port_depth_fade(const void *corner);
 void port_depth_test(int on);

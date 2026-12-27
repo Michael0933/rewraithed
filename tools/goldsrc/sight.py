@@ -40,6 +40,38 @@ def clear(level, a, b):
     return True
 
 
+STEP, LARGEST = 8, 60000     # map units, and steps of that size: any larger place is no pocket
+
+
+def sealed(level):
+    """The faces of the pockets that are closed all around, which Half-Life never draws. No
+    light reaches them, so each is black; the game could sort one in front of the wall that
+    hides it."""
+    pockets, out = [], set()
+    for number, f in enumerate(level.faces):
+        if f.model or f.light is None:
+            continue
+        middle = [sum(p[k] for p in f.points) / len(f.points) for k in range(3)]
+        if any(max(f.light_at(p)) > 0 for p in f.points + [middle]):
+            continue
+        start = tuple(round((middle[k] + 6 * f.normal[k]) / STEP) for k in range(3))
+        pocket = next((p for p in pockets if start in p), None)
+        if pocket is None:
+            pocket, todo = {start}, [start]
+            while todo and len(pocket) <= LARGEST:
+                here = todo.pop()
+                for k in range(3):
+                    for step in (1, -1):
+                        there = here[:k] + (here[k] + step,) + here[k + 1:]
+                        if there not in pocket and level.is_open([c * STEP + 0.03 for c in there]):
+                            pocket.add(there)
+                            todo.append(there)
+            pockets.append(pocket)
+        if len(pocket) <= LARGEST:
+            out.add(number)
+    return out
+
+
 def crossing(door, a, b):
     """How far along a line it goes through a doorway (axis, plane, u0, z0, u1, z1), or None."""
     axis, plane, u0, z0, u1, z1 = door

@@ -17,6 +17,7 @@
  *                            starts in the material realm there.
  *   sky=dust, sky.tga        a sky for its rooms dust1, dust2... (skybox.c)
  *   mist=dust                drifting mist in the distance there (mist.c)
+ *   depth=dust               its terrain is drawn with the depth buffer (pgxp.h)
  *
  * The launcher's Mods window lists each one after the built-in mods
  * (mod_list.h), off until turned on; [Mods] in rewraithed.ini keeps the ones
@@ -53,6 +54,7 @@ typedef struct
     char skyUnits[16];
     char skyPicture[64];
     char mistUnits[16];
+    char depthUnits[16];
 } FolderMod;
 
 /* "<folder of the running exe>\mods" */

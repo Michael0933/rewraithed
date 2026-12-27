@@ -8,6 +8,7 @@
 #include "Game/HASM.h"
 #include "../common/check.h"
 #include "port/memory_map.h"
+#include "port/pgxp.h"
 #include "port/terrain_light.h"
 #ifdef _WIN32
 /* windows.h has names of the game */
@@ -1184,6 +1185,15 @@ static void test_terrain(void)
         after = gteRegs;
         result = *out;
         sum = clipSum;
+
+        /* the depths of a mod's terrain (port/pgxp.h) change nothing that the game sees */
+        memset(out, 0, sizeof(*out));
+        clipSum = 0;
+        gteRegs = before;
+        g_port_terrain_depth = 1;
+        CHECK(DRAW_DisplayPolytopeList_S(&list, &terrain, &camera, pool, (unsigned long **)out->ot, &offset) == end);
+        g_port_terrain_depth = 0;
+        CHECK((sum == clipSum) && (memcmp(&result, out, sizeof(*out)) == 0));
 
         if (isReaver)
         {

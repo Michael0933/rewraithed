@@ -28,6 +28,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <utility>
 
 #include "psx/types.h"
 #include "psx/libgte.h"
@@ -223,7 +224,15 @@ void port_pgxp_swap(void *corner, void *other)
         *p = *q;
         *q = was;
     }
+
+    if (g_port_terrain_depth && (pgxp != NULL))
+    {
+        std::swap(pgxp->depth[((unsigned int)corner - PORT_PSX_RAM) / 4], pgxp->depth[((unsigned int)other - PORT_PSX_RAM) / 4]);
+    }
 }
+
+int g_port_terrain_depth;
+static bool drawingEdges;     /* port_pgxp_pass */
 
 #define NEAREST_DEPTH   64.0f   /* of the depth buffer, as in the vertex shader (port/fixups.cmake) */
 
@@ -236,6 +245,14 @@ void port_depth_store(void *corner, int z, int fade)
         PgxpDepth d = {*(const unsigned int *)corner, fmaxf((float)z, NEAREST_DEPTH), fade};
 
         pgxp->depth[offset / 4] = d;
+    }
+}
+
+void port_depth_terrain(void *corner, int z)
+{
+    if (g_port_terrain_depth)
+    {
+        port_depth_store(corner, z, PORT_FADE_TERRAIN);
     }
 }
 
@@ -253,12 +270,17 @@ float port_depth_at(const void *corner)
 
 int port_depth_has(const void *corner)
 {
-    return port_depth_at(corner) > 0.0f;
+    if (port_depth_at(corner) <= 0.0f)
+    {
+        return 0;
+    }
+
+    return (pgxp->depth[((unsigned int)corner - PORT_PSX_RAM) / 4].fade == PORT_FADE_TERRAIN) ? PORT_DEPTH_TERRAIN : PORT_DEPTH_MODEL;
 }
 
 int port_depth_fade(const void *corner)
 {
-    return port_depth_has(corner) ? pgxp->depth[((unsigned int)corner - PORT_PSX_RAM) / 4].fade : 0;
+    return (port_depth_has(corner) == PORT_DEPTH_MODEL) ? pgxp->depth[((unsigned int)corner - PORT_PSX_RAM) / 4].fade : 0;
 }
 
 /* Within a batch that PsyCross draws with BM_ADD: both leave its own state as it was. */
@@ -283,7 +305,7 @@ void port_depth_only(int on)
 
 void port_depth_test(int on)
 {
-    if (on)
+    if (on && !drawingEdges)
     {
         glEnable(GL_DEPTH_TEST);
     }
@@ -371,8 +393,9 @@ static void send(const GrVertex *vertices, int count, PgxpVertex none)
 /* Where the game splits a polygon, single pixels beside its new corners can stay
  * empty. The first pass draws the edges of the opaque polygons, which fill them.
  * 2D polygons go off screen there: their edges show texels from beside them. The
- * polygons with depths are not in it (DrawAllSplits): the game does not split them, and
- * this pass has no order that their depths could follow. Those that read the draw buffer are
+ * models with depths are not in it (DrawAllSplits): the game does not split them, and
+ * this pass has no order that their depths could follow. The terrain is, without its
+ * depths: what is drawn later covers all but the gaps. Those that read the draw buffer are
  * not in it either. A fading face is a copy of the picture behind it, and its edges would
  * show as lines on the faces beside it. */
 int port_pgxp_pass(int pass, const GrVertex *vertices, int count)
@@ -382,6 +405,8 @@ int port_pgxp_pass(int pass, const GrVertex *vertices, int count)
     int passes = pgxp_on() ? 2 : 1;
     bool edges = (pass + 1 < passes);
     bool used = (passes == 2) || (exactCount > 1);
+
+    drawingEdges = edges;
 
     if (pass == passes)
     {

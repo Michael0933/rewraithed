@@ -42,6 +42,7 @@ void PsyX_PortSetExtTexture(int slot, const unsigned char *rgba, int width, int 
 
 static char sky_units[16];      /* the units' name without its number, "" with no sky */
 static char mist_units[16];
+static char depth_units[16];
 
 static int read_picture(const char *path)
 {
@@ -113,6 +114,11 @@ static void find_mods(void)
         if ((mist_units[0] == '\0') && (mods[i].mistUnits[0] != '\0'))
         {
             snprintf(mist_units, sizeof(mist_units), "%s", mods[i].mistUnits);
+        }
+
+        if ((depth_units[0] == '\0') && (mods[i].depthUnits[0] != '\0'))
+        {
+            snprintf(depth_units, sizeof(depth_units), "%s", mods[i].depthUnits);
         }
 
         if ((sky_units[0] != '\0') || (mods[i].skyUnits[0] == '\0'))
@@ -219,6 +225,8 @@ void port_sky_draw(unsigned long **table)
     MATRIX camera;
     unsigned int color;
     int side, i, j, k;
+
+    g_port_terrain_depth = is_here(depth_units);
 
     if (!port_sky_here() || (theCamera.core.wcTransform == NULL))
     {

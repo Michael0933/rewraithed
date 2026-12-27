@@ -561,18 +561,17 @@ static int polygon(const unsigned int *w, bool depthOnly)
         }
     }
 
-    if (count == 3)
     {
-        float z[3];
+        float z[4] = {0.0f, 0.0f, 0.0f, 1.0f};
 
-        for (i = 0; i < 3; i++)
+        for (i = 0; i < count; i++)
         {
             z[i] = port_depth_at(&w[1 + i * step]);
         }
 
-        if ((z[0] > 0.0f) && (z[1] > 0.0f) && (z[2] > 0.0f) && have_depth_buffer())
+        if ((z[0] > 0.0f) && (z[1] > 0.0f) && (z[2] > 0.0f) && (z[3] > 0.0f) && have_depth_buffer())
         {
-            for (i = 0; i < 3; i++)
+            for (i = 0; i < count; i++)
             {
                 c[i].nearness = 1.0f / z[i];
             }
