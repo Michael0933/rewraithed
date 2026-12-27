@@ -13,3 +13,9 @@ game_fixup(Game/MCARD/MEMCARD.c
     REPLACE "    return memcard->table->main(memcard->mcmenu, index);")
 game_fixup(Game/MENU/MENUUTIL.c FIND "    FONT_GetStringWidth(text);" REPLACE "    return FONT_GetStringWidth(text);")
 game_fixup(Game/PSX/PSX_G2/MAINVM.c FIND "    MainG2(&_appDataVM);" REPLACE "    return MainG2(&_appDataVM);")
+
+# SDL's Cocoa backend raises exclusive fullscreen windows to CGShieldingWindowLevel
+# above the display capture's black cover. Keep SDL's default so it can do that.
+psycross_fixup(render/PsyX_render.cpp
+    FIND "\t// Due to debugging in fullscreen\n\tSDL_SetHint(SDL_HINT_ALLOW_TOPMOST, \"0\");\n"
+    REPLACE "")
