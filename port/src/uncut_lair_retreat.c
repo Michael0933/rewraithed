@@ -12,6 +12,7 @@
  *    do (cathy8 event 1). lair9's puzzle starts it.
  *  - lair32, lair33 and treat14 have no light in the spectral realm. Theirs follows the
  *    material light in the way that it does in the rooms beside them: this port's choice.
+ *  - The door of retreat7 opens (uncut_retreat_door.c).
  *
  * The builder reads the cathedral's scenes from the player's disc and puts
  * these rooms' objects in them. The game's script code runs them (EVENT.c).
@@ -730,7 +731,8 @@ int uncut_lair_retreat(UncutReadFile read, UncutAddFile add, void *ctx, char *re
         "treat12", "treat13", "treat14", "retreat9"
     };
     const char *why = NULL;
-    Drm level[LEVELS], cathy15 = { 0 }, cathy8 = { 0 };
+    Drm level[LEVELS], cathy15 = { 0 }, cathy8 = { 0 }, skinnr14 = { 0 };
+    Bank wall = { NULL }, door = { NULL };
     LinkRoom room[ROOMS] = { { NULL, NULL } };
     unsigned char *out[LEVELS] = { NULL };
     long size[LEVELS], n;
@@ -751,14 +753,26 @@ int uncut_lair_retreat(UncutReadFile read, UncutAddFile add, void *ctx, char *re
         }
     }
 
-    if (!load_room(read, ctx, "cathy15", &cathy15) || !load_room(read, ctx, "cathy8", &cathy8))
+    if (!load_room(read, ctx, "cathy15", &cathy15) || !load_room(read, ctx, "cathy8", &cathy8) ||
+        !load_room(read, ctx, "skinnr14", &skinnr14))
     {
-        why = "the disc's cathy15 or cathy8 is missing or not as expected";
+        why = "the disc's cathy15, cathy8 or skinnr14 is missing or not as expected";
     }
 
+    wall.snf = read_unit_file(read, ctx, "skinnr14", "snf", &wall.snfSize);
+    wall.smf = read_unit_file(read, ctx, "skinnr14", "smf", &wall.smfSize);
     why = (why == NULL) ? change_rooms(level, room, &cathy15, &cathy8) : why;
+
+    if ((why == NULL) && !retreat_door(&level[RETREAT7], &skinnr14, &wall, &door))
+    {
+        why = "retreat7's door or the disc's skinnr14 is not as expected";
+    }
+
     drm_free(&cathy15);
     drm_free(&cathy8);
+    drm_free(&skinnr14);
+    free(wall.snf);
+    free(wall.smf);
 
     for (i = 0; (why == NULL) && (i < LEVELS); i++)
     {
@@ -788,7 +802,16 @@ int uncut_lair_retreat(UncutReadFile read, UncutAddFile add, void *ctx, char *re
         }
     }
 
-    snprintf(report, reportSize, "%s", (why == NULL) ? "two doorways, the ride up and the way down, lair2's fan" : why);
+    if (why == NULL)
+    {
+        add_unit_file(add, ctx, "retreat7", "snf", door.snf, door.snfSize);
+        add_unit_file(add, ctx, "retreat7", "smf", door.smf, door.smfSize);
+    }
+
+    free(door.snf);
+    free(door.smf);
+    snprintf(report, reportSize, "%s", (why == NULL) ?
+        "two doorways, the ride up and the way down, lair2's fan, retreat7's door (placeholder: it opens when he comes near)" : why);
 
     return why == NULL;
 }
