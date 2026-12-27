@@ -697,10 +697,41 @@ static int lost_own_folder(const char *game_path)
         (_strnicmp(game_path, "\\sunlight\\", 10) == 0);
 }
 
-/* The lost folder's own files */
+/* 1 for a file of a room that the disc also has. `unit` gets the room's name. */
+static int disc_has_room(const char *game_path, char unit[PROTO_UNIT_SIZE])
+{
+    const char *bin = strstr(game_path, "\\bin\\");
+    short id;
+    long d;
+
+    if ((_strnicmp(game_path, "\\kain2\\area\\", 12) != 0) || (bin == NULL))
+    {
+        return 0;
+    }
+
+    snprintf(unit, PROTO_UNIT_SIZE, "%.*s", (int)strcspn(bin + 5, "."), bin + 5);
+    id = (short)LOAD_HashUnit(unit);
+
+    for (d = 0; d < disc_dir_count; d++)
+    {
+        if (disc_dir_ids[d] == id)
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+/* The lost folder's own files. Of the rooms that the disc has, only a starting
+ * place (city4, the Spirit Forge) comes from here. The doorways of the others lead
+ * to rooms of the disc. The texture block on each side has only the pictures of the
+ * disc's rooms. */
 static void add_lost_file(const char *game_path, const char *disk_path, void *ctx)
 {
-    if (!lost_own_folder(game_path))
+    char unit[PROTO_UNIT_SIZE];
+
+    if (!lost_own_folder(game_path) && (!disc_has_room(game_path, unit) || (lost_level_by_unit(unit) != NULL)))
     {
         add_mod_file(game_path, disk_path, ctx);
     }
@@ -889,32 +920,12 @@ static void add_earlier_areas(void)
  * units the disc has (the Remaster's city4 is the Spirit Forge's). */
 static void add_lost_new_unit_file(const char *game_path, const char *disk_path, void *ctx)
 {
-    const char *bin = strstr(game_path, "\\bin\\");
+    char unit[PROTO_UNIT_SIZE];
 
-    if (lost_own_folder(game_path))
+    if (!lost_own_folder(game_path) && !disc_has_room(game_path, unit))
     {
-        return;
+        add_mod_file(game_path, disk_path, ctx);
     }
-
-    if ((_strnicmp(game_path, "\\kain2\\area\\", 12) == 0) && (bin != NULL))
-    {
-        char unit[PROTO_UNIT_SIZE];
-        short id;
-        long d;
-
-        snprintf(unit, sizeof(unit), "%.*s", (int)strcspn(bin + 5, "."), bin + 5);
-        id = (short)LOAD_HashUnit(unit);
-
-        for (d = 0; d < disc_dir_count; d++)
-        {
-            if (disc_dir_ids[d] == id)
-            {
-                return;
-            }
-        }
-    }
-
-    add_mod_file(game_path, disk_path, ctx);
 }
 
 /* -uncut: the files it changes, from the Lost Levels' conversion (the Water

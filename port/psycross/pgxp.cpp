@@ -355,7 +355,9 @@ static void send(const GrVertex *vertices, int count, PgxpVertex none)
  * empty. The first pass draws the edges of the opaque polygons, which fill them.
  * 2D polygons go off screen there: their edges show texels from beside them. The
  * polygons with depths are not in it (DrawAllSplits): the game does not split them, and
- * this pass has no order that their depths could follow. */
+ * this pass has no order that their depths could follow. Those that read the draw buffer are
+ * not in it either. A fading face is a copy of the picture behind it, and its edges would
+ * show as lines on the faces beside it. */
 int port_pgxp_pass(int pass, const GrVertex *vertices, int count)
 {
     static const PgxpVertex offScreen = {-30000.0f, -30000.0f, 1.0f, 0.0f};

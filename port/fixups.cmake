@@ -644,10 +644,11 @@ game_fixup(Game/DRAW.c
     REPLACE "        *(long *)&prim->x3 = temp2;\n        port_pgxp_swap(&prim->x2, &prim->x3);\n")
 
 # PGXP: port_pgxp_pass decides the passes over the polygons. There is one with
-# PGXP off, and the edges of the opaque polygons come first with it on.
+# PGXP off. With it on, the edges of the opaque polygons come first, but not of
+# those that read the draw buffer (port/psycross/pgxp.cpp).
 psycross_fixup(gpu/PsyX_GPU.cpp
     FIND    "\tfor (int i = 1; i <= g_splitIndex; i++)\n\t\tDrawSplit(g_splits[i]);\n"
-    REPLACE "\tint draw;\n\n\tfor (int pass = 0; (draw = port_pgxp_pass(pass, g_vertexBuffer, g_vertexIndex)) != 0; pass++)\n\t{\n\t\tbool fades = false;\n\n\t\tfor (int i = 1; i <= g_splitIndex; i++)\n\t\t{\n\t\t\tif (g_splits[i].portFade && !fades && (draw != PORT_PGXP_OPAQUE))\n\t\t\t{\n\t\t\t\t// the depths of a model that fades, before any of it\n\t\t\t\tfades = true;\n\t\t\t\tport_depth_only(1);\n\n\t\t\t\tfor (int j = i; j <= g_splitIndex; j++)\n\t\t\t\t{\n\t\t\t\t\tif (g_splits[j].portFade)\n\t\t\t\t\t\tDrawSplit(g_splits[j]);\n\t\t\t\t}\n\n\t\t\t\tport_depth_only(0);\n\t\t\t}\n\n\t\t\tif ((draw != PORT_PGXP_OPAQUE) || ((g_splits[i].blendMode == BM_NONE) && !g_splits[i].portDepth))\n\t\t\t\tDrawSplit(g_splits[i]);\n\t\t}\n\t}\n")
+    REPLACE "\tint draw;\n\n\tfor (int pass = 0; (draw = port_pgxp_pass(pass, g_vertexBuffer, g_vertexIndex)) != 0; pass++)\n\t{\n\t\tbool fades = false;\n\n\t\tfor (int i = 1; i <= g_splitIndex; i++)\n\t\t{\n\t\t\tif (g_splits[i].portFade && !fades && (draw != PORT_PGXP_OPAQUE))\n\t\t\t{\n\t\t\t\t// the depths of a model that fades, before any of it\n\t\t\t\tfades = true;\n\t\t\t\tport_depth_only(1);\n\n\t\t\t\tfor (int j = i; j <= g_splitIndex; j++)\n\t\t\t\t{\n\t\t\t\t\tif (g_splits[j].portFade)\n\t\t\t\t\t\tDrawSplit(g_splits[j]);\n\t\t\t\t}\n\n\t\t\t\tport_depth_only(0);\n\t\t\t}\n\n\t\t\tif ((draw != PORT_PGXP_OPAQUE) || ((g_splits[i].blendMode == BM_NONE) && !g_splits[i].portDepth && !g_splits[i].portReads))\n\t\t\t\tDrawSplit(g_splits[i]);\n\t\t}\n\t}\n")
 
 # PGXP: a slot for each shader input. The linker gives an input without one
 # any free number, and the vertex buffer then feeds the wrong slot.
@@ -1229,6 +1230,12 @@ game_fixup(Game/REAVER.c
     FIND    "    if ((collideInfo->type0 == 1) && (collideInfo->type1 == 1))\n    {\n        switch (type)\n"
     REPLACE "    if ((collideInfo->type0 == 1) && (collideInfo->type1 == 1) &&\n        (!(((PhysObData *)instance->extraData)->Mode & 0x10) || (target != ((PhysObData *)instance->extraData)->throwingInstance)))\n    {\n        switch (type)\n")
 
+# The canyon's doors, when a save has them under the IDs of the room's other
+# version: the room's event gives their position (port/src/canyon_doors.c).
+game_fixup(Game/INSTANCE.c
+    FIND    "savedIntroSpline = SAVE_GetIntroSpline(instance);"
+    REPLACE "extern int port_canyon_door(Instance *instance);\n\n                        savedIntroSpline = port_canyon_door(instance) ? NULL : SAVE_GetIntroSpline(instance);")
+
 # A save has an object by its place in the room's list. A room that -uncut
 # replaces can have that object at another place, or not at all. A marker at the
 # old place has no file, and the game waits for that file without end. So the game
@@ -1633,26 +1640,28 @@ game_fixup(Game/GAMELOOP.c
 # reads is copied into that buffer's place in VRAM (port/psycross/psyx_port.cpp,
 # PsyX_PortReadsDrawBuffer); again for a later one if other polygons were
 # collected in between (every polygon is reported, untextured ones as -1).
+# These polygons are batches of their own (portReads).
 psycross_fixup(gpu/PsyX_GPU.cpp
     FIND    "static void AddSplit(bool semiTrans, bool textured)\n{\n\tint tpage = activeDrawEnv.tpage;\n"
-    REPLACE "extern \"C\" int PsyX_PortReadsDrawBuffer(int tpage, const RECT16 *clip);\nextern \"C\" void PsyX_PortStoreWindowToVRAM(int x, int y, int w, int h);\nvoid DrawAllSplits();\nvoid GR_UpdateVRAM();\n\nstatic void AddSplit(bool semiTrans, bool textured)\n{\n\tif (!g_DrawPrimMode && PsyX_PortReadsDrawBuffer(textured ? activeDrawEnv.tpage : -1, &activeDrawEnv.clip))\n\t{\n\t\tGPUDrawSplit& lastSplit = g_splits[g_splitIndex];\n\t\tlastSplit.numVerts = g_vertexIndex - lastSplit.startVertex;\n\n\t\tDrawAllSplits();\n\t\tPsyX_PortStoreWindowToVRAM(activeDrawEnv.clip.x, activeDrawEnv.clip.y, activeDrawEnv.clip.w, activeDrawEnv.clip.h);\n\t\tGR_UpdateVRAM();\n\t}\n\n\tint tpage = activeDrawEnv.tpage;\n")
+    REPLACE "extern \"C\" int PsyX_PortReadsDrawBuffer(int tpage, const RECT16 *clip);\nextern \"C\" void PsyX_PortStoreWindowToVRAM(int x, int y, int w, int h);\nvoid DrawAllSplits();\nvoid GR_UpdateVRAM();\n\nstatic void AddSplit(bool semiTrans, bool textured)\n{\n\tconst int portReads = g_DrawPrimMode ? 0 : PsyX_PortReadsDrawBuffer(textured ? activeDrawEnv.tpage : -1, &activeDrawEnv.clip);\n\n\tif (portReads == 2)\n\t{\n\t\tGPUDrawSplit& lastSplit = g_splits[g_splitIndex];\n\t\tlastSplit.numVerts = g_vertexIndex - lastSplit.startVertex;\n\n\t\tDrawAllSplits();\n\t\tPsyX_PortStoreWindowToVRAM(activeDrawEnv.clip.x, activeDrawEnv.clip.y, activeDrawEnv.clip.w, activeDrawEnv.clip.h);\n\t\tGR_UpdateVRAM();\n\t}\n\n\tint tpage = activeDrawEnv.tpage;\n")
 
-# Batches with depths, and those without, after the other changes to AddSplit
+# Batches with depths, those that read the draw buffer, and the others, after
+# the other changes to AddSplit
 psycross_fixup(gpu/PsyX_GPU.cpp
     FIND    "static void AddSplit(bool semiTrans, bool textured)\n{\n"
     REPLACE "static void AddSplit(bool semiTrans, bool textured, const void* corner = NULL)\n{\n\tconst int portDepth = (corner != NULL) && port_depth_has(corner);\n\tconst int portFade = (portDepth && semiTrans) ? port_depth_fade(corner) : 0;\n\n")
 
 psycross_fixup(gpu/PsyX_GPU.cpp
     FIND    "\n\tint\t\t\t\tportFilter;"
-    REPLACE "\n\tint\t\t\t\tportDepth;\t// drawn with the depth buffer\n\tint\t\t\t\tportFade;\t// how much of the picture behind stays, 0: not used\n\tint\t\t\t\tportFilter;")
+    REPLACE "\n\tbool\t\t\tportReads;\t// textured from the draw buffer\n\tint\t\t\t\tportDepth;\t// drawn with the depth buffer\n\tint\t\t\t\tportFade;\t// how much of the picture behind stays, 0: not used\n\tint\t\t\t\tportFilter;")
 
 psycross_fixup(gpu/PsyX_GPU.cpp
     FIND    "\t\tcurSplit.portFilter == portFilter)\n"
-    REPLACE "\t\tcurSplit.portDepth == portDepth &&\n\t\tcurSplit.portFade == portFade &&\n\t\tcurSplit.portFilter == portFilter)\n")
+    REPLACE "\t\tcurSplit.portReads == (portReads != 0) &&\n\t\tcurSplit.portDepth == portDepth &&\n\t\tcurSplit.portFade == portFade &&\n\t\tcurSplit.portFilter == portFilter)\n")
 
 psycross_fixup(gpu/PsyX_GPU.cpp
     FIND    "\tsplit.portFilter = portFilter;\n"
-    REPLACE "\tsplit.portFilter = portFilter;\n\tsplit.portDepth = portDepth;\n\tsplit.portFade = portFade;\n")
+    REPLACE "\tsplit.portFilter = portFilter;\n\tsplit.portReads = (portReads != 0);\n\tsplit.portDepth = portDepth;\n\tsplit.portFade = portFade;\n")
 
 
 # The primitive being added, for the texture coordinates a polygon textured

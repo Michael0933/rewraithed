@@ -37,6 +37,8 @@
 
 typedef unsigned char byte;
 
+static int feedback;    /* 1: polygons can read the picture that is drawn */
+
 extern "C" {
 extern DISPENV activeDispEnv;
 extern DRAWENV activeDrawEnv;
@@ -54,7 +56,7 @@ int depthQFogFar = 0x7000;
 int depthQFogStart, depthQBlendStart, depthQBackColor, depthQPTable, modelFadeValue, SpecialFogClut;
 int gameTrackerX[4096], gNormalList[512];
 int port_qol_projectile_terrain_light(int, int, int) { return 0; }
-int port_feedback_allowed(void) { return 0; }
+int port_feedback_allowed(int) { return feedback; }
 }
 
 int GR_InitialisePSX();
@@ -595,6 +597,56 @@ static void test_edges(void)
     }
 }
 
+/* A 16-bit textured triangle at `x`, with its page and the first column that it reads. */
+static POLY_FT3 *textured(int at, int x, int tpage, int u)
+{
+    POLY_FT3 *p = (POLY_FT3 *)(PRIMS + at * 16);
+
+    memset(p, 0, sizeof(*p));
+    setPolyFT3(p);
+    p->x0 = p->x2 = x;
+    p->x1 = x + 20;
+    p->y2 = 20;
+    p->u0 = p->u2 = u;
+    p->u1 = u + 20;
+    p->v2 = 20;
+    p->tpage = tpage;
+
+    return p;
+}
+
+/* A fading face is an opaque copy of the picture behind it. Its edges would go over
+ * faces that are finished, so only the other polygons have edges. The two that read
+ * the picture touch, and one copy of the window is enough for both. */
+static void test_reads_picture(void)
+{
+    enum { PLAIN = 10, READS = 50, READS_TOO = 60, OTHER_PAGE = 100, PAGE_16_BIT = 2 << 7, PAGE_X_512 = 8 };
+    static const struct { GLenum mode; int count, x; } expected[] = {
+        {GL_LINE, 3, PLAIN}, {GL_FILL, 3, PLAIN},                       /* before the copy */
+        {GL_LINE, 3, OTHER_PAGE}, {GL_FILL, 6, READS}, {GL_FILL, 3, OTHER_PAGE},
+    };
+    POLY_FT3 *list[] = {
+        textured(0, PLAIN, PAGE_16_BIT | PAGE_X_512, 0), textured(1, READS, PAGE_16_BIT, READS),
+        textured(2, READS_TOO, PAGE_16_BIT, READS), textured(3, OTHER_PAGE, PAGE_16_BIT | PAGE_X_512, 0),
+    };
+
+    for (int i = 0; i < 3; i++) setaddr(list[i], list[i + 1]);
+    setaddr(list[3], 0xFFFFFF);     /* the end of a list */
+
+    feedback = 1;
+    draws.clear();
+    ParsePrimitivesLinkedList((u_long *)list[0], 0);
+    DrawAllSplits();
+    CHECK(draws.size() == sizeof(expected) / sizeof(expected[0]));
+
+    for (size_t i = 0; i < draws.size(); i++)
+    {
+        CHECK((draws[i].mode == expected[i].mode) && (draws[i].count == expected[i].count));
+        CHECK(((const short *)&draws[i].vertices[draws[i].position.offset + draws[i].first * draws[i].position.stride])[0] ==
+            expected[i].x);
+    }
+}
+
 /* PGXP off: whole pixels, one draw, and nothing in `a_zw` */
 static void test_off(void)
 {
@@ -638,7 +690,7 @@ int main(void)
         {"slots", test_slots}, {"rounded", test_rounded}, {"page", test_page}, {"exact", test_exact},
         {"limits", test_limits}, {"shared pixel", test_shared_pixel}, {"paused", test_paused}, {"stale", test_stale},
         {"half", test_half}, {"quad", test_quad}, {"terrain", test_terrain}, {"model", test_model},
-        {"near", test_near}, {"edges", test_edges}, {"off", test_off},
+        {"near", test_near}, {"edges", test_edges}, {"reads the picture", test_reads_picture}, {"off", test_off},
     };
     int failed = 0;
 

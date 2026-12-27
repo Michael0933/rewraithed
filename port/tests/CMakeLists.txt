@@ -113,6 +113,8 @@ if(TARGET rewraithed-jly14)
         "${PORT_DIR}/shared/game_folders.c"
         "${PORT_DIR}/shared/lost_levels.c"
         "${PORT_DIR}/shared/proto_disc.c"
+        "${PORT_DIR}/src/native/disc_folder_win32.c"
+        "${PORT_DIR}/src/native/mods_folder_win32.c"
         PROPERTIES COMPILE_DEFINITIONS "PORT_NATIVE;_GNU_SOURCE"
     )
     set_source_files_properties(native/rng_contract_host.c PROPERTIES COMPILE_DEFINITIONS PORT_NATIVE)   # libc's rand
@@ -201,7 +203,9 @@ if(TARGET rewraithed-jly14)
         WRAP MonsterMessage MON_PlayAnim MON_AnimPlaying MON_SetUpKnockBack)
     game_regression(imbue_ray game/imbue_ray.c "uncut_imbue" RETAIL)
     game_regression(room_change game/room_change.c "load_hooks;GAMELOOP;STRMLOAD" PARTIAL WRAP SDL_GetTicks)
-    game_regression(saved_room game/saved_room.c "uncut_imbue;INSTANCE;SAVEINFO" PARTIAL)
+    game_regression(saved_room game/saved_room.c "canyon_doors;uncut_imbue;INSTANCE;SCRIPT;SPLINE;SAVEINFO;MATH3D" HASM PARTIAL)
+    game_regression(lost_rooms game/lost_rooms.c "mod_files;lost_levels;mods_folder_win32;disc_folder_win32;LOAD3D" PARTIAL
+        WRAP CdSearchFile lost_levels_ready LOAD_InitCdLoader_psx LOAD_GetBigFileEntryByHash_psx)
     game_regression(speech_volume game/speech_volume.c "MENUDEFS;SOUND;VOICEXA" SOURCES "${PORT_DIR}/src/spu.c")
     foreach(variant IN ITEMS retail jly14)
         # no fault: with -fsanitize, GCC does not see that putCdCommand gets at most the 4 bytes of its room

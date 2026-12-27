@@ -1,7 +1,9 @@
 /*
  * What a save has of a room that -uncut changes (fixups of SAVEINFO.c). An object
  * that is in another room now must be made there, one time. A room that is under
- * water now stays so. A boulder that he broke returns, and nothing else does.
+ * water now stays so. A boulder that he broke returns, and nothing else does. The
+ * canyon's doors have other IDs with the Lost Levels on, and stay open when their
+ * event is done (canyon_doors.c).
  */
 #include "common.h"
 #include "Game/INSTANCE.h"
@@ -13,13 +15,15 @@
 #include <string.h>
 
 enum { OLD_ROOM = 21422, ALTAR = 1006, FAR_ROOM = -9234, UPGRADE = 2598, DRY = -32767, FLOODED = 32767 };
+enum { CANYON = -10926, DOOR = 31, SHUT = 0, HALF = 14, OPEN = 36, NOT_SAVED = -1, NO_EVENTS = -1 };
 
 void SAVE_Init_psx(GameTracker *gt);
 long INSTANCE_Introduced(Intro *intro, short streamUnitID);
 
 GameTracker gameTrackerX;
-static GameTracker tracker;
 static int uncut;
+static Level canyon;
+static ObjectTracker tracker;
 
 int port_has_flag(const char *name)
 {
@@ -41,10 +45,27 @@ char *MEMPACK_Malloc(unsigned long allocSize, unsigned char memType)
     return (char *)memory;
 }
 
+/* only one room is loaded */
+Level *STREAM_GetLevelWithID(long id) { return (id == canyon.streamUnitID) ? &canyon : NULL; }
+ObjectTracker *STREAM_GetObjectTracker(char *name) { (void)name; return &tracker; }
+
+/* the rest of a new object does not matter here */
+void port_qol_introduce(Intro *intro, short streamUnitID) { (void)intro, (void)streamUnitID; }
+void LIGHT_GetAmbient(ColorType *color, Instance *instance) { (void)color, (void)instance; }
+void OBTABLE_GetInstanceCollideFunc(Instance *instance) { (void)instance; }
+void OBTABLE_GetInstanceProcessFunc(Instance *instance) { (void)instance; }
+void OBTABLE_GetInstanceQueryFunc(Instance *instance) { (void)instance; }
+void OBTABLE_GetInstanceMessageFunc(Instance *instance) { (void)instance; }
+void OBTABLE_GetInstanceAdditionalCollideFunc(Instance *instance) { (void)instance; }
+void OBTABLE_InstanceInit(Instance *instance) { (void)instance; }
+void MORPH_SetupInstanceFlags(Instance *instance) { (void)instance; }
+void EVENT_AddInstanceToInstanceList(Instance *instance) { (void)instance; }
+void LIST_InsertFunc(NodeType *list, NodeType *node) { (void)list, (void)node; }
+
 /* a save that has the upgrade, which `room` made. It is in `now`: the room itself, or another one */
 static void save_object(int room, int now)
 {
-    SAVE_Init_psx(&tracker);
+    SAVE_Init_psx(&gameTrackerX);
 
     if (room == now)
     {
@@ -83,7 +104,7 @@ static void test_objects(void)
     }
 
     scenario = "an upgrade that he took in the old room is not here";
-    SAVE_Init_psx(&tracker);
+    SAVE_Init_psx(&gameTrackerX);
     CHECK(SAVE_IsIntroDeadDead(&upgrade) == 0);
     SAVE_SetDeadDeadBit(UPGRADE, 1);
     CHECK(SAVE_IsIntroDeadDead(&upgrade) != 0);
@@ -110,7 +131,7 @@ static void test_broken(void)
         scenario = row[i].name;
         strcpy(intro.name, row[i].object);
         uncut = row[i].uncut;
-        SAVE_Init_psx(&tracker);
+        SAVE_Init_psx(&gameTrackerX);
 
         if (row[i].moved)
         {
@@ -143,7 +164,7 @@ static void test_water(void)
         SavedLevel *saved;
 
         scenario = row[i].name;
-        SAVE_Init_psx(&tracker);
+        SAVE_Init_psx(&gameTrackerX);
         saved = SAVE_GetSavedBlock(SAVED_ID_LEVEL, 0);
         saved->areaID = ALTAR;
         saved->waterZ = (short)row[i].saved;
@@ -153,11 +174,106 @@ static void test_water(void)
     }
 }
 
+/* The game makes the object when the room loads. Its path goes from x 0 to x 360. */
+static Instance *introduce(const char *name)
+{
+    static SplineKey keys[2] = { { .count = OPEN }, { .point = { .x = OPEN * 10 } } };
+    static Spline path = { .key = keys, .numkeys = 2 };
+    static MultiSpline multi;
+    static Intro intro;
+    static Model *models[1];
+    static Object object = { .name = intro.name, .modelList = models };
+    static Instance instance;
+    static InstancePool pool;
+    static InstanceList list;
+
+    memset(&multi, 0, sizeof(multi));
+    memset(&intro, 0, sizeof(intro));
+    memset(&instance, 0, sizeof(instance));
+    memset(&list, 0, sizeof(list));
+
+    multi.positional = &path;
+    strcpy(intro.name, name);
+    intro.UniqueID = DOOR;
+    intro.multiSpline = &multi;
+    tracker.object = &object;
+    tracker.objectStatus = OBJECTTRACKER_USED;
+    pool.numFreeInstances = 1;
+    pool.first_free = &instance;
+    list.pool = &pool;
+    gameTrackerX.instanceList = &list;
+
+    CHECK(INSTANCE_IntroduceInstance(&intro, (short)canyon.streamUnitID) == &instance);
+
+    return &instance;
+}
+
+/* a room whose event 1 has `opened` in variable 1. Another event is first in its list */
+static void load_room(int room, int opened)
+{
+    static struct { EventPointers list; Event *second; } events;
+    static Event other = { .eventNumber = 2 }, doors = { .eventNumber = 1 };
+
+    SAVE_Init_psx(&gameTrackerX);
+    canyon.streamUnitID = room;
+    canyon.PuzzleInstances = (opened == NO_EVENTS) ? NULL : &events.list;
+
+    /* the dial's place is in variable 0, the other event has the opposite */
+    doors.eventVariables[0] = other.eventVariables[1] = !opened;
+    doors.eventVariables[1] = (short)opened;
+    events.list.numPuzzles = 2;
+    events.list.eventInstances[0] = &other;
+    events.second = &doors;
+}
+
+static void test_doors(void)
+{
+    static const struct { const char *name, *object; int room, opened, saved, frame; } row[] =
+    {
+        { "the first door is open, as its event is done", "mrdoora", CANYON, 1, NOT_SAVED, OPEN },
+        { "the second door is open, as its event is done", "mrdoorb", CANYON, 1, NOT_SAVED, OPEN },
+        { "the event is done, but he was here with the other IDs and the save has the door as shut", "mrdoorb", CANYON, 1, SHUT, OPEN },
+        { "the doors are shut before the event", "mrdoora", CANYON, 0, NOT_SAVED, SHUT },
+        { "a door stays where the save has it before the event", "mrdoora", CANYON, 0, HALF, HALF },
+        { "the door that -uncut adds has its own event", "mrdoorc", CANYON, 1, HALF, HALF },
+        { "a door with this name in another room", "mrdoora", ALTAR, 1, NOT_SAVED, SHUT },
+        { "a canyon without events", "mrdoora", CANYON, NO_EVENTS, NOT_SAVED, SHUT }
+    };
+    Instance *door;
+    SavedIntroSpline *saved;
+    int i;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        scenario = row[i].name;
+        load_room(row[i].room, row[i].opened);
+
+        if (row[i].saved != NOT_SAVED)
+        {
+            saved = SAVE_GetSavedBlock(SAVED_ID_INSTANCE_SPLINE, 0);
+            saved->introUniqueID = DOOR;
+            saved->splineKeyFrame = (short)row[i].saved;
+        }
+
+        door = introduce(row[i].object);
+        CHECK(INSTANCE_GetSplineFrameNumber(door, door->intro->multiSpline) == row[i].frame);
+        CHECK((door->position.x == OPEN * 10) == (row[i].frame == OPEN));
+    }
+
+    scenario = "the game saves the open door under its present ID";
+    load_room(CANYON, 1);
+    door = introduce("mrdoora");
+    SAVE_Instance(door, &canyon);
+    saved = SAVE_GetIntroSpline(door);
+    CHECK((saved != NULL) && (saved->splineKeyFrame == OPEN));
+}
+
 int main(void)
 {
     test_objects();
     test_broken();
     test_water();
+    test_doors();
 
     return 0;
 }

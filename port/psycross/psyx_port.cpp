@@ -786,8 +786,9 @@ static int rect_inside(const RECT16 *a, const RECT16 *b)
 }
 
 /* Called for each polygon added (AddSplit), with its texture page, or -1
- * for untextured ones. 1: copy the window into VRAM before it, the part
- * PsyX_PortStoreWindowToVRAM is then given. Every polygon textured from the
+ * for untextured ones. 0: it does not read the draw buffer. 1: it does, and
+ * the last copy is still good. 2: copy the window into VRAM before it, the
+ * part PsyX_PortStoreWindowToVRAM is then given. Every polygon textured from the
  * draw buffer reads what is drawn up to it, as on PSX: the force orb's
  * rings and the warp gate's when it changes destination (FX_DrawRing2) are
  * drawn as the picture behind them, a polygon at a time at their own
@@ -845,7 +846,7 @@ int PsyX_PortReadsDrawBuffer(int tpage, const RECT16 *clip)
     {
         if (rect_inside(&r, &copied[i]))
         {
-            return 0;
+            return 1;
         }
     }
 
@@ -855,7 +856,7 @@ int PsyX_PortReadsDrawBuffer(int tpage, const RECT16 *clip)
     }
 
     pendingCopy = r;
-    return 1;
+    return 2;
 }
 
 /* The picture in srcTex (first row at the top) drawn straight into the VRAM
