@@ -15,6 +15,8 @@
  *  - Into a boss's room: the music counts the "solved" flags of the boss's scenes, and
  *    selects the battle's theme by the count. The count comes from the room's script, as a
  *    save has the script and not the count.
+ *  - Into a forge, with -uncut: the Force Glyph's altar has the forges' music there, which
+ *    remembers one solved puzzle for all of them. So this comes from the room's script too.
  *  - Into a third area while the transition plays: the music of Raziel's area loads, up to
  *    the last bar of the transition.
  *  - After a load or a new start: the music has none of the last game's variables, realm
@@ -37,6 +39,7 @@
 #include "Game/PSX/AADSEQEV.h"
 
 #include "settings.h"
+#include "uncut_boss_music.h"  /* TUREL_COUNT */
 
 #include <stdio.h>
 #include <string.h>
@@ -45,6 +48,7 @@ extern MusicLoadInfo musicInfo;     /* SOUND.c */
 
 void SOUND_MusicInit();
 void *port_ra_raziel(void);         /* fixup: RAZIEL.c's static Raziel */
+int port_has_flag(const char *name);    /* pc_main.c */
 int EnterCriticalSection(void);
 void ExitCriticalSection(void);
 
@@ -54,6 +58,7 @@ enum
     PLAY_ON = 3,                /* a room where the theme of the glyph room next to it plays on */
     BEATS = 8,                  /* of the theme that plays, or of the transition */
     FADE = 11,                  /* the volume of the combat's theme after the combat */
+    FORGE_SOLVED = 116,         /* the area's theme plays in a forge */
     SOLVED = 120,
     SEEN_GLYPH_ROOM = 122,      /* a control track's copy of GLYPH_ROOM */
     BATTLE_ROOM = 124,
@@ -77,36 +82,47 @@ enum
 static const struct
 {
     long unit;
-    short event, variable;      /* the script's: how far the fight is, 0 to 2 */
+    short event, variable;      /* the script's: how far the fight or the puzzle is, 0 to 2 */
     int count;                  /* the music's variable */
     unsigned char flags[3];     /* how many flags the scenes raise until then */
-} bosses[] =
+} rooms[] =
 {
     { 21001, 1, 0, 105, { 0, 1, 2 } },              /* skinnr9, Melchiah */
     { -4744, 4, 4, 108, { 0, 2, 3 } },              /* cathy55, Zephon */
     { 21388, 3, 1, 107, { 0, RAHAB_COUNT, 2 } },    /* aluka6, Rahab */
     { -27789, 3, 1, 104, { 0, 2, 2 } },             /* nightb3, Dumah */
     { 6738, 2, 0, 106, { 0, 1, 1 } },               /* boss2 */
-    { 31442, 1, 4, 109, { 0, 0, 1 } }               /* pillars1, Kain */
+    { 31442, 1, 4, 109, { 0, 0, 1 } },              /* pillars1, Kain */
+    { -10922, 7, 0, TUREL_COUNT, { 0, 1, 1 } },     /* mrlock6, Turel */
+    { 7008, 1, 0, FORGE_SOLVED, { 0, 1, 1 } },      /* huba12, the Fire Forge */
+    { 21429, 1, 0, FORGE_SOLVED, { 0, 1, 1 } },     /* aluka47, the Water Forge */
+    { 1006, 1, 4, FORGE_SOLVED, { 0, 0, 1 } }       /* out15, the Force Glyph */
 };
 
-static void count_flags(void)
+static void count_flags(int variable)
 {
     Level *level = STREAM_GetLevelWithID(gameTrackerX.playerInstance->currentStreamUnitID);
     EventPointers *events = level->PuzzleInstances;
+    int forge = (variable == FORGE_ROOM) && port_has_flag("-uncut");
     int i, k;
+
+    if (forge)
+    {
+        aadSetUserVariable(FORGE_SOLVED, 0);
+    }
 
     for (k = 0; (events != NULL) && (k < events->numPuzzles); k++)
     {
         Event *event = events->eventInstances[k];
 
-        for (i = 0; i < (int)(sizeof(bosses) / sizeof(bosses[0])); i++)
+        for (i = 0; i < (int)(sizeof(rooms) / sizeof(rooms[0])); i++)
         {
-            unsigned short state = event->eventVariables[bosses[i].variable];
+            unsigned short state = event->eventVariables[rooms[i].variable];
 
-            if ((level->streamUnitID == bosses[i].unit) && (event->eventNumber == bosses[i].event) && (state < sizeof(bosses[i].flags)))
+            if ((level->streamUnitID == rooms[i].unit) && (event->eventNumber == rooms[i].event) && (state < sizeof(rooms[i].flags)) &&
+                ((rooms[i].count == FORGE_SOLVED) == forge))
             {
-                aadSetUserVariable(bosses[i].count, bosses[i].flags[state]);
+                aadSetUserVariable(rooms[i].count, rooms[i].flags[state]);
             }
         }
     }
@@ -130,7 +146,7 @@ void port_music_set(int variable, int value)
     if ((variable >= BATTLE_ROOM) && (variable <= FORGE_ROOM) && (value != 0))
     {
         aadSetUserVariable(SOLVED, 0);
-        count_flags();
+        count_flags(variable);
     }
 
     ExitCriticalSection();

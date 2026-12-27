@@ -12,6 +12,7 @@
 #include "settings.h"
 #include "uncut_ids.h"
 #include "uncut_lair_retreat.h"
+#include "uncut_boss_music.h"
 #include "uncut_lost_music.h"
 #include "uncut_turel_scene.h"
 #include "../common/check.h"
@@ -129,6 +130,13 @@ int proto_disc_locate(ProtoDisc disc, char *out, size_t size, char *problem, siz
 {
     (void)disc, (void)out, (void)size;
     snprintf(problem, problemSize, "not here");
+    return 0;
+}
+
+int uncut_boss_music(UncutReadFile readMain, UncutReadFile readMay, UncutAddFile add, void *ctx, char *report, size_t size)
+{
+    (void)readMain, (void)readMay, (void)add, (void)ctx, (void)report, (void)size;
+    CHECK(!"called without May's disc");
     return 0;
 }
 

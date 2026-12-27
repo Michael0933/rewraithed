@@ -204,10 +204,6 @@ int add_wall(Drm *d, const Wall *wall, const short like[3], int id);
 /* the room loads these objects and no others */
 void name_objects(Drm *d, const char *const *object, int objects);
 
-/* The room plays this music. uncut_lost_music.c gives it to an area. But the game
- * serves the first file added, so a room that a builder adds does not get it there. */
-void name_music(Drm *d, const char *music);
-
 /* --- a prototype's room in the place of the disc's --- */
 
 /* An object of the disc's room that comes along. x and y are its place here,

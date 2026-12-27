@@ -15,8 +15,6 @@
 
 #include "uncut_lost_music.h"
 
-#define L_MUSIC         0xF4    /* Level.dynamicMusicName */
-
 static const struct
 {
     const char *area;
@@ -46,7 +44,7 @@ void uncut_lost_music(UncutReadFile read, UncutAddFile add)
         for (unit = areas[i].units; *unit != 0; unit++)
         {
             unsigned char *in, *out;
-            long size, at;
+            long size;
             char path[64];
             Drm d;
 
@@ -60,10 +58,7 @@ void uncut_lost_music(UncutReadFile read, UncutAddFile add)
             /* an edited unit can name its own music */
             if (level_load(&d, in, size) && (g32(&d, L_MUSIC) == 0))
             {
-                at = append(&d, 4);
-                p16(&d, at, areas[i].music[0] | (areas[i].music[1] << 8));
-                p32(&d, L_MUSIC, at);
-                add_reloc(&d, L_MUSIC);
+                name_music(&d, areas[i].music);
                 p32(&d, L_UNIT_FLAGS, g32(&d, L_UNIT_FLAGS) | areas[i].flags);
 
                 if (!d.bad && ((out = drm_save(&d, &size)) != NULL))

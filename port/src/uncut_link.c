@@ -23,8 +23,6 @@
 #include "uncut_link.h"
 #include "uncut_script.h"
 
-#define L_MUSIC         0xF4    /* Level.dynamicMusicName */
-
 static int normal_index(Drm *d, const double n[3]);
 static void set_normal(Drm *d, long index);
 static void fit_bounds(Drm *d, long leaf);
@@ -1772,16 +1770,6 @@ int add_wall(Drm *d, const Wall *wall, const short like[3], int id)
     put_tree(d, nt, old, tiles * 2, box, 0, id);
 
     return !d->bad;
-}
-
-void name_music(Drm *d, const char *music)
-{
-    long at;
-
-    at = append(d, 4);
-    p16(d, at, music[0] | (music[1] << 8));
-    p32(d, L_MUSIC, at);
-    add_reloc(d, L_MUSIC);
 }
 
 /* --- a prototype's room in the place of the disc's --- */

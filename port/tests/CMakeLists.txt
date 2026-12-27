@@ -160,6 +160,7 @@ if(TARGET rewraithed-jly14)
     game_regression(monster_clip builders/monster_clip.c
         "uncut_monster_clip;uncut_spirit_cast;uncut_image;LOAD3D;RESOLVE;MONLIB" RETAIL PARTIAL)
 
+    game_regression(boss_music builders/boss_music.c "uncut_boss_music;AADLIB;AADSEQEV;AADSQCMD" RETAIL PARTIAL)
     game_regression(ramp_clips builders/ramp_clips.c "uncut_ramp_clips;uncut_spirit_cast;uncut_image;LOAD3D;RESOLVE" RETAIL PARTIAL)
 
     game_regression(reaver_icons builders/reaver_icons.c
@@ -167,7 +168,7 @@ if(TARGET rewraithed-jly14)
 
     # all builders with the player's own files (REWRAITHED_TEST_FILES), or skipped
     game_regression(disc disc/disc.c
-        "uncut_force_altar;uncut_forges;uncut_huba16;uncut_ids;uncut_kain2;uncut_lair_light;uncut_lair_retreat;uncut_lost_music;uncut_monster_clip;uncut_morlock_caves;uncut_morlock_water;uncut_oracle_route;uncut_pillars_story;uncut_pillars_way;uncut_ramp_clips;uncut_reaver_icons;uncut_routes;uncut_smokestack;uncut_sound_bell;uncut_sound_forge;uncut_sound_way;uncut_spirit_cast;uncut_spirit_forge;uncut_stone_forge;uncut_sunlight_way;uncut_turel_scene;uncut_turel_water;uncut_undercity;uncut_undercity_rooms;${room_modules};proto_convert;proto_disc;LOAD3D;RESOLVE;STREAM;warpgate_hooks" RETAIL PARTIAL
+        "uncut_boss_music;uncut_force_altar;uncut_forges;uncut_huba16;uncut_ids;uncut_kain2;uncut_lair_light;uncut_lair_retreat;uncut_lost_music;uncut_monster_clip;uncut_morlock_caves;uncut_morlock_water;uncut_oracle_route;uncut_pillars_story;uncut_pillars_way;uncut_ramp_clips;uncut_reaver_icons;uncut_routes;uncut_smokestack;uncut_sound_bell;uncut_sound_forge;uncut_sound_way;uncut_spirit_cast;uncut_spirit_forge;uncut_stone_forge;uncut_sunlight_way;uncut_turel_scene;uncut_turel_water;uncut_undercity;uncut_undercity_rooms;${room_modules};proto_convert;proto_disc;LOAD3D;RESOLVE;STREAM;warpgate_hooks" RETAIL PARTIAL
         WRAP lost_levels_folder)
     set_tests_properties(disc_retail PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
 

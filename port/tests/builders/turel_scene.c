@@ -767,6 +767,8 @@ static void check_build(void)
     for (int u = 0; u < UNIT_COUNT; u++)
     {
         CHECK(strcmp(levels[u]->dynamicMusicName, "ml") == 0);
+        /* the arena alone is a boss's room for the music */
+        CHECK(levels[u]->unitFlags == (((Level *)images[u].body)->unitFlags | ((u == ARENA_INDEX) ? 0x400 : 0)));
     }
     CHECK(find_intro(BELOW_INDEX, TUREL_ID) != NULL && levels[BELOW_INDEX]->numIntros == 1);
 }

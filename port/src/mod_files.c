@@ -14,6 +14,7 @@
 #include "Game/LOAD3D.h"
 #include "port/cd_drive.h"
 #include "native/uncut_map_files.h"
+#include "uncut_boss_music.h"
 #include "uncut_forges.h"
 #include "uncut_huba16.h"
 #include "uncut_ids.h"
@@ -1167,17 +1168,36 @@ static void add_uncut_turel(void)
     printf("[rewraithed] -uncut: Turel's fight, %s\n", report);
 }
 
+/* a file of a prototype's disc, whose image is `ctx` */
+static unsigned char *proto_read(void *ctx, const char *path, long *size)
+{
+    return proto_disc_read((const char *)ctx, path, size);
+}
+
+/* -uncut: the themes of Turel and Dumah (uncut_boss_music.c), from the disc and May's
+ * disc. A music file in the mods folder comes first. */
+static void add_uncut_boss_music(void)
+{
+    char image[600];
+    char report[700];
+
+    if (port_has_flag("-uncut"))
+    {
+        if (proto_disc_locate(PROTO_DISC_MAY, image, sizeof(image), report, sizeof(report)))
+        {
+            uncut_boss_music(fire_forge_read, proto_read, lost_music_add, image, report, sizeof(report));
+        }
+
+        printf("[rewraithed] -uncut: the bosses' music: %s\n", report);
+    }
+}
+
 /* -uncut: objects of the disc get something from the April disc. They are the
  * Spirit Glyph's cast (uncut_spirit_cast.c), the arms of a possessed Turelim at a
  * lever (uncut_monster_clip.c), the pictures of the Reavers (uncut_reaver_icons.c)
  * and a block's way over a ramp (uncut_ramp_clips.c). An object in the mods folder
  * comes first. Without the cast, the Spirit Glyph is off (uncut_spirit.c). Without
  * the arms, he works a lever as he stands. */
-static unsigned char *april_read(void *ctx, const char *path, long *size)
-{
-    return proto_disc_read((const char *)ctx, path, size);
-}
-
 static void april_clip_add(void *ctx, const char *path, const unsigned char *data, long size)
 {
     (void)ctx;
@@ -1207,7 +1227,7 @@ static void add_uncut_april_clips(void)
         if (!have_mod_file(clip[i].path))
         {
             made = proto_disc_locate(PROTO_DISC_APRIL, image, sizeof(image), report, sizeof(report)) &&
-                clip[i].build(fire_forge_read, april_read, april_clip_add, image, report, sizeof(report));
+                clip[i].build(fire_forge_read, proto_read, april_clip_add, image, report, sizeof(report));
             printf("[rewraithed] -uncut: %s%s\n", made ? clip[i].made : clip[i].off, report);
         }
     }
@@ -1527,6 +1547,7 @@ void LOAD_InitCdLoader(char *bigFileName, char *voiceFileName)
         add_mod_folders();
         port_scan_mods_folder(add_mod_file, NULL);
         add_proto_assets();
+        add_uncut_boss_music();
         add_uncut_april_clips();
 
         for (i = 0; i < mod_count; i++)

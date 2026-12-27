@@ -458,6 +458,16 @@ int level_load(Drm *d, const unsigned char *data, long size)
         pictures_fit(d, ptr(d, 0x80)) && groups_fit(d) && events_fit(d) && !d->bad;
 }
 
+void name_music(Drm *d, const char *music)
+{
+    long at;
+
+    at = append(d, 4);
+    p16(d, at, music[0] | (music[1] << 8));
+    p32(d, L_MUSIC, at);
+    add_reloc(d, L_MUSIC);
+}
+
 /* LOAD_HashUnit */
 long hash_unit(const char *name)
 {

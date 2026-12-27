@@ -1,13 +1,14 @@
 /* All start-up builders with the player's own files. REWRAITHED_TEST_FILES is
  * the folder of an install, with `disc` (retail, which -uncut needs),
- * `proto/february`, `proto/february-16`, `proto/april` and `lost`. It is only
- * read. Without one of these the test is skipped. After that, a file that a
+ * `proto/february`, `proto/february-16`, `proto/april`, `proto/may` and `lost`. It is
+ * only read. Without one of these the test is skipped. After that, a file that a
  * builder does not find is a fault.
  *
  * It checks what must be true of any level file, and no value of the discs. Then
  * it walks through all doorways of the game. The next room must already be
  * right in the texture block of the room before it. The files that the builders
  * make stay in memory. */
+#include "uncut_boss_music.h"
 #include "uncut_forges.h"
 #include "uncut_huba16.h"
 #include "uncut_ids.h"
@@ -93,6 +94,13 @@ static unsigned char *read_april(void *ctx, const char *path, long *size)
     return proto_bigfile_read(disc[PROTO_DISC_APRIL], path, size);
 }
 
+static unsigned char *read_may(void *ctx, const char *path, long *size)
+{
+    (void)ctx;
+
+    return proto_bigfile_read(disc[PROTO_DISC_MAY], path, size);
+}
+
 static unsigned char *read_lost(void *ctx, const char *path, long *size)
 {
     (void)ctx;
@@ -147,6 +155,11 @@ static int ramp_clips(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
     return uncut_ramp_clips(read, read_april, add, ctx, report, size);
 }
 
+static int boss_music(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t size)
+{
+    return uncut_boss_music(read, read_may, add, ctx, report, size);
+}
+
 static int lost_music(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t size)
 {
     (void)ctx;
@@ -176,6 +189,7 @@ static const struct
     { "the Sound Forge", NULL, NULL, WAY_SOUND_FORGE },
     { "the second Kain fight", uncut_kain2, read_disc },
     { "Turel's fight", uncut_turel_scene, read_both },
+    { "the themes of Turel and Dumah", boss_music, read_disc },
     { "the way to the Retreat", uncut_lair_retreat, read_both },
     { "the Undercity", NULL, NULL, WAY_UNDERCITY },
     { "the Spirit Forge", NULL, NULL, WAY_SPIRIT_FORGE },
@@ -1122,7 +1136,8 @@ int main(void)
 {
     static const char *const folder[DISCS] =
     {
-        [PROTO_DISC_FEBRUARY] = "proto/february", [PROTO_DISC_FEBRUARY_16] = "proto/february-16", [PROTO_DISC_APRIL] = "proto/april", [DISC] = "disc"
+        [PROTO_DISC_FEBRUARY] = "proto/february", [PROTO_DISC_FEBRUARY_16] = "proto/february-16", [PROTO_DISC_APRIL] = "proto/april",
+        [PROTO_DISC_MAY] = "proto/may", [DISC] = "disc"
     };
     char path[600], image[600];
     unsigned char *file;

@@ -15,6 +15,7 @@
 #include "Game/RAZIEL/RAZIEL.h"
 #include "settings.h"
 #include "../common/check.h"
+#include "../common/quiet_chip.h"
 
 #include <signal.h>
 #include <string.h>
@@ -28,8 +29,12 @@ extern MusicLoadInfo musicInfo;
 void RAZIEL_StartNewGame();
 void ProcessInteractiveMusic(Instance *instance);
 
+static int uncut;
+
+int port_has_flag(const char *name) { return uncut && (strcmp(name, "-uncut") == 0); }
+
 /* the music's variables */
-enum { MOOD = 0, PLAY_ON = 3, BEATS = 8, FADE = 11, SKINNER_COUNT = 105, GLYPH_DONE = 114, SOLVED = 120, GLYPH_SEEN = 122, IN_BATTLE = 124, IN_GLYPH, IN_FORGE, END_NOW };
+enum { MOOD = 0, PLAY_ON = 3, BEATS = 8, FADE = 11, SKINNER_COUNT = 105, GLYPH_DONE = 114, FORGE_DONE = 116, SOLVED = 120, GLYPH_SEEN = 122, IN_BATTLE = 124, IN_GLYPH, IN_FORGE, END_NOW };
 
 enum { COMBAT = 0x10, FORGE_ROOM = 0x100, GLYPH_ROOM = 0x200, BATTLE_ROOM = 0x400, SHAFT = 0x4000 };
 
@@ -353,7 +358,6 @@ void ExitCriticalSection(void)
 }
 
 void SpuGetAllKeysStatus(char *status) { memset(status, 0, 24); }
-int SpuIsTransferCompleted(int flag) { (void)flag; return 1; }
 
 static struct { int key, time; } notes[256];
 static int noteCount;
@@ -367,26 +371,6 @@ void aadPlayTone(AadToneAtr *toneAtr, unsigned long waveStartAddr, AadProgramAtr
     notes[noteCount++].time = now + 1;
 }
 
-#define UNUSED(function) function { return 0; }
-
-UNUSED(int SpuSetReverb(int on))
-UNUSED(int SpuSetReverbModeType(int mode))
-UNUSED(int SpuClearReverbWorkArea(int mode))
-UNUSED(unsigned int SpuSetReverbVoice(int on, unsigned int voices))
-UNUSED(unsigned int SpuSetTransferStartAddr(unsigned int address))
-UNUSED(unsigned int SpuWrite(unsigned char *address, unsigned int size))
-UNUSED(int OpenEvent(unsigned int counter, int spec, int mode, long (*function)()))
-UNUSED(int EnableEvent(unsigned int event))
-UNUSED(int SetRCnt(int counter, unsigned short target, int mode))
-UNUSED(int StartRCnt(int counter))
-UNUSED(unsigned long GetGp(void))
-
-void SpuInit(void) { }
-void SpuSetReverbModeDepth(short left, short right) { }
-void SpuSetKey(int on, unsigned int voices) { }
-void SpuSetVoiceVolume(int voice, short left, short right) { }
-void SpuSetCommonMasterVolume(short left, short right) { }
-void SpuSetCommonAttr(SpuCommonAttr *attributes) { }
 void port_uncut_music_wait(int state) { }
 long port_daylight_music(Level *room) { return room->unitFlags & SHAFT; }
 int port_uncut_music_change(const char *from, const char *to) { (void)from, (void)to; return 0; }
@@ -949,6 +933,7 @@ static void test_battle(void)
         { "nightb3, Dumah", -27789, 3, 1, 104, { 0, 2, 2 } },
         { "boss2", 6738, 2, 0, 106, { 0, 1, 1 } },
         { "pillars1, Kain", 31442, 1, 4, 109, { 0, 0, 1 } },
+        { "mrlock6, Turel", -10922, 7, 0, 117, { 0, 1, 1 } },
         { "another room", 7008, 1, 0, 105, { 9, 9, 9 } }
     };
     static Event events[3];
@@ -970,11 +955,11 @@ static void test_battle(void)
             }
 
             events[1].eventVariables[room[i].variable] = value;
-            memset(&aadMem->userVariables[103], 9, 14);
+            memset(&aadMem->userVariables[103], 9, 15);
             enter("aa", BATTLE_ROOM);
             frames(1);
 
-            for (k = 104; k <= 116; k++)
+            for (k = 104; k <= 117; k++)
             {
                 /* a damaged save can have any value: no change */
                 int expected = ((k == room[i].music) && (value >= 0) && (value < 3)) ? room[i].count[value] : 9;
@@ -1023,6 +1008,47 @@ static void test_battle(void)
     CHECK(is_heard("aa battle") && (aadMem->userVariables[SKINNER_COUNT] == 1));
 }
 
+/* The Abbey's bank remembers one solved forge. With -uncut the Force Glyph's altar has
+ * that bank too, so each room says by its script if it is solved. */
+static void test_forge(void)
+{
+    enum { NO_CHANGE = 9 };
+    static const struct { const char *name; long unit, flag; int uncut, variable, value, expected; } room[] =
+    {
+        { "the altar, before the glyph", 1006, FORGE_ROOM, 1, 4, 0, 0 },
+        { "the altar, with the beams on", 1006, FORGE_ROOM, 1, 4, 1, 0 },
+        { "the altar, he has the glyph", 1006, FORGE_ROOM, 1, 4, 2, 1 },
+        { "the Fire Forge, before the fire", 7008, FORGE_ROOM, 1, 0, 0, 0 },
+        { "the Fire Forge, in its scene", 7008, FORGE_ROOM, 1, 0, 1, 1 },
+        { "the Fire Forge, he has the fire", 7008, FORGE_ROOM, 1, 0, 2, 1 },
+        { "the Water Forge, in its scene", 21429, FORGE_ROOM, 1, 0, 1, 1 },
+        { "a forge without a puzzle", 18356, FORGE_ROOM, 1, 0, 2, 0 },
+        { "the disc's altar is a glyph's room", 1006, GLYPH_ROOM, 0, 4, 2, NO_CHANGE },
+        { "the disc's Fire Forge", 21429, FORGE_ROOM, 0, 0, 2, NO_CHANGE },
+        { "a glyph's room with -uncut", 1006, GLYPH_ROOM, 1, 4, 2, NO_CHANGE }
+    };
+    static Event event;
+    static struct { long count; Event *event[1]; } list = { 1, { &event } };
+    int i;
+
+    for (i = 0; i < COUNT(room); i++)
+    {
+        scenario = room[i].name;
+        start();
+        uncut = room[i].uncut;
+        level.streamUnitID = raziel.currentStreamUnitID = room[i].unit;
+        level.PuzzleInstances = (EventPointers *)&list;
+        event = (Event){ .eventNumber = 1 };
+        event.eventVariables[room[i].variable] = room[i].value;
+        aadMem->userVariables[FORGE_DONE] = NO_CHANGE;
+        enter("aa", room[i].flag);
+        frames(1);
+        CHECK(aadMem->userVariables[FORGE_DONE] == room[i].expected);
+    }
+
+    uncut = 0;
+}
+
 int main(void)
 {
     static const struct itimerval limit = { .it_value.tv_sec = 5 };     /* of the processor's time */
@@ -1039,6 +1065,7 @@ int main(void)
     test_phrases();
     test_load_game();
     test_battle();
+    test_forge();
 
     return 0;
 }

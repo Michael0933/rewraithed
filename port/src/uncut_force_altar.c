@@ -8,6 +8,8 @@
  *  - aluka40 is only the pipe. Its hall goes, with the hall's enemies.
  *  - out15 is behind the pipe, with its light, its beams and the glyph's scene. It
  *    turns by a quarter and is under water. A shot of the force starts each obelisk.
+ *  - Its music is the slow one of the Abbey's forge, with a part for the solved puzzle.
+ *    The Abbey has no theme for a glyph's room.
  *  - The hall's energy upgrade and its portal to the material realm are in out15.
  *  - out5 has February's rock in the gate's place.
  *
@@ -223,7 +225,7 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
     }
 
     take_water(altar, &level[ALUKA7]);
-    p32(altar, L_UNIT_FLAGS, flags | g32(altar, L_UNIT_FLAGS));     /* it is still a glyph's room */
+    p32(altar, L_UNIT_FLAGS, (flags & ~FLAG_GLYPH) | FLAG_FORGE | g32(altar, L_UNIT_FLAGS));
 
     if ((turn_room(altar) != NULL) || !renumber_objects(altar) || !shoot_obelisks(altar) || !take_guests(altar, &level[ALUKA40]))
     {
@@ -252,7 +254,7 @@ const Route force_altar_route =
 {
     {
         { "aluka40", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
-        { "out15", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
+        { "out15", NULL, NULL, NEW_LEVEL | NEW_BLOCK, "al" },
         { "out5", NULL, NULL, NEW_LEVEL },
         { "aluka7", NULL, NULL, READ_LEVEL },
         { "out5", NULL, FEBRUARY_16, READ_LEVEL | READ_BLOCK }

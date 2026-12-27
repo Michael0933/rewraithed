@@ -3,9 +3,10 @@
  *
  * The arena (mrlock6) and two of the Lost Levels' rooms beside it get the
  * Turelim music. Turel's object gets the sounds and the evade weights of the
- * disc's Turelim. The arena gets the fight's music after the scene that brings him in
- * (event -2). It also gets markers for his ways (uncut_turel_route.c), and
- * water that looks like water (uncut_turel_water.c).
+ * disc's Turelim. The arena is a boss's room for the music: his theme (uncut_boss_music.c),
+ * and the fight's music after the scene that brings him in (event -2). It also gets
+ * markers for his ways (uncut_turel_route.c), and water that looks like water
+ * (uncut_turel_water.c).
  *
  * The Lost Levels' flood waits for a debug key, so nothing ends the fight there.
  * Here the fourth broken pillar starts the end (event 8). The ceiling breaks
@@ -24,35 +25,6 @@
 #include "uncut_script.h"
 #include "uncut_turel_scene.h"
 #include "uncut_turel_water.h"
-
-#define L_MUSIC     0xF4    /* Level.dynamicMusicName */
-
-static const char music[] = "ml";
-
-/* the unit names the music: 1, or 0 for a unit that has a name */
-static int set_music(Drm *d)
-{
-    long at;
-
-    if (g32(d, L_MUSIC) != 0)
-    {
-        return 0;
-    }
-
-    at = append(d, sizeof(music));
-
-    if (d->bad)
-    {
-        return 0;
-    }
-
-    memcpy(d->body + at, music, sizeof(music));
-
-    p32(d, L_MUSIC, at);
-    add_reloc(d, L_MUSIC);
-
-    return !d->bad;
-}
 
 /* Object and G2AnimKeylist fields */
 #define O_NUM_ANIMS     0x0A
@@ -1029,7 +1001,13 @@ int uncut_turel_scene(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
 
         if (ok && (i < OBJECT))
         {
-            ok = level_load(&d[i], in[i], size[i]) && set_music(&d[i]) && ((i != ARENA) || intro_music(&d[i]));
+            ok = level_load(&d[i], in[i], size[i]) && (g32(&d[i], L_MUSIC) == 0) && ((i != ARENA) || intro_music(&d[i]));
+        }
+
+        if (ok && (i < OBJECT))
+        {
+            name_music(&d[i], "ml");
+            ok = !d[i].bad;
         }
 
         if (ok && (i == OBJECT))
@@ -1072,6 +1050,8 @@ int uncut_turel_scene(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
             donor[i].bank.smf = in[DONOR + i * 3 + 2];
             donor[i].bank.smfSize = size[DONOR + i * 3 + 2];
         }
+
+        p32(&d[ARENA], L_UNIT_FLAGS, g32(&d[ARENA], L_UNIT_FLAGS) | FLAG_BATTLE);
 
         /* before the scene adds to the unit: each vertex must be the disc's */
         ok = uncut_turel_water(&d[ARENA]);

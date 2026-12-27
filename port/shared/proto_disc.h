@@ -6,7 +6,8 @@
  * (port/src/mod_files.c), the snow canyon and the way to the Oracle's Cave. The
  * February 4, 1999 disc has the canyon's entrance and the Undercity's pipe. The
  * February 16, 1999 disc has the two caves beside the canyon with their contents
- * (port/src/uncut_routes.c). The launcher only checks that they are there.
+ * (port/src/uncut_routes.c). The May 12, 1999 disc has Dumah's theme
+ * (port/src/uncut_boss_music.c). The launcher only checks that they are there.
  */
 #ifndef REWRAITHED_PROTO_DISC_H
 #define REWRAITHED_PROTO_DISC_H
@@ -31,6 +32,7 @@ typedef enum
     PROTO_DISC_FEBRUARY,
     PROTO_DISC_FEBRUARY_16,
     PROTO_DISC_APRIL,
+    PROTO_DISC_MAY,
     PROTO_DISC_COUNT
 } ProtoDisc;
 

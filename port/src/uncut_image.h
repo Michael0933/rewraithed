@@ -49,9 +49,12 @@ typedef void (*UncutAddFile)(void *ctx, const char *path, const unsigned char *d
 /* Level and Event fields */
 #define L_UNIT_FLAGS    0xCC    /* Level.unitFlags: under water (1), outdoors, and the music */
 #define FLAG_FORGE      0x100   /* the forges' part of the music (ProcessInteractiveMusic) */
+#define FLAG_GLYPH      0x200   /* and the glyph rooms' */
+#define FLAG_BATTLE     0x400   /* and that of a boss's room */
 #define L_EVENTS        0xDC    /* PuzzleInstances: a count, then the events */
 #define L_PLAN_MARKERS  0xE0    /* a count and a list: x, y, z and the ID */
 #define L_SOUNDS        0xE8    /* the count of SFXMkr, then the list */
+#define L_MUSIC         0xF4    /* dynamicMusicName: two letters, or 0 */
 #define L_UNIT_ID       0xF8
 #define E_OBJECTS       0x10
 #define E_CONDITIONS    0x14
@@ -116,6 +119,10 @@ void set_name16(Drm *d, long off, const char *name);
 
 /* the intro list grown by `more` at the body's end: its new place */
 long grow_intros(Drm *d, int more);
+
+/* The room plays this music. uncut_lost_music.c gives it to an area. But the game
+ * serves the first file added, so a room that a builder adds does not get it there. */
+void name_music(Drm *d, const char *music);
 
 /* a unit's stream unit ID, from its name */
 long hash_unit(const char *name);

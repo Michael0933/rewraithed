@@ -1135,7 +1135,7 @@ static int play(void)
         }
     }
 
-    /* -uncut requires the retail game, the three discs and the Lost Levels (port/src/pc_main.c) */
+    /* -uncut requires the retail game, the prototypes' discs and the Lost Levels (port/src/pc_main.c) */
     if (parameter_given("-uncut") && (settings.gameVersion == GAME_JULY14))
     {
         MessageBoxW(main_window, L"-uncut needs the Retail version of the game. Choose Retail as Game Version, or remove "
@@ -1173,7 +1173,7 @@ static int play(void)
 
     if (parameter_given("-uncut"))
     {
-        static const ProtoDisc uncut[] = { PROTO_DISC_FEBRUARY, PROTO_DISC_FEBRUARY_16, PROTO_DISC_APRIL };
+        static const ProtoDisc uncut[] = { PROTO_DISC_FEBRUARY, PROTO_DISC_FEBRUARY_16, PROTO_DISC_APRIL, PROTO_DISC_MAY };
 
         if (!proto_discs_found(main_window, uncut, COUNT(uncut), L"-uncut"))
         {

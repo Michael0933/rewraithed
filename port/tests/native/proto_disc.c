@@ -340,6 +340,17 @@ int main(void)
     save_caves("caves", 77382, 80562);
     assert(is_in(PROTO_DISC_FEBRUARY_16, "caves") && is_in(PROTO_DISC_FEBRUARY, "winter"));
 
+    /* May's is known by its day alone */
+    missing(PROTO_DISC_MAY, "May 12, 1999");
+    save_later("blossom", 1);
+    set_date(1999, 5, 11);
+    save("blossom");
+    missing(PROTO_DISC_MAY, "May 12, 1999");
+    set_date(1999, 5, 12);
+    save("blossom");
+    assert(is_in(PROTO_DISC_MAY, "blossom") && is_in(PROTO_DISC_APRIL, "spring"));
+    drop("blossom");
+
     drop("january");
     drop("july");
     drop("spring");

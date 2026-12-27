@@ -716,6 +716,13 @@ static int is_february_16_disc(const char *image, void *ctx)
     return has_rooms(image, "\\kain2\\area\\mrlock\\bin\\mrlock7.drm", 77382, "\\kain2\\area\\mrlock\\bin\\mrlock8.drm", 80562);
 }
 
+static int has_date(const char *image, void *ctx)
+{
+    char date[PROTO_DATE_SIZE];
+
+    return proto_disc_date(image, date, sizeof(date)) && (strcmp(date, (const char *)ctx) == 0);
+}
+
 static const struct
 {
     const char *name;
@@ -726,6 +733,7 @@ static const struct
     { "February 4, 1999", "1999-02-04", is_february_disc },
     { "February 16, 1999", "1999-02-16", is_february_16_disc },
     { "April 14, 1999", "1999-04-14", is_april_disc },
+    { "May 12, 1999", "1999-05-12", has_date },
 };
 
 const char *proto_disc_name(ProtoDisc disc)
@@ -908,13 +916,6 @@ int proto_disc_game_image(const char *folder, int version, char *image, size_t i
     return 0;
 }
 
-static int has_date(const char *image, void *ctx)
-{
-    char date[PROTO_DATE_SIZE];
-
-    return proto_disc_date(image, date, sizeof(date)) && (strcmp(date, (const char *)ctx) == 0);
-}
-
 /* The first disc that `check` takes, in `folder` or one of its folders. */
 static int search_folder(const char *folder, int (*check)(const char *image, void *ctx), void *ctx, char *image,
     size_t imageSize, int *sawImage)
@@ -998,7 +999,7 @@ int proto_disc_locate(ProtoDisc disc, char *image, size_t imageSize, char *probl
 {
     int sawImage = 0;
 
-    if (search_proto(discs[disc].check, NULL, image, imageSize, &sawImage))
+    if (search_proto(discs[disc].check, (void *)discs[disc].date, image, imageSize, &sawImage))
     {
         return 1;
     }
