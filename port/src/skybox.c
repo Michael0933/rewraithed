@@ -17,6 +17,7 @@
  */
 #include "common.h"
 #include "port/pgxp.h"
+#include "port/textures.h"
 #include "mod_folders.h"
 #include "settings.h"
 #include "Game/CAMERA.h"
@@ -44,58 +45,101 @@ static char sky_units[16];      /* the units' name without its number, "" with n
 static char mist_units[16];
 static char depth_units[16];
 
-static int read_picture(const char *path)
+/* A .tga of 24 or 32 bits as RGBA, with all of it solid, or NULL. The caller frees it. */
+static unsigned char *read_tga(const char *path, int width, int *height)
 {
     FILE *f = fopen(path, "rb");
     unsigned char head[18];
-    unsigned char *rows = NULL, *side = NULL;
-    int bytes, i, k, ok = 0;
+    unsigned char *rows = NULL, *rgba = NULL;
+    int bytes, i, ok = 0;
 
     if (f == NULL)
     {
-        return 0;
+        return NULL;
     }
 
     if ((fread(head, 1, sizeof(head), f) == sizeof(head)) && (head[1] == 0) && (head[2] == 2) &&
-        ((head[12] | (head[13] << 8)) == SIDE_SIZE) && ((head[14] | (head[15] << 8)) == SIDE_SIZE * SIDES) &&
-        ((head[16] == 24) || (head[16] == 32)) && (fseek(f, head[0], SEEK_CUR) == 0))
+        ((head[12] | (head[13] << 8)) == width) && ((head[16] == 24) || (head[16] == 32)) &&
+        (fseek(f, head[0], SEEK_CUR) == 0))
     {
         bytes = head[16] / 8;
-        rows = (unsigned char *)malloc((size_t)SIDE_SIZE * SIDE_SIZE * SIDES * bytes);
-        side = (unsigned char *)malloc(SIDE_SIZE * SIDE_SIZE * 4);
-        ok = (rows != NULL) && (side != NULL) &&
-             (fread(rows, (size_t)SIDE_SIZE * bytes, SIDE_SIZE * SIDES, f) == SIDE_SIZE * SIDES);
+        *height = head[14] | (head[15] << 8);
+        rows = (unsigned char *)malloc((size_t)width * *height * bytes);
+        rgba = (unsigned char *)malloc((size_t)width * *height * 4);
+        ok = (rows != NULL) && (rgba != NULL) && (fread(rows, (size_t)width * bytes, *height, f) == (size_t)*height);
 
-        for (k = 0; ok && (k < SIDES); k++)
+        for (i = 0; ok && (i < width * *height); i++)
         {
-            for (i = 0; i < SIDE_SIZE * SIDE_SIZE; i++)
-            {
-                int y = (k * SIDE_SIZE) + (i / SIDE_SIZE);
-                const unsigned char *p;
+            int y = i / width;
+            const unsigned char *p;
 
-                /* from the bottom up, unless it says otherwise */
-                y = (head[17] & 0x20) ? y : (SIDE_SIZE * SIDES) - 1 - y;
-                p = rows + (((y * SIDE_SIZE) + (i % SIDE_SIZE)) * bytes);
-                side[(i * 4) + 0] = p[2];
-                side[(i * 4) + 1] = p[1];
-                side[(i * 4) + 2] = p[0];
-                side[(i * 4) + 3] = 255;
-            }
-
-            PsyX_PortSetExtTexture(FIRST_SLOT + k, side, SIDE_SIZE, SIDE_SIZE);
+            /* from the bottom up, unless it says otherwise */
+            y = (head[17] & 0x20) ? y : *height - 1 - y;
+            p = rows + (((y * width) + (i % width)) * bytes);
+            rgba[(i * 4) + 0] = p[2];
+            rgba[(i * 4) + 1] = p[1];
+            rgba[(i * 4) + 2] = p[0];
+            rgba[(i * 4) + 3] = 255;
         }
     }
 
     free(rows);
-    free(side);
     fclose(f);
+
+    if (!ok)
+    {
+        free(rgba);
+        return NULL;
+    }
+
+    return rgba;
+}
+
+static int read_picture(const char *path)
+{
+    int height, k, ok;
+    unsigned char *rgba = read_tga(path, SIDE_SIZE, &height);
+
+    ok = (rgba != NULL) && (height == SIDE_SIZE * SIDES);
+
+    for (k = 0; ok && (k < SIDES); k++)
+    {
+        PsyX_PortSetExtTexture(FIRST_SLOT + k, rgba + ((size_t)k * SIDE_SIZE * SIDE_SIZE * 4), SIDE_SIZE, SIDE_SIZE);
+    }
+
+    free(rgba);
     return ok;
+}
+
+/* The textures of the mod's terrain, which its polygons take by the page (port/textures.h):
+ * video memory has too little room for a large level's. 1024 wide, and up to 2048 high. */
+static int read_sheet(const char *path)
+{
+    int height, ok;
+    unsigned char *rgba = read_tga(path, PORT_SHEET_WIDTH, &height);
+
+    ok = (rgba != NULL) && (height > 0) && (height <= PORT_SHEET_TILE * PORT_SHEET_MOST_ROWS);
+
+    if (ok)
+    {
+        PsyX_PortSetExtTexture(PORT_SHEET_SLOT, rgba, PORT_SHEET_WIDTH, height);
+    }
+
+    free(rgba);
+    return ok;
+}
+
+static void mod_path(char *path, size_t size, const FolderMod *mod, const char *file)
+{
+    mod_folders_root(path, size);
+    snprintf(path + strlen(path), size - strlen(path), "/%s/%s", mod->folder, file);
 }
 
 static void find_mods(void)
 {
     static FolderMod mods[MAX_FOLDER_MODS];
     int count = mod_folders_list(mods, MAX_FOLDER_MODS);
+    int haveSheet = 0;
     int i, k;
 
     for (i = 0; i < count; i++)
@@ -109,6 +153,17 @@ static void find_mods(void)
         if (k == port_settings.folderModCount)
         {
             continue;
+        }
+
+        if (!haveSheet && (mods[i].texturePicture[0] != '\0'))
+        {
+            mod_path(path, sizeof(path), &mods[i], mods[i].texturePicture);
+            haveSheet = read_sheet(path);
+
+            if (!haveSheet)
+            {
+                printf("[rewraithed] textures: %s is not a .tga of 24 or 32 bits, 1024 wide and up to 2048 high\n", path);
+            }
         }
 
         if ((mist_units[0] == '\0') && (mods[i].mistUnits[0] != '\0'))
@@ -126,8 +181,7 @@ static void find_mods(void)
             continue;
         }
 
-        mod_folders_root(path, sizeof(path));
-        snprintf(path + strlen(path), sizeof(path) - strlen(path), "/%s/%s", mods[i].folder, mods[i].skyPicture);
+        mod_path(path, sizeof(path), &mods[i], mods[i].skyPicture);
 
         if (read_picture(path))
         {

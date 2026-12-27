@@ -41,6 +41,7 @@
 
 #include "port/pgxp.h"
 #include "port/software.h"
+#include "port/textures.h"
 
 /* Every pixel goes through here: optimised in the Debug build too, which could
  * not keep up otherwise. */
@@ -482,12 +483,21 @@ static void set_texture(Paint *p, unsigned int page, unsigned int clut)
         return;
     }
 
-    if (page & 0x8000)
+    if (page & PORT_PAGE_OUTSIDE)
     {
-        p->rgba = PsyX_PortExtPixels(page & 0x1F, &p->rgbaWidth, &p->rgbaHeight);
+        p->rgba = PsyX_PortExtPixels(port_page_slot(page), &p->rgbaWidth, &p->rgbaHeight);
 
         if (p->rgba != NULL)
         {
+            const int place = port_page_place(page);
+            const int down = (place >> 4) * 256;
+
+            if (down < p->rgbaHeight)
+            {
+                p->rgba += (size_t)(down * p->rgbaWidth + (place & 15) * 64) * 4;
+                p->rgbaHeight -= down;
+            }
+
             p->texture = TEXTURE_OUTSIDE;
             p->rgbaBlends = (clut != 0);
             return;

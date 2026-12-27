@@ -14,8 +14,8 @@ What becomes what (tools/goldsrc has the parts):
 * polygons become triangles, cut where the texture repeats, since terrain
   textures cannot, and where the baked light changes, which becomes vertex
   colours;
-* the textures go, in 16 colours each, on one sheet all rooms share: the
-  game draws a room's neighbours with that room's video memory;
+* the textures go, as they are, on one sheet all rooms share, a picture that
+  the port draws from (tools/goldsrc/atlas.py): video memory is too small;
 * the sky still stops Raziel; its picture is the port's to draw (port/src/skybox.c),
   with mist in the distance (port/src/mist.c);
 * lamps and rubble the player walks through stay so.
@@ -511,7 +511,7 @@ def give_orders(data):
 
 def write_room(job):
     """One room, start to finish (several run at once): its files, and what to say about it."""
-    disc_path, room, placed, start, shape, sheet, root, check = job
+    disc_path, room, placed, start, shape, root, check = job
     bigfile = disc.BigFile(disc_path)
     fit_room(room, placed)
     data, said = build_room(bigfile, room, placed, start, shape)
@@ -525,7 +525,7 @@ def write_room(job):
     with open(path, "wb") as f:
         f.write(data)
     with open(units.unit_path(room.name, "crm", root), "wb") as f:
-        f.write(atlas.crm(header, sheet))
+        f.write(atlas.crm(header))
     # the upgrades hum and chime with sounds of the units they are from
     upgrades = {kind: OBJECTS[kind][0] for kind, _ in room.objects if kind in SCENES}
     for end, made in zip(("snf", "smf"), sounds.with_objects(bigfile, CONTAINER, upgrades)):
@@ -649,7 +649,7 @@ def main(argv=None):
             drawn.append(polygons.Patch(f.points, [f]))
     drawn, sky = polygons.join(drawn), polygons.join(sky, True)
 
-    uses = {}
+    used = set()
     for patch in drawn:
         tree = TREE_GHOST if kinds.get(patch.face.model) in WALK_THROUGH else TREE_SOLID
         for room in rooms:
@@ -658,7 +658,7 @@ def main(argv=None):
                 if not points:
                     continue
                 for piece, column, row in polygons.tiles(polygons.Patch(points, patch.faces)):
-                    uses[patch.face.texture.name] = uses.get(patch.face.texture.name, 0) + 1
+                    used.add(patch.face.texture.name)
                     room.pieces.append((tree, piece, patch, column, row))
     for patch in sky:
         for room in rooms:
@@ -667,10 +667,10 @@ def main(argv=None):
                 if points:
                     room.sky.append(points)
 
-    textures = {t.name: t for t in level.textures if t.name in uses}
+    textures = {t.name: t for t in level.textures if t.name in used}
     if set(lost) & set(textures):
         raise SystemExit("no .wad has these textures: %s" % ", ".join(sorted(set(lost) & set(textures))))
-    sheet, placed = atlas.build(textures, uses)
+    sheet, placed = atlas.build(textures)
     print("textures: " + ", ".join("%s %dx%d%s" % (n, p.w, p.h, "" if (p.w, p.h) == (textures[n].width, textures[n].height)
                                    else " (of %dx%d)" % (textures[n].width, textures[n].height))
                                    for n, p in sorted(placed.items())))
@@ -692,10 +692,12 @@ def main(argv=None):
             room.objects.append((kind, to_game((px, py, z + 2 + FLOATS.get(kind, 0)))))
         x, y = STARTS[room.name]
         start = to_game((x, y, ground(level, x, y, room) + 2)), START_TURN
-        jobs.append((args.disc, room, placed, start, shape, sheet, root, args.check))
+        jobs.append((args.disc, room, placed, start, shape, root, args.check))
     with ProcessPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
         for said in pool.map(write_room, jobs):
             print(said)
+    with open(os.path.join(root, "textures.tga"), "wb") as f:
+        f.write(sheet)
     has_sky = sky_picture(level, folders, os.path.join(root, "sky.tga"))
     with open(os.path.join(root, "units.txt"), "w", newline="\n") as f:
         f.writelines("%s = %s\n" % (room.name, CONTAINER) for room in rooms)
@@ -705,6 +707,7 @@ def main(argv=None):
         if has_sky:
             f.write("sky=%s, sky.tga\n" % ROOMS[0][0].rstrip("0123456789"))
         f.write("mist=%s\n" % ROOMS[0][0].rstrip("0123456789"))
+        f.write("textures=textures.tga\n")
         # polygons this large do not sort well
         f.write("depth=%s\n" % ROOMS[0][0].rstrip("0123456789"))
         # the usual start first

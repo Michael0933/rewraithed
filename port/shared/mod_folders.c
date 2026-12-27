@@ -137,6 +137,7 @@ static void read_mod_ini(const char *path, FolderMod *mod)
         else if (_stricmp(key, "area") == 0)            read_area(value, mod);
         else if (_stricmp(key, "sky") == 0)             read_sky(value, mod);
         else if (_stricmp(key, "mist") == 0)            snprintf(mod->mistUnits, sizeof(mod->mistUnits), "%s", value);
+        else if (_stricmp(key, "textures") == 0)        snprintf(mod->texturePicture, sizeof(mod->texturePicture), "%s", value);
         else if (_stricmp(key, "depth") == 0)           snprintf(mod->depthUnits, sizeof(mod->depthUnits), "%s", value);
     }
 

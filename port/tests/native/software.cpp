@@ -14,6 +14,7 @@
 #include "PsyX/PsyX_render.h"
 #include "port/software.h"
 #include "port/pgxp.h"
+#include "port/textures.h"
 #include "port/memory_map.h"
 
 #ifdef _WIN32
@@ -30,6 +31,8 @@ extern DISPENV activeDispEnv;
 extern int g_cfg_dithering;
 extern int g_cfg_pillarbox;
 }
+
+extern "C" void PsyX_PortSetExtTexture(int slot, const unsigned char *rgba, int width, int height);
 
 extern unsigned short vram[VRAM_WIDTH * VRAM_HEIGHT];
 
@@ -365,6 +368,48 @@ static void test_depth(void)
     g_port_terrain_depth = 0;
 }
 
+/* a mod's terrain: each tile of the sheet by its page */
+static void test_sheet(void)
+{
+    static unsigned char sheet[PORT_SHEET_TILE * 2][PORT_SHEET_WIDTH][4];
+
+    for (int y = 0; y < PORT_SHEET_TILE * 2; y++)
+    {
+        for (int x = 0; x < PORT_SHEET_WIDTH; x++)
+        {
+            sheet[y][x][0] = (unsigned char)((x / 256 + y / 256 * 4) << 3);     /* the tile */
+            sheet[y][x][1] = (unsigned char)(x & 0xF8);
+            sheet[y][x][2] = (unsigned char)(y & 0xF8);
+            sheet[y][x][3] = 255;
+        }
+    }
+
+    PsyX_PortSetExtTexture(PORT_SHEET_SLOT, &sheet[0][0][0], PORT_SHEET_WIDTH, PORT_SHEET_TILE * 2);
+
+    for (int tile = 0; tile < 8; tile++)
+    {
+        const Word page = PORT_PAGE_OUTSIDE | PORT_PAGE_SHEET | (2 << 7) | tile;
+        const Word code = 0x2C000000 | rgb(128, 128, 128);
+        const int place = port_page_place((short)page);
+
+        /* what the vertex shader makes of the page (PsyX_render.cpp) */
+        CHECK(((place % 16) * 64 == (tile % 4) * 256) && ((place / 16) * 256 == (tile / 4) * 256));
+
+        reset();
+        DRAW(code, xy(0, 0), 0, xy(200, 0), 200 | (page << 16), xy(0, 200), 200 << 8, xy(200, 200), 200 | (200 << 8));
+        CHECK(at(100, 40) == (tile | ((100 >> 3) << 5) | ((40 >> 3) << 10)));
+        CHECK(at(16, 190) == (tile | ((16 >> 3) << 5) | ((190 >> 3) << 10)));
+
+        /* over its fog, it adds */
+        DRAW(code | 0x02000000, xy(0, 0), 0, xy(200, 0), 200 | ((page | 0x20) << 16), xy(0, 200), 200 << 8, xy(200, 200),
+            200 | (200 << 8));
+        CHECK(at(100, 40) == (tile * 2 | ((100 >> 3) * 2 << 5) | ((40 >> 3) * 2 << 10)));
+    }
+
+    CHECK((port_page_place((short)(0x8000 | (2 << 7) | 25)) == 0) && (port_page_slot(0x8000 | (2 << 7) | 25) == 25));
+    CHECK((port_page_place(0x401F) == 0x1F));
+}
+
 int main(void)
 {
     g_port_software = 1;
@@ -376,6 +421,7 @@ int main(void)
     test_mask_and_fill();
     test_window();
     test_depth();
+    test_sheet();
 
     printf("software: %s\n", failed ? "FAILED" : "passed");
 

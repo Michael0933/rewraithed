@@ -656,7 +656,7 @@ psycross_fixup(gte/PsyX_GTE.cpp
 
 psycross_fixup(gpu/PsyX_GPU.cpp
     FIND    "inline void ApplyVertexPGXP(GrVertex* v, VERTTYPE* p, float ofsX, float ofsY, ushort gteidx, int lookupOfs)\n{\n"
-    REPLACE "#include \"port/pgxp.h\"\n\ninline void ApplyVertexPGXP(GrVertex* v, VERTTYPE* p, float ofsX, float ofsY, ushort gteidx, int lookupOfs)\n{\n\tport_pgxp_vertex(&v->_p0, p, ofsX, ofsY);\n")
+    REPLACE "#include \"port/pgxp.h\"\n#include \"port/textures.h\"\n\ninline void ApplyVertexPGXP(GrVertex* v, VERTTYPE* p, float ofsX, float ofsY, ushort gteidx, int lookupOfs)\n{\n\tport_pgxp_vertex(&v->_p0, p, ofsX, ofsY);\n")
 
 # PGXP: the terrain's near clip makes corners without the GTE, and swaps the
 # last two of a quad. port_pgxp_clip and port_pgxp_swap follow them.
@@ -837,7 +837,7 @@ psycross_fixup(gpu/PsyX_GPU.cpp
 
 psycross_fixup(gpu/PsyX_GPU.cpp
     FIND    "\tif (textured && overrideTexture != 0)\n\t{\n\t\t// override texture format, zero tpage\n\t\ttexFormat = TF_32_BIT_RGBA;\n\t\ttextureId = overrideTexture;\n\t}\n"
-    REPLACE "\tint texWidth = overrideTextureWidth;\n\tint texHeight = overrideTextureHeight;\n\n\tif (textured && overrideTexture != 0)\n\t{\n\t\t// override texture format, zero tpage\n\t\ttexFormat = TF_32_BIT_RGBA;\n\t\ttextureId = overrideTexture;\n\t}\n\telse if (textured && (tpage & 0x8000))\n\t{\n\t\tTextureID ext = PsyX_PortExtTexture(tpage & 0x1F, &texWidth, &texHeight);\n\n\t\tif (ext != 0)\n\t\t{\n\t\t\ttexFormat = TF_32_BIT_RGBA;\n\t\t\ttextureId = ext;\n\t\t}\n\t}\n")
+    REPLACE "\tint texWidth = overrideTextureWidth;\n\tint texHeight = overrideTextureHeight;\n\n\tif (textured && overrideTexture != 0)\n\t{\n\t\t// override texture format, zero tpage\n\t\ttexFormat = TF_32_BIT_RGBA;\n\t\ttextureId = overrideTexture;\n\t}\n\telse if (textured && (tpage & 0x8000))\n\t{\n\t\tTextureID ext = PsyX_PortExtTexture(port_page_slot(tpage), &texWidth, &texHeight);\n\n\t\tif (ext != 0)\n\t\t{\n\t\t\ttexFormat = TF_32_BIT_RGBA;\n\t\t\ttextureId = ext;\n\t\t}\n\t}\n")
 
 psycross_fixup(gpu/PsyX_GPU.cpp
     FIND    "\tsplit.drawenv.tw.w = overrideTextureWidth;\n\tsplit.drawenv.tw.h = overrideTextureHeight;\n"
@@ -845,10 +845,10 @@ psycross_fixup(gpu/PsyX_GPU.cpp
 
 # RGBA textures: a texel with no alpha is not drawn (the Dreamcast textures'
 # cut-out parts, like the PSX's black texels). With a CLUT (mist.c), the alpha
-# is how solid it is.
+# is how solid it is. A mod's terrain is in tiles of one texture (port/textures.h).
 psycross_fixup(render/PsyX_render.cpp
     FIND    "\t\"\t\tvec2 tc = v_texcoord.xy * texelSize + texelSize * 0.5;\\n\"\\\n\t\"\t\tvec4 color = texture2D(s_texture, tc);\\n\"\\\n"
-    REPLACE "\t\"\t\tvec2 tc = v_texcoord.xy * texelSize + texelSize * 0.5;\\n\"\\\n\t\"\t\tvec4 color = texture2D(s_texture, tc);\\n\"\\\n\t\"\t\tif (color.a < 0.5 && v_page_clut.z < 0.01) discard;\\n\"\\\n")
+    REPLACE "\t\"\t\tvec2 tc = (v_texcoord.xy + floor(v_page_clut.xy + 0.5)) * texelSize + texelSize * 0.5;\\n\"\\\n\t\"\t\tvec4 color = texture2D(s_texture, tc);\\n\"\\\n\t\"\t\tif (color.a < 0.5 && v_page_clut.z < 0.01) discard;\\n\"\\\n")
 # Font glyphs are never filtered. They are POLY_FT4s cut from the font page
 # and drawn among the 3D polygons, so with Filtering set to Bilinear they
 # were filtered too, and the filter reads texels past each glyph's edge
@@ -882,11 +882,11 @@ psycross_fixup(gpu/PsyX_GPU.cpp
 # the marker is not part of the texture page the texels are read from
 psycross_fixup(gpu/PsyX_GPU.cpp
     FIND    "void MakeTexcoordTriangle(GrVertex* vertex, unsigned char* uv0, unsigned char* uv1, unsigned char* uv2, short page, short clut, unsigned char dither)\n{\n"
-    REPLACE "void MakeTexcoordTriangle(GrVertex* vertex, unsigned char* uv0, unsigned char* uv1, unsigned char* uv2, short page, short clut, unsigned char dither)\n{\n\tpage &= ~0x4000;\n")
+    REPLACE "void MakeTexcoordTriangle(GrVertex* vertex, unsigned char* uv0, unsigned char* uv1, unsigned char* uv2, short page, short clut, unsigned char dither)\n{\n\tpage = port_page_place(page);\n")
 
 psycross_fixup(gpu/PsyX_GPU.cpp
     FIND    "void MakeTexcoordQuad(GrVertex* vertex, unsigned char* uv0, unsigned char* uv1, unsigned char* uv2, unsigned char* uv3, short page, short clut, unsigned char dither)\n{\n"
-    REPLACE "void MakeTexcoordQuad(GrVertex* vertex, unsigned char* uv0, unsigned char* uv1, unsigned char* uv2, unsigned char* uv3, short page, short clut, unsigned char dither)\n{\n\tpage &= ~0x4000;\n")
+    REPLACE "void MakeTexcoordQuad(GrVertex* vertex, unsigned char* uv0, unsigned char* uv1, unsigned char* uv2, unsigned char* uv3, short page, short clut, unsigned char dither)\n{\n\tpage = port_page_place(page);\n")
 
 # Antialiasing: a pixel only partly covered by a polygon got its texture
 # coordinate at the pixel's centre, outside the polygon, so the texture was

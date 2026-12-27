@@ -1,89 +1,61 @@
-"""The texture sheet every room of the map shares: 2048 x 256 texels of 4 bits
-(a room's whole block of video memory), 8 pages of 256 x 256, which no texture
-may cross, with a 16-colour table per texture."""
-import math
+"""The sheet with the textures of the whole map, for a mod's textures= (port/src/skybox.c):
+tiles of 256 x 256, which no texture may cross, four in a row, in full colour. It is not in
+the PSX's video memory, where they would not all fit at their own size."""
 import struct
 
 import newtex
 
-PAGES, PAGE = 8, 256
-WIDTH = 512         # halfwords in a row: 4 texels each
-AREA_X = 512        # where the block is in video memory
-BLENDS = 0x8000     # of a colour: where the game adds a distant texture to its fog
+TILE, COLUMNS, MOST_ROWS = 256, 4, 8
+# of a texture page (port/include/port/textures.h)
+OUTSIDE, SHEET, BITS_16 = 0x8000, 0x1000, 2 << 7
+BLOCK = 512 * 256 * 2       # bytes: a room's own block of video memory
 
 
 class Placed:
-    def __init__(self, page, x, y, w, h, clut):
-        self.tpage = (AREA_X // 64) + page          # 4-bit, no blending
-        self.clut = clut
-        self.x, self.y, self.w, self.h = x, y, w, h
+    def __init__(self, tile, x, y, w, h):
+        self.tpage = OUTSIDE | SHEET | BITS_16 | tile
+        self.clut = 0           # another would blend it
+        self.tile, self.x, self.y, self.w, self.h = tile, x, y, w, h
 
 
-def _pack(sizes, free_rows):
-    """{name: (page, x, y)} or None, shelf by shelf, tallest first."""
-    shelves = []            # [page, y, height, next x]
-    bottom = [0] * PAGES
-    out = {}
+def _pack(sizes):
+    """{name: (tile, x, y)}, shelf by shelf, tallest first."""
+    shelves, bottom, out = [], [], {}        # a shelf: [tile, y, height, next x]
     for name, (w, h) in sorted(sizes.items(), key=lambda s: (-s[1][1], -s[1][0], s[0])):
-        for shelf in shelves:
-            if h <= shelf[2] and shelf[3] + w <= PAGE:
-                break
-        else:
-            for page in range(PAGES):
-                if bottom[page] + h <= PAGE - free_rows:
-                    shelf = [page, bottom[page], h, 0]
-                    bottom[page] += h
-                    shelves.append(shelf)
-                    break
-            else:
-                return None
+        shelf = next((s for s in shelves if h <= s[2] and s[3] + w <= TILE), None)
+        if shelf is None:
+            tile = next((k for k, used in enumerate(bottom) if used + h <= TILE), len(bottom))
+            if tile == len(bottom):
+                bottom.append(0)
+            shelf = [tile, bottom[tile], h, 0]
+            bottom[tile] += h
+            shelves.append(shelf)
         out[name] = shelf[0], shelf[3], shelf[1]
         shelf[3] += w
     return out
 
 
-def build(textures, uses):
-    """(sheet as 256 rows of 512 halfwords, {name: Placed}). `uses`: how often each
-    texture shows; the ones that show least shrink first when all do not fit."""
-    free_rows = -(-len(textures) // 32)     # colour tables: 32 in a row of the block
-    scale = {n: min(1.0, PAGE / max(t.width, t.height)) for n, t in textures.items()}
-
-    def sizes():
-        return {n: (max(8, int(t.width * scale[n] / 4 + 0.5) * 4), max(8, int(t.height * scale[n] / 4 + 0.5) * 4))
-                for n, t in textures.items()}
-
-    while True:
-        size = sizes()
-        spots = _pack(size, free_rows)
-        if spots is not None:
-            break
-        worst = max(size, key=lambda n: size[n][0] * size[n][1] / math.sqrt(uses.get(n, 0) + 1.0))
-        scale[worst] *= 0.9
-
-    sheet = [0] * (WIDTH * PAGE)
+def build(textures):
+    """(the sheet as a .tga, {name: Placed})"""
+    sizes = {n: (min(t.width, TILE), min(t.height, TILE)) for n, t in textures.items()}
+    spots = _pack(sizes)
+    rows = max(tile for tile, _, _ in spots.values()) // COLUMNS + 1
+    if rows > MOST_ROWS:
+        raise SystemExit("the textures need %d rows of tiles, %d fit" % (rows, MOST_ROWS))
+    width = COLUMNS * TILE
+    sheet = bytearray(width * rows * TILE * 3)
     placed = {}
-    for k, (name, (page, x, y)) in enumerate(sorted(spots.items())):
-        t = textures[name]
-        w, h = size[name]
-        image = newtex.resize(t.width, t.height, t.pixels(), w, h)
-        holes = any(p[3] < 128 for p in image)
-        colours = newtex.median_cut([p[:3] for p in image if p[3] >= 128] or [(0, 0, 0)], 15 if holes else 16)
-        table = ([0] if holes else []) + [newtex.to_15bit(*c) | BLENDS for c in colours]
-        table += [table[-1]] * (16 - len(table))
-        nearest = {}
+    for name, (tile, x, y) in spots.items():
+        t, (w, h) = textures[name], sizes[name]
+        image = t.pixels() if (w, h) == (t.width, t.height) else newtex.resize(t.width, t.height, t.pixels(), w, h)
         for row in range(h):
-            for col in range(w):
-                p = image[row * w + col]
-                if p not in nearest:
-                    nearest[p] = 0 if p[3] < 128 else holes + min(
-                        range(len(colours)), key=lambda i: sum((colours[i][c] - p[c]) ** 2 for c in range(3)))
-                sheet[(y + row) * WIDTH + page * 64 + (x + col) // 4] |= nearest[p] << (4 * ((x + col) % 4))
-        cx, cy = (k % 32) * 16, PAGE - 1 - k // 32
-        sheet[cy * WIDTH + cx: cy * WIDTH + cx + 16] = table
-        placed[name] = Placed(page, x, y, w, h, ((AREA_X + cx) // 16) | (cy << 6))
-    return sheet, placed
+            at = ((tile // COLUMNS * TILE + y + row) * width + tile % COLUMNS * TILE + x) * 3
+            sheet[at:at + 3 * w] = b"".join(bytes((p[2], p[1], p[0])) for p in image[row * w:(row + 1) * w])
+        placed[name] = Placed(tile, x, y, w, h)
+    # from the top down
+    return struct.pack("<BBB9xHHBB", 0, 0, 2, width, rows * TILE, 24, 0x20) + bytes(sheet), placed
 
 
-def crm(header, sheet):
-    """A room's .crm: the header of one from the disc, and the sheet."""
-    return bytes(header) + struct.pack("<%dH" % len(sheet), *sheet)
+def crm(header):
+    """A room's .crm: the header of one from the disc, and nothing in its video memory."""
+    return bytes(header) + bytes(BLOCK)

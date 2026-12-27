@@ -27,6 +27,7 @@
 #include "PsyX/PsyX_render.h"
 
 #include "port/software.h"
+#include "port/textures.h"
 
 extern SDL_Window *g_window;   /* PsyX_render.cpp */
 extern "C" DISPENV activeDispEnv;   /* PsyX_GPU.cpp */
@@ -1442,9 +1443,9 @@ u_short PsyX_PortExtraButtons(void)
 /* --- textures from outside VRAM ---------------------------------------------
  * RGBA textures the game side registers (port/src/dc_models.c: the
  * Dreamcast models' textures), drawn for primitives whose texture page has
- * bit 15 set, slot in its low 5 bits (fixup in PsyX_GPU.cpp, AddSplit). The
+ * bit 15 set (port/textures.h; fixup in PsyX_GPU.cpp, AddSplit). The
  * GL texture is made on first use, on the thread that draws. */
-#define PORT_EXT_TEXTURES 32
+#define PORT_EXT_TEXTURES (PORT_SHEET_SLOT + 1)
 
 static unsigned char *ext_rgba[PORT_EXT_TEXTURES];
 static int ext_width[PORT_EXT_TEXTURES];
