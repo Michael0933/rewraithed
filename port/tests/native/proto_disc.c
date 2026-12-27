@@ -1,8 +1,7 @@
 /*
  * The discs that -uncut requires (port/shared/proto_disc.c), found among small
- * disc images with invented files. Each has only what tells its build: the
- * table format, the path hashes and the sizes. And the maps that the launcher takes
- * from each disc (port/shared/proto_areas.c), whatever its folder is called.
+ * invented disc images. And the maps that the launcher takes from each disc
+ * (port/shared/proto_areas.c), whatever its folder is called.
  */
 #include <assert.h>
 #include <stdio.h>
@@ -13,58 +12,20 @@
 
 #include "proto_areas.h"
 #include "proto_disc.h"
+#include "disc_image.h"
 
-#define SECTOR      2048
-#define BIG_LBA     18
-#define IMAGE_SIZE  (96 * SECTOR)
+#define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 
-/* the early builds' hashes of \kain2\area\city\bin\city12.drm and city16.drm,
- * and of mrlock\bin\mrlock7.drm and mrlock8.drm */
-#define HASH_CITY12 0xDA952D30u
-#define HASH_CITY16 0xDA972D30u
-#define HASH_MRLOCK7 0xF2E705D8u
-#define HASH_MRLOCK8 0xF2E785D8u
-
-static unsigned char image[IMAGE_SIZE];
-static unsigned char *const big = image + BIG_LBA * SECTOR;
 static char root[64];
-
-static void put(unsigned char *p, unsigned v)
-{
-    p[0] = v;
-    p[1] = v >> 8;
-    p[2] = v >> 16;
-    p[3] = v >> 24;
-}
-
-/* the volume and its root directory, with BIGFILE.DAT alone */
-static void new_image(void)
-{
-    unsigned char *volume = image + 16 * SECTOR;
-    unsigned char *dir = image + 17 * SECTOR;
-
-    memset(image, 0, sizeof(image));
-    memcpy(volume + 1, "CD001", 5);
-    put(volume + 156 + 2, 17);
-    put(volume + 156 + 10, SECTOR);
-    dir[0] = 46;
-    put(dir + 2, BIG_LBA);
-    put(dir + 10, IMAGE_SIZE - BIG_LBA * SECTOR);
-    dir[32] = 11;
-    memcpy(dir + 33, "BIGFILE.DAT", 11);
-}
 
 static void save(const char *folder)
 {
     char path[128];
-    FILE *f;
 
     snprintf(path, sizeof(path), "%s/proto/%s", root, folder);
     mkdir(path, 0700);
     strcat(path, "/KAIN2.img");
-    f = fopen(path, "wb");
-    assert((f != NULL) && (fwrite(image, sizeof(image), 1, f) == 1));
-    fclose(f);
+    disc_write(path, SECTOR, IMAGE_SECTORS);
 }
 
 static void drop(const char *folder)
@@ -77,48 +38,21 @@ static void drop(const char *folder)
     rmdir(path);
 }
 
-/* an early build: one flat table of 24-byte entries, here of two rooms */
-static void save_two(const char *folder, unsigned hash, unsigned size, unsigned otherHash, unsigned otherSize)
-{
-    new_image();
-    put(big, 2);
-    put(big + 4, hash);
-    put(big + 8, size);
-    put(big + 16, SECTOR);
-    put(big + 28, otherHash);
-    put(big + 32, otherSize);
-    put(big + 40, 16 * SECTOR);
-    save(folder);
-}
-
 static void save_early(const char *folder, unsigned city12, unsigned city16)
 {
-    save_two(folder, HASH_CITY12, city12, HASH_CITY16, city16);
+    disc_early(HASH_CITY12, city12, HASH_CITY16, city16);
+    save(folder);
 }
 
 static void save_caves(const char *folder, unsigned mrlock7, unsigned mrlock8)
 {
-    save_two(folder, HASH_MRLOCK7, mrlock7, HASH_MRLOCK8, mrlock8);
+    disc_early(HASH_MRLOCK7, mrlock7, HASH_MRLOCK8, mrlock8);
+    save(folder);
 }
 
-/* a later build: one directory. The glyphs' costs are at 4 in the tune data. */
 static void save_later(const char *folder, int cost)
 {
-    unsigned char *drm = big + 8 * SECTOR;
-
-    new_image();
-    put(big, 1);
-    put(big + 8, SECTOR);
-    put(big + SECTOR, 2);
-    put(big + SECTOR + 4, proto_hash_name("\\kain2\\object\\glphicon\\glphicon.crm"));
-    put(big + SECTOR + 8, 8228);
-    put(big + SECTOR + 12, 2 * SECTOR);
-    put(big + SECTOR + 20, proto_hash_name("\\kain2\\object\\glphicon\\glphicon.drm"));
-    put(big + SECTOR + 24, 2 * SECTOR);
-    put(big + SECTOR + 28, 8 * SECTOR);
-    put(drm, 1);
-    put(drm + SECTOR + 0x1C, 0x40);
-    drm[SECTOR + 0x40 + 5] = cost;
+    disc_later(cost);
     save(folder);
 }
 
@@ -127,16 +61,6 @@ static int is_in(ProtoDisc disc, const char *folder)
     char found[256] = "";
 
     return proto_disc_locate(disc, found, sizeof(found), NULL, 0) && (strstr(found, folder) != NULL);
-}
-
-/* the day that the image has for its BIGFILE.DAT */
-static void set_date(int year, int month, int day)
-{
-    unsigned char *record = image + 17 * SECTOR;
-
-    record[18] = year - 1900;
-    record[19] = month;
-    record[20] = day;
 }
 
 static int has_index(const char *date)
@@ -163,27 +87,33 @@ static void maps_of_each_disc(void)
     char found[256];
     char path[160];
     struct stat before, after;
-    FILE *f;
 
     save_early("winter", 24332, 25224);     /* a disc without a date, in a folder that has none */
     assert(extract() == 0);
-    set_date(1905, 3, 4);                   /* no date of a game */
+    disc_set_date(1905, 3, 4);                   /* no date of a game */
     save("winter");
     assert(extract() == 0);
     drop("winter");
 
+    /* a game folder as the proto folder: the retail game's disc is no prototype */
+    disc_retail();
+    save("disc");
+    snprintf(path, sizeof(path), "%s/proto/disc/KAIN2.img", root);
+    disc_write(path, WHOLE_SECTOR, IMAGE_SECTORS);
+    assert(extract() == 0);
+    assert(!has_index("1999-07-28"));
+    drop("disc");
+
     save_early("april", 24332, 25224);
-    set_date(1999, 4, 14);
+    disc_set_date(1999, 4, 14);
     save("april");
-    set_date(1999, 7, 14);
+    disc_set_date(1999, 7, 14);
     save("1999-06-18");                     /* the name of the folder comes first */
-    set_date(1999, 7, 14);
+    disc_set_date(1999, 7, 14);
     save("july");
-    set_date(1999, 5, 12);
+    disc_set_date(1999, 5, 12);
     snprintf(path, sizeof(path), "%s/proto/may.img", root);
-    f = fopen(path, "wb");                  /* in no folder of its own */
-    assert((f != NULL) && (fwrite(image, sizeof(image), 1, f) == 1));
-    fclose(f);
+    disc_write(path, SECTOR, IMAGE_SECTORS);    /* in no folder of its own */
 
     assert(extract() == 4);
     assert(has_index("1999-04-14") && has_index("1999-06-18") && has_index("1999-07-14") && has_index("1999-05-12"));
@@ -233,7 +163,6 @@ static int plays(int version, const char *why)
 /* the disc that each version of the game needs, and what is said of the others */
 static void game_discs(void)
 {
-    static unsigned char raw[(IMAGE_SIZE / SECTOR) * 2352];
     static const char *const programs[] = { "SLUS_007.08;1", "SLES_020.25;1" };
     static const struct
     {
@@ -252,43 +181,147 @@ static void game_discs(void)
 
     for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
     {
-        unsigned char *entry = image + 17 * SECTOR + 46;
-        FILE *f;
-        int s;
-
-        new_image();
-        set_date(cases[i].year, cases[i].month, cases[i].day);
-        entry[0] = 48;
-        entry[32] = 13;
-        memcpy(entry + 33, programs[cases[i].program], 13);
+        disc_new();
+        disc_set_date(cases[i].year, cases[i].month, cases[i].day);
+        disc_set_program(programs[cases[i].program]);
         save("game");
         snprintf(path, sizeof(path), "%s/proto/game/KAIN2.img", root);
 
         /* only the data of each sector: no disc to play, whichever it is */
         assert(!proto_disc_is_game(path, GAME_RETAIL, NULL, 0));
 
-        /* with whole sectors */
-        memset(raw, 0, sizeof(raw));
-
-        for (s = 0; s < IMAGE_SIZE / SECTOR; s++)
-        {
-            memset(raw + s * 2352 + 1, 0xFF, 10);
-            raw[s * 2352 + 15] = 2;
-            memcpy(raw + s * 2352 + 24, image + s * SECTOR, SECTOR);
-        }
-
-        f = fopen(path, "wb");
-        assert((f != NULL) && (fwrite(raw, 2352, cases[i].sectors, f) == (size_t)cases[i].sectors));
-        fclose(f);
+        disc_write(path, WHOLE_SECTOR, cases[i].sectors);
         assert(plays(GAME_RETAIL, cases[i].retail) && plays(GAME_JULY14, cases[i].july));
         drop("game");
     }
 
-    new_image();
-    memset(image + 17 * SECTOR, 0, SECTOR);     /* no BIGFILE.DAT */
+    disc_new();
+    memset(disc_image + 17 * SECTOR, 0, SECTOR);     /* no BIGFILE.DAT */
     save("game");
     assert(plays(GAME_RETAIL, "not a disc of Soul Reaver"));
     drop("game");
+}
+
+static void write_text(const char *path, const char *text)
+{
+    FILE *f = fopen(path, "w");
+
+    assert((f != NULL) && (fputs(text, f) >= 0) && (fclose(f) == 0));
+}
+
+/* rewraithed.ini, with the player's own folder for the prototypes */
+static void choose_folder(const char *folder)
+{
+    char path[128];
+    char text[256];
+
+    snprintf(path, sizeof(path), "%s/rewraithed.ini", root);
+    snprintf(text, sizeof(text), "[Folders]\nProto=%s\n", folder);
+    write_text(path, text);
+}
+
+/* each disc, whatever the player calls the folder and the image */
+static void forms_of_a_disc(void)
+{
+    static const struct
+    {
+        const char *name, *cue;
+        int sectorSize;
+    } forms[] =
+    {
+        { "KAIN2.img", NULL, SECTOR },
+        { "KAIN2.IMG", NULL, WHOLE_SECTOR },
+        { "a.bin", NULL, SECTOR },
+        { "a.bin", NULL, WHOLE_SECTOR },
+        { "a (Track 1).bin", "a.cue", WHOLE_SECTOR },
+        { "a (Track 1).bin", "a.cue", SECTOR },
+        { "track1.dat", "a.cue", WHOLE_SECTOR },     /* only the .cue names it */
+        { "Legacy Of Kain - Soul Reaver (USA) (Beta 1999-05-21).img", NULL, WHOLE_SECTOR },
+    };
+    static const char *const folders[] = { "qwe 12 (x)", "." };     /* "." is the proto folder itself */
+    int disc, i, other;
+
+    for (disc = 0; disc < PROTO_DISC_COUNT; disc++)
+    {
+        for (i = 0; i < 2 * COUNT(forms); i++)
+        {
+            const char *name = forms[i / 2].name, *cueName = forms[i / 2].cue;
+            char folder[128], path[256], cue[256], text[256], found[256] = "";
+
+            snprintf(folder, sizeof(folder), "%s/proto/%s", root, folders[i % 2]);
+            mkdir(folder, 0700);
+            snprintf(path, sizeof(path), "%s/%s", folder, name);
+            snprintf(cue, sizeof(cue), "%s/%s", folder, (cueName != NULL) ? cueName : "none");
+            disc_prototype(disc);
+            disc_write(path, forms[i / 2].sectorSize, IMAGE_SECTORS);
+
+            if (cueName != NULL)
+            {
+                snprintf(text, sizeof(text), "FILE \"%s\" BINARY\n  TRACK 01 MODE2/2352\n", name);
+                write_text(cue, text);
+            }
+
+            for (other = 0; other < PROTO_DISC_COUNT; other++)
+            {
+                assert(proto_disc_locate(other, found, sizeof(found), NULL, 0) == (other == disc));
+            }
+
+            assert(strstr(found, name) != NULL);
+            unlink(path);
+            unlink(cue);
+            rmdir(folder);      /* "." stays */
+        }
+    }
+}
+
+/* some discs next to the game, the others in the folder that the player chose */
+static void two_folders(void)
+{
+    char chosen[128], path[160];
+    int disc;
+
+    snprintf(chosen, sizeof(chosen), "%s/mine", root);
+    mkdir(chosen, 0700);
+
+    for (disc = 0; disc < PROTO_DISC_COUNT; disc++)
+    {
+        disc_prototype(disc);
+        snprintf(path, sizeof(path), "%s/%s/%d.img", root, (disc % 2) ? "mine" : "proto", disc);
+        disc_write(path, SECTOR, IMAGE_SECTORS);
+    }
+
+    missing(PROTO_DISC_MAY, "May 12, 1999");
+    choose_folder(chosen);
+
+    for (disc = 0; disc < PROTO_DISC_COUNT; disc++)
+    {
+        assert(proto_disc_locate(disc, NULL, 0, NULL, 0));
+    }
+
+    snprintf(path, sizeof(path), "rm -r %s/mine %s/proto/*.img %s/rewraithed.ini", root, root, root);
+    assert(system(path) == 0);
+}
+
+/* no disc for -uncut: the retail game's, a cut one, and a folder without an image */
+static void no_disc(void)
+{
+    char path[128];
+    int disc;
+
+    snprintf(path, sizeof(path), "%s/proto/x/KAIN2.img", root);
+
+    for (disc = 0; disc < PROTO_DISC_COUNT; disc++)
+    {
+        disc_retail();
+        save("x");
+        missing(disc, "is the ");
+        disc_prototype(disc);
+        disc_write(path, SECTOR, 17);       /* it ends before its files */
+        missing(disc, "is the ");
+        unlink(path);
+        missing(disc, "No disc image");
+        drop("x");
+    }
 }
 
 int main(void)
@@ -343,10 +376,10 @@ int main(void)
     /* May's is known by its day alone */
     missing(PROTO_DISC_MAY, "May 12, 1999");
     save_later("blossom", 1);
-    set_date(1999, 5, 11);
+    disc_set_date(1999, 5, 11);
     save("blossom");
     missing(PROTO_DISC_MAY, "May 12, 1999");
-    set_date(1999, 5, 12);
+    disc_set_date(1999, 5, 12);
     save("blossom");
     assert(is_in(PROTO_DISC_MAY, "blossom") && is_in(PROTO_DISC_APRIL, "spring"));
     drop("blossom");
@@ -357,6 +390,9 @@ int main(void)
     drop("winter");
     drop("caves");
 
+    forms_of_a_disc();
+    two_folders();
+    no_disc();
     game_discs();
     maps_of_each_disc();
     snprintf(path, sizeof(path), "rm -rf %s", root);

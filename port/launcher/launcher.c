@@ -981,60 +981,38 @@ static void open_editor(void)
     CloseHandle(pi.hProcess);
 }
 
-/* prototypes' discs that must all be in the proto folder */
-typedef struct
+/* find_folder's check for the discs of -uncut. It writes what is missing to `message`. */
+static int uncut_discs_found(void *message)
 {
-    const ProtoDisc *discs;
-    int count;
-} ProtoDiscs;
-
-static int proto_discs_there(void *ctx)
-{
-    const ProtoDiscs *p = (const ProtoDiscs *)ctx;
+    wchar_t *text = (wchar_t *)message;
     HCURSOR old = SetCursor(LoadCursor(NULL, IDC_WAIT));
     int found = 1;
-    int i;
+    int disc;
 
-    for (i = 0; found && (i < p->count); i++)
+    wcscpy(text, L"-uncut needs these, which weren't found:\n");
+
+    for (disc = 0; disc < PROTO_DISC_COUNT; disc++)
     {
-        found = proto_disc_locate(p->discs[i], NULL, 0, NULL, 0);
+        if (!proto_disc_locate(disc, NULL, 0, NULL, 0))
+        {
+            wchar_t line[64];
+
+            swprintf(line, COUNT(line), L"\u2022 the %hs prototype\n", proto_disc_name(disc));
+            wcscat(text, line);
+            found = 0;
+        }
     }
 
+    /* play() asks for these after the discs */
+    if (!lost_levels_ready())
+    {
+        wcscat(text, L"\u2022 the Lost Levels, from Soul Reaver 1 & 2 Remastered (the next step)\n");
+    }
+
+    wcscat(text, L"\nEach prototype is your own disc image (its .cue and .bin, or a .bin or .img alone), in a folder with "
+        L"any name. Load Earlier Areas can also unpack it from its archive (.7z or .zip).");
     SetCursor(old);
     return found;
-}
-
-/* Those prototypes' discs are in the proto folder: 1. Otherwise asks for the
- * folder that has them. */
-static int proto_discs_found(HWND hwnd, const ProtoDisc *discs, int count, const wchar_t *title)
-{
-    ProtoDiscs wanted;
-    char names[200] = "";
-    wchar_t text[1000];
-    int i;
-
-    wanted.discs = discs;
-    wanted.count = count;
-
-    if (proto_discs_there(&wanted))
-    {
-        return 1;
-    }
-
-    for (i = 0; i < count; i++)
-    {
-        size_t n = strlen(names);
-
-        snprintf(names + n, sizeof(names) - n, "%s%s", (i == 0) ? "" : ((i == count - 1) ? " and " : "; "),
-            proto_disc_name(discs[i]));
-    }
-
-    swprintf(text, 1000,
-        L"%ls needs your own copy of the %hs %ls of Soul Reaver, which %ls found: the image of each disc (its .cue "
-        L"and .bin, or the .bin alone), in one folder or in folders inside it. Load Earlier Areas can also unpack "
-        L"them from their archives (.7z or .zip).",
-        title, names, (count == 1) ? L"prototype" : L"prototypes", (count == 1) ? L"wasn't" : L"weren't");
-    return find_folder(hwnd, &settings, FOLDER_PROTO, title, text, proto_discs_there, &wanted);
 }
 
 /* the Parameters box names `flag` (as a whole word) */
@@ -1147,25 +1125,13 @@ static int play(void)
     if (!parameter_given("-cd"))
     {
         int july = settings.gameVersion == GAME_JULY14;
+        FolderCheck found = july ? july14_disc_found : retail_disc_found;
+        wchar_t text[FOLDER_MESSAGE] = L"The July 14, 1999 prototype's disc image (its .cue and .bin, or its .bin or "
+            L".img alone) wasn't found. Load Earlier Areas unpacks it from the prototype's archive, or it can be in a "
+            L"folder of your own.";
 
-        wchar_t wrong[1024];
-
-        /* an image is there, but of another disc: say which one */
-        if (!july && disc_problem(wrong, COUNT(wrong)))
-        {
-            if (!find_folder(main_window, &settings, FOLDER_DISC, L"Game Version", wrong, retail_disc_found, NULL))
-            {
-                return 0;
-            }
-        }
-        else if (!(july ? july14_disc_found(NULL) : retail_disc_found(NULL)) &&
-            !find_folder(main_window, &settings, july ? FOLDER_JULY14 : FOLDER_DISC, L"Game Version",
-                july ? L"The July 14, 1999 prototype's disc image (its .cue and .bin, or its .bin or .img alone) "
-                       L"wasn't found. Load Earlier Areas unpacks it from the prototype's archive, or it can be in "
-                       L"a folder of your own."
-                     : L"The disc image of Soul Reaver (the US release: its .cue and .bin, or its .bin or .img alone) "
-                       L"wasn't found.",
-                july ? july14_disc_found : retail_disc_found, NULL))
+        if (!found(text) &&
+            !find_folder(main_window, &settings, july ? FOLDER_JULY14 : FOLDER_DISC, L"Game Version", text, found, text))
         {
             return 0;
         }
@@ -1173,9 +1139,10 @@ static int play(void)
 
     if (parameter_given("-uncut"))
     {
-        static const ProtoDisc uncut[] = { PROTO_DISC_FEBRUARY, PROTO_DISC_FEBRUARY_16, PROTO_DISC_APRIL, PROTO_DISC_MAY };
+        wchar_t text[FOLDER_MESSAGE];
 
-        if (!proto_discs_found(main_window, uncut, COUNT(uncut), L"-uncut"))
+        if (!uncut_discs_found(text) &&
+            !find_folder(main_window, &settings, FOLDER_PROTO, L"-uncut", text, uncut_discs_found, text))
         {
             return 0;
         }

@@ -1188,6 +1188,12 @@ static void extract_folder(const char *proto, ProtoAreasProgress progress, void 
             continue;
         }
 
+        /* the player can choose a game folder, which also has the retail game's disc */
+        if (proto_disc_is_game(image, GAME_RETAIL, NULL, 0))
+        {
+            continue;
+        }
+
         /* a folder named by its date is that prototype's. For any other name, the disc has the date */
         if ((dated || proto_disc_date(image, date, sizeof(date))) && !maps_are_ready(date))
         {

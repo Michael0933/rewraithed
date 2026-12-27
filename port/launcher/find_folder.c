@@ -49,31 +49,31 @@ int disc_image_in_folder(const char *folder)
     return has_file(folder, "*.cue") || has_file(folder, "*.bin") || has_file(folder, "*.img");
 }
 
-int retail_disc_found(void *ctx)
+int retail_disc_found(void *message)
 {
     char folder[FOLDER_PATH];
-
-    (void)ctx;
-    game_folder(FOLDER_DISC, folder, sizeof(folder));
-    return proto_disc_game_image(folder, GAME_RETAIL, NULL, 0, NULL, 0);
-}
-
-int disc_problem(wchar_t *text, int size)
-{
-    char folder[FOLDER_PATH];
-    char image[MAX_PATH] = "";
-    char problem[256] = "";
+    char image[MAX_PATH];
+    char problem[256];
 
     game_folder(FOLDER_DISC, folder, sizeof(folder));
 
-    if (proto_disc_game_image(folder, GAME_RETAIL, image, sizeof(image), problem, sizeof(problem)) || (image[0] == '\0'))
+    if (proto_disc_game_image(folder, GAME_RETAIL, image, sizeof(image), problem, sizeof(problem)))
     {
-        return 0;
+        return 1;
     }
 
-    _snwprintf(text, size, L"The game needs the disc image of the US release of Soul Reaver. This one is not it:\n%hs\n\n%hs",
-        image, problem);
-    return 1;
+    if ((message != NULL) && (image[0] != '\0'))
+    {
+        _snwprintf((wchar_t *)message, FOLDER_MESSAGE, L"The game needs the disc image of the US release of Soul Reaver. "
+            L"This one is not it:\n%hs\n\n%hs", image, problem);
+    }
+    else if (message != NULL)
+    {
+        wcscpy((wchar_t *)message, L"The disc image of Soul Reaver (the US release: its .cue and .bin, or its .bin or "
+            L".img alone) wasn't found.");
+    }
+
+    return 0;
 }
 
 int july14_disc_found(void *ctx)
@@ -195,13 +195,37 @@ static void remember(PortSettings *s, int which, const char *folder)
     free(saved);
 }
 
+/* the folder is that of its kind now: 1 if it has the files */
+static int try_folder(PortSettings *s, int which, const char *folder, FolderCheck found, void *ctx)
+{
+    char standard[FOLDER_PATH];
+
+    /* the folder next to the game is the default: not written down */
+    game_folder_default(which, standard, sizeof(standard));
+    remember(s, which, (_stricmp(folder, standard) == 0) ? "" : folder);
+    return found(ctx);
+}
+
+/* the folder in `chosen` with the default name: 1 if it is there */
+static int folder_inside(int which, const char *chosen, char *out, size_t size)
+{
+    char standard[FOLDER_PATH];
+    DWORD attributes;
+
+    game_folder_default(which, standard, sizeof(standard));
+    snprintf(out, size, "%s%s", chosen, strrchr(standard, '\\'));
+    attributes = GetFileAttributesA(out);
+    return (attributes != INVALID_FILE_ATTRIBUTES) && (attributes & FILE_ATTRIBUTE_DIRECTORY);
+}
+
 int find_folder(HWND owner, PortSettings *s, int which, const wchar_t *title, const wchar_t *what,
     FolderCheck found, void *ctx)
 {
     char before[FOLDER_PATH];
     char looked[FOLDER_PATH];
     char chosen[FOLDER_PATH];
-    char standard[FOLDER_PATH];
+    char inside[FOLDER_PATH];
+    int hasInside;
     wchar_t text[5000];     /* `what` can have a report of the prototypes */
 
     snprintf(before, sizeof(before), "%s", s->folders[which]);
@@ -224,17 +248,22 @@ int find_folder(HWND owner, PortSettings *s, int which, const wchar_t *title, co
             return 0;
         }
 
-        /* the folder next to the game is the default: not written down */
-        game_folder_default(which, standard, sizeof(standard));
-        remember(s, which, (_stricmp(chosen, standard) == 0) ? "" : chosen);
+        hasInside = folder_inside(which, chosen, inside, sizeof(inside));
 
-        if (found(ctx))
+        if (try_folder(s, which, hasInside ? inside : chosen, found, ctx))
         {
             return 1;
         }
 
-        _snwprintf(text, 5000, L"It isn't in that folder either:\n%hs\n\nDo you want to choose another folder?", chosen);
+        /* before the next try, which can rewrite `what` for the other folder */
+        _snwprintf(text, 5000, L"%s\n\nIt isn't in that folder either:\n%hs\n\nDo you want to choose another folder?",
+            what, chosen);
         text[4999] = L'\0';
+
+        if (hasInside && try_folder(s, which, chosen, found, ctx))
+        {
+            return 1;
+        }
 
         if (MessageBoxW(owner, text, title, MB_ICONWARNING | MB_YESNO) != IDYES)
         {

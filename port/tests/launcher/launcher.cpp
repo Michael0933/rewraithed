@@ -4,9 +4,12 @@
 
 extern "C"
 {
+#include "lost_levels.h"
+#include "proto_disc.h"
 #include "update_window.h"
 #include <winhttp.h>
 }
+#include "../common/disc_image.h"
 
 #include <QtWidgets>
 
@@ -257,7 +260,7 @@ static void play(const char *name, const std::function<void()> &run, Steps steps
                              }
                              return;
                          }
-                         for (const char *title : {"Update", "QoLs", "Rewraithed Launcher"})
+                         for (const char *title : {"Update", "QoLs", "-uncut", "Game Version", "Lost Levels", "Rewraithed Launcher"})
                          {
                              if (QWidget *w = window(title))
                              {
@@ -766,6 +769,221 @@ static void alert(QApplication &app)
           }});
 }
 
+/* Play with -uncut in a game folder of its own, where a small script stands in for the game */
+struct UncutGame
+{
+    QTemporaryDir folder;
+    QFile program{QCoreApplication::applicationDirPath() + "/rewraithed"};
+
+    UncutGame()
+    {
+        qputenv("APPIMAGE", QFile::encodeName(path("x")));
+        write(program.fileName(), "#!/bin/sh\n: > started\n");
+        program.setPermissions(QFile::Permissions(0x7755));
+        for (const char *name : {"proto", "lost", "old", "none"})
+        {
+            QDir(folder.path()).mkdir(name);
+        }
+        retailDisc("disc");
+        writeIni();
+    }
+    ~UncutGame() { program.remove(); }
+
+    QString path(const QString &name) const { return folder.path() + "/" + name; }
+    void writeIni() const
+    {
+        write(path("rewraithed.ini"), "[Game]\nGameVersion=Retail\nParameters=-uncut\n[Folders]\nProto=" + QFile::encodeName(path("old")) + "\n");
+    }
+    void retailDisc(const QString &name) const
+    {
+        QDir(folder.path()).mkpath(name);
+        disc_retail();
+        disc_write(QFile::encodeName(path(name + "/game.bin")), WHOLE_SECTOR, IMAGE_SECTORS);
+    }
+    /* the prototypes' discs in that folder, but not the one that is missing */
+    void discs(const QString &name, int missing = -1) const
+    {
+        for (int disc = 0; disc < PROTO_DISC_COUNT; disc++)
+        {
+            const QString image = path(name + "/" + QString::number(disc) + ".img");
+            QDir().mkpath(QFileInfo(image).path());
+            disc_prototype(disc);
+            disc_write(QFile::encodeName(image), SECTOR, IMAGE_SECTORS);
+            if (disc == missing)
+            {
+                QFile::remove(image);
+            }
+        }
+    }
+    void lostLevels(int version) const { write(path("lost/index.txt"), "version " + QByteArray::number(version) + "\n"); }
+    QString chosen(const QByteArray &key) const
+    {
+        for (const QByteArray &line : read(path("rewraithed.ini")).split('\n'))
+        {
+            if (line.startsWith(key + "="))
+            {
+                return QFile::decodeName(line.mid(key.size() + 1)).replace('\\', '/');
+            }
+        }
+        return QString();
+    }
+    bool started()
+    {
+        for (int i = 0; i < 100 && !QFile::exists(path("started")); i++)
+        {
+            QThread::msleep(10);
+        }
+        return QFile::remove(path("started"));
+    }
+};
+
+/* a message with this text, and the player's answer */
+static std::function<bool()> message(const char *title, const QString &text, const char *answer)
+{
+    return [=]
+    {
+        auto *box = qobject_cast<QMessageBox *>(window(title));
+        if (!box)
+        {
+            return false;
+        }
+        check(box->text() == text, qPrintable("the message: " + box->text() + "\nis not: " + text));
+        return press(box->button(*answer == 'Y' ? QMessageBox::Yes : QMessageBox::No), answer);
+    };
+}
+
+/* the folder picker: a folder, or "" for Cancel */
+static std::function<bool()> picks(const char *title, const QString &folder)
+{
+    return [=]
+    {
+        auto *dialog = qobject_cast<QFileDialog *>(window(title));
+        if (!dialog)
+        {
+            return false;
+        }
+        dialog->setDirectory(folder);
+        folder.isEmpty() ? dialog->reject() : static_cast<QDialog *>(dialog)->accept();
+        return true;
+    };
+}
+
+/* what -uncut needs: the message names what is missing, until the folder that the player picks has it */
+static void uncut(QApplication &app)
+{
+    static const char *const names[] = {"February 4, 1999", "February 16, 1999", "April 14, 1999", "May 12, 1999"};
+    static_assert(std::size(names) == PROTO_DISC_COUNT);
+    static const char *const lostLevels = "-uncut needs the Lost Levels (the Undercity and other cut areas). They aren't loaded, or were "
+        "loaded with an older version of Rewraithed.\n\nLoad the Lost Levels now, then play? This takes a minute or two.";
+    int version = 1;
+
+    const auto needs = [](const QList<int> &discs, const QString &question, bool lost = true)
+    {
+        QString text = "-uncut needs these, which weren't found:\n";
+        for (int disc : discs)
+        {
+            text += QString::fromUtf8("\u2022 the ") + names[disc] + " prototype\n";
+        }
+        return text + (lost ? QString::fromUtf8("\u2022 the Lost Levels, from Soul Reaver 1 & 2 Remastered (the next step)\n") : QString()) +
+               "\nEach prototype is your own disc image (its .cue and .bin, or a .bin or .img alone), in a folder with any name. "
+               "Load Earlier Areas can also unpack it from its archive (.7z or .zip).\n\n" + question;
+    };
+    const auto first = [](const QString &folder)
+    { return "It was looked for in:\n" + folder + "\n\nDo you want to find the folder that has it?"; };
+    const auto again = [](const QString &folder)
+    { return "It isn't in that folder either:\n" + folder + "\n\nDo you want to choose another folder?"; };
+    const auto run = [&](const char *name, Steps steps)
+    {
+        steps.prepend([]
+                      {
+                          QWidget *main = window("Rewraithed Launcher");
+                          if (main)
+                          {
+                              QTimer::singleShot(0, main, [=] { button(main, "Play")->click(); });
+                          }
+                          return main != nullptr;
+                      });
+        play(name, [&] { startLauncher(app); }, steps);
+    };
+    const auto lost = message("Lost Levels", lostLevels, "No");
+    /* the folder old has no discs: the player picks another one, and then the rest */
+    const auto pickFirst = [&](const UncutGame &game, const char *folder, const Steps &rest)
+    {
+        return Steps{message("-uncut", needs({0, 1, 2, 3}, first(game.path("old"))), "Yes"),
+                     picks("-uncut", *folder ? game.path(folder) : QString())} + rest;
+    };
+
+    {
+        UncutGame game;
+        const QString old = game.path("old");
+
+        run("nothing there", {message("-uncut", needs({0, 1, 2, 3}, first(old)), "No")});
+        check(game.chosen("Proto") == old, "No keeps the folder");
+        run("cancel", pickFirst(game, "", {}));
+        check(game.chosen("Proto") == old, "Cancel keeps the folder");
+
+        /* a folder with three of the four, and then the right one */
+        game.discs("three", PROTO_DISC_APRIL);
+        game.discs("any name");
+        run("another folder", pickFirst(game, "three",
+                                        {message("-uncut", needs({2}, again(game.path("three"))), "Yes"), picks("-uncut", game.path("none")),
+                                         message("-uncut", needs({0, 1, 2, 3}, again(game.path("none"))), "Yes"), picks("-uncut", game.path("any name")), lost}));
+        check(game.chosen("Proto") == game.path("any name"), "the picked folder is saved");
+
+        game.writeIni();
+        run("no after a wrong folder", pickFirst(game, "three", {message("-uncut", needs({2}, again(game.path("three"))), "No")}));
+        check(game.chosen("Proto") == old, "No keeps the folder, also after a wrong one");
+        run("cancel after a wrong folder", pickFirst(game, "three", {message("-uncut", needs({2}, again(game.path("three"))), "Yes"), picks("-uncut", "")}));
+        check(game.chosen("Proto") == old, "Cancel keeps the folder, also after a wrong one");
+
+        /* a game folder, which has them in its proto folder */
+        game.discs("other game/proto");
+        run("a game folder", pickFirst(game, "other game", {lost}));
+        check(game.chosen("Proto") == game.path("other game/proto"), "the proto folder inside is saved");
+        game.writeIni();
+        game.discs("third game/proto/mine", PROTO_DISC_MAY);
+        run("a game folder without May", pickFirst(game, "third game", {message("-uncut", needs({3}, again(game.path("third game"))), "No")}));
+
+        /* a folder of the player's own that also has an empty proto folder */
+        QDir(game.path("any name")).mkdir("proto");
+        run("not the folder inside", pickFirst(game, "any name", {lost}));
+        check(game.chosen("Proto") == game.path("any name"), "the folder itself is saved");
+        check(!game.started(), "no game without the files");
+    }
+
+    UncutGame game;
+    for (int disc = 0; disc < PROTO_DISC_COUNT; disc++)
+    {
+        game.discs("proto", disc);
+        run(names[disc], {message("-uncut", needs({disc}, first(game.path("old"))), "No")});
+    }
+    game.discs("proto");
+    run("only the Lost Levels missing", {lost});
+    game.lostLevels(version);
+    run("old Lost Levels", {lost});
+    check(!game.started(), "no game without the Lost Levels");
+
+    while (!lost_levels_ready() && version < 1000)
+    {
+        game.lostLevels(++version);
+    }
+    run("all there", {});
+    check(game.started(), "the game starts");
+
+    /* the game's own disc is found in the same way */
+    const QString image = "The disc image of Soul Reaver (the US release: its .cue and .bin, or its .bin or .img alone) wasn't found.\n\n";
+    game.retailDisc("other game/disc");
+    QFile::remove(game.path("disc/game.bin"));
+    disc_set_date(1999, 7, 14);
+    disc_write(QFile::encodeName(game.path("none/july.bin")), WHOLE_SECTOR, IMAGE_SECTORS);
+    const QString july = "The game needs the disc image of the US release of Soul Reaver. This one is not it:\n" + game.path("none/july.bin") +
+                         "\n\nIt is the July 14, 1999 prototype, which is another Game Version in the launcher.\n\n";
+    run("the disc of a game folder", {message("Game Version", image + first(game.path("disc")), "Yes"), picks("Game Version", game.path("none")),
+                                      message("Game Version", july + again(game.path("none")), "Yes"), picks("Game Version", game.path("other game"))});
+    check(game.chosen("Disc") == game.path("other game/disc"), "the disc folder inside is saved");
+    check(game.started(), "the game starts with that disc");
+}
+
 /* a redirect: only for a download, and only to HTTPS */
 static void redirects()
 {
@@ -829,6 +1047,8 @@ int main(int argc, char **argv)
 
     clearAnswers();
     update_build = "";
+    uncut(app);
+    qputenv("APPIMAGE", image);
     QFile file(iniPath());
     if (!file.open(QIODevice::WriteOnly))
     {

@@ -911,7 +911,8 @@ HINSTANCE ShellExecuteA(HWND, const char *, const char *file, const char *, cons
 PIDLIST_ABSOLUTE SHBrowseForFolderW(const BROWSEINFOW *b)
 {
     const QString d = QFileDialog::getExistingDirectory(b->hwndOwner->widget, text(b->lpszTitle));
-    return d.isEmpty() ? nullptr : wcsdup(d.toStdWString().c_str());
+    /* KDE's picker gives a path with a slash at its end */
+    return d.isEmpty() ? nullptr : wcsdup(QDir::cleanPath(d).toStdWString().c_str());
 }
 BOOL SHGetPathFromIDListW(PIDLIST_ABSOLUTE l, wchar_t *out)
 {

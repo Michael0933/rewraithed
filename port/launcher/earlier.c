@@ -370,6 +370,17 @@ static void extract(HWND owner, char *report, size_t reportSize, HFONT font, int
         L"Looking for the prototypes...", proto_areas_extract, report, reportSize, font, dpi);
 }
 
+#define REPORT_TEXT 4500
+
+static void nothing_found(wchar_t *text, const char *report)
+{
+    _snwprintf(text, REPORT_TEXT,
+        L"No prototypes were found: their archives (.7z or .zip, with the date in their names, like "
+        L"\"Legacy of Kain - Soul Reaver (Jun 18, 1999 prototype).7z\"), or their disc images (in "
+        L"folders with any name).%hs%hs", report[0] ? "\n\n" : "", report);
+    text[REPORT_TEXT - 1] = L'\0';
+}
+
 /* find_folder's check: the prototypes extracted from the folder chosen */
 typedef struct
 {
@@ -378,6 +389,7 @@ typedef struct
     int dpi;
     char *report;
     size_t reportSize;
+    wchar_t *text;      /* the message, with the report of the last folder */
 } ExtractAgain;
 
 static int extract_again(void *ctx)
@@ -386,6 +398,7 @@ static int extract_again(void *ctx)
     char dates[MAX_DATES][PROTO_DATE_SIZE];
 
     extract(a->owner, a->report, a->reportSize, a->font, a->dpi);
+    nothing_found(a->text, a->report);
 
     return proto_areas_dates(dates, MAX_DATES) > 0;
 }
@@ -408,7 +421,7 @@ int earlier_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     /* the prototypes not extracted yet first (the others are skipped) */
     {
         char report[4096];
-        wchar_t text[4500];
+        wchar_t text[REPORT_TEXT];
 
         extract(owner, report, sizeof(report), font, dpi);
 
@@ -429,12 +442,8 @@ int earlier_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
             again.dpi = dpi;
             again.report = report;
             again.reportSize = sizeof(report);
-
-            _snwprintf(text, 4500,
-                L"No prototypes were found: their archives (.7z or .zip, with the date in their names, like "
-                L"\"Legacy of Kain - Soul Reaver (Jun 18, 1999 prototype).7z\"), or their disc images (in "
-                L"folders with any name).%hs%hs", report[0] ? "\n\n" : "", report);
-            text[4499] = L'\0';
+            again.text = text;
+            nothing_found(text, report);
 
             if (!find_folder(owner, s, FOLDER_PROTO, L"Load Earlier Areas", text, extract_again, &again))
             {
@@ -453,8 +462,8 @@ int earlier_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
 
         if (report[0] != '\0')
         {
-            _snwprintf(text, 4500, L"What was found:\n\n%hs", report);
-            text[4499] = L'\0';
+            _snwprintf(text, REPORT_TEXT, L"What was found:\n\n%hs", report);
+            text[REPORT_TEXT - 1] = L'\0';
             MessageBoxW(owner, text, L"Load Earlier Areas", MB_ICONINFORMATION);
         }
     }

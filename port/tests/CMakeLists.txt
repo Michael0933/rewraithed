@@ -8,7 +8,7 @@ add_executable(test_proto_disc native/proto_disc.c "${PORT_DIR}/shared/proto_dis
     "${PORT_DIR}/shared/proto_convert.c" "${PORT_DIR}/shared/game_folders.c")
 target_compile_options(test_proto_disc PRIVATE -UNDEBUG -Wno-format-truncation "SHELL:-include '${LINUX_DIR}/include/port/linux_crt.h'")
 target_compile_definitions(test_proto_disc PRIVATE PORT_NATIVE)
-target_include_directories(test_proto_disc PRIVATE "${PORT_DIR}/shared")
+target_include_directories(test_proto_disc PRIVATE "${PORT_DIR}/shared" common)
 target_link_libraries(test_proto_disc PRIVATE psycross winhttp)
 add_test(NAME proto_disc COMMAND ${PORT_TEST_RUNNER} $<TARGET_FILE:test_proto_disc>)
 

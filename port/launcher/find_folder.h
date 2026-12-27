@@ -16,20 +16,22 @@
 typedef int (*FolderCheck)(void *ctx);
 
 /* `what` says what was missing, as a sentence or two. Asks whether to look
- * for it; then a folder picker until `found` is satisfied or the player
- * gives up. The chosen folder goes into s->folders and rewraithed.ini; on
- * giving up the folder is left as it was. Returns 1 if found. */
+ * for it. Then a folder picker comes until `found` is satisfied or the player
+ * gives up. Each question shows `what`, which `found` can write again.
+ * The player can also pick a game folder: the folder in it with the default
+ * name comes first ("proto", or "1999-07-14" in a proto folder). The folder
+ * that has the files goes into s->folders and rewraithed.ini. On giving up,
+ * the folder is left as it was. Returns 1 if found. */
 int find_folder(HWND owner, PortSettings *s, int which, const wchar_t *title, const wchar_t *what,
     FolderCheck found, void *ctx);
 
 /* 1 if `folder` has a disc image as the game opens one (.cue, .bin or .img) */
 int disc_image_in_folder(const char *folder);
 
-/* the disc folder has an image, but not of the US release: 1, and what it is */
-int disc_problem(wchar_t *text, int size);
-
-/* checks for find_folder: the US release's disc, the July 14 prototype's */
-int retail_disc_found(void *ctx);
+/* Checks for find_folder: the US release's disc, the July 14 prototype's. The
+ * first one writes what is wrong to `message` (FOLDER_MESSAGE characters, or NULL). */
+#define FOLDER_MESSAGE 1024
+int retail_disc_found(void *message);
 int july14_disc_found(void *ctx);
 
 #endif
