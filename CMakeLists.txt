@@ -16,6 +16,8 @@ endif()
 
 # Shown by the launcher; bump with each release (v0.99x is Beta 24).
 set(REWRAITHED_VERSION "0.99x")
+# For the launcher only: "stable" or the commit of a nightly (.github/workflows/release.yml). Others do not update.
+set(REWRAITHED_BUILD "" CACHE STRING "Kind of official build")
 
 # Discord Rich Presence: the Application ID of the "Rewraithed" application
 # in the Discord Developer Portal (discord.com/developers/applications).

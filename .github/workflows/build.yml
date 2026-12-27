@@ -3,55 +3,55 @@ name: Build
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md']
   pull_request:
     branches: [main]
-  release:
-    types: [published]
+    paths-ignore: ['**.md']
   workflow_dispatch:
+  workflow_call:     # release.yml
+    inputs:
+      build:
+        description: REWRAITHED_BUILD in CMakeLists.txt
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # In a call, github.workflow is the caller: a push does not cancel a nightly
+  group: build-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   windows:
-    name: Windows / ${{ matrix.config }}
+    name: Windows
     runs-on: windows-2022
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        config: [Debug, Release]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
           persist-credentials: false
       - name: Configure Win32
-        run: cmake -S . -B build -G "Visual Studio 17 2022" -A Win32
-      - name: Build
-        run: cmake --build build --config ${{ matrix.config }} --parallel 4
-      - name: Verify executables
+        env:
+          KIND: ${{ inputs.build }}
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A Win32 "-DREWRAITHED_BUILD=$env:KIND"
+      - name: Build Debug
+        run: cmake --build build --config Debug --parallel 4
+      - name: Build Release
+        run: cmake --build build --config Release --parallel 4
+      - name: Test the updater
         run: |
-          foreach ($exe in 'rewraithed.exe', 'rewraithed-jly14.exe', 'rewraithed-launcher.exe') {
-            $output = Get-Item -LiteralPath "build/${{ matrix.config }}/$exe"
-            if ($output -isnot [System.IO.FileInfo] -or $output.Length -le 0) {
-              throw "Expected a nonempty executable: $($output.FullName)"
-            }
-          }
+          cmake --build build --config Release --target test_update
+          build/Release/test_update.exe
+      - name: Package
+        run: tools/make_release.ps1 -NoBuild
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: matrix.config == 'Release'
         with:
           name: rewraithed_win32
-          path: |
-            build/Release/rewraithed*.exe
-            build/Release/libEGL.dll
-            build/Release/libGLESv2.dll
-            build/Release/ANGLE-LICENSE.txt
-            !build/Release/rewraithed-editor.exe
+          path: build/release-v*/*.zip
+          compression-level: 0
+          if-no-files-found: error
           retention-days: 3
 
   linux:
@@ -63,20 +63,34 @@ jobs:
       fail-fast: false
       matrix:
         config: [Debug, Release]
+    env:
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 500M
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
           persist-credentials: false
+      # A release is built without the objects of other runs
+      - if: ${{ !inputs.build }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: ccache-${{ matrix.config }}-${{ github.sha }}
+          restore-keys: ccache-${{ matrix.config }}-
       - name: Install dependencies
         run: |
           sudo dpkg --add-architecture i386
           sudo apt-get update
-          sudo apt-get install -y ninja-build pkg-config g++-multilib qt6-base-dev libarchive-tools \
+          sudo apt-get install -y ccache ninja-build pkg-config g++-multilib qt6-base-dev libarchive-tools \
             libcurl4t64 libcurl4t64:i386 libpipewire-0.3-dev:i386 libpulse-dev libpulse0:i386 \
             libx11-dev:i386 libxext-dev:i386 libxrandr-dev:i386 libxcursor-dev:i386 libxi-dev:i386
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.config }} -DBUILD_TESTING=ON
+        env:
+          KIND: ${{ inputs.build }}
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.config }} -DBUILD_TESTING=ON "-DREWRAITHED_BUILD=$KIND"
       - name: Build
         run: cmake --build build --parallel 4
       - name: Verify executables
@@ -100,61 +114,3 @@ jobs:
           path: build/release-v*/*.tar.gz
           archive: false
           retention-days: 3
-
-  macos:
-    name: macOS / ${{ matrix.config }}
-    # The oldest supported system: Homebrew's Qt runs there and on newer ones
-    runs-on: macos-15
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        config: [Debug, Release]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          submodules: true
-          persist-credentials: false
-      - name: Install dependencies
-        run: brew install ninja qtbase
-      - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.config }} -DBUILD_TESTING=ON
-      - name: Build
-        run: cmake --build build --parallel 4
-      - name: Verify executables
-        shell: bash
-        run: |
-          for exe in build/rewraithed build/rewraithed-jly14 build/rewraithed-launcher; do
-            file -b "$exe" | grep -E '^Mach-O 64-bit executable arm64$'
-          done
-          build/rewraithed-launcher --version
-      - name: Test
-        # -L game leaves out the tests of w2c2
-        run: ctest --test-dir build -L game --output-on-failure --no-tests=error
-      - name: Package
-        run: |
-          tools/make_release_macos.sh --no-build
-          tools/verify_release_macos.sh build/release-v*/*.dmg
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        # Release for a published release, or Debug to test
-        if: matrix.config == (github.event_name == 'release' && 'Release' || 'Debug')
-        with:
-          path: build/release-v*/*.dmg
-          archive: false
-          retention-days: 3
-
-  release:
-    name: Attach to the release
-    if: github.event_name == 'release'
-    needs: [linux, macos]
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          merge-multiple: true
-      - run: gh release upload "$TAG" ./*_linux.tar.gz ./*_macos.dmg --repo "$GITHUB_REPOSITORY"
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}

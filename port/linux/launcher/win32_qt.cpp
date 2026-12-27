@@ -232,6 +232,19 @@ void fit(QLabel *l)
     }
 }
 
+/* Unpacked beside the old AppImage, where a rename replaces it in one step. */
+bool replaceAppImage(const QString &appImage, const char *data, qint64 size)
+{
+    const QTemporaryDir folder(QFileInfo(appImage).path() + "/.rewraithed-update-XXXXXX");
+    QFile archive(folder.filePath("update.tar.gz"));
+    if (!archive.open(QIODevice::WriteOnly) || archive.write(data, size) != size || !archive.flush())
+    {
+        return false;
+    }
+    return QProcess::execute("bsdtar", {"-xf", archive.fileName(), "-C", folder.path(), "--strip-components=1"}) == 0 &&
+           rename(QFile::encodeName(folder.filePath("Rewraithed")), QFile::encodeName(appImage)) == 0;
+}
+
 void listState(HWND h, int row, UINT now, UINT before)
 {
     NMLISTVIEW n = {{h, (UINT_PTR)h->id, LVN_ITEMCHANGED}, row, now, before, LVIF_STATE};
@@ -271,6 +284,18 @@ QWidget *control(HWND h, const std::wstring &cls, const QString &caption, DWORD 
         auto *c = new QComboBox(parent);
         QObject::connect(c, &QComboBox::activated, [=] { command(h, CBN_SELCHANGE); });
         return c;
+    }
+    if (cls == PROGRESS_CLASSW)
+    {
+        auto *p = new QProgressBar(parent);
+        p->setTextVisible(false);
+        return p;
+    }
+    if (cls == L"EDIT" && (style & ES_MULTILINE))
+    {
+        auto *t = new QPlainTextEdit(caption, parent);
+        t->setReadOnly(style & ES_READONLY);
+        return t;
     }
     if (cls == L"EDIT")
     {
@@ -425,8 +450,13 @@ BOOL DestroyWindow(HWND h)
 
 BOOL IsWindow(HWND h) { return h && h->widget; }
 BOOL IsWindowVisible(HWND h) { return IsWindow(h) && h->widget->isVisible(); }
-BOOL ShowWindow(HWND h, int)
+BOOL ShowWindow(HWND h, int how)
 {
+    if (how == SW_HIDE || !h->proc)
+    {
+        h->widget->setVisible(how != SW_HIDE);
+        return TRUE;
+    }
     h->widget->show();
     h->widget->raise();
     h->widget->activateWindow();
@@ -437,9 +467,9 @@ BOOL UpdateWindow(HWND h)
     h->widget->repaint();
     return TRUE;
 }
-BOOL RedrawWindow(HWND h, const RECT *, HANDLE, UINT)
+BOOL RedrawWindow(HWND h, const RECT *, HANDLE, UINT flags)
 {
-    h->widget->update();
+    (flags & RDW_ALLCHILDREN) ? h->widget->repaint() : h->widget->update();
     return TRUE;
 }
 BOOL EnableWindow(HWND h, BOOL on)
@@ -529,6 +559,10 @@ BOOL SetWindowTextW(HWND h, LPCWSTR s)
     else if (auto *e = as<QLineEdit>(h))
     {
         e->setText(t);
+    }
+    else if (auto *notes = as<QPlainTextEdit>(h))
+    {
+        notes->setPlainText(t);
     }
     else
     {
@@ -639,6 +673,10 @@ LRESULT SendMessageW(HWND h, UINT m, WPARAM w, LPARAM l)
         case LB_GETITEMDATA:
             return (LRESULT)b->item((int)w)->data(Qt::UserRole).toLongLong();
         }
+    }
+    if (auto *p = as<QProgressBar>(h))
+    {
+        m == PBM_SETRANGE32 ? p->setRange((int)w, (int)l) : p->setValue((int)w);
     }
     if (auto *e = as<QLineEdit>(h))
     {
@@ -860,7 +898,11 @@ BOOL CreateProcessW(LPCWSTR app, wchar_t *, void *, void *, BOOL, DWORD, void *,
 HINSTANCE ShellExecuteA(HWND, const char *, const char *file, const char *, const char *, int)
 {
     char path[MAX_PATH];
-    if (port_host_path(file, path))
+    if (!strncmp(file, "https://", 8))
+    {
+        QDesktopServices::openUrl(QUrl(file));
+    }
+    else if (port_host_path(file, path))
     {
         QDesktopServices::openUrl(QUrl::fromLocalFile(QString::fromLocal8Bit(path)));
     }
@@ -879,13 +921,29 @@ BOOL SHGetPathFromIDListW(PIDLIST_ABSOLUTE l, wchar_t *out)
 }
 void CoTaskMemFree(void *p) { free(p); }
 
-/* --- update.c replaces Windows executables; on Linux the button opens the releases page --- */
+/* --- update.c: a new AppImage replaces the old one. Without an AppImage there is only the browser. --- */
 void update_cleanup(void) {}
-void update_check_async(HWND) {}
-int update_run(HWND)
+void update_sha256(const char *data, DWORD size, char out[65])
 {
-    QDesktopServices::openUrl(QUrl("https://github.com/fmil95/rewraithed/releases"));
-    return 0;
+    strcpy(out, QCryptographicHash::hash(QByteArrayView(data, size), QCryptographicHash::Sha256).toHex().constData());
+}
+int update_can_install(void)
+{
+    /* a program started from another AppImage inherits its variables, but is not inside its folder */
+    const QString folder = qEnvironmentVariable("APPDIR");
+    return !folder.isEmpty() && qEnvironmentVariableIsSet("APPIMAGE") &&
+           QCoreApplication::applicationDirPath().startsWith(folder);
+}
+int update_install(const char *data, DWORD size, wchar_t *error, int errorLen)
+{
+    const QString appImage = qEnvironmentVariable("APPIMAGE");
+    if (!replaceAppImage(appImage, data, size))
+    {
+        copy("It could not be unpacked beside the old one.", error, errorLen);
+        return 0;
+    }
+    QProcess::startDetached(appImage, {});
+    return 1;
 }
 }
 

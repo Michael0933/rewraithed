@@ -99,6 +99,8 @@ void port_settings_defaults(PortSettings *s)
     s->logging = 1;
     s->fpsLimit = 60;
     s->discordPresence = 1;
+    s->nightly = -1;
+    s->checkUpdates = 1;
     s->achievements = 1;
     s->underChargers = 1;
     s->noPuzzleRespawn = 1;
@@ -385,6 +387,9 @@ int port_settings_load(PortSettings *s, const char *path)
         else if (_stricmp(key, "Logging") == 0)         s->logging = yes(value);
         else if (_stricmp(key, "FPSLimit") == 0)        s->fpsLimit = atoi(value);
         else if (_stricmp(key, "DiscordPresence") == 0) s->discordPresence = yes(value);
+        else if (_stricmp(key, "Nightly") == 0)         s->nightly = yes(value);
+        else if (_stricmp(key, "CheckForUpdates") == 0) s->checkUpdates = yes(value);
+        else if (_stricmp(key, "SkippedUpdate") == 0)   snprintf(s->skippedUpdate, sizeof(s->skippedUpdate), "%s", value);
         else if (_stricmp(key, "Achievements") == 0)    s->achievements = yes(value);
         else if (_stricmp(key, "RAUser") == 0)          snprintf(s->raUser, sizeof(s->raUser), "%s", value);
         else if (_stricmp(key, "RAToken") == 0)         snprintf(s->raToken, sizeof(s->raToken), "%s", value);
@@ -463,6 +468,12 @@ int port_settings_save(const PortSettings *s, const char *path)
     fprintf(f, "Logging=%s\n", s->logging ? "Yes" : "No");
     fprintf(f, "FPSLimit=%d\n", s->fpsLimit);
     fprintf(f, "DiscordPresence=%s\n", s->discordPresence ? "Yes" : "No");
+    if (s->nightly >= 0)
+    {
+        fprintf(f, "Nightly=%s\n", s->nightly ? "Yes" : "No");
+    }
+    fprintf(f, "CheckForUpdates=%s\n", s->checkUpdates ? "Yes" : "No");
+    fprintf(f, "SkippedUpdate=%s\n", s->skippedUpdate);
     fprintf(f, "Achievements=%s\n", s->achievements ? "Yes" : "No");
     fprintf(f, "RAUser=%s\n", s->raUser);
     fprintf(f, "RAToken=%s\n", s->raToken);

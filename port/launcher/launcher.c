@@ -26,7 +26,7 @@
 #include "earlier.h"
 #include "lost_levels.h"
 #include "mods_window.h"
-#include "update.h"
+#include "update_window.h"
 #include "find_folder.h"
 #include "game_folders.h"
 
@@ -337,11 +337,13 @@ static int movies_get(void)
 static void build_ui(HWND hwnd)
 {
     HWND lbl;
+    wchar_t version[80] = L"Version ";
     int y;
     int i;
 
     /* top right: the version */
-    control(hwnd, L"STATIC", L"Version " REWRAITHED_VERSION, SS_RIGHT | WS_DISABLED, 440, 4, 200, 16, 0);
+    update_version(version + 8, 72);
+    control(hwnd, L"STATIC", version, SS_RIGHT | WS_DISABLED, 440, 4, 200, 16, 0);
 
     /* --- left: video --- */
     control(hwnd, L"BUTTON", L"Video", BS_GROUPBOX, 12, 18, 300, 470, 0);
@@ -512,7 +514,7 @@ static void build_ui(HWND hwnd)
     control(hwnd, L"BUTTON", L"Play", BS_DEFPUSHBUTTON | WS_TABSTOP, 488, 526, 64, 30, ID_PLAY);
     control(hwnd, L"BUTTON", L"Update", BS_PUSHBUTTON | WS_TABSTOP, 560, 526, 80, 30, ID_UPDATE);
     tooltip(hwnd, GetDlgItem(hwnd, ID_UPDATE),
-        L"Looks on GitHub for a newer version of Rewraithed, then downloads and installs it if you agree. "
+        L"Looks on GitHub for a newer version of Rewraithed: stable versions, or nightly builds. "
         L"It reads \"Update!\" when one is out.");
 
     /* --- lists --- */
@@ -1204,6 +1206,52 @@ static void autosave(void)
     }
 }
 
+static UpdateTask *update_task;     /* the check at start */
+
+/* the window of the updates. found: what the check at start found, or NULL for the button. */
+static void updates(HWND hwnd, const UpdateRelease *found)
+{
+    int result;
+
+    /* the window makes its own check */
+    update_let_go(update_task);
+    update_task = NULL;
+    result = update_dialog(hwnd, &settings, ui_font, dpi, found);
+
+    if (result == UPDATE_INSTALLED)
+    {
+        DestroyWindow(hwnd);
+        return;
+    }
+
+    SetDlgItemTextW(hwnd, ID_UPDATE, (result == UPDATE_NEWER) ? L"Update!" : L"Update");
+}
+
+/* tells about a newer build. Not over another window, and not about one that the player skipped. */
+static void update_alert(HWND hwnd)
+{
+    UpdateTask *task = update_task;
+
+    if ((task == NULL) || !task->done)
+    {
+        return;
+    }
+
+    update_task = NULL;
+
+    if (task->release.found == UPDATE_NEWER)
+    {
+        SetDlgItemTextW(hwnd, ID_UPDATE, L"Update!");
+
+        if (IsWindowEnabled(hwnd) && (strcmp(task->release.version, settings.skippedUpdate) != 0))
+        {
+            updates(hwnd, &task->release);
+        }
+    }
+
+    update_let_go(task);
+}
+
 static LRESULT CALLBACK main_proc_options(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 
 static LRESULT CALLBACK main_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
@@ -1214,21 +1262,13 @@ static LRESULT CALLBACK main_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
     if (msg == WM_APP_UPDATE)
     {
-        if (wp)
-        {
-            SetDlgItemTextW(hwnd, ID_UPDATE, L"Update!");
-        }
-
+        update_alert(hwnd);
         return 0;
     }
 
     if ((msg == WM_COMMAND) && (id == ID_UPDATE))
     {
-        if (update_run(hwnd))
-        {
-            DestroyWindow(hwnd);
-        }
-
+        updates(hwnd, NULL);
         return 0;
     }
 
@@ -1457,7 +1497,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show)
     ui_ready = 1;
 
     update_cleanup();
-    update_check_async(main_window);
+
+    if (settings.checkUpdates && (update_build[0] != '\0'))
+    {
+        update_task = update_start(main_window, update_nightly(&settings), NULL);
+    }
 
     ShowWindow(main_window, show);
     UpdateWindow(main_window);
@@ -1470,6 +1514,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show)
             DispatchMessageW(&msg);
         }
     }
+
+    update_let_go(update_task);
 
     return 0;
 }

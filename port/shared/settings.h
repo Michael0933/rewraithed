@@ -73,6 +73,10 @@ typedef struct
     int logging;            /* rewraithed.log, and VRAM dumps (F12, crash) */
     int fpsLimit;           /* 0 = unlimited */
     int discordPresence;    /* Discord Rich Presence */
+    int nightly;            /* the launcher's updates: 1 nightly builds, 0 stable
+                               releases, -1 the same kind as the launcher */
+    int checkUpdates;       /* the launcher looks for them when it starts */
+    char skippedUpdate[32]; /* the version or commit it does not tell about */
     int achievements;       /* RetroAchievements, casual mode (achievements.c) */
     char raUser[64];        /* the RetroAchievements account, and the login
                                token the server gave for it (never the

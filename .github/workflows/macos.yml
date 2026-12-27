@@ -1,0 +1,67 @@
+name: macOS
+
+# The machines are few and often late, so only a change of the Mac files starts this
+on:
+  push:
+    branches: [main]
+    paths: &mac
+      - port/macos/**
+      - cmake/MacOS*
+      - tools/*macos*
+      - .github/workflows/macos.yml
+  pull_request:
+    branches: [main]
+    paths: *mac
+  workflow_dispatch:
+  workflow_call:     # release.yml
+    inputs:
+      build:
+        description: REWRAITHED_BUILD in CMakeLists.txt
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  # In a call, github.workflow is the caller: a push does not cancel a nightly
+  group: macos-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macOS
+    # The oldest supported system: Homebrew's Qt runs there and on newer ones
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Install dependencies
+        run: brew install ninja qtbase
+      - name: Configure
+        env:
+          KIND: ${{ inputs.build }}
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON "-DREWRAITHED_BUILD=$KIND"
+      - name: Build
+        run: cmake --build build --parallel 4
+      - name: Verify executables
+        shell: bash
+        run: |
+          for exe in build/rewraithed build/rewraithed-jly14 build/rewraithed-launcher; do
+            file -b "$exe" | grep -E '^Mach-O 64-bit executable arm64$'
+          done
+          build/rewraithed-launcher --version
+      - name: Test
+        # -L game leaves out the tests of w2c2
+        run: ctest --test-dir build -L game --output-on-failure --no-tests=error
+      - name: Package
+        run: |
+          tools/make_release_macos.sh --no-build
+          tools/verify_release_macos.sh build/release-v*/*.dmg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: build/release-v*/*.dmg
+          archive: false
+          retention-days: 3

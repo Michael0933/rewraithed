@@ -1,15 +1,18 @@
-/* The WinHTTP calls of the RetroAchievements client and sign-in, on libcurl.
+/* The WinHTTP calls of the RetroAchievements client and sign-in, and of the updates, on libcurl.
  * It is loaded when first used: distributions do not all let its 32-bit and 64-bit
  * development files be installed together, and the games run without it. */
 #include <windows.h>
 #include <winhttp.h>
 
+#include <unistd.h>
+
 #include <SDL.h>
 
 /* from curl/curl.h; libcurl.so.4 keeps these */
-enum { CURLOPT_WRITEDATA = 10001, CURLOPT_URL = 10002, CURLOPT_TIMEOUT = 13, CURLOPT_POSTFIELDS = 10015,
-    CURLOPT_USERAGENT = 10018, CURLOPT_HTTPHEADER = 10023, CURLOPT_POSTFIELDSIZE = 60, CURLOPT_NOSIGNAL = 99,
-    CURLOPT_WRITEFUNCTION = 20011, CURLINFO_RESPONSE_CODE = 0x200002 };
+enum { CURLOPT_WRITEDATA = 10001, CURLOPT_URL = 10002, CURLOPT_LOW_SPEED_LIMIT = 19, CURLOPT_LOW_SPEED_TIME = 20,
+    CURLOPT_FOLLOWLOCATION = 52, CURLOPT_CONNECTTIMEOUT = 78, CURLOPT_REDIR_PROTOCOLS = 182, CURLPROTO_HTTPS = 2,
+    CURLOPT_POSTFIELDS = 10015, CURLOPT_USERAGENT = 10018, CURLOPT_HTTPHEADER = 10023, CURLOPT_POSTFIELDSIZE = 60,
+    CURLOPT_CAINFO = 10065, CURLOPT_NOSIGNAL = 99, CURLOPT_WRITEFUNCTION = 20011, CURLINFO_RESPONSE_CODE = 0x200002 };
 
 static struct
 {
@@ -57,6 +60,8 @@ struct PortHttp
     char *answer;
     size_t length, at;
     long status;
+    int (*progress)(void *, size_t);
+    void *arg;
 };
 
 #define NARROW(in, out) WideCharToMultiByte(CP_UTF8, 0, in, -1, out, sizeof(out), NULL, NULL)
@@ -121,7 +126,7 @@ static size_t receive(char *bytes, size_t unit, size_t count, void *arg)
 {
     HINTERNET h = arg;
     size_t n = unit * count;
-    char *more = (h->length + n <= 16u << 20) ? realloc(h->answer, h->length + n) : NULL;
+    char *more = (h->length + n <= 256u << 20) ? realloc(h->answer, h->length + n) : NULL;
 
     if (!more)
     {
@@ -130,7 +135,13 @@ static size_t receive(char *bytes, size_t unit, size_t count, void *arg)
     h->answer = more;
     memcpy(more + h->length, bytes, n);
     h->length += n;
-    return n;
+    return h->progress && !h->progress(h->arg, h->length) ? 0 : n;
+}
+
+void WinHttpSetProgress(HINTERNET h, int (*progress)(void *, size_t), void *arg)
+{
+    h->progress = progress;
+    h->arg = arg;
 }
 
 BOOL WinHttpReceiveResponse(HINTERNET h, void *reserved)
@@ -149,7 +160,24 @@ BOOL WinHttpReceiveResponse(HINTERNET h, void *reserved)
     curl.setopt(easy, CURLOPT_URL, url);
     curl.setopt(easy, CURLOPT_USERAGENT, h->agent);
     curl.setopt(easy, CURLOPT_HTTPHEADER, headers);
-    curl.setopt(easy, CURLOPT_TIMEOUT, 30L);
+    curl.setopt(easy, CURLOPT_REDIR_PROTOCOLS, (long)CURLPROTO_HTTPS);
+    /* the AppImage has Ubuntu's libcurl, and other systems keep the certificates in another place */
+    if (access("/etc/ssl/certs/ca-certificates.crt", R_OK) != 0)
+    {
+        static const char *const files[] = {"/etc/ssl/ca-bundle.pem" /* openSUSE */, "/etc/pki/tls/certs/ca-bundle.crt" /* RHEL */};
+
+        for (int i = 0; i < 2; i++)
+        {
+            if (access(files[i], R_OK) == 0)
+            {
+                curl.setopt(easy, CURLOPT_CAINFO, files[i]);
+            }
+        }
+    }
+    /* a large file can take long, but not without data for 30 seconds */
+    curl.setopt(easy, CURLOPT_CONNECTTIMEOUT, 30L);
+    curl.setopt(easy, CURLOPT_LOW_SPEED_LIMIT, 1L);
+    curl.setopt(easy, CURLOPT_LOW_SPEED_TIME, 30L);
     curl.setopt(easy, CURLOPT_NOSIGNAL, 1L);
     curl.setopt(easy, CURLOPT_WRITEFUNCTION, receive);
     curl.setopt(easy, CURLOPT_WRITEDATA, h);
@@ -157,6 +185,10 @@ BOOL WinHttpReceiveResponse(HINTERNET h, void *reserved)
     {
         curl.setopt(easy, CURLOPT_POSTFIELDSIZE, h->size);
         curl.setopt(easy, CURLOPT_POSTFIELDS, h->body ? h->body : "");
+    }
+    else
+    {
+        curl.setopt(easy, CURLOPT_FOLLOWLOCATION, 1L); /* a sign-in goes to no other address */
     }
     result = curl.perform(easy);
     curl.getinfo(easy, CURLINFO_RESPONSE_CODE, &h->status);

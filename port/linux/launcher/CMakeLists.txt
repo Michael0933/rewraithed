@@ -5,6 +5,7 @@ project(rewraithed-launcher LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(PORT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 set(LINUX_DIR "${PORT_DIR}/linux")
+set(RCHEEVOS_DIR "${PORT_DIR}/../third_party/rcheevos/src")
 
 include(FetchContent)
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
@@ -16,10 +17,11 @@ FetchContent_MakeAvailable(SDL2)
 target_compile_options(SDL2-static PRIVATE -w)
 
 file(GLOB sources CONFIGURE_DEPENDS "${PORT_DIR}/launcher/*.c" "${PORT_DIR}/shared/*.c")
-list(FILTER sources EXCLUDE REGEX "/update[.]c$")   # installs Windows releases
-add_library(launcher_qt STATIC ${sources} win32_qt.cpp "${LINUX_DIR}/src/win32.c" "${LINUX_DIR}/src/winhttp.c")
-target_include_directories(launcher_qt PUBLIC "${LINUX_DIR}/win32" "${PORT_DIR}/launcher" "${PORT_DIR}/shared" .)
-target_compile_definitions(launcher_qt PUBLIC UNICODE _UNICODE REWRAITHED_VERSION=L"${REWRAITHED_VERSION}")
+add_library(launcher_qt STATIC ${sources} win32_qt.cpp "${LINUX_DIR}/src/win32.c" "${LINUX_DIR}/src/winhttp.c"
+    "${RCHEEVOS_DIR}/rapi/rc_api_common.c" "${RCHEEVOS_DIR}/rc_util.c" "${RCHEEVOS_DIR}/rc_compat.c")
+target_include_directories(launcher_qt PUBLIC "${LINUX_DIR}/win32" "${PORT_DIR}/launcher" "${PORT_DIR}/shared" "${RCHEEVOS_DIR}" "${RCHEEVOS_DIR}/../include" .)
+target_compile_definitions(launcher_qt PUBLIC UNICODE _UNICODE REWRAITHED_VERSION=L"${REWRAITHED_VERSION}"
+    REWRAITHED_BUILD="${REWRAITHED_BUILD}")
 target_compile_options(launcher_qt PRIVATE
     -Wno-format-truncation  # a path that is cut to its buffer names no file
     "$<$<COMPILE_LANGUAGE:C>:SHELL:-DPORT_NATIVE -include '${LINUX_DIR}/include/port/linux_crt.h'>")
@@ -34,4 +36,11 @@ qt_add_resources(rewraithed-launcher launcher_art PREFIX "/" BASE "${PORT_DIR}/.
 if(BUILD_TESTING)
     add_executable(test_launcher ../../tests/launcher/launcher.cpp)
     target_link_libraries(test_launcher PRIVATE launcher_qt)
+    set_target_properties(test_launcher PROPERTIES AUTOMOC ON)
+    add_executable(test_update ../../tests/native/update.c)
+    target_compile_definitions(test_update PRIVATE PORT_NATIVE)
+    target_link_libraries(test_update PRIVATE launcher_qt)
+    add_library(test_curl MODULE ../../tests/launcher/curl.c)
+    set_target_properties(test_curl PROPERTIES PREFIX "" OUTPUT_NAME libcurl SUFFIX .so.4
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test_curl")
 endif()

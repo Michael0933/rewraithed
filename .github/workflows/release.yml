@@ -1,0 +1,130 @@
+name: Release
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: nightly replaces the pre-release "nightly". stable makes a draft of the version in CMakeLists.txt
+        type: choice
+        options: [nightly, stable]
+
+permissions:
+  contents: read
+
+concurrency: release
+
+env:
+  CHANNEL: ${{ inputs.channel || 'nightly' }}
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      channel: ${{ env.CHANNEL }}
+      version: ${{ steps.plan.outputs.version }}
+      build: ${{ steps.plan.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        shell: bash
+        run: |
+          stop() { echo "::error::$1"; exit 1; }
+          version=$(sed -n 's/^set(REWRAITHED_VERSION "\(.*\)")$/\1/p' CMakeLists.txt)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$CHANNEL" = nightly ]; then
+            [ "$GITHUB_REF" = refs/heads/main ] || stop "A nightly is only from main"
+            if git ls-remote origin refs/tags/nightly | grep -q "^$GITHUB_SHA"; then
+              echo "::notice::The nightly is already at $GITHUB_SHA"
+              exit
+            fi
+            build=$GITHUB_SHA
+          else
+            latest=$(gh release list --json tagName,isLatest --jq '.[] | select(.isLatest).tagName')
+            printf '%s\n' "$latest" "v$version" | sort -CVu || stop "$latest is out. Raise REWRAITHED_VERSION in CMakeLists.txt"
+            build=stable
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.build
+    uses: ./.github/workflows/build.yml
+    with:
+      build: ${{ needs.plan.outputs.build }}
+
+  macos:
+    needs: plan
+    if: needs.plan.outputs.build
+    uses: ./.github/workflows/macos.yml
+    with:
+      build: ${{ needs.plan.outputs.build }}
+
+  publish:
+    needs: [plan, build, macos]
+    # A nightly also goes out when GitHub had no Mac and ended that job. "Re-run failed jobs"
+    # adds the macOS file later.
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (needs.macos.result == 'success' || needs.plan.outputs.channel == 'nightly')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write       # both for the attestation
+      attestations: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: files
+          merge-multiple: true
+      - name: Name the files of a nightly
+        if: env.CHANNEL == 'nightly'
+        shell: bash
+        run: |
+          for file in files/*; do
+            mv "$file" "${file/rewraithedv$VERSION/rewraithed_nightly}"
+          done
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: files/*
+      - name: Draft of the stable release
+        if: env.CHANNEL == 'stable'
+        run: >-
+          gh release create "v$VERSION" files/* --draft --target "$GITHUB_SHA" --title "Rewraithed - $VERSION"
+          --notes "Write the notes, then press Publish. The launchers see the release only after that."
+      - name: Replace the nightly
+        if: env.CHANNEL == 'nightly'
+        shell: bash
+        run: |
+          last=$(git rev-parse -q --verify 'refs/tags/nightly^{commit}' || true)
+          if [ -n "$last" ] && [ "$last" != "$GITHUB_SHA" ] && git merge-base --is-ancestor "$GITHUB_SHA" "$last"; then
+            echo "::notice::A newer nightly is out"
+            exit
+          fi
+          # The launcher shows these notes as plain text
+          stable=$(gh release list --json tagName,isLatest --jq '.[] | select(.isLatest).tagName')
+          {
+            echo "Changes since ${stable:-the start}, newest first:"
+            echo
+            git log --no-merges -50 --format='- %s' "${stable:+$stable..}$GITHUB_SHA"
+            echo
+            echo "A nightly is the newest state of the game. It can have faults that a stable release does not have."
+          } > notes.md
+          # A new release takes its commit from an old tag, so the tag goes too
+          gh release delete nightly --yes || true
+          gh api -X DELETE "repos/$GH_REPO/git/refs/tags/nightly" || true
+          gh release create nightly files/* --prerelease --target "$GITHUB_SHA" \
+            --title "Nightly ${GITHUB_SHA:0:7}" --notes-file notes.md

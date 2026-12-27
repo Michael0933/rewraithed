@@ -24,8 +24,10 @@ include(software.cmake)
 set_target_properties(test_software PROPERTIES EXCLUDE_FROM_ALL FALSE)
 add_test(NAME software COMMAND ${PORT_TEST_RUNNER} $<TARGET_FILE:test_software>)
 
+add_test(NAME update COMMAND "${CMAKE_BINARY_DIR}/launcher/test_update")
 add_test(NAME launcher COMMAND "${CMAKE_BINARY_DIR}/launcher/test_launcher")
-set_tests_properties(launcher PROPERTIES TIMEOUT 30 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SDL_VIDEODRIVER=dummy")
+set_tests_properties(launcher PROPERTIES TIMEOUT 30 ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen;SDL_VIDEODRIVER=dummy;LD_LIBRARY_PATH=${CMAKE_BINARY_DIR}/launcher/test_curl")
 
 # game_regression(<name> <source> "<game modules>" [SOURCES <file>...] [WRAP <function>...] [HASM] [PARTIAL] [RETAIL])
 # Recompile the selected modules of each game with a trap on unhandled zero divisors.
