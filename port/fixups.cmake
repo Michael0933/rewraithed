@@ -1347,6 +1347,12 @@ game_fixup(Game/MONSTER/MONSTER.c
     FIND    "    if (mv->causeOfDeath == MONSTER_CAUSEOFDEATH_WATER && mv->effect != NULL)\n"
     REPLACE "    port_uncut_sound_end(instance);\n\n    if (mv->causeOfDeath == MONSTER_CAUSEOFDEATH_WATER && mv->effect != NULL)\n")
 
+# The Sound Glyph gives the same death to a vampire (port_uncut_sound_glyph).
+# The release only stuns it.
+game_fixup(Game/MONSTER/MONMSG.c
+    FIND    "            MONTABLE_DamageEffectFunc(instance, (intptr_t)&data);\n\n            MON_SwitchState(instance, MONSTER_STATE_STUNNED);\n"
+    REPLACE "            MONTABLE_DamageEffectFunc(instance, (intptr_t)&data);\n\n            extern int port_uncut_sound_glyph(Instance *instance);\n\n            MON_SwitchState(instance, port_uncut_sound_glyph(instance) ? MONSTER_STATE_GENERALDEATH : MONSTER_STATE_STUNNED);\n")
+
 # The body of an enemy that the Water Reaver killed stays dead on dry land
 # (port_uncut_water_kill). When its soul revives it, the steam ends.
 game_fixup(Game/MONSTER/MONSTER.c

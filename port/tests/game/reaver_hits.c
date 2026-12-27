@@ -1,6 +1,6 @@
-/* One hit of each Reaver on each kind of enemy: the blade and the bolt (REAVER.c), and the last blow of the execution. The
- * enemy's answer is the game's (MONMSG.c, MONSTER.c, MONLIB.c). The tables without -uncut come from the original executable of
- * the release. Those with -uncut come from the April 14, 1999 prototype's, with what -uncut changes on purpose. */
+/* One hit of each Reaver on each kind of enemy: the blade and the bolt (REAVER.c), the last blow of the execution,
+ * and the Sound Glyph. The enemy's answer is the game's (MONMSG.c, MONSTER.c, MONLIB.c). The tables without -uncut come from the
+ * original executable of the release. Those with -uncut come from the April 14, 1999 prototype's, with what -uncut changes on purpose. */
 #include "../common/check.h"
 #include "uncut_reaver.h"
 #include "Game/COLLIDE.h"
@@ -28,7 +28,7 @@
 #include <string.h>
 
 enum { NOW = 100000, FORCE_ABILITY = 0x100, HIT_POINTS = 0x5000 };
-enum weapon { BLADE, BOLT, EXECUTION };
+enum weapon { BLADE, BOLT, EXECUTION, GLYPH };
 enum enemy { VAMPIRE, ALUKA, HUMAN, BOSS, ENEMIES };
 enum before { FRESH, STUNNED, PETRIFIED, STATES };
 
@@ -76,6 +76,11 @@ void INSTANCE_Post(Instance *instance, int message, intptr_t data)
     {
         revivals++;
         return;
+    }
+
+    if (message == 0x1000011)
+    {
+        return;                     /* the enemy notices Raziel */
     }
 
     if (message == 0x400000)
@@ -130,6 +135,18 @@ MonsterIR *MONSENSE_SetEnemy(Instance *instance, Instance *enemy)
     CHECK((instance == &victim) && (enemy == &raziel));
 
     return NULL;
+}
+
+static void show_blast(Instance *instance, evFXHitData *data)
+{
+    CHECK((instance == &victim) && (data->type == 0x200));
+}
+
+void *MONTABLE_GetDamageEffectFunc(Instance *instance)
+{
+    CHECK(instance == &victim);
+
+    return (void *)show_blast;
 }
 
 /* the clips, and the end of one */
@@ -223,10 +240,11 @@ static void set_enemy(enum enemy who, enum before before)
 
     enemy = (MonsterIR){ .instance = &raziel };
     object = (Object){ .name = "ronin___" };
-    sub = (MonsterSubAttributes){ .combatAttributes = &combat, .fireVuln = 2, .soundVuln = 1, .sunVuln = (who == HUMAN) ? 0 : 2,
-        .waterVuln = (who == ALUKA) ? 0 : (who == HUMAN) ? 2 : 3 };
+    sub = (MonsterSubAttributes){ .combatAttributes = &combat, .fireVuln = 2, .sunVuln = (who == HUMAN) ? 0 : 2,
+        .soundVuln = (who == VAMPIRE) || (who == ALUKA), .waterVuln = (who == ALUKA) ? 0 : (who == HUMAN) ? 2 : 3 };
     attributes = (MonsterAttributes){ .whatAmI = (who == HUMAN) ? 0x8 : (who == BOSS) ? 0x10002 : 0x2 };
-    mv = (MonsterVars){ .subAttr = &sub, .enemy = &enemy, .soulJuice = 0x1000, .pathSlotID = -1, .hitPoints = HIT_POINTS };
+    mv = (MonsterVars){ .subAttr = &sub, .enemy = &enemy, .soulJuice = 0x1000, .pathSlotID = -1, .hitPoints = HIT_POINTS,
+        .messageData = &posted.hit };                   /* an earlier hit */
     mv.mvFlags = 0x2;                                   /* on the ground */
     victim = (Instance){ .object = &object, .data = &attributes, .extraData = &mv, .currentMainState = MONSTER_STATE_COMBAT };
     gameTrackerX.currentMaterialTime = NOW;
@@ -370,6 +388,10 @@ static char hit(int number, enum weapon weapon, enum enemy who, enum before befo
     {
         deliver((number == 6) ? 0x100000C : 0x1000023, (number == 6) ? 0x20 : 0x1000);
     }
+    else if (weapon == GLYPH)
+    {
+        deliver(0x80003, 0);
+    }
     else
     {
         strike(number, weapon);
@@ -402,7 +424,7 @@ static char hit(int number, enum weapon weapon, enum enemy who, enum before befo
     case MONSTER_STATE_STUNNED:
         CHECK(mv.hitPoints == 0);
         MON_StunnedEntry(&victim);
-        CHECK(clip == MONSTER_ANIM_HIT1);
+        CHECK((weapon == GLYPH) || (clip == MONSTER_ANIM_HIT1));
         return 's';
     case MONSTER_STATE_PETRIFIED:
         MON_PetrifiedEntry(&victim);
@@ -615,10 +637,10 @@ static void check_sounds(int number, int amplify, const char *name, int first, i
 
     scenario = name;
     abilities = amplify ? ABILITY_AMPLIFIED_REAVER : 0;
-    hit(number, BLADE, VAMPIRE, ((number == 3) || (number == 4)) ? STUNNED : FRESH);
+    hit(number, (number == 0) ? GLYPH : BLADE, VAMPIRE, ((number == 3) || (number == 4)) ? STUNNED : FRESH);
     prepare(0);
     mv.mvFlags &= ~0x1;
-    mv.effectTimer = 0x12345;                           /* an old time */
+    mv.effectTimer = (number == 0) ? 0x10014 : 0x12345; /* an old time. The first one looks as a tone that sounds */
     ended = tone_changes = 0;
     tone_volume[0] = tone_volume[1] = 120;
     live(0, 2000);
@@ -780,6 +802,16 @@ static void check_colors(void)
     }
 }
 
+/* A human who is weak to Sound. She has no clip for the death by it */
+static void check_priestess(void)
+{
+    scenario = "the Sound Glyph only stuns the Priestess";
+    set_enemy(HUMAN, FRESH);
+    mv.subAttr->soundVuln = 1;
+    deliver(0x80003, 0);
+    CHECK(victim.currentMainState == MONSTER_STATE_STUNNED);
+}
+
 /* The release has no death of its own for the damage type of Sound */
 static void check_plain_sound(void)
 {
@@ -802,6 +834,7 @@ int main(void)
     check_hits(release, COUNT(release));
     abilities = ABILITY_AMPLIFIED_REAVER;                       /* a save that had it */
     check_hits(release, COUNT(release));
+    check_weapon(0, GLYPH, "ss.|ss.|...|...");
     check_plain_sound();
     check_colors();
 
@@ -809,6 +842,8 @@ int main(void)
     abilities = 0;
     scenario = "with -uncut";
     check_hits(elements, COUNT(elements));
+    check_weapon(0, GLYPH, "NN.|NN.|...|...");
+    check_priestess();
     abilities = FORCE_ABILITY;
     check_weapon(2, BOLT, "hs.|hs.|hs.|hs.");
     abilities = ABILITY_AMPLIFIED_REAVER;
@@ -833,6 +868,7 @@ int main(void)
     check_sounds(6, 0, "the sounds of Fire", 0, 0, 0, 0);
     check_sounds(7, 0, "the sound of Spirit", 0, 1, 0, 0);
     check_sounds(8, 0, "the sounds of Sound", SOUND_GLYPH, 1, SHATTER, 1000);
+    check_sounds(0, 0, "the sounds of a victim of the Sound Glyph", 0, 1, SHATTER, 1000);       /* the glyph has the tones */
     check_tones_end();
     check_water_death();
     check_bell();

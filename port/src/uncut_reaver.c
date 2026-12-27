@@ -14,6 +14,8 @@
  *  - Spirit (7):   kills in agony. The soul flies into the blade (uncut_spirit.c).
  *  - Sound (8):    a vampire holds its ears until it shatters. Nothing to humans.
  *
+ * The Sound Glyph kills as the Sound Reaver does.
+ *
  * With the "Amplified" ability of April's debug menu each hit kills, but not a boss.
  * April lost the ability in a hit that also hurts.
  *
@@ -193,6 +195,21 @@ int port_uncut_sound_death(Instance *instance)
     return 1;
 }
 
+/* The Sound Glyph kills a vampire, as in April (MON_DefaultMessageHandler). The
+ * Priestess is weak to it too, but only stunned: humans have no clip for this death.
+ * The glyph's own tones sound, so its victim has no hit, and thus no tones. */
+int port_uncut_sound_glyph(Instance *instance)
+{
+    if (!port_has_flag("-uncut") || !(((MonsterAttributes *)instance->data)->whatAmI & 0x2))
+    {
+        return 0;
+    }
+
+    ((MonsterVars *)instance->extraData)->messageData = NULL;
+
+    return 1;
+}
+
 /* One tone of the Sound Glyph's blast: its handle, or 0. The low half of a handle is
  * the number of its sound, so an old value in the field is not one. */
 static unsigned long tone(Instance *instance, unsigned long handle, int sfx, int pitch, int volume)
@@ -221,6 +238,11 @@ void port_uncut_sound_dying(Instance *instance)
     int left = (int)(mv->generalTimer - MON_GetTime(instance));
     int volume = (left > 0) ? 120 * left / PORT_SOUND_DEATH_MS : 0;
 
+    if (mv->messageData == NULL)
+    {
+        return;     /* the glyph killed it */
+    }
+
     mv->effect = (void *)tone(instance, (unsigned long)mv->effect, 19, 1000, volume);
     mv->effectTimer = tone(instance, mv->effectTimer, 20, 1030, volume);
 }
@@ -230,7 +252,7 @@ void port_uncut_sound_end(Instance *instance)
 {
     MonsterVars *mv = (MonsterVars *)instance->extraData;
 
-    if ((mv->causeOfDeath == MONSTER_CAUSEOFDEATH_SOUND) && port_has_flag("-uncut"))
+    if ((mv->causeOfDeath == MONSTER_CAUSEOFDEATH_SOUND) && (mv->messageData != NULL) && port_has_flag("-uncut"))
     {
         SndEndLoop((unsigned long)mv->effect);
         SndEndLoop(mv->effectTimer);

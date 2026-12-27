@@ -1,7 +1,7 @@
 /* uncut_sound_way.c: the tomb opens into the tunnel, the tunnel leads to the
- * glyph's shaft, and cathy52 has no window. The rooms are the test's own. Only
- * the places that the builder looks for are the game's. The file is included, for
- * its table of pictures. */
+ * glyph's shaft, the glyph's area has no portals, and cathy52 has no window. The
+ * rooms are the test's own. Only the places that the builder looks for are the
+ * game's. The file is included, for its table of pictures. */
 #include "../../src/uncut_sound_way.c"
 #include "../common/check.h"
 #include "../common/small_room.h"
@@ -70,12 +70,17 @@ static const SmallObject disc_hall_object[] =
     { "sluagh", 1, 4299, { -1073, -3618, -1230 }, 0 }, { "scwindw", 1, 4295, { 27, -681, 565 }, 0 }, { "raziel", 1, 4300, { 255, -3426, -1246 }, 0 }
 };
 
+static const SmallObject shaft_object[] = { { "portal", 2, 43, { 12, 22, 32 }, 0 }, { "portal", 1, 44, { 13, 23, 33 }, 0 }, { "marker", 1, 45, { 14, 24, 34 }, 0 } };
+static const SmallObject glyph_object[] = { { "soul", 1, 51, { 16, 26, 36 }, 0 }, { "portal", 1, 52, { 17, 27, 37 }, 0 } };
+static const Piece4 glyph_piece[] = { FLOOR(0, 0, 0) };
+
 static const SmallRoom plan[FILES] =
 {
     [TOMPIL3] = { "tompil3", 0, tomb_piece, COUNT(tomb_piece), NULL, 0, 0, 0 },
     [SOUNDG1] = { "soundg1", 0, tunnel1_piece, COUNT(tunnel1_piece), start_object, 1, 0, 0 },
     [SOUNDG2] = { "soundg2", 0, tunnel2_piece, COUNT(tunnel2_piece), start_object, 1, 0, 0 },
-    [SOUNDG3] = { "soundg3", 0, shaft_piece, COUNT(shaft_piece), NULL, 0, 0, 0 },
+    [SOUNDG3] = { "soundg3", 0, shaft_piece, COUNT(shaft_piece), shaft_object, COUNT(shaft_object), 0, 0 },
+    [SOUNDG4] = { "soundg4", 0, glyph_piece, COUNT(glyph_piece), glyph_object, COUNT(glyph_object), 0, 0 },
     [CATHY52] = { "cathy52", 0, april_hall_piece, COUNT(april_hall_piece), april_hall_object, 1, 0, 0 },
     [APRIL_TOMB] = { "tompil3", 0, april_piece, COUNT(april_piece), NULL, 0, 0, 0 },
     [DISC_CATHY52] = { "cathy52", 0, disc_hall_piece, COUNT(disc_hall_piece), disc_hall_object, COUNT(disc_hall_object), 2, 0 }
@@ -251,6 +256,24 @@ static void test_mouth(void)
     }
 }
 
+static void test_portals(void)
+{
+    static const struct { int file, place, num, id; } marker[] = { { SOUNDG3, 0, 3, 6683 }, { SOUNDG3, 1, 2, 6682 }, { SOUNDG4, 1, 2, 6684 } };
+    int i;
+
+    scenario = "a marker with a number of its own is in the place of each portal";
+
+    for (i = 0; i < COUNT(marker); i++)
+    {
+        Drm *d = &level[marker[i].file];
+        long it = find_intro(d, "marker", marker[i].num);
+
+        CHECK((it == ptr(d, T(d) + 0x0C) + marker[i].place * INTRO_SIZE) && (g32(d, it + 0x14) == marker[i].id));
+    }
+
+    CHECK(sound_way_route.file[SOUNDG4].parts == NEW_LEVEL);
+}
+
 static void test_hall(void)
 {
     static const short low[3] = { -4800, 19000, 9500 }, high[3] = { 0, 22000, 9593 }, ledge[3] = { 0, 22000, 9594 };
@@ -315,6 +338,7 @@ static void no_rock_there(void) { memset(entry_at(&level[SOUNDG3], 1), 0, ENTRY_
 static void no_slant(void) { move_corner(SOUNDG2, 3, 20397); p16(&level[SOUNDG2], ptr(&level[SOUNDG2], T(&level[SOUNDG2]) + T_VERTICES) + (3 * 4 + 3) * VERTEX_SIZE, 20397); }
 static void other_opening(void) { move_corner(SOUNDG3, 1, -9850); }
 static void no_shaft(void) { other_number(SOUNDG3, SHAFT_DOORWAY); }
+static void no_portal(void) { rename_object(SOUNDG4, "portal", 1); }
 static void no_start(void) { cut_pointer(&level[SOUNDG2], T(&level[SOUNDG2]) + 0x0C); }
 static void other_pool(void) { move_corner(CATHY52, POOL + 2, -9000); }
 static void still_pool(void) { cut_pointer(&level[CATHY52], T(&level[CATHY52]) + T_ANIMATED); }
@@ -335,7 +359,7 @@ static void test_refusals(void)
         { "a room whose list of pictures ends at an odd place", odd_end, "frame of tompil3" }, { "a shaft with another doorway", no_shaft, "soundg3" },
         { "a shaft without the picture of its rock", no_rock_there, "opening of soundg3" },
         { "a tunnel without its slanted corners", no_slant, "opening of soundg3" }, { "a shaft with another opening", other_opening, "opening of soundg3" },
-        { "a tunnel without a start", no_start, "no start" }, { "a hall with a smaller pool", other_pool, "cathy52" },
+        { "a hall of the glyph without its portal", no_portal, "portals" }, { "a tunnel without a start", no_start, "no start" }, { "a hall with a smaller pool", other_pool, "cathy52" },
         { "a hall whose pool does not move", still_pool, "cathy52" }, { "a disc's hall without an enemy", no_enemy, "cathy52" },
         { "a disc's hall without a start", other_start, "cathy52" }, { "a disc's hall without light", no_light, "cathy52" }
     };
@@ -358,6 +382,7 @@ int main(void)
     test_tomb();
     test_tunnel();
     test_mouth();
+    test_portals();
     test_hall();
     test_pictures();
     test_refusals();

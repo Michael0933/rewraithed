@@ -29,6 +29,7 @@ int port_uncut_bolt_shatters(Instance *instance, evMonsterHitData *data);
 
 /* a death by Sound, from the hit to the shatter */
 #define PORT_SOUND_DEATH_MS 1000
+int port_uncut_sound_glyph(Instance *instance);
 int port_uncut_sound_death(Instance *instance);
 void port_uncut_sound_dying(Instance *instance);
 int port_uncut_sound_shatters(Instance *instance);

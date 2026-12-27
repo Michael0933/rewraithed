@@ -9,6 +9,9 @@
  *    room has the same frame round its other doorway.
  *  - The tunnel, soundg1 and soundg2, is April's. The shaft's opening is square, and
  *    the tunnel has slanted corners. Two faces close what is between them.
+ *  - soundg3 and soundg4 have no portals, as in the prototypes up to April. Only a
+ *    spirit gets through soundg3's gate, and only a body climbs the wall behind it.
+ *    So the glyph needs Shift at Will, from the second Kain fight (uncut_kain2.c).
  *  - cathy52 is April's room, which has no window. It has the disc's light and
  *    contents.
  *
@@ -17,7 +20,7 @@
 #include "uncut_routes.h"
 #include "uncut_script.h"
 
-enum { TOMPIL3, SOUNDG1, SOUNDG2, SOUNDG3, CATHY52, CATHY51, CATHY53, TOMPIL2, TOMPIL4, APRIL_TOMB, DISC_CATHY52, FILES };
+enum { TOMPIL3, SOUNDG1, SOUNDG2, SOUNDG3, CATHY52, CATHY51, CATHY53, TOMPIL2, TOMPIL4, SOUNDG4, APRIL_TOMB, DISC_CATHY52, FILES };
 
 #define TOMB_DOORWAY    30      /* as in April */
 #define ROCK_FACES      8
@@ -26,6 +29,7 @@ enum { TOMPIL3, SOUNDG1, SOUNDG2, SOUNDG3, CATHY52, CATHY51, CATHY53, TOMPIL2, T
 /* Nobody can kill these, so they need no place in the save's list of the dead */
 #define TUNNEL_ID       6656    /* UniqueIDs of the start markers of soundg1 and soundg2 */
 #define MARKER_ID       6658    /* cathy52: the marker in the window's place */
+#define PORTAL_ID       6682    /* the markers in the places of the three portals */
 
 /* --- the tomb --- */
 
@@ -110,6 +114,26 @@ static int close_mouth(Drm *d, Drm *tunnel)
     }
 
     return add_quads(d, corner, COUNT(corner), quad, COUNT(quad));
+}
+
+/* --- the portals --- */
+
+/* A marker, which nothing shows, gets the portal's place in the room's list, so
+ * the objects behind it keep theirs. 1, or 0 for no such portal. */
+static int close_portal(Drm *d, int num, long id)
+{
+    long it = find_intro(d, "portal", num);
+    short place[3];
+
+    if (it == 0)
+    {
+        return 0;
+    }
+
+    memcpy(place, d->body + it + 0x20, sizeof(place));
+    put_intro(d, it, "marker", num + 1, id, place);     /* soundg3 has a marker 1 */
+
+    return 1;
 }
 
 /* --- cathy52 --- */
@@ -208,6 +232,11 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
         return "the opening of soundg3 is not as expected";
     }
 
+    if (!close_portal(&level[SOUNDG3], 1, PORTAL_ID) || !close_portal(&level[SOUNDG3], 2, PORTAL_ID + 1) || !close_portal(&level[SOUNDG4], 1, PORTAL_ID + 2))
+    {
+        return "the portals of soundg3 and soundg4 are not as expected";
+    }
+
     for (i = SOUNDG1; i <= SOUNDG2; i++)
     {
         name_objects(&level[i], NULL, 0);
@@ -238,6 +267,7 @@ const Route sound_way_route =
         { "cathy53", NULL, NULL, NEW_BLOCK },
         { "tompil2", NULL, NULL, NEW_BLOCK },
         { "tompil4", NULL, NULL, NEW_BLOCK },
+        { "soundg4", NULL, NULL, NEW_LEVEL },
         { "tompil3", NULL, APRIL, READ_LEVEL | READ_BLOCK },
         { "cathy52", NULL, NULL, READ_LEVEL | READ_BLOCK }
     },
