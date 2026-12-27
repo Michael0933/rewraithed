@@ -150,7 +150,7 @@ if(TARGET rewraithed-jly14)
         "uncut_morlock_water;${room_modules};EVENT;LOAD3D;PIPE3D;RESOLVE;SAVEINFO;SPLINE" RETAIL PARTIAL)
     # undercity.c includes uncut_undercity_rooms.c
     game_regression(undercity builders/undercity.c
-        "uncut_undercity;uncut_routes;${room_modules};proto_convert;CAMERA;COLLIDE;EVENT;INSTANCE;LOAD3D;MATH3D;RESOLVE;SAVEINFO;SIGNAL;SPLINE" RETAIL HASM PARTIAL)
+        "uncut_undercity;uncut_undercity_water;uncut_routes;${room_modules};proto_convert;CAMERA;COLLIDE;EVENT;INSTANCE;LOAD3D;MATH3D;RESOLVE;SAVEINFO;SIGNAL;SPLINE" RETAIL HASM PARTIAL WRAP lost_levels_sixteen_colours)
     set_tests_properties(undercity_retail PROPERTIES TIMEOUT 30)       # 5 s on a free machine
     game_regression(ids builders/ids.c "uncut_ids;uncut_script;uncut_image" RETAIL)
     game_regression(lost_music builders/lost_music.c "uncut_lost_music;uncut_image;LOAD3D;RESOLVE;SOUND;music_change" RETAIL PARTIAL
@@ -168,7 +168,7 @@ if(TARGET rewraithed-jly14)
 
     # all builders with the player's own files (REWRAITHED_TEST_FILES), or skipped
     game_regression(disc disc/disc.c
-        "uncut_boss_music;uncut_force_altar;uncut_forges;uncut_huba16;uncut_ids;uncut_kain2;uncut_lair_light;uncut_lair_retreat;uncut_lost_music;uncut_monster_clip;uncut_morlock_caves;uncut_morlock_water;uncut_oracle_route;uncut_pillars_story;uncut_pillars_way;uncut_ramp_clips;uncut_reaver_icons;uncut_routes;uncut_smokestack;uncut_sound_bell;uncut_sound_forge;uncut_sound_way;uncut_spirit_cast;uncut_spirit_forge;uncut_stone_forge;uncut_sunlight_way;uncut_turel_scene;uncut_turel_water;uncut_undercity;uncut_undercity_rooms;${room_modules};proto_convert;proto_disc;LOAD3D;RESOLVE;STREAM;warpgate_hooks" RETAIL PARTIAL
+        "uncut_boss_music;uncut_force_altar;uncut_forges;uncut_huba16;uncut_ids;uncut_kain2;uncut_lair_light;uncut_lair_retreat;uncut_lost_music;uncut_monster_clip;uncut_morlock_caves;uncut_morlock_water;uncut_oracle_route;uncut_pillars_story;uncut_pillars_way;uncut_ramp_clips;uncut_reaver_icons;uncut_routes;uncut_smokestack;uncut_sound_bell;uncut_sound_forge;uncut_sound_way;uncut_spirit_cast;uncut_spirit_forge;uncut_stone_forge;uncut_sunlight_way;uncut_turel_scene;uncut_turel_water;uncut_undercity;uncut_undercity_rooms;uncut_undercity_water;${room_modules};proto_convert;proto_disc;LOAD3D;RESOLVE;STREAM;warpgate_hooks" RETAIL PARTIAL
         WRAP lost_levels_folder)
     set_tests_properties(disc_retail PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
 

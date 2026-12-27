@@ -26,12 +26,15 @@
  *    down to undrct12 and its lever.
  *  - Two doorways lead from undrct1 to undrct4. The upper one goes to the hole in the
  *    wall, so both put that room at the same place.
+ *  - The hatch in undrct12's floor leads to undrct11. The arch beside it gets a doorway too.
+ *  - undrct8, undrct10 and undrct21 have shorter fog. It hides the far doorway, behind which nothing shows.
  *  - The last two rooms, undrct24 and undrct25, have no light of their own. It goes
  *    from undrct17's to that of city9: this port's choice, as in the pipe.
  *  - The towers of undrct1 and the walls of undrct10 and undrct11 bend in the
  *    spectral realm, as in February. The floors stay, because February's trap Raziel.
  *  - The walkways of undrct1 and undrct22 have February's railing.
- *  - The Undercity's own rooms get their repairs in uncut_undercity_rooms.c.
+ *  - The Undercity's own rooms get their repairs in uncut_undercity_rooms.c, and their
+ *    water in uncut_undercity_water.c.
  *
  * Called from uncut_routes.c.
  */
@@ -44,6 +47,7 @@
 #define FIRST_ID        6540    /* UniqueIDs (lost_levels.c, NEW_UNIQUE_ID): 6540 to 6588 */
 #define ARCH            23      /* undrct25's doorway 22 leads to it */
 #define PIPE_DOORWAY    90      /* undrct1's, in the pipe. city16's doorway 2 leads to it */
+#define ARCH_DOORWAY    3       /* undrct12's and undrct11's, in the arch beside the hatch */
 #define PIPE_EVENT      90      /* no room has an event with this number */
 #define L_OBJECTS       0x8C    /* Level.objectNameList */
 
@@ -510,6 +514,37 @@ static int light_last_rooms(Drm *level)
         light_way(&level[UNDRCT24], end) && light_way(&level[UNDRCT25], end);
 }
 
+/* --- the arch in undrct12 --- */
+
+/* The only doorway from undrct12 to undrct11 lies flat in the hatch in the floor. The tunnel's roof is one
+ * tile higher than the hatch, behind an arch at its side with the lowest x. Raziel can jump through that arch
+ * over the hatch. Without a doorway in it, he is still in undrct12 for the game, and it draws no floor and no water. */
+static int add_hatch_arch(Drm *over, Drm *under)
+{
+    long hatch = signal_face(over, 1);
+    int at[3], low[2] = { 0x7FFF, 0x7FFF }, high = -0x8000, i;
+    short corner[4][3];
+
+    for (i = 0; (i < 6) && (hatch != 0); i++)
+    {
+        face_corner(over, hatch + (i / 3) * FACE_SIZE, i % 3, at);
+        low[0] = (at[0] < low[0]) ? at[0] : low[0];
+        low[1] = (at[1] < low[1]) ? at[1] : low[1];
+        high = (at[1] > high) ? at[1] : high;
+    }
+
+    for (i = 0; (i < 4) && (hatch != 0); i++)
+    {
+        corner[i][0] = (short)low[0];
+        corner[i][1] = (short)(((i == 1) || (i == 2)) ? high : low[1]);
+        corner[i][2] = (short)(at[2] + ((i > 1) ? TILE : 0));
+    }
+
+    return (hatch != 0) && add_trigger(over, corner, ARCH_DOORWAY) && add_trigger(under, corner, ARCH_DOORWAY) &&
+           link_doorway(over, ARCH_DOORWAY, "undrct11", ARCH_DOORWAY) && link_doorway(under, ARCH_DOORWAY, "undrct12", ARCH_DOORWAY) &&
+           turn_doorway(under, ARCH_DOORWAY);
+}
+
 /* --- February's bends and railing --- */
 
 static const int earlier[3] = { 0, -10, -6 }, same[3] = { 0, 0, 0 };       /* from February's undrct1 to this one */
@@ -541,6 +576,21 @@ static int bend_rooms(Drm *level)
         take_bends(&level[UNDRCT11], &level[FEB_UNDRCT11], same, 0, 0, tunnel, COUNT(tunnel));
 }
 
+/* --- the fog --- */
+
+/* The game does not draw a room two doorways away. In these rooms a doorway to one room shows a doorway to
+ * another one, with only the background's colour behind it. The fog ends before the nearest such pair. */
+static void hide_far_doorways(Drm *level)
+{
+    static const struct { int room, end; } fog[] = { { UNDRCT8, 7000 }, { UNDRCT10, 5700 }, { UNDRCT21, 7000 } };
+    int i;
+
+    for (i = 0; i < COUNT(fog); i++)
+    {
+        set_fog(&level[fog[i].room], fog[i].end - 2000, fog[i].end);
+    }
+}
+
 /* NULL, or what is not as expected */
 static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
 {
@@ -566,9 +616,9 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
         return "the textures are not as expected";
     }
 
-    if (!undercity_scripts(level))
+    if (!undercity_scripts(level) || !undercity_water(level))
     {
-        return "the switches or the water's events are not as expected";
+        return "the switches or the water are not as expected";
     }
 
     if (!fit_doorway(&level[CITY10], 1, 1, &level[CITY9], 2, here) || !fit_doorway(&level[CITY10], 2, 2, &level[CITY9], 3, here) ||
@@ -614,6 +664,11 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
         return "undrct1's upper doorway to undrct4 is not as expected";
     }
 
+    if (!add_hatch_arch(&level[UNDRCT12], &level[UNDRCT11]))
+    {
+        return "undrct12's hatch to undrct11 is not as expected";
+    }
+
     /* February's rooms have other unit IDs */
     if (!link_doorway(&level[CITY11], 2, "city12", 1) || !link_doorway(&level[CITY12], 1, "city11", 2) ||
         !link_doorway(&level[CITY12], 98, "city16", 97) || !link_doorway(&level[CITY16], 97, "city12", 98) ||
@@ -639,6 +694,7 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
     /* The stretch behind the mouth is in undrct1. With another fog in city16, a
      * line shows where the stretch ends. city12 has the cistern's fog already. */
     take_fog(&level[CITY16], &level[UNDRCT1]);
+    hide_far_doorways(level);
 
     /* after the pipe's light, which the copies take over */
     if (!copy_part(&level[CITY11], 2, &level[CITY12], 1, pipe_corner, to_cistern) ||
@@ -659,7 +715,7 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
 
     if (!undercity_walls(level))
     {
-        return "undrct1's walkway, undrct12's bars or the stairs are not as expected";
+        return "the main chamber's walls, undrct12's bars or the stairs are not as expected";
     }
 
     if (!set_camera(&level[UNDRCT24], find_event(&level[UNDRCT24], 1), 10, release, COUNT(release)) ||

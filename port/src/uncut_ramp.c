@@ -4,10 +4,12 @@
  *
  * The prototypes up to May 1999 have it (PHYSOBS_CheckForValidMove and
  * ExecuteSlopeSlideToStop). The retail game refuses each of these moves. A ramp
- * has a slope of 1:2. The stairs of undrct12, with steps of 80 by 160, count as one.
- * The block moves one tile (640) for each shove, and a clip tilts it. To walk with the
- * block, to pull it or to flip it on a ramp stays refused.
+ * has a slope of 1:2. The block moves one tile (640) for each shove, and a clip tilts it. To
+ * walk with the block, to pull it or to flip it on a ramp stays refused.
  * Without the clips (uncut_ramp_clips.c) the ramps stay refused too.
+ *
+ * A block that is not over its first floor does not go up stairs. No block goes up a ramp to a
+ * wall, where Raziel cannot get behind it.
  *
  * Raziel also cannot shove or drag a block under a gate that comes down. The game asks only
  * for 160 over the floor, and the block is 640 high.
@@ -49,9 +51,9 @@ void PHYSOBS_SetNewAnim(Instance *instance, PhysObData *Data, unsigned long mode
 
 #define TILE            640
 #define FLAT            4096    /* the z of a floor's normal */
-#define RAMP            3663
+#define STEEPEST        3620    /* undrct12's ramps have 3640 to 3686. A slope of 1:2 has 3663 */
 #define STEP            80      /* a step's height, and half its depth */
-#define SLOP            16      /* undrct12's steps are up to 5 units off. */
+#define SLOP            16      /* undrct12's steps are up to 5 units off */
 #define TILT            301     /* the angle of a ramp, as in ResetOrientation */
 #define TILT_OFFSET     110     /* A tilted block is so far down the ramp from the middle of a tile, */
 #define TILT_HEIGHT     (-19)   /* and so high over the ramp in the middle. */
@@ -88,13 +90,6 @@ static int line_hits(Instance *block, int what, SVECTOR *from, SVECTOR *to, SVEC
     return hit.type;
 }
 
-static int in_room(const Instance *block, const char *name)
-{
-    const Level *level = STREAM_GetLevelWithID(block->currentStreamUnitID);
-
-    return (level != NULL) && (level->worldName != NULL) && (_strnicmp(level->worldName, name, strlen(name)) == 0);
-}
-
 /* from this place to the middle of the tile, on one axis. The grid is whole tiles from the block's intro. */
 static int to_middle(int place, int intro)
 {
@@ -121,7 +116,7 @@ static int floor_kind(Instance *block, const PhysObData *Data, int ahead, int *h
 
         to.vz -= 2 * TILE;
 
-        if ((line_hits(block, TERRAIN, &from, &to, &normal) != 3) || (normal.vz < RAMP - SLOP))
+        if ((line_hits(block, TERRAIN, &from, &to, &normal) != 3) || (normal.vz < STEEPEST))
         {
             return NO_FLOOR;
         }
@@ -134,25 +129,28 @@ static int floor_kind(Instance *block, const PhysObData *Data, int ahead, int *h
     lean = z[2] - z[3];
     *height = (z[0] + z[1] + ((steps && (abs(rise) > SLOP)) ? STEP : 0)) / 2;
 
-    /* undrct3 has such stairs too, and the block would not come back from their top */
-    if (steps && !in_room(block, "undrct12"))
-    {
-        return LEVEL_FLOOR;
-    }
-
     if ((abs(rise) > STEP + SLOP) || (abs(lean) > STEP + SLOP))
     {
         return NO_FLOOR;
     }
 
+    /* The game would put a block on the first steps. A block over its first floor is from an old save, where stairs
+     * were a ramp. It must be able to come back. */
+    if (steps && (rise > SLOP) && !(Data->Mode & (MODE_TILTED | MODE_RAMP)) && (block->position.z < block->intro->position.z + TILE / 2))
+    {
+        return ACROSS;
+    }
+
     return (rise > SLOP) ? RISING : (rise < -SLOP) ? FALLING : (abs(lean) > SLOP) ? ACROSS : LEVEL_FLOOR;
 }
 
-/* a line from the block's middle to that of the next place, and on to its far side */
-static int is_free(Instance *block, const PhysObData *Data, int height)
+/* a line from the block's middle to that of the next place, and on to its far side. Up a ramp it goes one half of
+ * a tile further: Raziel must get behind the block to shove it down again. */
+static int is_free(Instance *block, const PhysObData *Data, int height, int up)
 {
+    int halves = up ? 4 : 3;
     SVECTOR from = { .vx = block->position.x, .vy = block->position.y, .vz = block->position.z + TILE / 2 }, normal;
-    SVECTOR to = { .vx = from.vx + Data->xForce * TILE * 3 / 2, .vy = from.vy + Data->yForce * TILE * 3 / 2, .vz = from.vz + (height - block->position.z) * 3 / 2 };
+    SVECTOR to = { .vx = from.vx + Data->xForce * TILE * halves / 2, .vy = from.vy + Data->yForce * TILE * halves / 2, .vz = from.vz + (height - block->position.z) * halves / 2 };
 
     return line_hits(block, ANYTHING, &from, &to, &normal) == 0;
 }
@@ -171,13 +169,15 @@ static int ramp_clip(Instance *block, const PhysObData *Data)
     int from = (Data->Mode & MODE_TILTED) ? floor_kind(block, Data, 0, &height) : LEVEL_FLOOR;
     int clip = clips[from][floor_kind(block, Data, TILE, &height)];
 
-    return ((clip < ONTO_RAMP) || is_free(block, Data, height)) ? clip : STAYS;
+    return ((clip < ONTO_RAMP) || is_free(block, Data, height, clip <= UP_RAMP)) ? clip : STAYS;
 }
 
 /* a block of the Undercity. No room of the retail game has such a name. */
 static int in_undercity(const Instance *block)
 {
-    return port_has_flag("-uncut") && in_room(block, "undrct");
+    const Level *level = STREAM_GetLevelWithID(block->currentStreamUnitID);
+
+    return port_has_flag("-uncut") && (level != NULL) && (level->worldName != NULL) && (_strnicmp(level->worldName, "undrct", 6) == 0);
 }
 
 /* the block has April's clips */
@@ -226,7 +226,7 @@ int port_uncut_ramp_move(Instance *block)
 
 int port_uncut_ramp_reach(Instance *block)
 {
-    /* behind a block on undrct12's ramp he stands on the edge of a stair (80) */
+    /* behind a block on stairs he stands on the edge of one (80) */
     return (((PhysObData *)block->extraData)->Mode & MODE_TILTED) ? 256 + 80 : 256;
 }
 

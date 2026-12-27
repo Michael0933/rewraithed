@@ -1,6 +1,6 @@
 /* -uncut: a block that is shoved over a ramp (port/src/uncut_ramp.c), through the
- * game's push, physics and collision code. The ramp of three tiles is stairs, as in
- * undrct12. A clip is one step here. */
+ * game's push, physics and collision code. The ramp has three tiles, and in some rooms
+ * it is stairs. A clip is one step here. */
 #include "Game/COLLIDE.h"
 #include "Game/G2/ANMCTRLR.h"
 #include "Game/G2/ANMG2ILF.h"
@@ -44,7 +44,8 @@ static Intro intro;
 static int uncut = 1;
 static int along_y;             /* the room and all places in it have a quarter turn: the ramp goes up to +y */
 static int opening;             /* the height of the gate over the floor at the top */
-static int smooth;              /* the ramp has no steps, as the one beside undrct12's stairs */
+static enum { STAIRS, SMOOTH, UNEVEN } shape;       /* UNEVEN: its first tile is a little steeper, as the ramps of undrct12 */
+static int near_x = HEAD + 400; /* where the wall of `near_wall` stands */
 
 /* How far each clip goes along and up, and its turn. The numbers are the test's own: a tile
  * for each shove, but for a few units. */
@@ -142,12 +143,15 @@ static void build_room(void)
     face_count = leaf_start = 0;
     intro.position = turned(3 * 640, -640, -50);        /* the block's first place, three tiles from here */
 
-    if (smooth)
+    if (shape != STAIRS)
     {
-        floor_piece(FOOT, HEAD, -320, 320, 0, TOP);
+        int first = (shape == UNEVEN) ? 330 : 320;      /* a normal of 3640 */
+
+        floor_piece(FOOT, FOOT + 640, -320, 320, 0, first);
+        floor_piece(FOOT + 640, HEAD, -320, 320, first, TOP);
     }
 
-    for (i = 0; !smooth && (i < RAMP_TILES * 640 / STEP); i++)
+    for (i = 0; (shape == STAIRS) && (i < RAMP_TILES * 640 / STEP); i++)
     {
         floor_piece(FOOT - 2 + i * STEP, FOOT - 2 + (i + 1) * STEP, -320, 320, i * STEP / 2, i * STEP / 2);
         wall_piece(FOOT - 2 + i * STEP, 320, i * STEP / 2 - 80, i * STEP / 2);
@@ -159,7 +163,7 @@ static void build_room(void)
     floor_piece(HEAD, WALL, -SIDE, SIDE, TOP, TOP);
     wall_piece(WALL, SIDE, TOP, TOP + 1000);
     leaf(&leaves[1]);
-    wall_piece(HEAD + 400, SIDE, TOP, TOP + 1000);
+    wall_piece(near_x, SIDE, 0, TOP + 1000);
     leaf(near_wall);
     near_wall->numFaces = 0;
     wall_piece(GATE, SIDE, TOP + opening, TOP + opening + 640);
@@ -239,12 +243,12 @@ static int push(int x, int y, int path)
     return moves ? data.PathNumber : 0;
 }
 
-/* the block's place, but for a unit of its height */
+/* the block's place, but for a unit of its height. An uneven ramp is up to 5 higher in the middle. */
 static int is_at(int x, int y, int z)
 {
     Position at = turned(x, y, z);
 
-    return (block.position.x == at.x) && (block.position.y == at.y) && (abs(block.position.z - z) <= 1);
+    return (block.position.x == at.x) && (block.position.y == at.y) && (abs(block.position.z - z) <= ((shape == UNEVEN) ? 5 : 1));
 }
 
 /* the frames of the block's clip, or more, until it lies on its floor */
@@ -280,7 +284,20 @@ static void check_trip(void)
     scenario = "up the ramp, over its top and down again";
     put_block(0, 0, 0, READY);
 
-    for (i = 0; i < COUNT(trip); i++)
+    if (shape == STAIRS)
+    {
+        scenario = "not up the stairs, but down from their top";
+        CHECK(push(1, 0, SHOVE) == 0);
+        CHECK(port_uncut_ramp_move(&block) == 0);       /* the game may not decide: in undrct12 it says yes */
+        intro.position.z = -TOP - 50;
+        CHECK((push(1, 0, SHOVE) == 8));                /* a save has it higher than its first floor */
+        run_clip(0);
+        CHECK(is_at(trip[0].x, 0, trip[0].z) && (push(1, 0, SHOVE) == 9));
+        intro.position.z = -50;
+        put_block(3200, 0, TOP, READY);
+    }
+
+    for (i = (shape == STAIRS) ? 5 : 0; i < COUNT(trip); i++)
     {
         CHECK(push(trip[i].way, 0, SHOVE) == trip[i].clip);
         run_clip(0);
@@ -328,7 +345,7 @@ static void check_save_in_clip(void)
 
             CHECK(is_at(row[i].stopsX, 0, row[i].stopsZ) && has_lean(row[i].tilted ? -301 : 0));
             CHECK(((data.Mode & TILTED) != 0) == row[i].tilted);
-            CHECK(push(dir, 0, SHOVE) == ((dir > 0) ? row[i].up : row[i].down));
+            CHECK(push(dir, 0, SHOVE) == ((dir < 0) ? row[i].down : ((shape == STAIRS) && !row[i].tilted && (row[i].up == 8)) ? 0 : row[i].up));
         }
     }
 }
@@ -362,6 +379,31 @@ static void check_refusals(void)
     }
 
     near_wall->numFaces = 0;
+    scenario = "a ramp that ends at a wall: he could not get behind the block on its last tile";
+    near_x = FOOT + 1280;
+    build_room();
+    near_wall->numFaces = 2;
+    put_block(0, 0, 0, READY);
+    CHECK(push(1, 0, SHOVE) == 8);
+    run_clip(0);
+    CHECK((push(1, 0, SHOVE) == 0) && (push(-1, 0, SHOVE) == 13));
+
+    scenario = "a ramp of one tile that ends at a wall";
+    near_x = FOOT + 640;
+    build_room();
+    near_wall->numFaces = 2;
+    put_block(0, 0, 0, READY);
+    CHECK(push(1, 0, SHOVE) == 0);
+    near_x = HEAD + 640 + 100;
+    build_room();
+    near_wall->numFaces = 2;
+
+    scenario = "a wall behind the block's place at the top";
+    put_block(1804, 0, 778, READY | TILTED);
+    CHECK(push(1, 0, SHOVE) == 10);
+    near_x = HEAD + 400;
+    build_room();
+
     scenario = "a block on the block";
     put_block(0, 0, 0, READY);
     rider.object = &object;
@@ -382,16 +424,6 @@ static void check_refusals(void)
     put_block(1170, 0, 462, READY | TILTED | 0x1000);
     PhysicalObjectPost(&block, 0x800004, 0);
     CHECK((data.Mode == (READY | TILTED | 0x1000)) && (push(1, 0, SHOVE) == 9));
-
-    scenario = "the stairs of undrct3";
-    level.worldName = "undrct3";
-    put_block(0, 0, 0, READY);
-    CHECK(push(1, 0, SHOVE) == 0);
-    put_block(2560, 0, TOP, READY);
-    data.xForce = -1;
-    data.PathNumber = SHOVE;
-    CHECK(port_uncut_ramp_move(&block) == 7);
-    level.worldName = "undrct12";
 
     scenario = "a block that falls";
     put_block(0, 0, 0, 0x4);
@@ -544,16 +576,20 @@ int main(void)
         clip[i].keyCount = 9;
     }
 
-    for (i = 3; i >= 0; i--)
+    for (i = 0; i < 6; i++)
     {
-        smooth = i >> 1;
+        shape = i / 2;
         along_y = i & 1;
         build_room();
         check_trip();
         check_save_in_clip();
     }
 
+    along_y = 0;
+    build_room();
     check_refusals();
+    shape = STAIRS;
+    build_room();
     check_flips();
     check_gate();
     check_other_blocks();

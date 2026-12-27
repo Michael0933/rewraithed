@@ -101,13 +101,18 @@ enum
  * undrct1's stones (uncut_undercity_rooms.c). 1, or 0. */
 int undercity_textures(Drm *level, LinkRoom *room);
 
-/* undrct17's two switches open its upper doors. The three gates fill the main
- * chamber 640 higher. Its water falls when undrct5's gate shuts. A gate that shuts on
- * its block opens again (uncut_undercity_rooms.c). 1, or 0. */
+/* undrct17's two switches open its upper doors. A gate that shuts on its block opens again
+ * (uncut_undercity_rooms.c). 1, or 0. */
 int undercity_scripts(Drm *level);
 
+/* The three gates fill the main chamber 640 higher, and undrct4 is full with the third
+ * water. The water falls when undrct5's gate shuts. The surface has no double tiles, no hole
+ * at the middle tower, and one light in both halves (uncut_undercity_water.c). 1, or 0. */
+int undercity_water(Drm *level);
+
 /* undrct1's walkway gets an edge that Raziel can hold, undrct12 its bars, and the
- * ramps over stairs go (uncut_undercity_rooms.c). 1, or 0. */
+ * ramps over stairs go. The main chamber's walls and the doorway between its two halves
+ * go up into the fog (uncut_undercity_rooms.c). 1, or 0. */
 int undercity_walls(Drm *level);
 
 /* The prototypes' rooms get their doorways and contents, and city20 its wall

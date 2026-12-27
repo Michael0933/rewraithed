@@ -48,6 +48,10 @@ void turn_face(Drm *d, long face);
  * doorway `there` of the room `from`, which is at `shift` from it. 1, or 0. */
 int fit_doorway(Drm *d, int num, int to, Drm *from, int there, const short shift[3]);
 
+/* The upper edge of doorway `num`, of its trigger and its portal, goes to the height `top`. The walls
+ * beside it stay. 1, or 0 for no such doorway. */
+int raise_doorway(Drm *d, int num, int top);
+
 /* The corners of the walls in the box go to the nearest ones of the room `from`, at most
  * `reach` away. That room is at `shift` from this one. 1, or 0 for no such corner. */
 int fit_corners(Drm *d, const short low[3], const short high[3], Drm *from, const short shift[3], int reach);
@@ -197,6 +201,11 @@ typedef struct
 #define QUAD_CORNERS    40
 int add_quads(Drm *d, const short (*corner)[3], int corners, const Quad *quad, int quads);
 
+/* The walls that end in the air over the height `low` go on, up to `to`. Each tile at such an edge
+ * comes again over itself, with its picture and the light of the edge. Where only a half of the
+ * last tile is there, it gets the other one first. 1, or 0 for no such wall. */
+int raise_walls(Drm *d, int low, int to);
+
 /* The wall is a new terrain group `id`. The texture is that of the wall with a
  * corner at `like`, and the light is that of the nearest corners. 1, or 0. */
 int add_wall(Drm *d, const Wall *wall, const short like[3], int id);
@@ -306,9 +315,13 @@ typedef struct
 /* The corners of `d` that an earlier build of the room, `from`, moves in the spectral
  * realm move there too. `shift` is from its place to this one. Only the first `corners`
  * can move, or all for 0. The corners of floors stay without `floors`. A floor or a wall
- * that bends can shut Raziel in, so try each room in the game. 1, or 0 for no such corner
- * or a room that bends already. */
+ * that bends can shut Raziel in, so try each room in the game. The room keeps the bends that
+ * it has. 1, or 0 for no such corner. */
 int take_bends(Drm *d, Drm *from, const int shift[3], long corners, int floors, const Held *held, int doors);
+
+/* The corners of terrain group `id` that are less than `reach` from `centre` move level in the
+ * spectral realm: `percent` of the way to it. The number of them. */
+int bend_ring(Drm *d, int id, const short centre[2], int reach, int percent);
 
 /* The colour behind the room's fog in the spectral realm is that of the room `from` */
 void take_sky(Drm *d, Drm *from);
@@ -316,6 +329,10 @@ void take_sky(Drm *d, Drm *from);
 /* The room has the fog of the room `from`, and the colour behind it in the spectral realm.
  * Two rooms that show the same faces need the same one, or a line shows where the copy ends. */
 void take_fog(Drm *d, Drm *from);
+
+/* The fog of `d` starts and ends so far from the camera, in both realms and in the water. The game lets
+ * it start at least 2000 before its end in a room beside Raziel's (STREAM_SetStreamFog). */
+void set_fog(Drm *d, int start, int end);
 
 /* The room is under water like the room `from`: its unit flags, its fog, and the
  * colour behind it, also for the times of day */

@@ -815,6 +815,199 @@ static void add_colours(Drm *d)
     point_at(d, T(d) + T_MORPHCOLOR, append(d, g32(d, T(d) + T_NUMVERTICES) * 2));
 }
 
+/* a piece of wall that is seen from +y */
+#define PANEL(x0, x1, z0, z1)   { { { x1, 500, z0 }, { x0, 500, z0 }, { x0, 500, z1 }, { x1, 500, z1 } } }
+
+/* The drawn face of the first group that has this place of the wall, and what its picture shows there: how many */
+static int shown_at(Drm *d, double x, double z, double uv[2])
+{
+    long tree = ptr(d, T(d) + T_TREES), leaf;
+    int i, k, found = 0;
+
+    for (leaf = ptr(d, tree + 4); leaf < ptr(d, tree + 8); leaf += LEAF_SIZE)
+    {
+        for (i = 0; i < g16(d, leaf + 0xC); i++)
+        {
+            long face = ptr(d, leaf + 8) + i * FACE_SIZE;
+            const unsigned char *image = d->body + ptr(d, T(d) + T_TEXSTART) + (g16(d, face + 10) & 0xFFFF);
+            double part[3], all;
+            int at[3][3];
+
+            for (k = 0; k < 3; k++)
+            {
+                corner(d, face, k, at[k]);
+            }
+
+            all = (double)(at[1][0] - at[0][0]) * (at[2][2] - at[0][2]) - (double)(at[2][0] - at[0][0]) * (at[1][2] - at[0][2]);
+            part[1] = ((x - at[0][0]) * (at[2][2] - at[0][2]) - (at[2][0] - at[0][0]) * (z - at[0][2])) / all;
+            part[2] = ((at[1][0] - at[0][0]) * (z - at[0][2]) - (x - at[0][0]) * (at[1][2] - at[0][2])) / all;
+            part[0] = 1 - part[1] - part[2];
+
+            if ((d->body[face + 6] == 0) && (at[0][1] + at[1][1] + at[2][1] == 1500) && (part[0] > 0) && (part[1] > 0) && (part[2] > 0))
+            {
+                CHECK((all < 0) && ((g16(d, face + 8) == 1) || (g16(d, ptr(d, T(d) + T_NORMALS) + g16(d, face + 8) * 6 + 2) == 4096)));     /* seen from +y */
+                found++;
+
+                for (k = 0; k < 2; k++)
+                {
+                    uv[k] = part[0] * image[k] + part[1] * image[4 + k] + part[2] * image[8 + k];
+                }
+            }
+        }
+    }
+
+    return found;
+}
+
+/* Four tiles of a wall end in the air. They are a whole one, one with a half or with its foot under its
+ * middle, one of half the height over another tile, and one with a roof. A doorway beside it and a wall
+ * far below stay as they are. */
+static void test_raised_walls(void)
+{
+    static const Piece4 piece[] =
+    {
+        PANEL(0, 640, 0, 640), PANEL(640, 1280, 0, 640), PANEL(1280, 1920, 0, 320), PANEL(1280, 1920, 320, 640), PANEL(1920, 2560, 0, 640),
+        { { { 1920, 500, 640 }, { 2560, 500, 640 }, { 2560, 900, 640 }, { 1920, 900, 640 } } }, PANEL(0, 640, -2000, -1360), WAY(2560, 3200, 500, 0, 7)
+    };
+    static const SmallRoom shape = { "tall", 3, piece, COUNT(piece), NULL, 0, 0, 0 };
+    enum { FACES = COUNT(piece) * 2, MORE = 1 + (2 + 2 + 4) * 2 };
+    static const unsigned char upper[6] = { 0, 63, 63, 0, 0, 0 };       /* the picture's places in the second half of a piece */
+    Drm d;
+    static const char *const name[] =
+    {
+        "walls go on over a tile that has only its lower left half", "walls go on over a tile that has only its lower right half",
+        "walls go on over a tile that has its foot under its middle"
+    };
+    int half, x, z, i, k;
+
+    for (half = 0; half < COUNT(name); half++)
+    {
+        int more = MORE - (half == 2), gone = (half == 2) ? 2 : 3, seen[FACES + MORE] = { 0 }, at[3];
+        long entries, tree, leaf;
+
+        scenario = name[half];
+        small_room(&d, &shape);
+        entries = ptr(&d, T(&d) + T_TEXEND);
+        insert(&d, entries, COUNT(piece) * ENTRY_SIZE);
+
+        for (i = 0; i < COUNT(piece) - 1; i++)
+        {
+            for (k = 0; k < 6; k++)
+            {
+                d.body[entries + i * ENTRY_SIZE + (k / 2) * 4 + k % 2] = upper[k];
+            }
+
+            p16(&d, ptr(&d, T(&d) + T_FACES) + (i * 2 + 1) * FACE_SIZE + 10, (COUNT(piece) + i) * ENTRY_SIZE);
+        }
+
+        if (half == 1)
+        {
+            p16(&d, ptr(&d, T(&d) + T_FACES) + 2 * FACE_SIZE + 4, 7);
+            d.body[ptr(&d, T(&d) + T_TEXSTART) + ENTRY_SIZE + 8] = 0;
+        }
+
+        if (half == 2)          /* the lower left corner of its upper half goes to the middle, and its picture's too */
+        {
+            p16(&d, ptr(&d, T(&d) + T_VERTICES) + 4 * VERTEX_SIZE, 960);
+            d.body[entries + ENTRY_SIZE] = 32;
+        }
+
+        CHECK(!raise_walls(&d, 100, 1920));             /* a room without colours for the spectral realm */
+        add_colours(&d);
+
+        set_light(&d, 3, 80, 160, 240, 1234);           /* the corners at x 640 */
+        set_light(&d, 5, 80, 160, 240, 1234);
+        set_light(&d, 6, 80, 160, 240, 1234);
+        p16(&d, split_group(&d, ptr(&d, T(&d) + T_TREES), FACES - 2) + 0xE, 1);
+        drop_face(&d, ptr(&d, ptr(&d, T(&d) + T_TREES) + 4), gone);
+        CHECK(!raise_walls(&d, 700, 1920));             /* no wall is so high */
+        CHECK(raise_walls(&d, 100, 1920) && !d.bad && (g32(&d, T(&d) + T_NUMFACES) == FACES + more));
+
+        for (x = 43; x < 2560; x += 80)
+        {
+            for (z = 31; z < 2600; z += 77)
+            {
+                int height = (x / 640 == 2) ? 320 : 640, n;
+                double uv[2] = { 0, 0 };
+
+                if ((half == 2) && (x / 640 == 1) && (z < 640))
+                {
+                    continue;
+                }
+
+                n = shown_at(&d, x, z, uv);
+                CHECK(n == (z < ((x / 640 == 3) ? 640 : 1920)));
+                CHECK((n == 0) || ((fabs(uv[0] - 63 * (1 - x % 640 / 640.0)) < 1.5) && (fabs(uv[1] - 63 * (1 - z % height / (double)height)) < 1.5)));
+            }
+        }
+
+        tree = ptr(&d, T(&d) + T_TREES);
+        reach(&d, ptr(&d, tree), seen);
+
+        for (i = 0; i < FACES + more; i++)
+        {
+            CHECK(seen[i] == (i != FACES - 3));     /* the last face of its leaf took the place of the missing half */
+        }
+
+        for (leaf = ptr(&d, tree + 4) + 2 * LEAF_SIZE; leaf < ptr(&d, tree + 8); leaf += LEAF_SIZE)
+        {
+            check_box(&d, leaf);
+        }
+
+        for (i = FACES * 3; i < (FACES + more) * 3; i++)
+        {
+            long face = ptr(&d, T(&d) + T_FACES) + (i / 3) * FACE_SIZE;
+
+            corner(&d, face, i % 3, at);
+            CHECK((at[2] <= 640) || ((at[0] == 640) ? has_light(&d, g16(&d, face + (i % 3) * 2), 80, 160, 240, 1234) : has_light(&d, g16(&d, face + (i % 3) * 2), 0, 0, 0, 0)));
+        }
+
+        drm_free(&d);
+    }
+}
+
+/* The upper edge of a tile is not level, and the walls beside it are. All go on to one height, with no
+ * gap. A wall that needs no more tiles gets no leaf. */
+static void test_uneven_walls(void)
+{
+    static const Piece4 piece[] =
+    {
+        PANEL(0, 640, 0, 640), { { { 1280, 500, 0 }, { 640, 500, 0 }, { 640, 500, 640 }, { 1280, 500, 601 } } }, { { { 1920, 500, 0 }, { 1280, 500, 0 }, { 1280, 500, 601 }, { 1920, 500, 601 } } },
+        PANEL(3000, 3640, 0, 640), PANEL(4000, 4640, 0, 640), PANEL(5000, 5640, 0, 640), PANEL(6000, 6640, 0, 640), PANEL(7000, 7640, 0, 640), PANEL(8000, 8640, 1260, 1900)
+    };
+    static const SmallRoom shape = { "uneven", 3, piece, COUNT(piece), NULL, 0, 0, 0 };
+    enum { FACES = COUNT(piece) * 2, MORE = 8 * 2 * 2 };
+    int seen[FACES + MORE] = { 0 }, x, z, i;
+    double uv[2];
+    long tree;
+    Drm d;
+
+    scenario = "walls go on over a tile with a slanted top";
+    small_room(&d, &shape);
+    add_colours(&d);
+    CHECK(raise_walls(&d, 100, 1920) && !d.bad && (g32(&d, T(&d) + T_NUMFACES) == FACES + MORE));
+
+    for (x = 43; x < 1920; x += 80)
+    {
+        for (z = 31; z < 1920; z += 77)
+        {
+            CHECK(shown_at(&d, x, z, uv) == 1);
+        }
+    }
+
+    tree = ptr(&d, T(&d) + T_TREES);
+    CHECK((ptr(&d, tree + 8) - ptr(&d, tree + 4)) / LEAF_SIZE == 1 + 8);        /* one for each wall that goes on */
+    CHECK(d.body[ptr(&d, offsetof(Level, objectNameList))] == 255);     /* the list after the leaves */
+    reach(&d, ptr(&d, tree), seen);
+
+    for (i = 0; i < FACES + MORE; i++)
+    {
+        CHECK(seen[i] == 1);
+    }
+
+    drm_free(&d);
+}
+
 #define SPECTRAL(r, g, b)       ((r) | ((g) << 5) | ((b) << 10))
 
 /* A dark tunnel between a red room at x 0 and a blue one at x 4000. Its middle is as
@@ -965,9 +1158,11 @@ static void test_bends(void)
         { 0, 90, 0, 5, 7000, 0, -10 }
     };
     static const int up[3] = { 0, 0, 10 };
+    static const short middle[2] = { 2300, 200 }, beside_floor[2] = { 1200, -700 };        /* 361 from the end of the second wall, 283 from the floor */
     Drm d, from, beside;
     const Held edge = { 5, &beside, 9 }, shared = { 6, &beside, 8 };       /* the room beside has the wall's end by the second one only */
-    long leaf, node, normals, n;
+    long leaf, other, node, normals, n;
+    int before;
 
     scenario = "a room bends where the earlier one does";
     small_room(&d, &hall);
@@ -992,7 +1187,25 @@ static void test_bends(void)
     CHECK((g16(&d, leaf + 6) == 0) && (g16(&d, leaf + 0x2E) == 80) && (g16(&d, leaf + 0x10) == 0) && (g16(&d, leaf + 0x1C) == -80) && (g16(&d, leaf + 0x22) == 80));
     CHECK((g16(&d, node + 6) == 0) && (g16(&d, node + 0x22) == 80) && (g16(&d, node + 0x24) == 80) && (g16(&d, node + 0x26) == -80));
     CHECK((g16(&d, node + 0x28) == 0) && (g16(&d, node + 0x2A) == 0));      /* the material realm's */
-    CHECK(!take_bends(&d, &from, up, 0, 1, NULL, 0));      /* it bends already */
+    CHECK(!take_bends(&d, &from, up, 0, 1, NULL, 0) && moves_by(&d, 1000, 0, -300, 30, 40, 0));       /* nothing new, and it keeps what it has */
+    drm_free(&d);
+
+    scenario = "a ring of corners moves to its middle, with the room's other bends";
+    small_room(&d, &hall);
+    split_group(&d, ptr(&d, T(&d) + T_TREES), 2);           /* else the two groups have one leaf */
+    CHECK(bend_ring(&d, 0, middle, 400, 25) == 0);          /* no list */
+    add_moves(&d, NULL, 0);
+    CHECK((bend_ring(&d, 77, middle, 400, 25) == 0) && (bend_ring(&d, 0, middle, 350, 25) == 0) && (g16(&d, ptr(&d, T(&d) + T_MORPHDIFF) + 6) < 0));
+    leaf = ptr(&d, ptr(&d, T(&d) + T_TREES) + 4);
+    other = ptr(&d, ptr(&d, T(&d) + T_TREES) + TREE_SIZE + 4);
+    before = g16(&d, other + 0x2E);
+    CHECK((g16(&d, leaf + 0x2E) == 0) && (other != leaf));
+    CHECK((bend_ring(&d, 0, middle, 400, 25) == 3) && !d.bad);          /* two of the second wall, and one of the floor */
+    CHECK(moves_by(&d, 2000, 0, 0, 75, 50, 0) && moves_by(&d, 2000, 0, -300, 75, 50, 0) && moves_by(&d, 1000, 0, 0, 0, 0, 0));
+    CHECK((g16(&d, leaf + 0x2E) == 91) && (g16(&d, other + 0x2E) == before));       /* only its own group gets wider */
+    CHECK(take_bends(&d, &from, up, 0, 1, NULL, 0) && !d.bad);
+    CHECK((bend_ring(&d, 0, beside_floor, 400, 25) == 1) && !d.bad);
+    CHECK(moves_by(&d, 2000, 0, -300, 75, 50, 0) && moves_by(&d, 1000, 0, -300, 30, 40, 0) && moves_by(&d, 1000, -500, 0, 50, -50, 0));
     drm_free(&d);
 
     scenario = "a corner that came later stays";
@@ -1467,6 +1680,8 @@ int main(void)
     test_part();
     test_group();
     test_wall();
+    test_raised_walls();
+    test_uneven_walls();
     test_base();
     test_own_room();
     test_light();

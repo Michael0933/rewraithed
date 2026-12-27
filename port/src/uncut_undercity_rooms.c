@@ -7,10 +7,9 @@
  *    needs. These images move to places that are free in all of these rooms.
  *  - The scripts of undrct17's upper doors name switches that the room does
  *    not have. They get those that stand beside the doors.
- *  - Three gates fill the main chamber, each 640 higher than in the Lost Levels.
- *    So Raziel can jump from the water to a ring. The water falls again when
- *    undrct5's gate shuts: there the script asks a unit that does not exist.
  *  - A gate that shuts on its block opens again.
+ *  - The walls of the chamber (undrct1 and undrct22) go up into the fog, and the doorway
+ *    between its two halves goes up with them.
  *  - Raziel can hold the end of undrct1's wooden walkway. It gets an upright face.
  *  - undrct12's bars are whole.
  *  - The stairs of four rooms are free of the ramps that lie over them.
@@ -293,61 +292,6 @@ static int fit_switches(Drm *d)
     return 1;
 }
 
-/* The water of undrct1 or undrct22 falls again when undrct5's gate shuts. The
- * script asks a unit that no build has. The room's own event 1 has the height
- * of the water, as for the other two gates. */
-static int fit_water(Drm *d)
-{
-    long ob = find_object(d, find_event(d, 7), EVENT_ID_AREA, O_UNIT, -28809);
-
-    if (ob == 0)
-    {
-        return 0;
-    }
-
-    p16(d, ob, EVENT_ID_EVENT);
-    p16(d, ob + O_NUMBER, 1);
-    p32(d, ob + O_UNIT, g32(d, L_UNIT_ID));
-
-    return 1;
-}
-
-/* Each gate fills the main chamber to a height below one of its rings, 640 higher than in the
- * Lost Levels. In February the first height is level with the water behind the barred window
- * of undrct22. The Lost Levels have the window and its rooms 640 higher, but the old height.
- * The second and the third height are this port's choice: from the old ones Raziel cannot
- * jump to a ring. The last action of each event moves the `groups` of water. */
-static int raise_water(Drm *d, int groups)
-{
-    static const short rise[] = { 1, ANY, ATTR(ATTR_WATERMOVEZ) };
-    static const int events[] = { 2, 3, 4, 6, 7 };      /* a gate opens, and the second or the third one shuts again */
-    int i;
-
-    for (i = 0; i < COUNT(events); i++)
-    {
-        long ev = find_event(d, events[i]);
-        long code = ((ev != 0) && (d->body[ev + 4] > 0)) ? ptr(d, ptr(d, ev + E_ACTIONS) + (d->body[ev + 4] - 1) * 4) : 0;
-        int n, at, count = 0;
-        short *w = script_words(d, code, &n);
-
-        for (at = (w != NULL) ? find_statement(w, n, 0, rise, COUNT(rise)) : -1; at >= 0;
-             at = find_statement(w, n, statement_end(w, n, at), rise, COUNT(rise)))
-        {
-            p16(d, ptr(d, code + 4) + (at + COUNT(rise)) * 2, w[at + COUNT(rise)] + 640);
-            count++;
-        }
-
-        free(w);
-
-        if (count != groups)
-        {
-            return 0;
-        }
-    }
-
-    return 1;
-}
-
 /* A gate opens again when the block gets under it too late. In the Lost Levels it shuts on the
  * block, out of Raziel's reach, and the lever is dead then.
  *
@@ -375,9 +319,7 @@ static int open_again(Drm *d)
 
 int undercity_scripts(Drm *level)
 {
-    return fit_switches(&level[UNDRCT17]) && fit_water(&level[UNDRCT1]) && fit_water(&level[UNDRCT22]) &&
-           raise_water(&level[UNDRCT1], 5) && raise_water(&level[UNDRCT22], 2) &&
-           open_again(&level[UNDRCT3]) && open_again(&level[UNDRCT5]) && open_again(&level[UNDRCT12]);
+    return fit_switches(&level[UNDRCT17]) && open_again(&level[UNDRCT3]) && open_again(&level[UNDRCT5]) && open_again(&level[UNDRCT12]);
 }
 
 /* --- the walls --- */
@@ -485,7 +427,7 @@ static int is_ramp(Drm *d, long face)
 
 /* A ramp lies over these stairs, and the steps come through it. The stairs are whole
  * under it, so the ramp goes. undrct25 keeps its ramp: it does not show, and Raziel walks on
- * it, not on the steps. The blocks of undrct12 take its stairs for a ramp (uncut_ramp.c). */
+ * it, not on the steps. */
 static int free_stairs(Drm *level)
 {
     static const struct { int room, faces; short low[3], high[3]; } stairs[] =
@@ -514,7 +456,21 @@ static int free_stairs(Drm *level)
     return 1;
 }
 
+/* The Lost Levels' walls end 640 over the last ring, and undrct22 has no fog that hides their end. Raziel can
+ * also jump over their doorway between the two halves. Then he is still in the old half for the game. */
+#define WALL_TOPS       (-300)  /* all walls that end over this height go on */
+#define INTO_FOG        8032    /* 11 tiles over the towers. The fog ends 8000 from the camera */
+#define HIGHER          6       /* undrct22 is so much higher than undrct1 */
+
+static int raise_chamber(Drm *half, Drm *other)
+{
+    take_fog(other, half);
+
+    return raise_walls(half, WALL_TOPS, INTO_FOG) && raise_walls(other, WALL_TOPS, INTO_FOG + HIGHER) &&
+           raise_doorway(half, 99, INTO_FOG) && raise_doorway(other, 98, INTO_FOG + HIGHER);
+}
+
 int undercity_walls(Drm *level)
 {
-    return add_edge(&level[UNDRCT1]) && fit_bars(&level[UNDRCT12]) && free_stairs(level);
+    return add_edge(&level[UNDRCT1]) && fit_bars(&level[UNDRCT12]) && free_stairs(level) && raise_chamber(&level[UNDRCT1], &level[UNDRCT22]);
 }

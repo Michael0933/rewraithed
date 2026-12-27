@@ -354,13 +354,14 @@ static void set_normal(Drm *d, long index)
     }
 }
 
-int fit_doorway(Drm *d, int num, int to, Drm *from, int there, const short shift[3])
+/* Doorway `num` gets six corners of its own, those of its trigger's two faces, and its portal the same
+ * shape. It becomes doorway `to`. 1, or 0 for no such doorway. */
+static int shape_doorway(Drm *d, int num, int to, int corner[6][3])
 {
-    long face = signal_face(d, num), other = signal_face(from, there), portal = find_portal(d, num), leaf = signal_leaf(d);
-    long nv = g32(d, T(d) + T_NUMVERTICES), index, signal;
-    int at[3], i, k;
+    long face = signal_face(d, num), nv = g32(d, T(d) + T_NUMVERTICES), index, signal;
+    int i, k;
 
-    if ((face == 0) || (other == 0) || (portal == 0) || (leaf == 0))
+    if ((face == 0) || (find_portal(d, num) == 0) || (signal_leaf(d) == 0))
     {
         return 0;
     }
@@ -376,15 +377,13 @@ int fit_doorway(Drm *d, int num, int to, Drm *from, int there, const short shift
 
     grow_terrain(d, 6, 0, 0);
 
-    /* the trigger is seen from this side, so its corners go the other way round */
     for (i = 0; i < 6; i++)
     {
-        face_corner(from, other + (i / 3) * FACE_SIZE, (3 - i % 3) % 3, at);
         p16(d, ptr(d, T(d) + T_FACES) + (index + i / 3) * FACE_SIZE + (i % 3) * 2, (int)nv + i);
 
         for (k = 0; k < 3; k++)
         {
-            p16(d, ptr(d, T(d) + T_VERTICES) + (nv + i) * VERTEX_SIZE + k * 2, at[k] + shift[k]);
+            p16(d, ptr(d, T(d) + T_VERTICES) + (nv + i) * VERTEX_SIZE + k * 2, corner[i][k]);
         }
     }
 
@@ -394,6 +393,49 @@ int fit_doorway(Drm *d, int num, int to, Drm *from, int there, const short shift
     shape_portal(d, find_portal(d, num), to);
 
     return !d->bad;
+}
+
+int fit_doorway(Drm *d, int num, int to, Drm *from, int there, const short shift[3])
+{
+    long other = signal_face(from, there);
+    int corner[6][3], i, k;
+
+    if (other == 0)
+    {
+        return 0;
+    }
+
+    /* the trigger is seen from this side, so its corners go the other way round */
+    for (i = 0; i < 6; i++)
+    {
+        face_corner(from, other + (i / 3) * FACE_SIZE, (3 - i % 3) % 3, corner[i]);
+
+        for (k = 0; k < 3; k++)
+        {
+            corner[i][k] += shift[k];
+        }
+    }
+
+    return shape_doorway(d, num, to, corner);
+}
+
+int raise_doorway(Drm *d, int num, int top)
+{
+    long face = signal_face(d, num);
+    int corner[6][3], high = -0x8000, i;
+
+    for (i = 0; (i < 6) && (face != 0); i++)
+    {
+        face_corner(d, face + (i / 3) * FACE_SIZE, i % 3, corner[i]);
+        high = (corner[i][2] > high) ? corner[i][2] : high;
+    }
+
+    for (i = 0; (i < 6) && (face != 0); i++)
+    {
+        corner[i][2] = (corner[i][2] == high) ? top : corner[i][2];
+    }
+
+    return shape_doorway(d, num, num, corner);
 }
 
 int is_drawn(Drm *d, long face)
@@ -461,10 +503,10 @@ static int near_portal(Drm *d, long portal, const int at[3], int reach)
     return near;
 }
 
-/* Corners of the room moved by at most `by`, in both realms or only in the spectral
- * one. Each sphere and box grows by it, and each plane's sides reach that much
- * further across the plane. */
-static void loosen(Drm *d, int by, int spectral)
+/* Corners of the terrain group at `only` moved by at most `by`, or of all groups for 0. They moved in
+ * both realms, or only in the spectral one. Each sphere and box grows by it, and each plane's sides
+ * reach that much further across the plane. */
+static void loosen(Drm *d, long only, int by, int spectral)
 {
     long t, off;
     int k;
@@ -472,6 +514,11 @@ static void loosen(Drm *d, int by, int spectral)
     for (t = 0; (t < g32(d, T(d) + T_NUMTREES)) && !d->bad; t++)
     {
         long tree = ptr(d, T(d) + T_TREES) + t * TREE_SIZE, leaves = ptr(d, tree + 4), end = ptr(d, tree + 8);
+
+        if ((only != 0) && (tree != only))
+        {
+            continue;
+        }
 
         for (off = ptr(d, tree); (off < leaves) && !d->bad; off += NODE_SIZE)
         {
@@ -531,7 +578,7 @@ static void settle(Drm *d, const unsigned char *moved, double by)
         }
     }
 
-    loosen(d, (int)ceil(by), 0);
+    loosen(d, 0, (int)ceil(by), 0);
 }
 
 int fit_corners(Drm *d, const short low[3], const short high[3], Drm *from, const short shift[3], int reach)
@@ -1900,6 +1947,326 @@ int add_quads(Drm *d, const short (*corner)[3], int corners, const Quad *quad, i
     return !d->bad;
 }
 
+/* --- walls that go on --- */
+
+#define EDGE_SLACK      48      /* one end of a level edge can be so much higher: 39 for two tiles of undrct1 */
+#define LEAST_WALL      100     /* a wall under an edge is at least so high */
+
+/* An edge of a drawn face that no other one has. The face is a half of a tile. `end` goes the way that
+ * the face goes round, and `low` is its third corner. */
+typedef struct
+{
+    long face;                  /* its number */
+    int end[2], low;            /* 0 to 2 */
+    int at[2][3];
+    int rows;                   /* the tiles that go over it. They are about as high as this one */
+    long over[2];               /* the first new corner over each end, in the list of new ones */
+} OpenEdge;
+
+static long face_at(Drm *d, long face)
+{
+    return ptr(d, T(d) + T_FACES) + face * FACE_SIZE;
+}
+
+/* the texture entry of the edge's face */
+static long entry_at(Drm *d, const OpenEdge *e)
+{
+    return ptr(d, T(d) + T_TEXSTART) + (g16(d, face_at(d, e->face) + 10) & 0xFFFF);
+}
+
+/* the number of the corner at end `k` */
+static long end_corner(Drm *d, const OpenEdge *e, int k)
+{
+    return g16(d, face_at(d, e->face) + e->end[k] * 2) & 0xFFFF;
+}
+
+static int is_at(const int a[3], const int b[3])
+{
+    return (abs(a[0] - b[0]) <= TWIN_FAR) && (abs(a[1] - b[1]) <= TWIN_FAR) && (abs(a[2] - b[2]) <= TWIN_FAR);
+}
+
+/* 1 if the face has a corner at both places */
+static int has_edge(Drm *d, long face, const int a[3], const int b[3])
+{
+    int at[3], k, has = 0;
+
+    for (k = 0; k < 3; k++)
+    {
+        face_corner(d, face, k, at);
+        has |= is_at(at, a) | (is_at(at, b) << 1);
+    }
+
+    return has == 3;
+}
+
+/* The numbers of the drawn faces of the first terrain group with a corner over `low`: a list of malloc, or NULL */
+static long *faces_over(Drm *d, int low, int *count)
+{
+    long tree = ptr(d, T(d) + T_TREES), leaf, *list = (long *)malloc((size_t)(g32(d, T(d) + T_NUMFACES) + 1) * sizeof(long));
+    int i, k, at[3];
+
+    *count = 0;
+
+    for (leaf = ptr(d, tree + 4); (list != NULL) && (leaf < ptr(d, tree + 8)) && !d->bad; leaf += LEAF_SIZE)
+    {
+        for (i = 0; (i < g16(d, leaf + 0xC)) && !d->bad && (*count < g32(d, T(d) + T_NUMFACES)); i++)
+        {
+            long face = ptr(d, leaf + 8) + i * FACE_SIZE;
+            int over = 0;
+
+            for (k = 0; k < 3; k++)
+            {
+                face_corner(d, face, k, at);
+                over |= (at[2] > low);
+            }
+
+            if (over && is_drawn(d, face))
+            {
+                d->bad |= (ptr(d, T(d) + T_TEXSTART) + (g16(d, face + 10) & 0xFFFF) + ENTRY_SIZE > d->size);
+                list[(*count)++] = (face - face_at(d, 0)) / FACE_SIZE;
+            }
+        }
+    }
+
+    return list;
+}
+
+/* The open edges over `low` with a wall under them. With `slope` they are those of tiles whose other half is
+ * missing. Without it they are the level ones that need more tiles, up to `to`. A list of malloc, or NULL. */
+static OpenEdge *open_edges(Drm *d, int low, int to, int slope, int *count)
+{
+    int faces, i, k, n;
+    long *face = faces_over(d, low, &faces);
+    OpenEdge *list = (face != NULL) ? (OpenEdge *)malloc((size_t)(faces * 3 + 1) * sizeof(*list)) : NULL;
+
+    *count = 0;
+
+    for (i = 0; (i < faces * 3) && (list != NULL); i++)
+    {
+        OpenEdge *e = &list[*count];
+        int third[3], rise, open, high, middle, step;
+
+        e->face = face[i / 3];
+        e->end[0] = i % 3;
+        e->end[1] = (i + 1) % 3;
+        e->low = (i + 2) % 3;
+
+        for (k = 0; k < 2; k++)
+        {
+            face_corner(d, face_at(d, e->face), e->end[k], e->at[k]);
+        }
+
+        face_corner(d, face_at(d, e->face), e->low, third);
+        rise = e->at[1][2] - e->at[0][2];
+        high = rise > 0;
+        open = (e->at[high][2] > low) && !is_at(e->at[0], e->at[1]);
+
+        if (slope)      /* the third corner is under the higher end, and level with the lower one */
+        {
+            const int under[3] = { e->at[high][0], e->at[high][1], e->at[!high][2] };
+
+            open = open && (abs(rise) > LEAST_WALL) && is_at(third, under) && !is_at(third, e->at[!high]);
+        }
+        else
+        {
+            middle = e->at[0][2] + rise / 2;
+            step = middle - third[2];
+            open = open && (abs(rise) <= EDGE_SLACK) && (step > LEAST_WALL) && (to > middle);
+            e->rows = open ? (to - middle + step / 2) / step : 0;
+            open = e->rows > 0;
+        }
+
+        for (n = 0; (n < faces) && open; n++)
+        {
+            open = (face[n] == e->face) || !has_edge(d, face_at(d, face[n]), e->at[0], e->at[1]);
+        }
+
+        *count += open;
+    }
+
+    free(face);
+
+    return list;
+}
+
+/* corner `k` of the entry at `to` gets the place in the picture of corner `at` of the edge's face, moved `times` by `by` */
+static void put_uv(Drm *d, const OpenEdge *e, long to, int k, int at, const int by[2], int times)
+{
+    long uv = entry_at(d, e) + at * 4;
+
+    d->body[to + k * 4] = (unsigned char)(d->body[uv] + by[0] * times);
+    d->body[to + k * 4 + 1] = (unsigned char)(d->body[uv + 1] + by[1] * times);
+}
+
+/* the way in the picture from the edge down to the third corner, which can be under any place of the edge */
+static void way_down(Drm *d, const OpenEdge *e, int by[2])
+{
+    const unsigned char *uv = d->body + entry_at(d, e);
+    double x = e->at[1][0] - e->at[0][0], y = e->at[1][1] - e->at[0][1], along;
+    int third[3], i;
+
+    face_corner(d, face_at(d, e->face), e->low, third);
+    along = ((third[0] - e->at[0][0]) * x + (third[1] - e->at[0][1]) * y) / (x * x + y * y);
+
+    for (i = 0; i < 2; i++)
+    {
+        double a = uv[e->end[0] * 4 + i], b = uv[e->end[1] * 4 + i];
+
+        by[i] = (int)rint(uv[e->low * 4 + i] - a - (b - a) * along);
+    }
+}
+
+static void put_corners(Drm *d, long face, long a, long b, long c, long entry)
+{
+    long at = face_at(d, face);
+
+    p16(d, at, (int)a);
+    p16(d, at + 2, (int)b);
+    p16(d, at + 4, (int)c);
+    p16(d, at + 10, (int)entry);
+    set_normal(d, face);
+}
+
+/* corner `to` is over the corner `from` of an edge's face, with its light */
+static void put_over(Drm *d, long to, long from, int height)
+{
+    long list = ptr(d, T(d) + T_VERTICES);
+    int light[6];
+
+    memcpy(d->body + list + to * VERTEX_SIZE, d->body + list + from * VERTEX_SIZE, VERTEX_SIZE);
+    p16(d, list + to * VERTEX_SIZE + 4, height);
+    get_light(d, from, light);
+    put_light(d, to, light);
+}
+
+/* Room for so many more corners, faces, texture entries and leaves. Returns the number of new nodes, or -1. */
+static long grow_walls(Drm *d, long corners, long faces, long entries, long leaves)
+{
+    long size = ptr(d, T(d) + T_TEXEND) - ptr(d, T(d) + T_TEXSTART);
+
+    if ((ptr(d, T(d) + T_MORPHCOLOR) == 0) || (g32(d, T(d) + T_NUMVERTICES) + corners > 0x7FFF) || (size + entries * ENTRY_SIZE > 0xFFFF))
+    {
+        return -1;
+    }
+
+    grow_terrain(d, (int)corners, (int)faces, 0);
+    insert(d, ptr(d, T(d) + T_TEXEND), entries * ENTRY_SIZE);
+
+    return d->bad ? -1 : grow_tree(d, 0, leaves);
+}
+
+/* A tile with only one half gets the other one, so that its top is level. 1, or 0. */
+static int fill_tiles(Drm *d, int low)
+{
+    long nv = g32(d, T(d) + T_NUMVERTICES), nf = g32(d, T(d) + T_NUMFACES), entry = ptr(d, T(d) + T_TEXEND) - ptr(d, T(d) + T_TEXSTART), nodes;
+    int count, i;
+    OpenEdge *edge = open_edges(d, low, 0, 1, &count);
+
+    if ((edge == NULL) || (count == 0))
+    {
+        free(edge);
+        return edge != NULL;
+    }
+
+    nodes = grow_walls(d, count, count, count, 1);
+
+    for (i = 0; (i < count) && (nodes >= 0) && !d->bad; i++, entry += ENTRY_SIZE)
+    {
+        const OpenEdge *e = &edge[i];
+        int high = e->at[1][2] > e->at[0][2], down[2];
+        long to = ptr(d, T(d) + T_TEXSTART) + entry;
+
+        put_over(d, nv + i, end_corner(d, e, !high), e->at[high][2]);
+        memcpy(d->body + to, d->body + entry_at(d, e), ENTRY_SIZE);
+        way_down(d, e, down);
+        put_uv(d, e, to, 0, e->end[1], down, 0);
+        put_uv(d, e, to, 1, e->end[0], down, 0);
+        put_uv(d, e, to, 2, e->end[!high], down, -1);
+        put_corners(d, nf + i, end_corner(d, e, 1), end_corner(d, e, 0), nv + i, entry);
+    }
+
+    free(edge);
+
+    if (nodes >= 0)
+    {
+        fill_leaf(d, ptr(d, ptr(d, T(d) + T_TREES) + 8) - LEAF_SIZE, nf, count);
+        join_leaves(d, ptr(d, T(d) + T_TREES), nodes);
+    }
+
+    return (nodes >= 0) && !d->bad;
+}
+
+int raise_walls(Drm *d, int low, int to)
+{
+    long nv, nf, first, nodes, corners = 0, faces = 0;
+    int count = 0, i, k, n, filled = fill_tiles(d, low);
+    OpenEdge *edge = filled ? open_edges(d, low, to, 0, &count) : NULL;
+
+    /* two edges that meet have the same corners over their end */
+    for (i = 0; i < count * 2; i++)
+    {
+        OpenEdge *e = &edge[i / 2];
+
+        for (n = 0; (n < i) && !(is_at(edge[n / 2].at[n % 2], e->at[i % 2]) && (edge[n / 2].rows == e->rows)); n++)
+        {
+        }
+
+        e->over[i % 2] = (n < i) ? edge[n / 2].over[n % 2] : corners;
+        corners += (n < i) ? 0 : e->rows;
+        faces += (i % 2) * e->rows * 2;
+    }
+
+    nv = g32(d, T(d) + T_NUMVERTICES);
+    nf = g32(d, T(d) + T_NUMFACES);
+    first = ptr(d, T(d) + T_TEXEND) - ptr(d, T(d) + T_TEXSTART);
+    nodes = (count > 0) ? grow_walls(d, corners, faces, count * 2, count) : -1;
+
+    /* For each edge: its corners, the two halves of a tile that all its rows show, and a leaf with its faces */
+    for (i = 0; (i < count) && (nodes >= 0) && !d->bad; i++, first += 2 * ENTRY_SIZE)
+    {
+        const OpenEdge *e = &edge[i];
+        long entry = ptr(d, T(d) + T_TEXSTART) + first, corner[2] = { end_corner(d, e, 0), end_corner(d, e, 1) };
+        int down[2];
+
+        way_down(d, e, down);
+
+        /* the tile is end 1, end 0, and over them end 0 and end 1 */
+        for (k = 0; k < 2; k++, entry += ENTRY_SIZE)
+        {
+            memcpy(d->body + entry, d->body + entry_at(d, e), ENTRY_SIZE);
+            put_uv(d, e, entry, 0, e->end[1], down, 1);
+            put_uv(d, e, entry, 1, e->end[0], down, !k);
+            put_uv(d, e, entry, 2, e->end[k], down, 0);
+        }
+
+        for (n = 0; n < e->rows; n++)
+        {
+            const long over[2] = { nv + e->over[0] + n, nv + e->over[1] + n };
+
+            for (k = 0; k < 2; k++)
+            {
+                put_over(d, over[k], end_corner(d, e, k), e->at[k][2] + (to - e->at[k][2]) * (n + 1) / e->rows);
+            }
+
+            put_corners(d, nf + n * 2, corner[1], corner[0], over[0], first);
+            put_corners(d, nf + n * 2 + 1, corner[1], over[0], over[1], first + ENTRY_SIZE);
+            memcpy(corner, over, sizeof(corner));
+        }
+
+        fill_leaf(d, ptr(d, ptr(d, T(d) + T_TREES) + 8) - (count - i) * LEAF_SIZE, nf, e->rows * 2);
+        nf += e->rows * 2;
+    }
+
+    free(edge);
+
+    if (nodes >= 0)
+    {
+        join_leaves(d, ptr(d, T(d) + T_TREES), nodes);
+    }
+
+    return (nodes >= 0) && !d->bad;
+}
+
 /* A new list: that of a prototype has objects that the disc lacks. */
 void name_objects(Drm *d, const char *const *object, int objects)
 {
@@ -2646,8 +3013,9 @@ static int find_bends(Drm *d, Drm *from, const int shift[3], const Held *held, i
     return bends;
 }
 
-/* The room gets its list of the `bends` corners that move, the normals of their faces, and wider bounds. */
-static void write_bends(Drm *d, int (*by)[3], int bends)
+/* The room gets its list of the `bends` corners that move and the normals of their faces. The terrain group
+ * at `tree` gets wider bounds, or all groups for 0. */
+static void write_bends(Drm *d, int (*by)[3], int bends, long tree)
 {
     static const int none[3] = { 0, 0, 0 };
     long count = g32(d, T(d) + T_NUMVERTICES), to = append(d, ((bends + 1) * MORPH_SIZE + 3) & ~3L), v, i;
@@ -2705,18 +3073,39 @@ static void write_bends(Drm *d, int (*by)[3], int bends)
         }
     }
 
-    loosen(d, (int)ceil(most), 1);
+    loosen(d, tree, (int)ceil(most), 1);
+}
+
+/* The move of each corner of the room, as a list for write_bends. `bends`: how many move. NULL for a room without the lists. */
+static int (*read_bends(Drm *d, int *bends))[3]
+{
+    long count = g32(d, T(d) + T_NUMVERTICES), at = ptr(d, T(d) + T_MORPHDIFF), v;
+    int (*by)[3] = ((at != 0) && (ptr(d, T(d) + T_MORPHNORMALS) != 0)) ? (int (*)[3])calloc((size_t)MAX(count, 1), sizeof(*by)) : NULL;
+    int k;
+
+    for (*bends = 0; (by != NULL) && ((v = g16(d, at + 6)) >= 0) && !d->bad; at += MORPH_SIZE)
+    {
+        d->bad |= (v >= count);
+
+        for (k = 0; (k < 3) && !d->bad; k++)
+        {
+            by[v][k] = g16(d, at + k * 2);
+        }
+
+        ++*bends;
+    }
+
+    return by;
 }
 
 int take_bends(Drm *d, Drm *from, const int shift[3], long corners, int floors, const Held *held, int doors)
 {
-    long count = g32(d, T(d) + T_NUMVERTICES), list = ptr(d, T(d) + T_MORPHDIFF), i;
+    long count = g32(d, T(d) + T_NUMVERTICES), i;
     unsigned char *corner = drawn_corners(d);
-    int (*by)[3] = (int (*)[3])calloc((size_t)((count > 0) ? count : 1), sizeof(*by));
-    int bends = 0;
+    int old, bends = 0;
+    int (*by)[3] = read_bends(d, &old);
 
-    /* a room that bends already is not one of these */
-    if ((corner != NULL) && (by != NULL) && (list != 0) && (g16(d, list + 6) < 0) && (ptr(d, T(d) + T_MORPHNORMALS) != 0))
+    if ((corner != NULL) && (by != NULL))
     {
         for (i = 0; (i < g32(d, T(d) + T_NUMFACES) * 3) && !floors && !d->bad; i++)
         {
@@ -2734,13 +3123,49 @@ int take_bends(Drm *d, Drm *from, const int shift[3], long corners, int floors, 
         }
 
         bends = find_bends(d, from, shift, held, doors, corner, by);
-        write_bends(d, by, bends);
+        write_bends(d, by, old + bends, 0);
     }
 
     free(corner);
     free(by);
 
     return (bends > 0) && !d->bad && !from->bad;
+}
+
+int bend_ring(Drm *d, int id, const short centre[2], int reach, int percent)
+{
+    long tree = find_tree(d, id), count = g32(d, T(d) + T_NUMVERTICES), leaf, i;
+    int bends, ring = 0, at[3];
+    int (*by)[3] = (tree != 0) ? read_bends(d, &bends) : NULL;
+
+    for (leaf = (by != NULL) ? ptr(d, tree + 4) : 0; (by != NULL) && (leaf < ptr(d, tree + 8)) && !d->bad; leaf += LEAF_SIZE)
+    {
+        for (i = 0; (i < g16(d, leaf + 0xC) * 3) && !d->bad; i++)
+        {
+            long face = ptr(d, leaf + 8) + (i / 3) * FACE_SIZE, v = g16(d, face + (i % 3) * 2) & 0xFFFF;
+            int x, y;
+
+            face_corner(d, face, (int)(i % 3), at);
+            x = centre[0] - at[0];
+            y = centre[1] - at[1];
+
+            if ((v < count) && (hypot(x, y) < reach) && (by[v][0] == 0) && (by[v][1] == 0))
+            {
+                by[v][0] = x * percent / 100;
+                by[v][1] = y * percent / 100;
+                ring++;
+            }
+        }
+    }
+
+    if (ring > 0)
+    {
+        write_bends(d, by, bends + ring, tree);
+    }
+
+    free(by);
+
+    return d->bad ? 0 : ring;
 }
 
 /* a face of the first terrain group of `d` has the corners of the other room's face, and leaves: 1, or 0 for no such face */
@@ -2912,6 +3337,19 @@ void take_fog(Drm *d, Drm *from)
     take_sky(d, from);
     memcpy(d->body + L_FOG, from->body + L_FOG, 12);
     memcpy(d->body + L_HOLD_FOG, from->body + L_HOLD_FOG, 4);
+}
+
+void set_fog(Drm *d, int start, int end)
+{
+    int i;
+
+    for (i = 0; i < 4; i++)
+    {
+        long at = (i < 3) ? L_FOG + i * 4 : L_HOLD_FOG;
+
+        p16(d, at, end);
+        p16(d, at + 2, start);
+    }
 }
 
 void take_water(Drm *d, Drm *from)
