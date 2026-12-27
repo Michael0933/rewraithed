@@ -7,8 +7,13 @@
  *    needs. These images move to places that are free in all of these rooms.
  *  - The scripts of undrct17's upper doors name switches that the room does
  *    not have. They get those that stand beside the doors.
- *  - Three gates fill the main chamber. The water must fall again when undrct5's
- *    gate shuts, but the script asks a unit that does not exist.
+ *  - Three gates fill the main chamber, each 640 higher than in the Lost Levels.
+ *    So Raziel can jump from the water to a ring. The water falls again when
+ *    undrct5's gate shuts: there the script asks a unit that does not exist.
+ *  - A gate that shuts on its block opens again.
+ *  - Raziel can hold the end of undrct1's wooden walkway. It gets an upright face.
+ *  - undrct12's bars are whole.
+ *  - The stairs of four rooms are free of the ramps that lie over them.
  *
  * Called from uncut_undercity.c.
  */
@@ -307,7 +312,209 @@ static int fit_water(Drm *d)
     return 1;
 }
 
+/* Each gate fills the main chamber to a height below one of its rings, 640 higher than in the
+ * Lost Levels. In February the first height is level with the water behind the barred window
+ * of undrct22. The Lost Levels have the window and its rooms 640 higher, but the old height.
+ * The second and the third height are this port's choice: from the old ones Raziel cannot
+ * jump to a ring. The last action of each event moves the `groups` of water. */
+static int raise_water(Drm *d, int groups)
+{
+    static const short rise[] = { 1, ANY, ATTR(ATTR_WATERMOVEZ) };
+    static const int events[] = { 2, 3, 4, 6, 7 };      /* a gate opens, and the second or the third one shuts again */
+    int i;
+
+    for (i = 0; i < COUNT(events); i++)
+    {
+        long ev = find_event(d, events[i]);
+        long code = ((ev != 0) && (d->body[ev + 4] > 0)) ? ptr(d, ptr(d, ev + E_ACTIONS) + (d->body[ev + 4] - 1) * 4) : 0;
+        int n, at, count = 0;
+        short *w = script_words(d, code, &n);
+
+        for (at = (w != NULL) ? find_statement(w, n, 0, rise, COUNT(rise)) : -1; at >= 0;
+             at = find_statement(w, n, statement_end(w, n, at), rise, COUNT(rise)))
+        {
+            p16(d, ptr(d, code + 4) + (at + COUNT(rise)) * 2, w[at + COUNT(rise)] + 640);
+            count++;
+        }
+
+        free(w);
+
+        if (count != groups)
+        {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+/* A gate opens again when the block gets under it too late. In the Lost Levels it shuts on the
+ * block, out of Raziel's reach, and the lever is dead then.
+ *
+ * Event 1 opens the gate, and both of its conditions ask for the lever. One is for a shut
+ * gate (state 0). The other is for a gate that comes down after the puzzle was solved
+ * (state 5). Here the first one is for both states. The second one asks for the block, not
+ * for the lever. */
+static int open_again(Drm *d)
+{
+    static const short state[] = { VARIABLE(1, 0) }, shut[] = { VARIABLE(1, 0), NUM(5), REMAINDER, NUM(0), AND };
+    static const short lever[] = { OBJ(0), ATTR(ATTR_SWITCHON) };
+    static const short place[] = { OBJ(2), ATTR(ATTR_POSITION), OBJ(3), ATTR(ATTR_POSITION) };
+    static const short under[] = { OBJ(2), ATTR(ATTR_POSITION), OBJ(3), ATTR(ATTR_POSITION), AND };
+    static const Edit edit[] =
+    {
+        { lever, COUNT(lever), NULL, 0, NULL, 0 },
+        { state, COUNT(state), NULL, 0, shut, COUNT(shut) },
+        { place, COUNT(place), NULL, 0, under, COUNT(under) }
+    };
+    long ev = find_event(d, 1);
+
+    return (ev != 0) && (d->body[ev + 4] == 2) &&
+           edit_script(d, ev, E_CONDITIONS, 0, &edit[1], 1) && edit_script(d, ev, E_CONDITIONS, 1, edit, COUNT(edit));
+}
+
 int undercity_scripts(Drm *level)
 {
-    return fit_switches(&level[UNDRCT17]) && fit_water(&level[UNDRCT1]) && fit_water(&level[UNDRCT22]);
+    return fit_switches(&level[UNDRCT17]) && fit_water(&level[UNDRCT1]) && fit_water(&level[UNDRCT22]) &&
+           raise_water(&level[UNDRCT1], 5) && raise_water(&level[UNDRCT22], 2) &&
+           open_again(&level[UNDRCT3]) && open_again(&level[UNDRCT5]) && open_again(&level[UNDRCT12]);
+}
+
+/* --- the walls --- */
+
+/* The wooden walkway of undrct1 has an opening over the water. Its floor is one flat
+ * sheet, and Raziel holds only an edge with an upright face. The lowest beam of the
+ * walkway's own picture is that face. */
+static int add_edge(Drm *d)
+{
+    static const short corner[][3] =
+    {
+        { 12800, 4470, -6047 }, { 13440, 4470, -6047 }, { 14080, 4470, -6047 },
+        { 12800, 4470, -6187 }, { 13440, 4470, -6187 }, { 14080, 4470, -6187 }
+    };
+    static const Quad quad[] =
+    {
+        { { 3, 4, 1, 0 }, 48, 126, 63, 48 }, { { 4, 5, 2, 1 }, 48, 126, 63, 48 },
+        { { 4, 3, 0, 1 }, 48, 126, 63, 48 }, { { 5, 4, 1, 2 }, 48, 126, 63, 48 }        /* from the walkway */
+    };
+
+    return add_quads(d, corner, COUNT(corner), quad, COUNT(quad));
+}
+
+#define PANELS          7
+#define ROWS            3
+#define BAR_FACES       92      /* 72 of the 84 halves of the panels, and 20 across the room */
+#define WALL_X          19840   /* the wall at both ends of the bars */
+/* the height of a face's normal: a wall's is less than STEEP, and a floor's is more than NEAR_FLAT. A ramp has 3663 */
+#define STEEP           1024
+#define NEAR_FLAT       4000
+
+/* a face of the bars: it has one of their two pictures, or it stands where they stand */
+static int is_bar(Drm *d, long face)
+{
+    long entry = ptr(d, T(d) + T_TEXSTART) + (g16(d, face + 10) & 0xFFFF);
+    int k, at[3], out = 0;
+    Tex x;
+
+    if (!is_drawn(d, face) || (entry + ENTRY_SIZE > d->size))
+    {
+        return 0;
+    }
+
+    for (k = 0; k < 3; k++)
+    {
+        face_corner(d, face, k, at);
+        out = out || (at[0] > WALL_X);
+    }
+
+    read_tex(d->body + entry, &x);
+
+    return ((x.clutY == 255) && ((x.clutX == 432) || (x.clutX == 368))) || (out && (abs(normal_z(d, face)) < STEEP));
+}
+
+/* The bars round undrct12's upper floor. February 4 has them whole. Later builds lack some of
+ * their faces, others show a floor, and some go across the room. All go, and new ones
+ * have the same two pictures, seen from both sides. The wooden base under the bars also
+ * gets its front, which no build has. */
+static int fit_bars(Drm *d)
+{
+    static const short ring[PANELS + 1][2] =
+    {
+        { WALL_X, 19200 }, { 20480, 19371 }, { 20948, 19840 }, { 21120, 20480 }, { 21120, 21120 }, { 20948, 21760 }, { 20480, 22228 }, { WALL_X, 22400 }
+    };
+    static const short height[ROWS + 1] = { -3961, -3481, -2841, -2201 };
+    static const short low[3] = { WALL_X, 19200, -3961 }, high[3] = { 21120, 22400, -2201 };
+    static const Quad row[ROWS] = { { { 0 }, 352, 63, 95, 0, 1 }, { { 0 }, 0, 126, 95 }, { { 0 }, 352, 63, 95 } };
+    enum { WIDE = PANELS + 1, CORNERS = (ROWS + 1) * WIDE, FRONT = 3 };
+    short corner[CORNERS + 2][3];
+    Quad quad[PANELS * ROWS * 2 + 1];
+    int i, k;
+
+    for (i = 0; i < CORNERS + 2; i++)
+    {
+        const short *at = ring[(i < CORNERS) ? i % WIDE : FRONT + i - CORNERS];
+
+        corner[i][0] = at[0];
+        corner[i][1] = at[1];
+        corner[i][2] = (i < CORNERS) ? height[i / WIDE] : -4121;
+    }
+
+    for (i = 0; i < PANELS * ROWS * 2; i++)
+    {
+        int r = i / 2 / PANELS, a = r * WIDE + i / 2 % PANELS, inner = i & 1;
+
+        quad[i] = row[r];
+
+        for (k = 0; k < 4; k++)
+        {
+            quad[i].at[k] = (unsigned char)(a + (((k == 0) || (k == 3)) ? inner : !inner) + ((k > 1) ? WIDE : 0));
+        }
+    }
+
+    quad[i] = (Quad){ { CORNERS, CORNERS + 1, FRONT + 1, FRONT }, 448, 189, 63 };
+
+    return (drop_some(d, low, high, is_bar) == BAR_FACES) && add_quads(d, corner, COUNT(corner), quad, COUNT(quad));
+}
+
+static int is_ramp(Drm *d, long face)
+{
+    int z = normal_z(d, face);
+
+    return (z > STEEP) && (z < NEAR_FLAT);
+}
+
+/* A ramp lies over these stairs, and the steps come through it. The stairs are whole
+ * under it, so the ramp goes. undrct25 keeps its ramp: it does not show, and Raziel walks on
+ * it, not on the steps. The blocks of undrct12 take its stairs for a ramp (uncut_ramp.c). */
+static int free_stairs(Drm *level)
+{
+    static const struct { int room, faces; short low[3], high[3]; } stairs[] =
+    {
+        { UNDRCT3, 6, { 21740, 7340, -12140 }, { 23700, 8660, -11460 } },
+        { UNDRCT8, 16, { 2800, -1610, -4925 }, { 4750, 980, -3610 } },
+        { UNDRCT9, 6, { 4770, 4470, -4780 }, { 6090, 6420, -4100 } },
+        { UNDRCT9, 6, { 4770, -1930, -4140 }, { 6090, 20, -3460 } },
+        { UNDRCT9, 6, { 2850, -15, -4140 }, { 11210, 1300, -3460 } },
+        { UNDRCT9, 8, { 2850, 3190, -4140 }, { 11210, 4500, -3460 } },
+        { UNDRCT9, 6, { 7970, -1930, -4140 }, { 9290, 20, -3460 } },
+        { UNDRCT9, 6, { 7970, 4470, -4780 }, { 9290, 6420, -4100 } },
+        { UNDRCT12, 37, { 16600, 16600, -6700 }, { 20500, 19240, -4740 } },
+        { UNDRCT12, 6, { 21100, 18540, -5420 }, { 23700, 19860, -4740 } }
+    };
+    int i;
+
+    for (i = 0; i < COUNT(stairs); i++)
+    {
+        if (drop_some(&level[stairs[i].room], stairs[i].low, stairs[i].high, is_ramp) != stairs[i].faces)
+        {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+int undercity_walls(Drm *level)
+{
+    return add_edge(&level[UNDRCT1]) && fit_bars(&level[UNDRCT12]) && free_stairs(level);
 }

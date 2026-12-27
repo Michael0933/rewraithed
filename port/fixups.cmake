@@ -2031,8 +2031,9 @@ game_fixup(Game/FX.c
     REPLACE "        if (InitFlag == 0)\n        {\n            extern int port_uncut_force_ripples(Instance *instance);\n\n            if (port_uncut_force_ripples(instance) == 0)\n            {\n                break;\n            }\n\n            FX_StartGenericBlastring(")
 
 # -uncut: port_uncut_ramp_move (uncut_ramp.c) comes before the game's check of a push
-# or a flip (PushPhysOb, FlipPhysOb). It answers for a block of the Undercity with a
-# ramp under it or in front of it. For all others it answers 7, and the game decides.
+# or a flip (PushPhysOb, FlipPhysOb). It answers for a block of the Undercity with a ramp
+# under it or in front of it, or with a low gate in front of it. For all others it
+# answers 7, and the game decides.
 # port_uncut_ramp_slide moves the block on the ramp. It acts in mode 0x100 only, which
 # no code of the game sets.
 game_fixup(Game/PHYSOBS.c
@@ -2075,6 +2076,13 @@ game_fixup(Game/PHYSICS.c
 game_fixup(Game/COLLIDE.c
     FIND    "        SVECTOR *lNormal; \n        Instance *inst1;\n"
     REPLACE "        SVECTOR lNormal;\n        Instance *inst1;\n")
+
+# CAMERA_SetMode gave the address of the pointer to a path's nearest point, not the point.
+# So the first turn on a path (modes 2 and 4) had nothing to do with the path. Raziel's
+# steering reads that turn.
+game_fixup(Game/CAMERA.c
+    FIND    "&camera->focusInstance->position, (Position *)&camPos);"
+    REPLACE "&camera->focusInstance->position, (Position *)camPos);")
 
 # -objtrace: what a block's ground test finds on each frame of a plane shift, and the
 # speed that it gives the block (port/src/obj_trace.c).

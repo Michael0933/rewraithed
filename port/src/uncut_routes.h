@@ -101,9 +101,14 @@ enum
  * undrct1's stones (uncut_undercity_rooms.c). 1, or 0. */
 int undercity_textures(Drm *level, LinkRoom *room);
 
-/* undrct17's two switches open its upper doors, and the main chamber's water
- * falls when undrct5's gate shuts (uncut_undercity_rooms.c). 1, or 0. */
+/* undrct17's two switches open its upper doors. The three gates fill the main
+ * chamber 640 higher. Its water falls when undrct5's gate shuts. A gate that shuts on
+ * its block opens again (uncut_undercity_rooms.c). 1, or 0. */
 int undercity_scripts(Drm *level);
+
+/* undrct1's walkway gets an edge that Raziel can hold, undrct12 its bars, and the
+ * ramps over stairs go (uncut_undercity_rooms.c). 1, or 0. */
+int undercity_walls(Drm *level);
 
 /* The prototypes' rooms get their doorways and contents, and city20 its wall
  * (uncut_morlock_caves.c). The last three are the disc's rooms. 1, or 0. */

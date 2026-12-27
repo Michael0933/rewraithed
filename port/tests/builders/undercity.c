@@ -65,11 +65,11 @@ typedef struct
 {
     int layout;
     Door door[DOORS];
-    Picture picture[2];                     /* those that do not move */
+    Picture picture[3];                     /* those that do not move */
 } Room;
 
-/* city10's doorways are not where the two rooms beside it have
- * theirs. */
+/* city10's doorways are not where the two rooms beside it have theirs. undrct1 and
+ * undrct4 have two between them, and the upper one of undrct1 is 320 too low. */
 static const Room shape[UNDERCITY_FILES] =
 {
     [CITY8] = { AS_JULY, { { 1, "city1,2", { 0, 50, 0 }, { 300, 50, 400 } }, { 2, "city9,1", { 0, 0, 0 }, { 300, 0, 400 } } },
@@ -82,7 +82,12 @@ static const Room shape[UNDERCITY_FILES] =
       { { 256, 64, 64, 64, 0, 288, 110, 1 << CITY11 | 1 << CITY12 }, { 272, 0, 64, 64, 0, 240, 110, 1 << CITY11 | 1 << CITY12 } } },
     [CITY12] = { AS_FEBRUARY, { { 1, "city11,2", { -660, 2342, -7144 }, { -660, 3700, -5786 } }, { 98, "city16,97", { 2686, 2086, -10878 }, { 2686, 3611, -9147 } } } },
     [CITY16] = { AS_FEBRUARY, { { 97, "city12,98", { 2686, 2086, -10878 }, { 2686, 3611, -9147 } }, { 2, "undrct1,90", { 10880, -1396, -14072 }, { 10880, 1163, -12792 } } } },
-    [UNDRCT1] = { AS_JULY, { { 1, "undrct2,1", { 12160, 6390, -12447 }, { 12160, 7670, -10527 }, 1 } }, { { 320, 0, 64, 64, 0, 304, 110, 1 << UNDRCT1 | 1 << CITY12 | 1 << CITY16 }, { 272, 64, 64, 64, 0, 320, 110, 1 << UNDRCT1 | 1 << CITY12 | 1 << CITY16 } } },
+    [UNDRCT1] = { AS_JULY, { { 1, "undrct2,1", { 12160, 6390, -12447 }, { 12160, 7670, -10527 }, 1 },
+        { 2, "undrct4,2", { 12900, 10870, -3806 }, { 14100, 10870, -2526 }, 1 }, { 3, "undrct4,1", { 15000, 10870, -6100 }, { 16500, 10870, -4900 }, 1 } },
+      { { 320, 0, 64, 64, 0, 304, 110, 1 << UNDRCT1 | 1 << CITY12 | 1 << CITY16 }, { 272, 64, 64, 64, 0, 320, 110, 1 << UNDRCT1 | 1 << CITY12 | 1 << CITY16 },
+        { 48, 126, 64, 63, 0, 64, 254, 1 << UNDRCT1 } } },
+    [UNDRCT4] = { AS_JULY, { { 1, "undrct1,3", { 15000, 10880, -5454 }, { 16500, 10880, -4254 } }, { 2, "undrct1,2", { 12900, 10880, -2840 }, { 14100, 10880, -1560 } } } },
+    [UNDRCT12] = { AS_JULY, { { 0 } }, { { 352, 63, 96, 95, 0, 432, 255, 1 << UNDRCT12 } } },
     [UNDRCT15] = { AS_JULY, { { 3, "undrct1,8", { 0, 900, 0 }, { 300, 900, 400 } }, { 4, "undrct1,9", { 300, 900, 0 }, { 600, 900, 400 } } } },
     [UNDRCT24] = { AS_JULY, { { 20, "undrct25,21", { 0, 0, 0 }, { 300, 0, 400 } }, { 10, "undrct17,11", { 3910, -640, 3200 }, { 5190, -640, 5120 } } },
       { { 352, 0, 64, 64, 0, 448, 110, 1 << UNDRCT24 }, { 368, 0, 64, 64, 0, 464, 110, 1 << UNDRCT24 } } },
@@ -105,7 +110,7 @@ static int pictures_of(int room, Picture *list)
 {
     int n = 0, i;
 
-    for (i = 0; (i < 2) && (shape[room].picture[i].w != 0); i++)
+    for (i = 0; (i < 3) && (shape[room].picture[i].w != 0); i++)
     {
         list[n++] = shape[room].picture[i];
     }
@@ -292,18 +297,122 @@ static const short arch_side[3][3] = { { 8000, -2500, 0 }, { 8400, -2500, 0 }, {
 static const short upper_side[3][3] = { { 0, 50, 0 }, { 300, 50, 0 }, { 300, 50, 400 } };
 static const short rail1[3][3] = { { 9000, 3010, -6041 }, { 9600, 3010, -6041 }, { 9600, 3010, -5721 } };
 static const short rail22[3][3] = { { 5000, 12000, -6041 }, { 5600, 12000, -6041 }, { 5600, 12000, -5721 } };
+/* A triangle of the wall over the doorway from undrct1 to undrct4. That room has the last corner too. */
+static const short over_door[3][3] = { { 12500, 10870, -2000 }, { 13400, 10870, -1700 }, { 14300, 10870, -2000 } };
+static const short over_door4[3][3] = { { 14300, 10880, -1354 }, { 15000, 10880, -1354 }, { 15000, 10880, -900 } };
 static const short (*const solid_at[UNDERCITY_FILES])[3] =
 {
+    [UNDRCT4] = over_door4,
     [CITY12] = elbow, [CITY16] = roof, [CITY9] = arch_side, [UNDRCT17] = upper_side, [FEB_UNDRCT1] = rail1, [FEB_UNDRCT22] = rail22
 };
 
-/* This corner of the wall or floor bends, by `bend`, in the three rooms. February's undrct1 is at another place. */
+/* This corner of the wall or floor bends, by `bend`, in the three rooms. February's undrct1 is at another place.
+ * There the first and the last corner over the doorway to undrct4 bend too. */
 #define BENT            (DOORS * 4 + FLOOR + 1)
 static const short bend[3] = { 30, 40, 50 };
 
+/* --- undrct12's bars, the end of undrct1's walkway, and the stairs --- */
+
+#define HALL_FACES      (92 + 3)
+#define HALL_VERTICES   (7 * 3)
+
+/* The first four stand for the faces that go. They are bars with the right picture, bars that
+ * show a floor, a wall that shows the bars, and a floor that shows them. The others stay: the
+ * level floor inside the bars, the wall beside them, and bars at another place. */
+static const short hall[HALL_VERTICES / 3][3][3] =
+{
+    { { 19840, 19200, -3961 }, { 20480, 19371, -3481 }, { 19840, 19200, -3481 } }, { { 20948, 19840, -3961 }, { 21120, 20480, -3481 }, { 20948, 19840, -3481 } },
+    { { 19840, 21760, -3065 }, { 19840, 22400, -2841 }, { 19840, 21760, -2553 } }, { { 19840, 19840, -3481 }, { 20480, 19840, -3481 }, { 20480, 20480, -3481 } },
+    { { 19840, 19200, -3961 }, { 20480, 19371, -3961 }, { 19840, 19840, -3961 } },
+    { { 19840, 21760, -3481 }, { 19840, 22400, -3481 }, { 19840, 21760, -2841 } }, { { 19840, 19200, -5000 }, { 20480, 19371, -5000 }, { 19840, 19200, -4500 } }
+};
+#define EDGE_FACES      8       /* undrct1's last faces */
+static const short walkway[3][3] = { { 12800, 4470, -6047 }, { 13440, 4470, -6047 }, { 13440, 5110, -6047 } };
+#define OVER_DOOR       (ROOM_VERTICES + 3)     /* undrct1's corners over the doorway, after the walkway's */
+
+enum { WALL_NORMAL = 1, FLOOR_NORMAL = 3, SLOPE_NORMAL = 4 };
+enum { OWN = 0, FIRST_MOVED = 1 };                      /* the pictures of undrct12: the bars, and one that is not of them */
+
+/* the bars' second picture, which the builder moves */
+static int other_bars(void)
+{
+    Picture list[PICTURES];
+    int n = pictures_of(UNDRCT12, list), i = 0;
+
+    while ((i < n) && ((list[i].clutX != 160) || (list[i].clutY != 251)))
+    {
+        i++;
+    }
+
+    CHECK(i < n);
+
+    return i;
+}
+
+/* which of them face `i` of the hall is, its normal and its picture */
+static int hall_face(int i, int *normal, int *picture)
+{
+    int which = (i < 84) ? 0 : (i < 88) ? 1 : (i < 90) ? 2 : (i < 92) ? 3 : i - 92 + 4;
+
+    *normal = ((which == 3) || (which == 4)) ? FLOOR_NORMAL : WALL_NORMAL;
+    *picture = ((which == 0) || (which == 2) || (which == 6)) ? OWN : (which == 3) ? other_bars() : FIRST_MOVED;
+
+    return which;
+}
+
+/* the stairs under a ramp of so many faces, from their lowest corner to their highest */
+static const struct { int room, faces; short low[3], high[3]; } stairs[] =
+{
+    { UNDRCT3, 6, { 21759, 7359, -12121 }, { 23679, 8639, -11481 } }, { UNDRCT8, 16, { 2814, -1596, -4908 }, { 4734, 963, -3628 } },
+    { UNDRCT9, 6, { 4791, 4483, -4761 }, { 6071, 6403, -4121 } }, { UNDRCT9, 6, { 4791, -1916, -4121 }, { 6071, 3, -3481 } },
+    { UNDRCT9, 6, { 2871, 3, -4121 }, { 11191, 1283, -3481 } }, { UNDRCT9, 8, { 2871, 3203, -4121 }, { 11191, 4483, -3481 } },
+    { UNDRCT9, 6, { 7991, -1916, -4121 }, { 9271, 3, -3481 } }, { UNDRCT9, 6, { 7991, 4483, -4761 }, { 9271, 6403, -4121 } },
+    { UNDRCT12, 37, { 16640, 16640, -6681 }, { 20480, 19200, -4761 } }, { UNDRCT12, 6, { 21120, 18560, -5401 }, { 23680, 19840, -4761 } }
+};
+#define STAIR_VERTICES  12      /* four faces: the ramp's, a step, its front, and a ramp that goes on beside the stairs */
+
+/* the faces and the vertices of a room's stairs. With a `list` they are written, from vertex `v` on */
+static int put_stairs(Drm *d, int room, long list, long vertices, int v, int size)
+{
+    static const int normal[] = { SLOPE_NORMAL, FLOOR_NORMAL, WALL_NORMAL, SLOPE_NORMAL };
+    int i, k, n = 0;
+
+    for (i = 0; i < COUNT(stairs); i++)
+    {
+        const short *a = stairs[i].low, *b = stairs[i].high;
+        const int middle = (a[2] + b[2]) / 2, at[STAIR_VERTICES][3] =
+        {
+            { a[0], a[1], a[2] }, { b[0], a[1], b[2] }, { b[0], b[1], b[2] }, { a[0], a[1], middle }, { b[0], a[1], middle }, { b[0], b[1], middle },
+            { a[0], a[1], a[2] }, { a[0], b[1], a[2] }, { a[0], b[1], middle }, { a[0], a[1], a[2] }, { b[0], a[1], b[2] }, { b[0], b[1] + 640, b[2] }
+        };
+
+        if (stairs[i].room != room)
+        {
+            continue;
+        }
+
+        for (k = 0; (list != 0) && (k < STAIR_VERTICES); k++)
+        {
+            put_vertex(d, vertices, v + k, at[k][0], at[k][1], at[k][2]);
+        }
+
+        for (k = 0; (list != 0) && (k < stairs[i].faces + 3); k++)
+        {
+            int which = MAX(k - stairs[i].faces + 1, 0), corner = v + which * 3;
+
+            put_face(d, list + (n + k) * FACE_SIZE, corner, corner + 1, corner + 2, normal[which], FIRST_MOVED * size);
+        }
+
+        n += stairs[i].faces + 3;
+        v += STAIR_VERTICES;
+    }
+
+    return n;
+}
+
 static int in_spectral(int room)        /* the room has a list of spectral colours */
 {
-    static const int has = 1 << CITY9 | 1 << CITY12 | 1 << CITY16 | 1 << UNDRCT1 | 1 << UNDRCT10 | 1 << UNDRCT11 | 1 << UNDRCT15 | 1 << UNDRCT17 | 1 << UNDRCT22 |
+    static const int has = 1 << CITY9 | 1 << CITY12 | 1 << CITY16 | 1 << UNDRCT1 | 1 << UNDRCT10 | 1 << UNDRCT11 | 1 << UNDRCT12 | 1 << UNDRCT15 | 1 << UNDRCT17 | 1 << UNDRCT22 |
         1 << UNDRCT24 | 1 << FEB_UNDRCT1 | 1 << FEB_UNDRCT10 | 1 << FEB_UNDRCT11 | 1 << FEB_UNDRCT22;
 
     return (has >> room) & 1;
@@ -317,11 +426,18 @@ static void make_room(int room)
     const Room *s = &shape[room];
     int bends = (room == UNDRCT1) || (room == UNDRCT10) || (room == UNDRCT11), earlier = (room >= FEB_UNDRCT1) && (room <= FEB_UNDRCT11);
     int end = (s->layout == AS_JULY) ? SIGNAL_END : 60, stream = (s->layout == AS_JULY) ? SIGNAL_STREAM : 78, i, k, doors = 0;
-    int leaves = (room == UNDRCT1) ? 2 : 1, solid = (room == UNDRCT1) ? 2 * LEAF_FACES : 1, faces = solid, corners = ROOM_VERTICES;
+    int leaves = (room == UNDRCT1) ? 2 : 1, first = (room == UNDRCT12) ? 1 + HALL_FACES : 1;        /* the first face of the stairs */
+    int solid = (room == UNDRCT1) ? 2 * LEAF_FACES + 1 : first + put_stairs(NULL, room, 0, 0, 0, 0), faces = solid;
+    int own = ROOM_VERTICES + ((room == UNDRCT12) ? HALL_VERTICES : (room == UNDRCT1) ? 6 : 0), corners = own;
     int size = entry_size(s->layout), pictures;
     Picture picture[PICTURES];
     Drm *d = &rooms[room];
     long t, units, signals, vertices, list, normals, entries, trees, leaf, names, intros;
+
+    for (i = 0; i < COUNT(stairs); i++)
+    {
+        corners += (stairs[i].room == room) ? STAIR_VERTICES : 0;
+    }
 
 #define LEVEL(f)    level_at(s->layout, offsetof(Level, f))
 #define TERRAIN(f)  (t + terrain_at(s->layout, f))
@@ -347,12 +463,42 @@ static void make_room(int room)
     normals = append(d, (100 + 2 * LEAF_FACES) * 6);       /* the wall's faces have numbers in place of normals */
     p16(d, normals + 6 + 2, 4096);
     p16(d, normals + 12, 4096);
-    put_wall(d, (room == UNDRCT1) ? list : append(d, solid * FACE_SIZE * 2 * LEAF_FACES), vertices, DOORS * 4);
+    p16(d, normals + FLOOR_NORMAL * 6 + 4, 4096);
+    p16(d, normals + SLOPE_NORMAL * 6, -1832);
+    p16(d, normals + SLOPE_NORMAL * 6 + 4, 3663);
+    put_wall(d, (room == UNDRCT1) ? list : append(d, FACE_SIZE * 2 * LEAF_FACES), vertices, DOORS * 4);
 
     if (room != UNDRCT1)
     {
         put_face(d, list, DOORS * 4 + FLOOR, DOORS * 4 + FLOOR + 1, DOORS * 4 + FLOOR + 2, 1, ((room == CITY16) ? 3 : 1) * size);
     }
+
+    for (i = 0; (room == UNDRCT1) && (i < 3); i++)
+    {
+        put_vertex(d, vertices, ROOM_VERTICES + i, walkway[i][0], walkway[i][1], walkway[i][2]);
+        put_vertex(d, vertices, OVER_DOOR + i, over_door[i][0], over_door[i][1], over_door[i][2]);
+    }
+
+    if (room == UNDRCT1)            /* in no leaf */
+    {
+        put_face(d, list + 2 * LEAF_FACES * FACE_SIZE, OVER_DOOR, OVER_DOOR + 1, OVER_DOOR + 2, 1, 0);
+    }
+
+    for (i = 0; (room == UNDRCT12) && (i < HALL_VERTICES); i++)
+    {
+        const short *at = hall[i / 3][i % 3];
+
+        put_vertex(d, vertices, ROOM_VERTICES + i, at[0], at[1], at[2]);
+    }
+
+    for (i = 0; (room == UNDRCT12) && (i < HALL_FACES); i++)
+    {
+        int normal, shows, v = ROOM_VERTICES + hall_face(i, &normal, &shows) * 3;
+
+        put_face(d, list + (1 + i) * FACE_SIZE, v, v + 1, v + 2, normal, shows * size);
+    }
+
+    put_stairs(d, room, list + first * FACE_SIZE, vertices, own, size);
 
     for (i = 0; (solid_at[room] != NULL) && (i < 3); i++)
     {
@@ -441,19 +587,23 @@ static void make_room(int room)
     if (bends || earlier)
     {
         static const short from[3] = { 0, 10, 6 };
-        long moves = append(d, 2 * MORPH_SIZE);
+        /* undrct1's floor, which the others have too, and its wall */
+        const short *const place[3] = { (const short[]){ 12160, 5747, -12447 }, over_door[0], over_door[2] };
+        int moved = !earlier ? 0 : (room == FEB_UNDRCT1) ? 3 : 1;
+        long moves = append(d, 4 * MORPH_SIZE);
 
-        for (k = 0; k < 3; k++)
+        for (i = 0; i < moved; i++)
         {
-            /* undrct1's floor, which the others have too */
-            static const short place[3] = { 12160, 5747, -12447 };
+            for (k = 0; k < 3; k++)
+            {
+                p16(d, moves + i * MORPH_SIZE + k * 2, bend[k]);
+                p16(d, moves + i * MORPH_SIZE + 8 + k * 2, place[i][k] + ((room == FEB_UNDRCT1) ? from[k] : 0));
+            }
 
-            p16(d, moves + k * 2, earlier ? bend[k] : 0);
-            p16(d, moves + 8 + k * 2, place[k] + ((room == FEB_UNDRCT1) ? from[k] : 0));
+            p16(d, moves + i * MORPH_SIZE + 6, BENT);
         }
 
-        p16(d, moves + 6, earlier ? BENT : -1);
-        p16(d, moves + MORPH_SIZE + 6, -1);
+        p16(d, moves + moved * MORPH_SIZE + 6, -1);
         point_at(d, TERRAIN(T_MORPHDIFF), moves);
     }
 
@@ -588,8 +738,69 @@ static void make_camera(int room)
 }
 
 /* The gates' scripts. undrct17's name switches that the room does not have.
- * Event 7 of undrct1 and undrct22 names a unit that no build has. */
+ * Event 7 of undrct1 and undrct22 names a unit that no build has. Their events 2 to 4, 6
+ * and 7 move the water to the height of a gate, in the last action. */
 #define GONE_UNIT       (-28809)
+#define OTHER_HEIGHT    1500
+#define RISE(height)    OBJ(1), ATTR(ATTR_WATERMOVEZ), (height), 1, END
+
+/* the events that move the water, with the port's height */
+static const struct { int event, action; short from, to; } rises[] = { { 2, 1, 3200, 3840 }, { 3, 1, 5760, 6400 }, { 4, 1, 8320, 8960 }, { 6, 3, 3200, 3840 }, { 7, 5, 5760, 6400 } };
+
+/* The last action of the event is now `groups` moves to `height`. Those before it move the water
+ * to another height. No condition is true. */
+static void add_rises(Drm *d, long ev, int action, int groups, short height, long id)
+{
+    static const short never[] = { IF, VARIABLE(0, 0), NUM(20), AND, ENDIF }, other[] = { DO, RISE(OTHER_HEIGHT) };
+    const short rise[] = { DO, RISE(height), RISE(height), RISE(height), RISE(height), RISE(height) };
+    int object[2] = { event_object(d, ev, EVENT_ID_EVENT, 1, id, 0), event_object(d, ev, EVENT_ID_TGROUP, 1, id, 0) };
+
+    while (d->body[ev + 4] < action)
+    {
+        add_action(d, ev, never, COUNT(never), other, COUNT(other), object);
+    }
+
+    add_action(d, ev, never, COUNT(never), rise, COUNT(rise) - (5 - groups) * 7, object);
+}
+
+#define GATE_LEVER      830
+#define GATE_BLOCK      831
+#define GATE_MARKER     832
+#define GATE_RISES      9       /* this test's number */
+
+/* The lever raises the gate when it is shut (0) or comes down (5). It does not with the block
+ * on the marker. As in the game's files, the first condition has no action of its own. */
+static void add_lever(int room)
+{
+    static const short raise[] = { DO, VARIABLE(1, 0), NUM(GATE_RISES), SET, DONE };
+    Drm *d = &rooms[room];
+    long id = hash_unit(unit[room]), intros = append(d, INTRO_SIZE), t = g32(d, 0), ev;
+    int object[4], i;
+
+    set_name16(d, intros, "marker");
+    p32(d, intros + 0x14, GATE_MARKER);
+    p32(d, intros + offsetof(Intro, flags), 0x4000);
+    p16(d, intros + offsetof(Intro, position), 1000);
+    p32(d, t + offsetof(Terrain, numIntros), 1);
+    point_at(d, t + offsetof(Terrain, introList), intros);
+    p32(d, offsetof(Level, numIntros), 1);
+    point_at(d, offsetof(Level, introList), intros);
+    point_at(d, offsetof(Level, PuzzleInstances), append(d, 4));
+    ev = add_event(d, 1);
+    object[0] = event_object(d, ev, EVENT_ID_INSTANCE, 0, id, GATE_LEVER);
+    object[1] = event_object(d, ev, EVENT_ID_EVENT, 1, id, 0);
+    object[2] = event_object(d, ev, EVENT_ID_INSTANCE, 0, id, GATE_BLOCK);
+    object[3] = event_object(d, ev, EVENT_ID_INSTANCE, 0, id, GATE_MARKER);
+
+    for (i = 0; i <= 5; i += 5)
+    {
+        const short lever[] = { IF, OBJ(0), ATTR(ATTR_SWITCHON), NUM(1), AND, VARIABLE(1, 0), NUM((short)i), AND, OBJ(2), ATTR(ATTR_POSITION), OBJ(3), ATTR(ATTR_POSITION), 23, END, ENDIF };      /* 23: != */
+
+        add_action(d, ev, lever, COUNT(lever), raise, COUNT(raise), object);
+    }
+
+    cut_pointer(d, g32(d, ev + E_ACTIONS));
+}
 
 static void make_gates(void)
 {
@@ -598,7 +809,7 @@ static void make_gates(void)
     static const int gate[2][2] = { { 7, 750 }, { 6, 751 } }, water[2] = { UNDRCT1, UNDRCT22 };
     Drm *d = &rooms[UNDRCT17];
     long intros = append(d, 2 * INTRO_SIZE);
-    int i, object[2];
+    int i, k, object[2];
 
     point_at(d, offsetof(Level, PuzzleInstances), append(d, 4));
 
@@ -624,6 +835,11 @@ static void make_gates(void)
         object[0] = event_object(d, ev, EVENT_ID_AREA, 0, GONE_UNIT, 0);
         object[1] = event_object(d, ev, EVENT_ID_EVENT, 1, hash_unit(unit[water[i]]), 0);
         add_action(d, ev, full, COUNT(full), lowers, COUNT(lowers), object);
+
+        for (k = 0; k < COUNT(rises); k++)
+        {
+            add_rises(d, (rises[k].event == 7) ? ev : add_event(d, rises[k].event), rises[k].action, i ? 2 : 5, rises[k].from, hash_unit(unit[water[i]]));
+        }
     }
 }
 
@@ -768,6 +984,9 @@ static void make_rooms(void)
     make_scenes();
     make_citizens();
     make_gates();
+    add_lever(UNDRCT3);
+    add_lever(UNDRCT5);
+    add_lever(UNDRCT12);
     make_camera(UNDRCT24);
     make_camera(UNDRCT25);
 }
@@ -979,9 +1198,9 @@ static void check_doorways(void)
     check_linked(level, 0, &shape[CITY16].door[0], &shape[CITY16].door[0], 1);
     check_linked(level, 1, &ring[1], &ring[1], 0);
     level = load_built(UNDRCT1);
-    CHECK(*(long *)level->terrain->StreamUnits == 2);
+    CHECK(*(long *)level->terrain->StreamUnits == 4);
     check_doorway(level, 0, &shape[UNDRCT1].door[0], &shape[UNDRCT1].door[0], 0);
-    check_linked(level, 1, &ring[0], &ring[0], 0);
+    check_linked(level, 3, &ring[0], &ring[0], 0);
 
     scenario = "out of undrct15 to undrct1";
     level = load_built(UNDRCT15);
@@ -999,6 +1218,31 @@ static void check_doorways(void)
     {
         CHECK(level->terrain->morphNormalIdx[1 + i] == -1001);
     }
+}
+
+/* The two doorways from undrct1 to undrct4 put that room at the same place. The hole in the wall
+ * for the upper one goes up to -2208. Raziel can swim through it just under that. */
+static void check_twin_doorways(void)
+{
+    const Door *lower = &shape[UNDRCT1].door[2], *there = shape[UNDRCT4].door;
+    Door upper = shape[UNDRCT1].door[1], top = upper;
+    Level *level = load_built(UNDRCT1);
+    MultiSignal *list[4];
+    int k;
+
+    scenario = "the upper doorway from undrct1 to undrct4";
+
+    for (k = 0; k < 3; k++)
+    {
+        upper.low[k] = there[1].low[k] + lower->low[k] - there[0].low[k];
+        upper.high[k] = there[1].high[k] + lower->high[k] - there[0].high[k];
+    }
+
+    top.low[2] = -2240;
+    top.high[2] = -2208;
+    CHECK((cross(level, &top, 1, list) == 1) && (list[0]->signalNum == 2));
+    check_doorway(level, 1, &shape[UNDRCT1].door[1], &upper, 0);
+    check_doorway(level, 2, lower, lower, 0);
 }
 
 /* where the level's four fogs start and end */
@@ -1054,7 +1298,7 @@ static void check_roof(void)
 static void check_end(const char *name, int room, int pipe, const short corner[3][3], int axis, const int shift[3])
 {
     Terrain *terrain = load_built(room)->terrain, *other = load_built(pipe)->terrain;
-    TFace *face = &terrain->faceList[terrain->numFaces - ((room == UNDRCT1) ? 2 : 1)], *old = other->faceList;      /* undrct1's railing comes after it */
+    TFace *face = &terrain->faceList[terrain->numFaces - ((room == UNDRCT1) ? 2 + EDGE_FACES : 1)], *old = other->faceList;     /* undrct1's railing and edge come after it */
     int at[3][3], i, k;
     SVECTOR from, to;
     PCollideInfo there = { .newPoint = &to, .oldPoint = &from }, back = { .newPoint = &from, .oldPoint = &to };
@@ -1157,7 +1401,7 @@ static void check_wall(void)
     Level *level = load_built(UNDRCT1);
     Terrain *terrain = level->terrain;
     BSPLeaf *leaf = terrain->BSPTreeArray[0].startLeaves;
-    int old = ROOM_VERTICES, bent, y, z, i, k;
+    int old = OVER_DOOR + COUNT(over_door), last = terrain->numFaces - EDGE_FACES, bent, y, z, i, k;
 
     scenario = "the pipe's mouth";
 
@@ -1205,7 +1449,7 @@ static void check_wall(void)
     }
 
     /* the new trigger's two faces, before the pipe's and the railing's */
-    for (i = terrain->numFaces - 4; i < terrain->numFaces - 2; i++)
+    for (i = last - 4; i < last - 2; i++)
     {
         CHECK((terrain->faceList[i].attr == 0x44) && (terrain->faceList[i].normal == terrain->morphNormalIdx[i]));
     }
@@ -1256,11 +1500,14 @@ static void check_bends(void)
         MorphVertex *m = load_built(bent[i])->terrain->MorphDiffList;
 
         CHECK((m[0].vindex == BENT) && (m[0].x == bend[0]) && (m[0].y == bend[1]) && (m[0].z == bend[2]));
-        CHECK((m[0].hx == 12160) && (m[0].hy == 5747) && (m[0].hz == -12447) && (m[1].vindex < 0));
+        CHECK((m[0].hx == 12160) && (m[0].hy == 5747) && (m[0].hz == -12447) && (m[(bent[i] == UNDRCT1) ? 2 : 1].vindex < 0));
+
+        /* near a doorway, a corner that the next room has too stays, and the others bend */
+        CHECK((bent[i] != UNDRCT1) || ((m[1].vindex == OVER_DOOR) && (m[1].x == bend[0]) && (m[1].y == bend[1]) && (m[1].z == bend[2])));
     }
 }
 
-/* The railing's face is the last one, and its picture is in the block of each room that shows it. */
+/* The railing's face is the last one before undrct1's edge. Its picture is in the block of each room that shows it. */
 static void check_railing(void)
 {
     static const int shows = 1 << UNDRCT1 | 1 << UNDRCT2 | 1 << UNDRCT4 | 1 << UNDRCT10 | 1 << UNDRCT15 | 1 << UNDRCT22 | 1 << CITY16;
@@ -1280,7 +1527,7 @@ static void check_railing(void)
     for (i = 0; i < COUNT(rail); i++)
     {
         Terrain *terrain = load_built(rail[i].room)->terrain;
-        TFace *face = &terrain->faceList[terrain->numFaces - 1];
+        TFace *face = &terrain->faceList[terrain->numFaces - 1 - ((rail[i].room == UNDRCT1) ? EDGE_FACES : 0)];
         const unsigned char *entry = (const unsigned char *)terrain->StartTextureList + face->textoff;
 
         for (k = 0; k < 3; k++)
@@ -1672,6 +1919,181 @@ static void check_lower_water(void)
     }
 }
 
+/* The heights of the three gates are 640 more in each event that has them. No other height changes. */
+static void check_water_heights(void)
+{
+    static const struct { int room, groups; } row[] = { { UNDRCT1, 5 }, { UNDRCT22, 2 } };
+    int i, k, n;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        Level *level = load(row[i].room)->level;
+
+        scenario = unit[row[i].room];
+
+        for (k = 0; k < COUNT(rises); k++)
+        {
+            ScriptPCode **action = event_of(level, rises[k].event)->actionList;
+            const short *w = action[rises[k].action]->data;
+
+            CHECK(action[rises[k].action - 1]->data[2 + 4] == OTHER_HEIGHT);
+
+            for (n = 0; n < row[i].groups; n++)
+            {
+                CHECK(w[2 + n * 7 + 4] == rises[k].to);
+            }
+        }
+    }
+}
+
+StreamUnit *STREAM_WhichUnitPointerIsIn(void *pointer)
+{
+    int i = 0;
+
+    (void)pointer;          /* one room is loaded */
+
+    while (StreamTracker.StreamList[i].used != 2)
+    {
+        i++;
+    }
+
+    return &StreamTracker.StreamList[i];
+}
+
+static unsigned long switched_on(Instance *instance, unsigned long query) { (void)instance; return query == queryPhysicalStatus; }
+
+/* A shove that comes late puts the block under the gate while it shuts. The gate must open again. */
+static void check_gates(void)
+{
+    static const int gate[] = { UNDRCT3, UNDRCT5, UNDRCT12 };
+    static const struct { const char *name; int state, x, lever, opens; } row[] =
+    {
+        { "the lever, and a shut gate", 0, 360, 1, 1 }, { "the lever, and a gate that comes down", 5, 360, 1, 1 },
+        { "a shut gate", 0, 360, 0, 0 }, { "a gate that comes down", 5, 360, 0, 0 },
+        { "a gate that shuts on the block", 0, 1000, 0, 1 }, { "a gate that comes down on the block again", 5, 1000, 0, 1 },
+        { "the lever, and a gate on the block", 0, 1000, 1, 1 }, { "a gate that opens over the block", 1, 1000, 0, 0 },
+        { "a gate that shakes over the block", 2, 1000, 0, 0 }, { "the block holds the gate", 3, 1000, 1, 0 }
+    };
+    static Object object;
+    static PhysObProperties properties;
+    static PhysObData data;
+    int i, k;
+
+    for (i = 0; i < COUNT(gate); i++)
+    {
+        for (k = 0; k < COUNT(row); k++)
+        {
+            Instance block = { .introUniqueID = GATE_BLOCK, .object = &object, .data = &properties, .extraData = &data, .position = { .x = (short)row[k].x } };
+            Instance lever = { .introUniqueID = GATE_LEVER, .object = &object, .queryFunc = row[k].lever ? switched_on : NULL };
+            Event *event;
+
+            scenario = row[k].name;
+            new_game(13);
+            event = event_of(load(gate[i])->level, 1);
+            block.currentStreamUnitID = lever.currentStreamUnitID = hash_unit(unit[gate[i]]);
+            EVENT_AddInstanceToInstanceList(&block);
+            EVENT_AddInstanceToInstanceList(&lever);
+            event->eventVariables[0] = (short)row[k].state;
+            run_events();
+            CHECK(event->eventVariables[0] == (row[k].opens ? GATE_RISES : row[k].state));
+        }
+    }
+}
+
+/* The first terrain group has so many drawn faces with all corners in the box. `side` is the axis of
+ * their normal, with its sign (1 to 3), and `row` the picture's lines at the lowest and the highest corner. */
+static int faces_in(Terrain *terrain, const short low[3], const short high[3], int side, const int row[2])
+{
+    BSPLeaf *leaf;
+    int found = 0, i, k, n;
+
+    for (leaf = terrain->BSPTreeArray[0].startLeaves; leaf < terrain->BSPTreeArray[0].endLeaves; leaf++)
+    {
+        for (i = 0; i < leaf->numFaces; i++)
+        {
+            TFace *face = &leaf->faceList[i];
+            const unsigned char *entry = (const unsigned char *)terrain->StartTextureList + face->textoff;
+            SVector normal;
+            int in = face->textoff != 0xFFFF;
+
+            for (k = 0; k < 3; k++)
+            {
+                const short *at = &terrain->vertexList[(&face->face.v0)[k]].vertex.x;
+
+                for (n = 0; n < 3; n++)
+                {
+                    in = in && (at[n] >= low[n]) && (at[n] <= high[n]);
+                }
+
+                in = in && ((row == NULL) || (entry[k * 4 + 1] == row[at[2] == high[2]]));
+            }
+
+            COLLIDE_GetNormal((short)face->normal, (short *)terrain->normalList, &normal);
+            found += in && ((side == 0) || ((&normal.x)[abs(side) - 1] * ((side < 0) ? -1 : 1) > 0));
+        }
+    }
+
+    return found;
+}
+
+/* Seven panels of bars, whole from inside and from outside */
+static void check_hall(void)
+{
+    static const short ring[8][2] = { { 19840, 19200 }, { 20480, 19371 }, { 20948, 19840 }, { 21120, 20480 }, { 21120, 21120 }, { 20948, 21760 }, { 20480, 22228 }, { 19840, 22400 } };
+    static const struct { short low, high; int line[2]; } row[] = { { -3961, -3481, { 63, 157 } }, { -3481, -2841, { 220, 126 } }, { -2841, -2201, { 157, 63 } } };
+    static const short low[3] = { 19840, 19200, -3961 }, high[3] = { 21120, 22400, -2201 }, under[3] = { 19840, 19200, -5000 };
+    static const short base[2][3] = { { 21120, 20480, -4121 }, { 21120, 21120, -3961 } };
+    Terrain *terrain = load_built(UNDRCT12)->terrain;
+    int i, r, out;
+
+    scenario = "undrct12's bars";
+
+    for (i = 0; i < 7; i++)
+    {
+        const short *a = ring[i], *b = ring[i + 1];
+
+        for (r = 0; r < COUNT(row); r++)
+        {
+            const short from[3] = { MIN(a[0], b[0]), a[1], row[r].low }, to[3] = { MAX(a[0], b[0]), b[1], row[r].high };
+
+            out = (a[1] < 20800) ? -2 : 2;          /* the panels before the front look to -y, and those behind it to +y */
+            CHECK(faces_in(terrain, from, to, (i == 3) ? 1 : out, row[r].line) == 2);
+            CHECK(faces_in(terrain, from, to, (i == 3) ? -1 : -out, row[r].line) == 2);
+        }
+    }
+
+    CHECK(faces_in(terrain, base[0], base[1], 1, NULL) == 2);
+    CHECK(faces_in(terrain, low, high, 0, NULL) == 7 * COUNT(row) * 4 + 2);         /* and the floor and the wall there */
+    CHECK(faces_in(terrain, under, high, 0, NULL) == 7 * COUNT(row) * 4 + 2 + 2 + 1);     /* and the base, and the bars below it */
+}
+
+/* Nothing covers the steps: a step and its front stay, and so does a ramp beside the stairs. */
+static void check_stairs(void)
+{
+    int i;
+
+    for (i = 0; i < COUNT(stairs); i++)
+    {
+        const short *low = stairs[i].low, *high = stairs[i].high, beside[3] = { high[0], high[1] + 640, high[2] };
+        Terrain *terrain = load_built(stairs[i].room)->terrain;
+
+        scenario = unit[stairs[i].room];
+        CHECK((faces_in(terrain, low, high, 0, NULL) == 2) && (faces_in(terrain, low, high, 3, NULL) == 1) && (faces_in(terrain, low, high, 2, NULL) == 1));
+        CHECK(faces_in(terrain, low, beside, 0, NULL) == 3);
+    }
+}
+
+/* Raziel holds an edge with an upright face under it. It shows from the water and from the walkway. */
+static void check_edge(void)
+{
+    static const short low[3] = { 12800, 4470, -6187 }, high[3] = { 14080, 4470, -6047 };
+    static const int line[2] = { 188, 174 };                /* the last 15 of the picture */
+
+    scenario = "the edge of undrct1's walkway";
+    CHECK(faces_in(load_built(UNDRCT1)->terrain, low, high, -2, line) == 4);
+    CHECK(faces_in(load_built(UNDRCT1)->terrain, low, high, 2, line) == 4);
+}
+
 /* Raziel leaves a room while its water rises. The game saves the room's height
  * of water after this call, so the water must be at its end. Then nothing
  * writes to the room's memory any more. The world moved by 500 when he went
@@ -1966,6 +2388,7 @@ static long list_of(int room, long field)
 static void other_signal(int room, int at) { p32(&rooms[room], list_of(room, T_SIGNALS) + at * 40 + 4, 24); }
 static void other_portal(int room, int at) { p32(&rooms[room], list_of(room, T_PORTALS) + 4 + at * PORTAL_SIZE + 0x10, 9); }
 static void other_vertex(int room, int at) { p16(&rooms[room], list_of(room, T_VERTICES) + at * VERTEX_SIZE, 0); }
+static void other_normal(int room, int at) { p16(&rooms[room], list_of(room, T_FACES) + at * FACE_SIZE + 8, WALL_NORMAL); }
 static void other_clut(int room, int at) { rooms[room].body[list_of(room, T_TEXSTART) + at * entry_size(shape[room].layout) + 2] ^= 1; }
 
 static long event_at(int room, int at)
@@ -2019,11 +2442,38 @@ static void other_word(int room, int scene, const short *w, int n, int old)
     p16(&rooms[room], g32(&rooms[room], scene_code[scene] + 4) + i * 2, 300);
 }
 
+/* the last group of an event's water is not water */
+static void other_rise(int room, int number)
+{
+    Drm *d = &rooms[room];
+    long ev = find_event(d, number), code = g32(d, g32(d, ev + E_ACTIONS) + (d->body[ev + 4] - 1) * 4);
+
+    p16(d, g32(d, code + 4) + (g16(d, code) - 4) * 2, ATTR_MOVEZ);
+}
+
+/* one of the lever's two conditions does not ask this */
+static void other_question(int room, int at)
+{
+    static const struct { int condition, asks; } question[] = { { 0, ATTR_VARIABLE }, { 1, ATTR_SWITCHON }, { 1, ATTR_VARIABLE }, { 1, ATTR_POSITION } };
+    Drm *d = &rooms[room];
+    long code = g32(d, g32(d, find_event(d, 1) + E_CONDITIONS) + question[at].condition * 4), w = g32(d, code + 4);
+
+    while ((g16(d, w) != 2) || (g16(d, w + 2) != question[at].asks))        /* ATTR(asks) */
+    {
+        w += 2;
+    }
+
+    p16(d, w + 2, ATTR_ANIMATE);
+}
+
 /* the first corner that moves is the end of the list */
 static void no_bends(int room, int at) { (void)at; p16(&rooms[room], list_of(room, T_MORPHDIFF) + 6, -1); }
 
 static void other_voice(int room, int at) { other_word(room, 0, view, COUNT(view), at); }
 static void other_pose(int room, int at) { other_word(room, 1, speech, COUNT(speech), at); }
+
+#define NO_SCRIPT   "the switches or the water's events are not as expected"
+#define NO_WALL     "undrct1's walkway, undrct12's bars or the stairs are not as expected"
 
 int main(void)
 {
@@ -2034,12 +2484,28 @@ int main(void)
         { "another picture in city9", other_clut, CITY9, 0, "the textures are not as expected" },
         { "another picture in city12", other_clut, CITY12, 0, "the textures are not as expected" },
         { "another picture in city16", other_clut, CITY16, 0, "the textures are not as expected" },
-        { "another picture in undrct12", other_clut, UNDRCT12, 2, "the textures are not as expected" },
-        { "another switch in event 6 of undrct17", other_object, UNDRCT17, 1, "the switches or the water's events are not as expected" },
-        { "another switch in event 7 of undrct17", other_object, UNDRCT17, 0, "the switches or the water's events are not as expected" },
-        { "another unit in event 7 of undrct1", other_unit, UNDRCT1, 1, "the switches or the water's events are not as expected" },
-        { "another unit in event 7 of undrct22", other_unit, UNDRCT22, 1, "the switches or the water's events are not as expected" },
-        { "a switch that undrct17 lacks", other_intro, UNDRCT17, 1, "the switches or the water's events are not as expected" },
+        { "another picture in undrct12", other_clut, UNDRCT12, FIRST_MOVED + 2, "the textures are not as expected" },
+        { "another switch in event 6 of undrct17", other_object, UNDRCT17, 1, NO_SCRIPT },
+        { "another switch in event 7 of undrct17", other_object, UNDRCT17, 0, NO_SCRIPT },
+        { "another unit in event 7 of undrct1", other_unit, UNDRCT1, 1, NO_SCRIPT },
+        { "another unit in event 7 of undrct22", other_unit, UNDRCT22, 1, NO_SCRIPT },
+        { "a water group less in event 7 of undrct1", other_rise, UNDRCT1, 7, NO_SCRIPT },
+        { "a water group less in event 2 of undrct22", other_rise, UNDRCT22, 2, NO_SCRIPT },
+        { "another number of the lever's event in undrct3", other_event, UNDRCT3, 0, NO_SCRIPT },
+        { "another number of the lever's event in undrct5", other_event, UNDRCT5, 0, NO_SCRIPT },
+        { "another number of the lever's event in undrct12", other_event, UNDRCT12, 0, NO_SCRIPT },
+        { "undrct5's shut gate has another state", other_question, UNDRCT5, 0, NO_SCRIPT },
+        { "undrct5's gate that comes down has another lever", other_question, UNDRCT5, 1, NO_SCRIPT },
+        { "undrct5's gate that comes down has another state", other_question, UNDRCT5, 2, NO_SCRIPT },
+        { "undrct5's gate that comes down has another block", other_question, UNDRCT5, 3, NO_SCRIPT },
+        { "the walkway at another place", other_vertex, UNDRCT1, ROOM_VERTICES, NO_WALL },
+        { "other bars in undrct12", other_clut, UNDRCT12, OWN, NO_WALL },
+        { "a ramp in undrct3 with a face less", other_normal, UNDRCT3, 1, NO_WALL },
+        { "another ramp in undrct8", other_vertex, UNDRCT8, ROOM_VERTICES, NO_WALL },
+        { "another ramp in undrct9", other_vertex, UNDRCT9, ROOM_VERTICES + 5 * STAIR_VERTICES, NO_WALL },
+        { "another ramp in undrct12", other_vertex, UNDRCT12, ROOM_VERTICES + HALL_VERTICES, NO_WALL },
+        { "another ramp by undrct12's second block", other_vertex, UNDRCT12, ROOM_VERTICES + HALL_VERTICES + STAIR_VERTICES, NO_WALL },
+        { "a switch that undrct17 lacks", other_intro, UNDRCT17, 1, NO_SCRIPT },
         { "another doorway 1 in city10", other_portal, CITY10, 0, "the cellar's doorways are not as expected" },
         { "another doorway 2 in city10", other_portal, CITY10, 1, "the cellar's doorways are not as expected" },
         { "another doorway 3 in city10", other_portal, CITY10, 2, "the cellar's doorways are not as expected" },
@@ -2056,6 +2522,8 @@ int main(void)
         { "another portal 98 in city12", other_portal, CITY12, 1, "the pipe's portals are not as expected" },
         { "another portal 97 in city16", other_portal, CITY16, 0, "the pipe's portals are not as expected" },
         { "another trigger 3 in undrct15", other_signal, UNDRCT15, 0, "undrct15's doorway to undrct1 is not as expected" },
+        { "another portal 2 in undrct1", other_portal, UNDRCT1, 1, "undrct1's upper doorway to undrct4 is not as expected" },
+        { "another trigger 2 in undrct4", other_signal, UNDRCT4, 1, "undrct1's upper doorway to undrct4 is not as expected" },
         { "another portal 4 in undrct15", other_portal, UNDRCT15, 1, "undrct15's doorway to undrct1 is not as expected" },
         { "another place of the elbow", other_vertex, CITY12, DOORS * 4 + FLOOR + 1, "the pipe's ends are not as expected" },
         { "another trigger 1 in city12", other_signal, CITY12, 0, "the pipe's doorways are not as expected" },
@@ -2084,6 +2552,7 @@ int main(void)
     CHECK((build(report, sizeof(report)) == 1) && (strcmp(report, "through the cistern and the pipe, and out by April's city9") == 0));
     gameTrackerX.gameData.asmData.MorphTime = 1000;
     check_doorways();
+    check_twin_doorways();
     check_pipe_rooms();
     check_roof();
     check_ends();
@@ -2104,6 +2573,11 @@ int main(void)
     check_pictures();
     check_switches();
     check_lower_water();
+    check_water_heights();
+    check_gates();
+    check_hall();
+    check_stairs();
+    check_edge();
     check_moving_water();
     check_moves();
     check_new_game();

@@ -24,6 +24,8 @@
  *    doorway between the pipe and undrct1 is behind that mouth.
  *  - Raziel can leave undrct15 for undrct1, high over the water. That is the way
  *    down to undrct12 and its lever.
+ *  - Two doorways lead from undrct1 to undrct4. The upper one goes to the hole in the
+ *    wall, so both put that room at the same place.
  *  - The last two rooms, undrct24 and undrct25, have no light of their own. It goes
  *    from undrct17's to that of city9: this port's choice, as in the pipe.
  *  - The towers of undrct1 and the walls of undrct10 and undrct11 bend in the
@@ -526,18 +528,13 @@ static int add_railing(Drm *level)
 static int bend_rooms(Drm *level)
 {
     const long walls = g32(&level[UNDRCT1], T(&level[UNDRCT1]) + T_NUMVERTICES);        /* without the railing's corners */
-    /* The wall round undrct1's doorway 2 stays up to 640 away. Its hole is not where undrct4's is. */
     const Held chamber[] =
     {
-        { 1, RIM_SLACK, &level[UNDRCT2], 1 }, { 2, 640, NULL, 0 }, { 3, RIM_SLACK, &level[UNDRCT4], 1 },
-        { 8, RIM_SLACK, &level[UNDRCT15], 3 }, { 9, RIM_SLACK, &level[UNDRCT15], 4 }, { 99, RIM_SLACK, &level[UNDRCT22], 98 },
-        { PIPE_DOORWAY, RIM_SLACK, &level[CITY16], 2 }
+        { 1, &level[UNDRCT2], 1 }, { 2, &level[UNDRCT4], 2 }, { 3, &level[UNDRCT4], 1 }, { 8, &level[UNDRCT15], 3 },
+        { 9, &level[UNDRCT15], 4 }, { 99, &level[UNDRCT22], 98 }, { PIPE_DOORWAY, &level[CITY16], 2 }
     };
-    const Held window[] =
-    {
-        { 1, RIM_SLACK, &level[UNDRCT22], 4 }, { 3, RIM_SLACK, &level[UNDRCT22], 3 }, { 2, RIM_SLACK, &level[UNDRCT11], 1 }
-    };
-    const Held tunnel[] = { { 1, RIM_SLACK, &level[UNDRCT10], 2 }, { 2, RIM_SLACK, &level[UNDRCT12], 1 } };
+    const Held window[] = { { 1, &level[UNDRCT22], 4 }, { 3, &level[UNDRCT22], 3 }, { 2, &level[UNDRCT11], 1 } };
+    const Held tunnel[] = { { 1, &level[UNDRCT10], 2 }, { 2, &level[UNDRCT12], 1 } };
 
     return add_railing(level) && take_bends(&level[UNDRCT1], &level[FEB_UNDRCT1], earlier, walls, 0, chamber, COUNT(chamber)) &&
         take_bends(&level[UNDRCT10], &level[FEB_UNDRCT10], same, 0, 0, window, COUNT(window)) &&
@@ -554,6 +551,7 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
      * wholly under undrct1's low water. */
     static const short ring[4][3] = { { 7190, 6434, -11167 }, { 7190, 6434, -12447 }, { 7320, 7708, -12447 }, { 7320, 7708, -11167 } };
     static const short to_pipe[3] = { 640, -7146, -1625 };
+    static const short to_undrct4[3] = { 0, -10, -646 };        /* by the lower doorway between the two rooms */
     /* The pipe's elbow stands in the cistern, in front of city12's doorway. The
      * stretch is as much of the pipe as undrct2 sees through undrct1. */
     static const short to_cistern[3] = { -1, 0, 0 };
@@ -609,6 +607,13 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
         return "undrct15's doorway to undrct1 is not as expected";
     }
 
+    /* The Lost Levels have it 320 lower than the hole in the wall. There it puts undrct4 too low, and
+     * Raziel can swim over its trigger into a void. */
+    if (!fit_doorway(&level[UNDRCT1], 2, 2, &level[UNDRCT4], 2, to_undrct4))
+    {
+        return "undrct1's upper doorway to undrct4 is not as expected";
+    }
+
     /* February's rooms have other unit IDs */
     if (!link_doorway(&level[CITY11], 2, "city12", 1) || !link_doorway(&level[CITY12], 1, "city11", 2) ||
         !link_doorway(&level[CITY12], 98, "city16", 97) || !link_doorway(&level[CITY16], 97, "city12", 98) ||
@@ -650,6 +655,11 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
     if (!bend_rooms(level))
     {
         return "February's undrct1, undrct10, undrct11 or undrct22 is not as expected";
+    }
+
+    if (!undercity_walls(level))
+    {
+        return "undrct1's walkway, undrct12's bars or the stairs are not as expected";
     }
 
     if (!set_camera(&level[UNDRCT24], find_event(&level[UNDRCT24], 1), 10, release, COUNT(release)) ||

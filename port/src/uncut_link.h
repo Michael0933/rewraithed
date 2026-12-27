@@ -85,8 +85,17 @@ void drop_face(Drm *d, long leaf, int i);
 /* The faces of the first terrain group that are in the box leave it: how many */
 int drop_faces(Drm *d, const short low[3], const short high[3]);
 
-/* The same for the terrain group `id` */
+/* ... only those for which `goes` is not 0 */
+int drop_some(Drm *d, const short low[3], const short high[3], int (*goes)(Drm *d, long face));
+
+/* The same as drop_faces for the terrain group `id` */
 int drop_group_faces(Drm *d, int id, const short low[3], const short high[3]);
+
+/* 1 for a face that is drawn */
+int is_drawn(Drm *d, long face);
+
+/* the height of a face's normal: 4096 for a floor, and 0 for a wall */
+int normal_z(Drm *d, long face);
 
 /* The corners of the drawn faces that are in the box, each one time: from the lowest
  * row up, and a row by y. How many, or 0 for more than `most`. */
@@ -158,6 +167,9 @@ typedef struct
 {
     unsigned char at[4];
     short x, y;
+    short lines;                /* the picture's height. 0: 64 */
+    short skip;                 /* so many lines at its top do not show */
+    short flip;                 /* 1: upside down */
 } Quad;
 
 /* The quads join the first terrain group. A corner of the list that the room has already
@@ -267,12 +279,11 @@ int light_way(Drm *d, const WayEnd end[2]);
  * the `rooms` rooms beside it, `lit`. 1, or 0 for rooms that show no such rule. */
 int light_like(Drm *d, Drm *const *lit, int rooms);
 
-/* A doorway of a room that bends: its corners up to `reach` away stay. So do those near
- * it that the room `beside` has at the same place, whose doorway is `there`. NULL: no
- * such room. */
+/* A doorway of a room that bends: the corners on its edge stay. So do those near it that
+ * the room `beside` has at the same place, whose doorway is `there`. */
 typedef struct
 {
-    int num, reach;
+    int num;
     Drm *beside;
     int there;
 } Held;

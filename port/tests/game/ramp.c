@@ -1,7 +1,6 @@
 /* -uncut: a block that is shoved over a ramp (port/src/uncut_ramp.c), through the
- * game's push, physics and collision code. The ramp of three tiles is over stairs,
- * as in undrct12, and the terrain's tree has the stairs first. A clip is one step
- * here. */
+ * game's push, physics and collision code. The ramp of three tiles is stairs, as in
+ * undrct12. A clip is one step here. */
 #include "Game/COLLIDE.h"
 #include "Game/G2/ANMCTRLR.h"
 #include "Game/G2/ANMG2ILF.h"
@@ -17,8 +16,8 @@
 
 #include <string.h>
 
-enum { FOOT = 320, RAMP_TILES = 3, HEAD = FOOT + RAMP_TILES * 640, TOP = RAMP_TILES * 320, WALL = HEAD + 1280, SIDE = 1600, STEP = 160 };
-enum { DRAG = 3, SHOVE = 6, CLIPS = 15, UNIT = 12 };
+enum { FOOT = 320, RAMP_TILES = 3, HEAD = FOOT + RAMP_TILES * 640, TOP = RAMP_TILES * 320, GATE = HEAD + 640, WALL = HEAD + 1280, SIDE = 1600, STEP = 160 };
+enum { DRAG = 3, PULL, SHOVE = 6, CLIPS = 15, UNIT = 12 };
 enum { READY = 1, MOVES = 2, SLIDES = 0x100, TILTED = 0x200, CLIP_DONE = 0x100000 };
 enum { MAX_FACES = 64 };
 
@@ -27,7 +26,7 @@ static TFace faces[MAX_FACES];
 static TVertex vertices[MAX_FACES * 3];
 static short normals[MAX_FACES * 3];
 static int face_count, leaf_start;
-static BSPLeaf leaves[3], *const near_wall = &leaves[2];
+static BSPLeaf leaves[4], *const near_wall = &leaves[2], *const gate = &leaves[3];
 static BSPNode root, walls;
 static BSPTree tree;
 static Terrain terrain = { .vertexList = vertices, .faceList = faces, .normalList = (Normal *)normals, .BSPTreeArray = &tree, .numBSPTrees = 1 };
@@ -41,8 +40,11 @@ static Object object = { .oflags2 = 0x40000, .data = &properties, .animList = cl
 static MATRIX matrices[3];
 static PhysObData data, rider_data;
 static Instance block, rider;
-static Intro intro = { .position = { 3 * 640, -640, -50 } };   /* the block's first place, three tiles from here */
+static Intro intro;
 static int uncut = 1;
+static int along_y;             /* the room and all places in it have a quarter turn: the ramp goes up to +y */
+static int opening;             /* the height of the gate over the floor at the top */
+static int smooth;              /* the ramp has no steps, as the one beside undrct12's stairs */
 
 /* How far each clip goes along and up, and its turn. The numbers are the test's own: a tile
  * for each shove, but for a few units. */
@@ -50,22 +52,28 @@ static short way[CLIPS][3] =
 {
     [SHOVE] = { 640, 0, 0 }, [8] = { 536, 146, -300 }, { 634, 316, 0 }, { 738, 172, 300 }, { 741, -173, 300 }, { 643, -322, 0 }, { 531, -147, -300 }
 };
-static int lean;                /* the block's turn round y: 1024 is a quarter, and a ramp up to +x has -301 */
+static int lean, lean_x;        /* the block's turn round y and round x: 1024 is a quarter. A ramp up to +x has -301 round y, and one up to +y 301 round x */
 static int port_lines;          /* the line tests of the port */
 static int enemy;               /* something stands in the way of each line that asks for objects */
+
+static Position turned(int x, int y, int z)
+{
+    return along_y ? (Position){ (short)-y, (short)x, (short)z } : (Position){ (short)x, (short)y, (short)z };
+}
 
 /* --- the room --- */
 
 /* a piece with these corners, anticlockwise from the side that is seen */
 static void piece(const short at[4][3])
 {
+    const Position corners[4] = { turned(at[0][0], at[0][1], at[0][2]), turned(at[1][0], at[1][1], at[1][2]), turned(at[2][0], at[2][1], at[2][2]), turned(at[3][0], at[3][1], at[3][2]) };
     double u[3], v[3], n[3], length;
     int i, k;
 
     for (k = 0; k < 3; k++)
     {
-        u[k] = at[1][k] - at[0][k];
-        v[k] = at[3][k] - at[0][k];
+        u[k] = (&corners[1].x)[k] - (&corners[0].x)[k];
+        v[k] = (&corners[3].x)[k] - (&corners[0].x)[k];
     }
 
     for (k = 0; k < 3; k++)
@@ -78,26 +86,26 @@ static void piece(const short at[4][3])
     for (i = 0; i < 2; i++, face_count++)
     {
         TFace *face = &faces[face_count];
-        int index = face_count + 1, turned = n[0] < 0;      /* 13 bits: the x of a normal is not negative (COLLIDE_GetNormal) */
+        int index = face_count + 1, back = n[0] < 0;      /* 13 bits: the x of a normal is not negative (COLLIDE_GetNormal) */
 
         CHECK(index < MAX_FACES);
 
         for (k = 0; k < 3; k++)
         {
-            normals[index * 3 + k] = (short)(n[k] * 4096 / length * (turned ? -1 : 1));
+            normals[index * 3 + k] = (short)(n[k] * 4096 / length * (back ? -1 : 1));
         }
 
         face->face.v0 = (unsigned short)(face_count * 3);
         face->face.v1 = (unsigned short)(face_count * 3 + 1);
         face->face.v2 = (unsigned short)(face_count * 3 + 2);
-        face->normal = (unsigned short)(turned ? -index : index);
+        face->normal = (unsigned short)(back ? -index : index);
         face->textoff = 0xFFFF;
 
         for (k = 0; k < 3; k++)
         {
-            const short *corner = at[(k == 0) ? 0 : i + k];
+            const Position *corner = &corners[(k == 0) ? 0 : i + k];
 
-            vertices[face_count * 3 + k].vertex = (Vertex){ corner[0], corner[1], corner[2] };
+            vertices[face_count * 3 + k].vertex = (Vertex){ corner->x, corner->y, corner->z };
         }
     }
 }
@@ -121,25 +129,32 @@ static void leaf(BSPLeaf *l)
     l->faceList = &faces[leaf_start];
     l->numFaces = (short)(face_count - leaf_start);
     l->flags = 2;
-    l->box = (BoundingBox){ -4000, -SIDE, -1000, 8000, SIDE, 4000 };
+    l->box = (BoundingBox){ -8000, -8000, -1000, 8000, 8000, 4000 };
     l->spectralBox = l->box;
     leaf_start = face_count;
 }
 
-/* the stairs' front edges are 2 units over the ramp, and 2 units in front of the middle of a tile */
+/* The front edges of the steps are on the line of the ramp. They are 2 units in front of a tile's middle. */
 static void build_room(void)
 {
     int i;
 
-    for (i = 0; i < RAMP_TILES * 640 / STEP; i++)
+    face_count = leaf_start = 0;
+    intro.position = turned(3 * 640, -640, -50);        /* the block's first place, three tiles from here */
+
+    if (smooth)
     {
-        floor_piece(FOOT - 2 + i * STEP, FOOT - 2 + (i + 1) * STEP, -320, 320, i * STEP / 2 + 2, i * STEP / 2 + 2);
-        wall_piece(FOOT - 2 + i * STEP, 320, i * STEP / 2 - 78, i * STEP / 2 + 2);
+        floor_piece(FOOT, HEAD, -320, 320, 0, TOP);
+    }
+
+    for (i = 0; !smooth && (i < RAMP_TILES * 640 / STEP); i++)
+    {
+        floor_piece(FOOT - 2 + i * STEP, FOOT - 2 + (i + 1) * STEP, -320, 320, i * STEP / 2, i * STEP / 2);
+        wall_piece(FOOT - 2 + i * STEP, 320, i * STEP / 2 - 80, i * STEP / 2);
     }
 
     leaf(&leaves[0]);
     floor_piece(-3200, FOOT, -SIDE, SIDE, 0, 0);
-    floor_piece(FOOT, HEAD, -320, 320, 0, TOP);
     floor_piece(FOOT, HEAD, 320, SIDE, 0, 0);
     floor_piece(HEAD, WALL, -SIDE, SIDE, TOP, TOP);
     wall_piece(WALL, SIDE, TOP, TOP + 1000);
@@ -147,6 +162,8 @@ static void build_room(void)
     wall_piece(HEAD + 400, SIDE, TOP, TOP + 1000);
     leaf(near_wall);
     near_wall->numFaces = 0;
+    wall_piece(GATE, SIDE, TOP + opening, TOP + opening + 640);
+    leaf(gate);
 
     /* a line's start and end are the same for these planes, so the back comes first */
     root.front = &walls;
@@ -155,7 +172,7 @@ static void build_room(void)
     walls.back = near_wall;
     tree.bspRoot = &root;
     tree.startLeaves = leaves;
-    tree.endLeaves = leaves + 3;
+    tree.endLeaves = leaves + COUNT(leaves);
 }
 
 /* --- the block --- */
@@ -172,6 +189,18 @@ static void set_matrices(Instance *instance)
     }
 }
 
+/* the block's turn as on a ramp up to +x, and with `along_y` a quarter further */
+static void set_lean(int angle)
+{
+    lean = along_y ? 0 : angle;
+    lean_x = along_y ? -angle : 0;
+}
+
+static int has_lean(int angle)
+{
+    return along_y ? (lean == 0) && (lean_x == -angle) : (lean == angle) && (lean_x == 0);
+}
+
 static void put_block(int x, int y, int z, int mode)
 {
     memset(&block, 0, sizeof(block));
@@ -184,29 +213,38 @@ static void put_block(int x, int y, int z, int mode)
     block.currentStreamUnitID = UNIT;
     block.introUniqueID = 831;
     block.intro = &intro;
-    block.position = block.oldPos = (Position){ (short)x, (short)y, (short)z };
+    block.position = block.oldPos = turned(x, y, z);
     data.Mode = mode;
-    data.px = (short)x;
-    data.py = (short)y;
-    data.pz = (short)z;
+    data.px = block.position.x;
+    data.py = block.position.y;
+    data.pz = block.position.z;
     list.first = &block;
     gameTrackerX.instanceList = &list;
     gameTrackerX.timeMult = 4096;
     gameTrackerX.gameData.asmData.MorphTime = 1000;
     gameTrackerX.gameData.asmData.MorphType = 0;
-    lean = (mode & TILTED) ? -301 : 0;
+    set_lean((mode & TILTED) ? -301 : 0);
     set_matrices(&block);
 }
 
 /* the clip that a push starts, or 0 */
 static int push(int x, int y, int path)
 {
-    int moves = PushPhysOb(&block, (short)(x * 4096), (short)(y * 4096), (short)path, &rider) & 1;
+    Position way = turned(x, y, 0);
+    int moves = PushPhysOb(&block, (short)(way.x * 4096), (short)(way.y * 4096), (short)path, &rider) & 1;
 
     CHECK((gameTrackerX.gameData.asmData.MorphType == 0) && (gameTrackerX.block_collide_override == 0));
     CHECK(moves == ((data.Mode & READY) == 0));
 
     return moves ? data.PathNumber : 0;
+}
+
+/* the block's place, but for a unit of its height */
+static int is_at(int x, int y, int z)
+{
+    Position at = turned(x, y, z);
+
+    return (block.position.x == at.x) && (block.position.y == at.y) && (abs(block.position.z - z) <= 1);
 }
 
 /* the frames of the block's clip, or more, until it lies on its floor */
@@ -246,11 +284,11 @@ static void check_trip(void)
     {
         CHECK(push(trip[i].way, 0, SHOVE) == trip[i].clip);
         run_clip(0);
-        CHECK((block.position.x == trip[i].x) && (block.position.y == 0) && (abs(block.position.z - trip[i].z) <= 1));
-        CHECK(lean == (trip[i].tilted ? -301 : 0));
+        CHECK(is_at(trip[i].x, 0, trip[i].z));
+        CHECK(has_lean(trip[i].tilted ? -301 : 0));
         CHECK(((data.Mode & TILTED) != 0) == trip[i].tilted);
         CHECK(port_uncut_ramp_reach(&block) == (trip[i].tilted ? 336 : 256));
-        CHECK((block.initialPos.x == block.position.x) && (data.Force == NULL));
+        CHECK((block.initialPos.x == block.position.x) && (block.initialPos.y == block.position.y) && (data.Force == NULL));
     }
 }
 
@@ -281,13 +319,14 @@ static void check_save_in_clip(void)
         {
             scenario = row[i].name;
             put_block(row[i].x, 0, row[i].z, SLIDES | 0x1000);
-            data.xForce = (short)row[i].way;
+            data.xForce = turned(row[i].way, 0, 0).x;
+            data.yForce = turned(row[i].way, 0, 0).y;
             data.PathNumber = 13978;
-            lean = row[i].lean;
+            set_lean(row[i].lean);
             set_matrices(&block);
             run_clip(40);
 
-            CHECK((block.position.x == row[i].stopsX) && (abs(block.position.z - row[i].stopsZ) <= 1) && (lean == (row[i].tilted ? -301 : 0)));
+            CHECK(is_at(row[i].stopsX, 0, row[i].stopsZ) && has_lean(row[i].tilted ? -301 : 0));
             CHECK(((data.Mode & TILTED) != 0) == row[i].tilted);
             CHECK(push(dir, 0, SHOVE) == ((dir > 0) ? row[i].up : row[i].down));
         }
@@ -344,6 +383,16 @@ static void check_refusals(void)
     PhysicalObjectPost(&block, 0x800004, 0);
     CHECK((data.Mode == (READY | TILTED | 0x1000)) && (push(1, 0, SHOVE) == 9));
 
+    scenario = "the stairs of undrct3";
+    level.worldName = "undrct3";
+    put_block(0, 0, 0, READY);
+    CHECK(push(1, 0, SHOVE) == 0);
+    put_block(2560, 0, TOP, READY);
+    data.xForce = -1;
+    data.PathNumber = SHOVE;
+    CHECK(port_uncut_ramp_move(&block) == 7);
+    level.worldName = "undrct12";
+
     scenario = "a block that falls";
     put_block(0, 0, 0, 0x4);
     data.xForce = 1;
@@ -355,6 +404,52 @@ static void check_refusals(void)
     clip[9].keyCount = 2;
     CHECK(push(1, 0, SHOVE) == 0);
     clip[9].keyCount = 9;
+}
+
+/* The last shove of undrct3, undrct5 and undrct12 puts the block under a gate. The gate shakes
+ * between 600 and 640 before it comes down. */
+static void check_gate(void)
+{
+    static const struct
+    {
+        const char *name, *room;
+        int opening, x, way, path, clip;
+    } row[] =
+    {
+        { "an open gate", "undrct3", 640, 2560, 1, SHOVE, SHOVE },
+        { "a gate that shakes", "undrct3", 600, 2560, 1, SHOVE, SHOVE },
+        { "a gate that starts to come down", "undrct3", 565, 2560, 1, SHOVE, SHOVE },
+        { "a gate that is too low for the block", "undrct3", 555, 2560, 1, SHOVE, 0 },
+        { "a gate over half the block", "undrct3", 320, 2560, 1, SHOVE, 0 },
+        { "a shut gate", "undrct3", 0, 2560, 1, SHOVE, 0 },
+        { "he drags the block under a low gate", "undrct3", 320, 2560, 1, DRAG, 0 },
+        { "he pulls the block from under the gate", "undrct3", 320, 3200, -1, PULL, PULL },
+        { "retail: a gate over half the block", "city12", 320, 2560, 1, SHOVE, SHOVE }
+    };
+    int i;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        scenario = row[i].name;
+        level.worldName = (char *)row[i].room;
+        opening = row[i].opening;
+        build_room();
+        walls.back = gate;
+        put_block(row[i].x, 0, TOP, READY);
+        CHECK(push(row[i].way, 0, row[i].path) == row[i].clip);
+    }
+
+    scenario = "the game decides a flip";
+    level.worldName = "undrct3";
+    opening = 320;
+    build_room();
+    walls.back = gate;
+    put_block(2560, 0, TOP, READY | 0x8);
+    data.xForce = 1;
+    CHECK(port_uncut_ramp_move(&block) == 7);
+
+    build_room();
+    level.worldName = "undrct12";
 }
 
 /* The same moves in a room of the retail game, and in this one without -uncut but with
@@ -449,11 +544,18 @@ int main(void)
         clip[i].keyCount = 9;
     }
 
-    build_room();
-    check_trip();
-    check_save_in_clip();
+    for (i = 3; i >= 0; i--)
+    {
+        smooth = i >> 1;
+        along_y = i & 1;
+        build_room();
+        check_trip();
+        check_save_in_clip();
+    }
+
     check_refusals();
     check_flips();
+    check_gate();
     check_other_blocks();
     puts("PASS ramp");
 
@@ -498,6 +600,7 @@ void __wrap_G2EmulationInstancePlayAnimation(Instance *instance)
 
     data.Mode |= CLIP_DONE;
     lean += data.xForce * way[id][2];
+    lean_x -= data.yForce * way[id][2];
     instance->position.x += data.xForce * way[id][0];
     instance->position.y += data.yForce * way[id][0];
     instance->position.z += way[id][1];
@@ -506,9 +609,20 @@ void __wrap_G2EmulationInstancePlayAnimation(Instance *instance)
 /* the model has the tilt only */
 void G2Anim_DisableController(G2Anim *anim, int segNumber, int type) { (void)anim; (void)segNumber; (void)type; }
 void G2Anim_EnableController(G2Anim *anim, int segNumber, int type) { (void)anim; (void)segNumber; (void)type; }
-void G2Anim_SetController_Vector(G2Anim *anim, int segNumber, int type, G2SVector3 *vector) { (void)anim; (void)type; lean = (segNumber == 2) ? vector->y : lean; }
+void G2Anim_SetController_Vector(G2Anim *anim, int segNumber, int type, G2SVector3 *vector)
+{
+    (void)anim;
+    (void)type;
+
+    if (segNumber == 2)
+    {
+        lean = vector->y;
+        lean_x = vector->x;
+    }
+}
+
 void G2Anim_SwitchToKeylist(G2Anim *anim, G2AnimKeylist *keylist, int keylistID) { CHECK(keylist == clip_list[keylistID]); anim->section[0].keylistID = (unsigned short)keylistID; }
-void G2EulerAngles_FromMatrix(G2EulerAngles *euler, G2Matrix *matrix, long order) { (void)matrix; (void)order; memset(euler, 0, sizeof(*euler)); euler->y = (short)lean; }
+void G2EulerAngles_FromMatrix(G2EulerAngles *euler, G2Matrix *matrix, long order) { (void)matrix; (void)order; memset(euler, 0, sizeof(*euler)); euler->x = (short)lean_x; euler->y = (short)lean; }
 void G2Instance_RebuildTransforms(Instance *instance) { set_matrices(instance); }
 int port_has_flag(const char *name) { CHECK(strcmp(name, "-uncut") == 0); return uncut; }
 void port_qol_reaver_projectile_light(Instance *instance) { (void)instance; }

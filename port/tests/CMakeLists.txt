@@ -205,6 +205,7 @@ if(TARGET rewraithed-jly14)
     game_regression(reaver_hits game/reaver_hits.c "uncut_imbue;uncut_reaver;uncut_spirit;uncut_force;REAVER;MONMSG;MONSTER;MONLIB;STATE;aluka" PARTIAL
         WRAP MonsterMessage MON_PlayAnim MON_AnimPlaying MON_SetUpKnockBack)
     game_regression(imbue_ray game/imbue_ray.c "uncut_imbue" RETAIL)
+    game_regression(path_camera game/path_camera.c "CAMERA;SPLINE;MATH3D;VM" HASM PARTIAL)
     game_regression(room_change game/room_change.c "load_hooks;GAMELOOP;STRMLOAD" PARTIAL WRAP SDL_GetTicks)
     game_regression(saved_room game/saved_room.c "canyon_doors;uncut_imbue;INSTANCE;SCRIPT;SPLINE;SAVEINFO;MATH3D" HASM PARTIAL)
     game_regression(save_menu game/save_menu.c "memcard;uncut_saves;mcardx;mcardx_table;mcardx_data;game_data;MEMCARD;MENU;SAVEINFO" PARTIAL)

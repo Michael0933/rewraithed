@@ -4,9 +4,13 @@
  *
  * The prototypes up to May 1999 have it (PHYSOBS_CheckForValidMove and
  * ExecuteSlopeSlideToStop). The retail game refuses each of these moves. A ramp
- * has a slope of 1:2. The block moves one tile (640) for each shove, and a clip
- * tilts it. To walk with the block, to pull it or to flip it on a ramp stays refused.
+ * has a slope of 1:2. The stairs of undrct12, with steps of 80 by 160, count as one.
+ * The block moves one tile (640) for each shove, and a clip tilts it. To walk with the
+ * block, to pull it or to flip it on a ramp stays refused.
  * Without the clips (uncut_ramp_clips.c) the ramps stay refused too.
+ *
+ * Raziel also cannot shove or drag a block under a gate that comes down. The game asks only
+ * for 160 over the floor, and the block is 640 high.
  *
  * Called from PushPhysOb, FlipPhysOb and ProcessPhysicalObject (PHYSOBS.c), and from
  * UpdateEngagementList (SENSES.c) (fixups).
@@ -20,10 +24,11 @@
 #include "Game/STREAM.h"
 #include "uncut_ramp.h"
 
+#include <string.h>
+
 int port_has_flag(const char *name);  /* pc_main.c */
 
 /* PHYSOBS.c, not in its header */
-int CheckSlope(int Znormal, int Slope, int Slop);
 void PHYSOBS_SetNewAnim(Instance *instance, PhysObData *Data, unsigned long modeBits, int path, int resetflg);
 
 #define SHOVE           6       /* PhysObData.PathNumber: a push of one tile, with no hold */
@@ -45,10 +50,12 @@ void PHYSOBS_SetNewAnim(Instance *instance, PhysObData *Data, unsigned long mode
 #define TILE            640
 #define FLAT            4096    /* the z of a floor's normal */
 #define RAMP            3663
-#define SLOP            16      /* A corner of undrct12's ramp is 4 units off. */
+#define STEP            80      /* a step's height, and half its depth */
+#define SLOP            16      /* undrct12's steps are up to 5 units off. */
 #define TILT            301     /* the angle of a ramp, as in ResetOrientation */
 #define TILT_OFFSET     110     /* A tilted block is so far down the ramp from the middle of a tile, */
-#define TILT_HEIGHT     36      /* and so high over the floor there. */
+#define TILT_HEIGHT     (-19)   /* and so high over the ramp in the middle. */
+#define GATE            560     /* A gate shakes between 600 and 640 over the floor before it comes down. */
 #define BELOW           304     /* Half a tile. Less 16, as a clip ends up to 14 units beside its place. */
 
 enum { TERRAIN = 1, ANYTHING = 63 };      /* PCollideInfo.collideType */
@@ -60,9 +67,8 @@ enum { NO_FLOOR, LEVEL_FLOOR, RISING, FALLING, ACROSS };
 
 /* What the line hits (PCollideInfo.type), or 0. `to` becomes the place of the hit.
  *
- * In the material realm a line ends at the first leaf of the terrain that it hits.
- * undrct12's ramp is over stairs, and there that is often a step. In the other realm
- * a line ends at the nearest face (COLLIDE_PointAndTerrainFunc). */
+ * The line ends at the nearest face, as in the spectral realm. In the material realm it
+ * would end at the first leaf of the terrain that it hits (COLLIDE_PointAndTerrainFunc). */
 static int line_hits(Instance *block, int what, SVECTOR *from, SVECTOR *to, SVECTOR *normal)
 {
     GameTrackerASMData *realm = &gameTrackerX.gameData.asmData;
@@ -82,44 +88,71 @@ static int line_hits(Instance *block, int what, SVECTOR *from, SVECTOR *to, SVEC
     return hit.type;
 }
 
-/* The floor of the tile `ahead` units in front of the block, for its way. A ramp
- * counts at one of three places: undrct12's stairs under it have their edges in the
- * middle of a tile, 2 units higher. `at` gets the place. */
-static int floor_kind(Instance *block, const PhysObData *Data, int ahead, SVECTOR *at)
+static int in_room(const Instance *block, const char *name)
 {
-    static const int place[] = { 0, -80, 80 };
-    SVECTOR normal;
-    int i, rise;
+    const Level *level = STREAM_GetLevelWithID(block->currentStreamUnitID);
 
-    for (i = 0; i < 3; i++)
+    return (level != NULL) && (level->worldName != NULL) && (_strnicmp(level->worldName, name, strlen(name)) == 0);
+}
+
+/* from this place to the middle of the tile, on one axis. The grid is whole tiles from the block's intro. */
+static int to_middle(int place, int intro)
+{
+    return ((intro - place) % TILE + TILE + TILE / 2) % TILE - TILE / 2;
+}
+
+/* The floor of the tile that is `ahead` units in front of the block's tile, for its way. It
+ * is measured in front of the tile's middle, behind it and on both sides. The edge of a
+ * step is in the middle. `height` is that of the ramp there, which touches the edges of the steps. */
+static int floor_kind(Instance *block, const PhysObData *Data, int ahead, int *height)
+{
+    static const int place[4][2] = { { STEP, 0 }, { -STEP, 0 }, { 0, STEP }, { 0, -STEP } };
+    int x = block->position.x + to_middle(block->position.x, block->intro->position.x);
+    int y = block->position.y + to_middle(block->position.y, block->intro->position.y);
+    int z[4], i, rise, lean, steps = 1;
+
+    *height = block->position.z;
+
+    for (i = 0; i < 4; i++)
     {
-        int along = ahead + place[i];
-        SVECTOR from = { .vx = block->position.x + Data->xForce * along, .vy = block->position.y + Data->yForce * along, .vz = block->position.z + TILE };
+        int along = ahead + place[i][0], aside = place[i][1];
+        SVECTOR from = { .vx = x + Data->xForce * along + Data->yForce * aside, .vy = y + Data->yForce * along + Data->xForce * aside, .vz = block->position.z + TILE };
+        SVECTOR to = from, normal;
 
-        *at = from;
-        at->vz -= 2 * TILE;
+        to.vz -= 2 * TILE;
 
-        if (line_hits(block, TERRAIN, &from, at, &normal) != 3)
+        if ((line_hits(block, TERRAIN, &from, &to, &normal) != 3) || (normal.vz < RAMP - SLOP))
         {
             return NO_FLOOR;
         }
 
-        if (CheckSlope(normal.vz, RAMP, SLOP))
-        {
-            rise = normal.vx * Data->xForce + normal.vy * Data->yForce;
-
-            return (rise < -SLOP) ? RISING : (rise > SLOP) ? FALLING : ACROSS;
-        }
+        z[i] = to.vz;
+        steps = steps && (normal.vz > FLAT - SLOP);
     }
 
-    return CheckSlope(normal.vz, FLAT, SLOP) ? LEVEL_FLOOR : NO_FLOOR;
+    rise = z[0] - z[1];
+    lean = z[2] - z[3];
+    *height = (z[0] + z[1] + ((steps && (abs(rise) > SLOP)) ? STEP : 0)) / 2;
+
+    /* undrct3 has such stairs too, and the block would not come back from their top */
+    if (steps && !in_room(block, "undrct12"))
+    {
+        return LEVEL_FLOOR;
+    }
+
+    if ((abs(rise) > STEP + SLOP) || (abs(lean) > STEP + SLOP))
+    {
+        return NO_FLOOR;
+    }
+
+    return (rise > SLOP) ? RISING : (rise < -SLOP) ? FALLING : (abs(lean) > SLOP) ? ACROSS : LEVEL_FLOOR;
 }
 
 /* a line from the block's middle to that of the next place, and on to its far side */
-static int is_free(Instance *block, const PhysObData *Data, const SVECTOR *next)
+static int is_free(Instance *block, const PhysObData *Data, int height)
 {
     SVECTOR from = { .vx = block->position.x, .vy = block->position.y, .vz = block->position.z + TILE / 2 }, normal;
-    SVECTOR to = { .vx = from.vx + Data->xForce * TILE * 3 / 2, .vy = from.vy + Data->yForce * TILE * 3 / 2, .vz = from.vz + (next->vz - block->position.z) * 3 / 2 };
+    SVECTOR to = { .vx = from.vx + Data->xForce * TILE * 3 / 2, .vy = from.vy + Data->yForce * TILE * 3 / 2, .vz = from.vz + (height - block->position.z) * 3 / 2 };
 
     return line_hits(block, ANYTHING, &from, &to, &normal) == 0;
 }
@@ -134,30 +167,50 @@ static int ramp_clip(Instance *block, const PhysObData *Data)
         [RISING] = { [LEVEL_FLOOR] = OVER_TOP, [RISING] = UP_RAMP },
         [FALLING] = { [LEVEL_FLOOR] = OFF_RAMP, [FALLING] = DOWN_RAMP }
     };
-    SVECTOR here, next;
-    int from = (Data->Mode & MODE_TILTED) ? floor_kind(block, Data, 0, &here) : LEVEL_FLOOR;
-    int clip = clips[from][floor_kind(block, Data, TILE, &next)];
+    int height;
+    int from = (Data->Mode & MODE_TILTED) ? floor_kind(block, Data, 0, &height) : LEVEL_FLOOR;
+    int clip = clips[from][floor_kind(block, Data, TILE, &height)];
 
-    return ((clip < ONTO_RAMP) || is_free(block, Data, &next)) ? clip : STAYS;
+    return ((clip < ONTO_RAMP) || is_free(block, Data, height)) ? clip : STAYS;
 }
 
-/* a block of the Undercity, with April's clips. No room of the retail game has such a name. */
-static int has_ramps(const Instance *block)
+/* a block of the Undercity. No room of the retail game has such a name. */
+static int in_undercity(const Instance *block)
 {
-    const Level *level = STREAM_GetLevelWithID(block->currentStreamUnitID);
+    return port_has_flag("-uncut") && in_room(block, "undrct");
+}
 
-    return port_has_flag("-uncut") && (level != NULL) && (level->worldName != NULL) && (_strnicmp(level->worldName, "undrct", 6) == 0) &&
-        (block->object->numAnims > OFF_RAMP) && (block->object->animList[UP_RAMP]->keyCount > STUB_KEYS);
+/* the block has April's clips */
+static int has_clips(const Instance *block)
+{
+    return (block->object->numAnims > OFF_RAMP) && (block->object->animList[UP_RAMP]->keyCount > STUB_KEYS);
+}
+
+/* a line from over the block's middle to the middle of the next tile */
+static int is_low(Instance *block, const PhysObData *Data)
+{
+    SVECTOR from = { .vx = block->position.x, .vy = block->position.y, .vz = block->position.z + GATE }, normal;
+    SVECTOR to = { .vx = from.vx + Data->xForce * TILE, .vy = from.vy + Data->yForce * TILE, .vz = from.vz };
+
+    return line_hits(block, TERRAIN, &from, &to, &normal) != 0;
 }
 
 int port_uncut_ramp_move(Instance *block)
 {
     PhysObData *Data = (PhysObData *)block->extraData;
-    int clip = (has_ramps(block) && (Data->Mode & MODE_READY)) ? ramp_clip(block, Data) : NO_RAMP;
+    int clip;
+
+    if (!in_undercity(block))
+    {
+        return NO_RAMP;
+    }
+
+    clip = (has_clips(block) && (Data->Mode & MODE_READY)) ? ramp_clip(block, Data) : NO_RAMP;
 
     if (clip == NO_RAMP)
     {
-        return NO_RAMP;
+        /* The game has its own line for a flip. */
+        return (!(Data->Mode & MODE_FLIPS) && is_low(block, Data)) ? STAYS : NO_RAMP;
     }
 
     if ((clip == STAYS) || (Data->PathNumber != SHOVE) || (PHYSOBS_IsAPushBlockAttached(block) != NULL))
@@ -181,7 +234,7 @@ int port_uncut_ramp_reach(Instance *block)
  * to the normal place below on the ramp, whole tiles from the block's intro. Where the
  * ramp ends there, it is on a level floor. `up` is 1 or -1, as the ramp goes up or down in
  * front of the block. Returns the kind of the floor there. */
-static int put_on_ramp(Instance *block, PhysObData *Data, int up, SVECTOR *floor)
+static int put_on_ramp(Instance *block, PhysObData *Data, int up, int *height)
 {
     int x = up * Data->xForce, y = up * Data->yForce, kind;
 
@@ -191,8 +244,8 @@ static int put_on_ramp(Instance *block, PhysObData *Data, int up, SVECTOR *floor
     block->position.x -= x * BELOW;
     block->position.y -= y * BELOW;
     ResetOrientation(block);
-    kind = floor_kind(block, Data, 0, floor);
-    block->position.z = floor->vz + TILT_HEIGHT;        /* on a level floor the grid takes this away */
+    kind = floor_kind(block, Data, 0, height);
+    block->position.z = *height + TILT_HEIGHT;        /* on a level floor the grid takes this away */
 
     return kind;
 }
@@ -201,8 +254,7 @@ void port_uncut_ramp_slide(Instance *block)
 {
     PhysObData *Data = (PhysObData *)block->extraData;
     int loaded = block->anim.section[0].keylistID < ONTO_RAMP;      /* it starts with clip 0 */
-    int kind, up;
-    SVECTOR floor;
+    int kind, up, height;
     Position grid;
 
     if (!(Data->Mode & MODE_RAMP))
@@ -216,12 +268,12 @@ void port_uncut_ramp_slide(Instance *block)
         return;
     }
 
-    kind = floor_kind(block, Data, 0, &floor);
+    kind = floor_kind(block, Data, 0, &height);
     up = (kind == RISING) - (kind == FALLING);
 
     if (loaded && (up != 0))
     {
-        kind = put_on_ramp(block, Data, up, &floor);
+        kind = put_on_ramp(block, Data, up, &height);
     }
 
     Data->Mode = (Data->Mode & ~(MODE_CLIP_DONE | MODE_RAMP | MODE_TILTED)) | MODE_READY;
@@ -235,7 +287,7 @@ void port_uncut_ramp_slide(Instance *block)
     {
         Data->Mode &= ~MODE_RESTS;
         grid = block->intro->position;
-        grid.z = floor.vz;
+        grid.z = height;
         up = 0;
     }
 

@@ -946,15 +946,16 @@ static int moves_by(Drm *d, int x, int y, int z, int bx, int by, int bz)
     return ok && (found > 0);
 }
 
-/* Two walls with a common edge at x 1000. A floor is before the second one, and a doorway
- * at the first one's end. The earlier room is 10 lower. */
+/* Two walls with a common edge at x 1000. A floor is before the second one, and two doorways
+ * are at the first one's end: 5 ends there, and 6 before it. The earlier room is 10 lower. */
 static void test_bends(void)
 {
     static const Piece4 piece[] =
     {
-        SILL(0, 1000, 0, 0), SILL(1000, 2000, 0, 0), { { { 1000, -500, 0 }, { 2000, -500, 0 }, { 2000, 0, 0 }, { 1000, 0, 0 } }, 0, NULL }, WAY(-600, 0, 0, -300, 5)
+        SILL(0, 1000, 0, 0), SILL(1000, 2000, 0, 0), { { { 1000, -500, 0 }, { 2000, -500, 0 }, { 2000, 0, 0 }, { 1000, 0, 0 } }, 0, NULL }, WAY(-600, 0, 0, -300, 5),
+        WAY(-700, -100, 0, -300, 6)
     };
-    static const Piece4 next_piece[] = { SILL(5600, 6600, 0, 0), WAY(5000, 5600, 0, -300, 8) };
+    static const Piece4 next_piece[] = { SILL(5600, 6600, 0, 0), WAY(4900, 5500, 0, -300, 8), WAY(9000, 9300, 0, -300, 9) };
     static const SmallRoom hall = { "hall", 0, piece, COUNT(piece), NULL, 0, 0, 0 }, next = { "next", 0, next_piece, COUNT(next_piece), NULL, 0, 0, 0 };
     /* the move, a corner's number, its place. The wall's foot at 1000 has two corners in the
      * earlier room, and they part. */
@@ -964,9 +965,8 @@ static void test_bends(void)
         { 0, 90, 0, 5, 7000, 0, -10 }
     };
     static const int up[3] = { 0, 0, 10 };
-    const Held edge = { 5, 1, NULL, 0 };
     Drm d, from, beside;
-    const Held shared = { 5, -5000, &beside, 8 };       /* the doorway's own edge does not count here */
+    const Held edge = { 5, &beside, 9 }, shared = { 6, &beside, 8 };       /* the room beside has the wall's end by the second one only */
     long leaf, node, normals, n;
 
     scenario = "a room bends where the earlier one does";

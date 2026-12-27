@@ -404,8 +404,7 @@ int is_drawn(Drm *d, long face)
     return !(g16(d, face + 6) & 0xC0) && (g16(d, face + 10) != -1);
 }
 
-/* the height of a face's normal: 4096 for a floor, and 0 for a wall */
-static int normal_z(Drm *d, long face)
+int normal_z(Drm *d, long face)
 {
     int index = g16(d, face + 8), z = g16(d, ptr(d, T(d) + T_NORMALS) + abs(index) * 6 + 4);
 
@@ -715,8 +714,9 @@ void drop_face(Drm *d, long leaf, int i)
     p16(d, leaf + 0xC, (int)n);
 }
 
-/* the faces of the terrain group at `tree` that are in the box leave it, or those that are not (`in` is 0) */
-static int drop_side(Drm *d, long tree, const short low[3], const short high[3], int in)
+/* The faces of the terrain group at `tree` that are in the box leave it. If `in` is 0, those that are not.
+ * With `goes`, only the faces that it chooses. */
+static int drop_side(Drm *d, long tree, const short low[3], const short high[3], int in, int (*goes)(Drm *d, long face))
 {
     long leaf = ptr(d, tree + 4), end = ptr(d, tree + 8);
     int dropped = 0, i;
@@ -725,7 +725,9 @@ static int drop_side(Drm *d, long tree, const short low[3], const short high[3],
     {
         for (i = g16(d, leaf + 0xC) - 1; (i >= 0) && !d->bad; i--)
         {
-            if (face_in_box(d, ptr(d, leaf + 8) + i * FACE_SIZE, low, high) == in)
+            long face = ptr(d, leaf + 8) + i * FACE_SIZE;
+
+            if ((face_in_box(d, face, low, high) == in) && ((goes == NULL) || goes(d, face)))
             {
                 drop_face(d, leaf, i);
                 dropped++;
@@ -738,14 +740,19 @@ static int drop_side(Drm *d, long tree, const short low[3], const short high[3],
 
 int drop_faces(Drm *d, const short low[3], const short high[3])
 {
-    return drop_side(d, ptr(d, T(d) + T_TREES), low, high, 1);
+    return drop_side(d, ptr(d, T(d) + T_TREES), low, high, 1, NULL);
+}
+
+int drop_some(Drm *d, const short low[3], const short high[3], int (*goes)(Drm *d, long face))
+{
+    return drop_side(d, ptr(d, T(d) + T_TREES), low, high, 1, goes);
 }
 
 int drop_group_faces(Drm *d, int id, const short low[3], const short high[3])
 {
     long tree = find_tree(d, id);
 
-    return (tree != 0) ? drop_side(d, tree, low, high, 1) : 0;
+    return (tree != 0) ? drop_side(d, tree, low, high, 1, NULL) : 0;
 }
 
 int list_corners(Drm *d, const short low[3], const short high[3], short (*corner)[3], int most)
@@ -1551,8 +1558,8 @@ static int name_unit(Drm *d, const char *name)
     return (others == 0) && !d->bad;
 }
 
-/* the first texture entry that shows the picture at (x, y) of the block, or 0 */
-static long entry_showing(Drm *d, int x, int y)
+/* the first texture entry that shows the quad's picture, or 0 */
+static long entry_showing(Drm *d, const Quad *q)
 {
     long e, end = ptr(d, T(d) + T_TEXEND);
     Tex t;
@@ -1561,7 +1568,7 @@ static long entry_showing(Drm *d, int x, int y)
     {
         read_tex(d->body + e, &t);
 
-        if ((t.x0 == x) && (t.y0 == y) && (t.y1 == y + 63))
+        if ((t.x0 == q->x) && (t.y0 == q->y) && (t.y1 == q->y + ((q->lines != 0) ? q->lines : 64) - 1))
         {
             return e;
         }
@@ -1615,7 +1622,7 @@ int add_quads(Drm *d, const short (*corner)[3], int corners, const Quad *quad, i
     {
         const Quad *q = &quad[i];
         const long own[4] = { index[q->at[0]], index[q->at[1]], index[q->at[2]], index[q->at[3]] };
-        long from = entry_showing(d, q->x, q->y);
+        long from = entry_showing(d, q);
         int uv[4];
 
         if (from == 0)
@@ -1624,6 +1631,14 @@ int add_quads(Drm *d, const short (*corner)[3], int corners, const Quad *quad, i
         }
 
         picture_box(d->body + from, uv);
+        uv[1] += q->skip;
+
+        if (q->flip)
+        {
+            k = uv[1];
+            uv[1] = uv[3];
+            uv[3] = k;
+        }
 
         for (k = 0; k < ((q->at[3] != q->at[2]) ? 2 : 1); k++, v++, entries += ENTRY_SIZE)
         {
@@ -2310,12 +2325,12 @@ static int is_held(Drm *d, const int at[3], const Held *held, int doors)
         const Held *h = &held[i];
         long portal = find_portal(d, h->num);
 
-        if (near_portal(d, portal, at, h->reach))
+        if (near_portal(d, portal, at, RIM_SLACK))
         {
             return 1;
         }
 
-        if ((h->beside != NULL) && near_portal(d, portal, at, DOORWAY_NEAR) && room_shift(d, h->num, h->beside, h->there, shift))
+        if (near_portal(d, portal, at, DOORWAY_NEAR) && room_shift(d, h->num, h->beside, h->there, shift))
         {
             for (k = 0; k < 3; k++)
             {
@@ -2562,7 +2577,7 @@ static int take_box(Drm *d, Drm *from, const short low[3], const short high[3], 
         p16(from, to, g16(from, to) + shift[i % 3]);
     }
 
-    drop_side(from, ptr(from, T(from) + T_TREES), low, high, 0);
+    drop_side(from, ptr(from, T(from) + T_TREES), low, high, 0, NULL);
 
     if (rail)
     {

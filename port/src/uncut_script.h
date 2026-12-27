@@ -25,6 +25,7 @@
 #define PLUS            13
 #define AT_LEAST        20      /* the same */
 #define LESS            21, END
+#define REMAINDER       24
 #define GAME            28
 #define PLAYER          29
 #define ANY             -1      /* in a pattern: one word of any value */
