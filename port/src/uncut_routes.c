@@ -2,7 +2,8 @@
  * -uncut: ways between rooms as in the prototypes, in seven groups:
  *
  *  - The snow canyon leads to the Smokestack (uncut_smokestack.c), with two
- *    caves beside it (uncut_morlock_caves.c). The Oracle's Cave opens from
+ *    caves beside it (uncut_morlock_caves.c). The Smokestack has light in the
+ *    spectral realm (uncut_lair_light.c). The Oracle's Cave opens from
  *    Dumah's area (uncut_oracle_route.c), which also has the Stone Forge
  *    (uncut_stone_forge.c). In the retail game the canyon leads to the
  *    Oracle's Cave, and nothing leads to the Smokestack. The first way takes
@@ -148,13 +149,14 @@ static int load_file(const RouteFile *file, RouteRead read, void *ctx, Drm *leve
 }
 
 /* A group's ways come together or not at all */
+#define GROUP_ROUTES    3
 static const struct
 {
-    const Route *route[2];
+    const Route *route[GROUP_ROUTES];
     const char *made;           /* the report for all of them */
 } group[UNCUT_WAYS] =
 {
-    [WAY_SMOKESTACK] = { { &oracle_route, &smokestack_route }, "the canyon leads to the Smokestack, and Dumah's area to the Oracle's Cave" },
+    [WAY_SMOKESTACK] = { { &oracle_route, &smokestack_route, &lair_light_route }, "the canyon leads to the Smokestack, and Dumah's area to the Oracle's Cave" },
     [WAY_UNDERCITY] = { { &undercity_route }, "through the cistern and the pipe, and out by April's city9" },
     [WAY_SPIRIT_FORGE] = { { &spirit_forge_route }, "city4 is the Spirit Forge" },
     [WAY_SOUND_GLYPH] = { { &sound_way_route }, "the tomb at the Pillars leads to the Sound Glyph" },
@@ -166,11 +168,14 @@ static const struct
 int uncut_way(UncutWay way, RouteRead read, UncutAddFile add, void *ctx, char *report, size_t reportSize)
 {
     const Route *const *route = group[way].route;
-    int routes = (route[1] != NULL) ? 2 : 1;
-    RouteLoad *load = (RouteLoad *)calloc((size_t)routes, sizeof(*load));
+    RouteLoad *load = (RouteLoad *)calloc(GROUP_ROUTES, sizeof(*load));
     const char *why = (load == NULL) ? "no memory" : NULL, *name = "";
     char path[64];
-    int r, i;
+    int routes, r, i;
+
+    for (routes = 1; (routes < GROUP_ROUTES) && (route[routes] != NULL); routes++)
+    {
+    }
 
     for (r = 0; (why == NULL) && (r < routes); r++)
     {

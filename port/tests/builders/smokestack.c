@@ -272,6 +272,76 @@ static void test_walk_and_name(void)
     drm_free(&d);
 }
 
+/* lair9 has a wall with light and the doors, which have none. February's doors show the grates. */
+static void test_grates(void)
+{
+    enum { DOORS = GRATE_FACES / 2, FAR = DOORS + 1 };
+    Piece4 piece[DOORS + 2];
+    const SmallRoom plan = { "lair9", 0, piece, COUNT(piece), NULL, 0, 0, 0 };
+    const Picture old = { 128, 0, 64, 64, 0, 432, 0, 0 }, grate = { GRATE->toX, GRATE->toY, GRATE->w, GRATE->h, 0, GRATE->toClutX, GRATE->toClutY, 0 };
+    Drm d, february;
+    Drm *const both[] = { &d, &february };
+    int i, k;
+
+    for (i = 0; i < COUNT(piece); i++)      /* the last two are the walls outside the box */
+    {
+        short x = (short)((i == DOORS) ? -3300 : (i == FAR) ? 5000 : -2900 + i * 80);
+
+        piece[i] = (Piece4){ { { x, 0, 0 }, { x, 90, 0 }, { x, 90, 190 }, { x, 0, 190 } }, 0, NULL };
+    }
+
+    scenario = "lair9's doors are grates, with the light of the wall beside them";
+
+    for (k = 0; k < 2; k++)
+    {
+        small_room(both[k], &plan);
+        point_at(both[k], T(both[k]) + T_MORPHCOLOR, append(both[k], COUNT(piece) * 4 * 2));
+
+        for (i = 0; i < COUNT(piece); i++)
+        {
+            put_picture(both[k]->body + ptr(both[k], T(both[k]) + T_TEXSTART) + i * ENTRY_SIZE, (k == 0) ? &old : &grate, 31);
+        }
+
+        for (i = 0; i < COUNT(piece) * 4; i++)
+        {
+            /* 4 of 31 in all three colours is no light. The near wall is green, and the far one blue. */
+            put_light(both[k], i, (int[6]){ 50, 60, 70, 4, (i / 4 == DOORS) ? 20 : 4, (i / 4 == FAR) ? 20 : 4 });
+        }
+    }
+
+    CHECK(take_grates(&d, &february) && !d.bad);
+
+    for (i = 0; i < COUNT(piece) * 2; i++)
+    {
+        long face = ptr(&d, T(&d) + T_FACES) + i * FACE_SIZE;
+        const unsigned char *e = d.body + ptr(&d, T(&d) + T_TEXSTART) + (g16(&d, face + 10) & 0xFFFF);
+        const unsigned char *want = ((i / 2 < DOORS) ? &february : &d)->body + ptr((i / 2 < DOORS) ? &february : &d, T((i / 2 < DOORS) ? &february : &d) + T_TEXSTART) + i / 2 * ENTRY_SIZE;
+        int light[6];
+
+        CHECK(memcmp(e, want, ENTRY_SIZE) == 0);
+        get_light(&d, g16(&d, face), light);
+        CHECK((light[0] == 50) && (light[1] == 60) && (light[2] == 70) && (light[3] == 4));
+        CHECK((i / 2 >= DOORS) || (light[4] + light[5] == 24));
+    }
+
+    {
+        int near[6], far[6];
+
+        get_light(&d, 0, near);
+        get_light(&d, (DOORS - 1) * 4, far);
+        CHECK((near[4] == 20) && (far[5] == 20));       /* the first door is at -2900, the last one at 2060 */
+    }
+
+    scenario = "a door that February does not have";
+    drm_free(&d);
+    small_room(&d, &plan);
+    point_at(&d, T(&d) + T_MORPHCOLOR, append(&d, COUNT(piece) * 4 * 2));
+    put_picture(february.body + ptr(&february, T(&february) + T_TEXSTART), &old, 31);
+    CHECK(!take_grates(&d, &february));
+    drm_free(&d);
+    drm_free(&february);
+}
+
 int main(void)
 {
     int r;
@@ -281,6 +351,7 @@ int main(void)
     test_heights();
     test_fireplaces();
     test_walk_and_name();
+    test_grates();
     scenario = "each image has its own place";
 
     for (r = 0; r < FILES; r++)

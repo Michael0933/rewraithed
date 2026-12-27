@@ -68,6 +68,7 @@ typedef struct
 
 extern const Route oracle_route;        /* uncut_oracle_route.c */
 extern const Route smokestack_route;    /* uncut_smokestack.c */
+extern const Route lair_light_route;    /* uncut_lair_light.c */
 extern const Route undercity_route;     /* uncut_undercity.c */
 extern const Route spirit_forge_route;  /* uncut_spirit_forge.c */
 extern const Route sound_way_route;     /* uncut_sound_way.c */
@@ -81,6 +82,7 @@ enum
     CITY8, CITY9, CITY10, CITY11, CITY12, CITY16, UNDRCT1, UNDRCT2, UNDRCT3, UNDRCT4, UNDRCT5, UNDRCT8, UNDRCT9, UNDRCT10, UNDRCT11,
     UNDRCT12, UNDRCT15, UNDRCT16, UNDRCT17, UNDRCT20, UNDRCT21, UNDRCT22, UNDRCT23, UNDRCT24, UNDRCT25, UNDRCT26,
     DISC_CITY9,                 /* the disc's, for its contents */
+    FEB_UNDRCT1, FEB_UNDRCT10, FEB_UNDRCT11, FEB_UNDRCT22,      /* February 16's, for their bends and the railing */
     UNDERCITY_FILES
 };
 

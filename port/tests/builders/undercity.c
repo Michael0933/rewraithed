@@ -41,13 +41,13 @@ void port_daylight_restore(void)
 
 #define DOORS       3
 #define PICTURES    64                      /* the most images of one room */
-enum { AS_JULY, AS_APRIL, AS_FEBRUARY };             /* the layout of a room's structs */
+enum { AS_JULY, AS_APRIL, AS_FEBRUARY, AS_FEBRUARY_16 };             /* the layout of a room's structs */
 
 static const char *const unit[UNDERCITY_FILES] =
 {
     "city8", "city9", "city10", "city11", "city12", "city16", "undrct1", "undrct2", "undrct3", "undrct4", "undrct5", "undrct8",
     "undrct9", "undrct10", "undrct11", "undrct12", "undrct15", "undrct16", "undrct17", "undrct20", "undrct21", "undrct22", "undrct23", "undrct24",
-    "undrct25", "undrct26", "city9"
+    "undrct25", "undrct26", "city9", "undrct1", "undrct10", "undrct11", "undrct22"
 };
 
 /* A doorway: its trigger's number (0: no signal), where it leads, and two
@@ -88,6 +88,9 @@ static const Room shape[UNDERCITY_FILES] =
       { { 352, 0, 64, 64, 0, 448, 110, 1 << UNDRCT24 }, { 368, 0, 64, 64, 0, 464, 110, 1 << UNDRCT24 } } },
     [UNDRCT25] = { AS_JULY, { { 21, "undrct24,20", { 0, 0, 0 }, { 300, 0, 400 } }, { 22, "city9,23", { 0, 2203, 0 }, { 1280, 2203, 1271 } } },
       { { 320, 0, 64, 64, 0, 304, 110, 1 << CITY9 | 1 << UNDRCT25 }, { 336, 0, 64, 64, 0, 320, 110, 1 << CITY9 | 1 << UNDRCT25 } } },
+    [UNDRCT22] = { AS_JULY, { { 0 } }, { { 352, 0, 64, 64, 0, 448, 110, 1 << UNDRCT22 }, { 368, 0, 64, 64, 0, 464, 110, 1 << UNDRCT22 } } },
+    [UNDRCT17] = { AS_JULY, { { 11, "undrct24,10", { 0, 0, 0 }, { 300, 0, 400 } } } },
+    [FEB_UNDRCT1] = { AS_FEBRUARY_16 }, [FEB_UNDRCT10] = { AS_FEBRUARY_16 }, [FEB_UNDRCT11] = { AS_FEBRUARY_16 }, [FEB_UNDRCT22] = { AS_FEBRUARY_16 },
     [UNDRCT23] = { AS_JULY, { { 0 } }, { { 0, 128, 64, 63, 0, 416, 255, 1 << UNDRCT23 | 1 << UNDRCT26 }, { 496, 129, 64, 63, 0, 80, 254, 1 << UNDRCT23 | 1 << UNDRCT26 } } }
 };
 
@@ -140,7 +143,8 @@ static int missing, cut;                /* a file that is not there, one that en
 /* where a field of the July build's Level and Terrain is in another layout */
 static long level_at(int layout, long field)
 {
-    static const struct { long first, by; } moved[][2] = { [AS_APRIL] = { { 0xE8, 8 }, { 0x1000, 0 } }, [AS_FEBRUARY] = { { 0x50, 8 }, { 0xF0, 8 } } };
+    static const struct { long first, by; } moved[][2] = { [AS_APRIL] = { { 0xE8, 8 }, { 0x1000, 0 } }, [AS_FEBRUARY] = { { 0x50, 8 }, { 0xF0, 8 } },
+        [AS_FEBRUARY_16] = { { 0x50, 4 }, { 0xF0, 8 } } };
 
     if (layout != AS_JULY)
     {
@@ -155,7 +159,7 @@ static long terrain_at(int layout, long field)
     return ((layout == AS_JULY) || (field < 0x3C)) ? field : field + 8;
 }
 
-static int entry_size(int layout) { return (layout == AS_FEBRUARY) ? ENTRY_SIZE + 4 : ENTRY_SIZE; }
+static int entry_size(int layout) { return (layout >= AS_FEBRUARY) ? ENTRY_SIZE + 4 : ENTRY_SIZE; }
 
 static void put_vertex(Drm *d, long vertices, int v, int x, int y, int z)
 {
@@ -283,12 +287,35 @@ static const short roof[3][3] = { { 7943, 374, -12979 }, { 7895, -75, -12792 }, 
 /* a triangle of the pipe's elbow, in front of city12's doorway to the cistern */
 static const short elbow[3][3] = { { -1000, 2500, -7000 }, { -1000, 3500, -7000 }, { -2000, 3000, -6000 } };
 
+/* A triangle of wall beside city9's arch, one beside undrct17's doorway, and one of each railing, where February has it */
+static const short arch_side[3][3] = { { 8000, -2500, 0 }, { 8400, -2500, 0 }, { 8400, -2500, 400 } };
+static const short upper_side[3][3] = { { 0, 50, 0 }, { 300, 50, 0 }, { 300, 50, 400 } };
+static const short rail1[3][3] = { { 9000, 3010, -6041 }, { 9600, 3010, -6041 }, { 9600, 3010, -5721 } };
+static const short rail22[3][3] = { { 5000, 12000, -6041 }, { 5600, 12000, -6041 }, { 5600, 12000, -5721 } };
+static const short (*const solid_at[UNDERCITY_FILES])[3] =
+{
+    [CITY12] = elbow, [CITY16] = roof, [CITY9] = arch_side, [UNDRCT17] = upper_side, [FEB_UNDRCT1] = rail1, [FEB_UNDRCT22] = rail22
+};
+
+/* This corner of the wall or floor bends, by `bend`, in the three rooms. February's undrct1 is at another place. */
+#define BENT            (DOORS * 4 + FLOOR + 1)
+static const short bend[3] = { 30, 40, 50 };
+
+static int in_spectral(int room)        /* the room has a list of spectral colours */
+{
+    static const int has = 1 << CITY9 | 1 << CITY12 | 1 << CITY16 | 1 << UNDRCT1 | 1 << UNDRCT10 | 1 << UNDRCT11 | 1 << UNDRCT15 | 1 << UNDRCT17 | 1 << UNDRCT22 |
+        1 << UNDRCT24 | 1 << FEB_UNDRCT1 | 1 << FEB_UNDRCT10 | 1 << FEB_UNDRCT11 | 1 << FEB_UNDRCT22;
+
+    return (has >> room) & 1;
+}
+
 /* the pipe's pictures have a line that undrct1's lack */
 static int lines_of(int room, const Picture *p) { return p->h + (shape[room].layout == AS_FEBRUARY); }
 
 static void make_room(int room)
 {
     const Room *s = &shape[room];
+    int bends = (room == UNDRCT1) || (room == UNDRCT10) || (room == UNDRCT11), earlier = (room >= FEB_UNDRCT1) && (room <= FEB_UNDRCT11);
     int end = (s->layout == AS_JULY) ? SIGNAL_END : 60, stream = (s->layout == AS_JULY) ? SIGNAL_STREAM : 78, i, k, doors = 0;
     int leaves = (room == UNDRCT1) ? 2 : 1, solid = (room == UNDRCT1) ? 2 * LEAF_FACES : 1, faces = solid, corners = ROOM_VERTICES;
     int size = entry_size(s->layout), pictures;
@@ -303,7 +330,7 @@ static void make_room(int room)
     append(d, sizeof(Level));
     t = append(d, sizeof(Terrain) + 8);
     point_at(d, 0, t);
-    p32(d, LEVEL(streamUnitID), (s->layout == AS_FEBRUARY) ? 60 + room : hash_unit(unit[room]));
+    p32(d, LEVEL(streamUnitID), (s->layout >= AS_FEBRUARY) ? 60 + room : hash_unit(unit[room]));
 
     for (i = 0; i < 4; i++)         /* where each fog ends, then where it starts */
     {
@@ -317,7 +344,7 @@ static void make_room(int room)
     units = append(d, 4 + DOORS * PORTAL_SIZE);
     vertices = append(d, corners * VERTEX_SIZE);
     list = append(d, (solid + DOORS * 2) * FACE_SIZE);
-    normals = append(d, 3 * 6);
+    normals = append(d, (100 + 2 * LEAF_FACES) * 6);       /* the wall's faces have numbers in place of normals */
     p16(d, normals + 6 + 2, 4096);
     p16(d, normals + 12, 4096);
     put_wall(d, (room == UNDRCT1) ? list : append(d, solid * FACE_SIZE * 2 * LEAF_FACES), vertices, DOORS * 4);
@@ -327,15 +354,23 @@ static void make_room(int room)
         put_face(d, list, DOORS * 4 + FLOOR, DOORS * 4 + FLOOR + 1, DOORS * 4 + FLOOR + 2, 1, ((room == CITY16) ? 3 : 1) * size);
     }
 
-    for (i = 0; ((room == CITY12) || (room == CITY16)) && (i < 3); i++)
+    for (i = 0; (solid_at[room] != NULL) && (i < 3); i++)
     {
-        const short *at = (room == CITY16) ? roof[i] : elbow[i];
+        const short *at = solid_at[room][i];
 
         put_vertex(d, vertices, DOORS * 4 + FLOOR + i, at[0], at[1], at[2]);
 
         if (room == CITY16)         /* a bright spot */
         {
             p32(d, vertices + (DOORS * 4 + FLOOR + i) * VERTEX_SIZE + 8, 0x01024650);
+        }
+        else if (room == CITY9)     /* light of its own, as undrct17 has it: red, and blue there */
+        {
+            p32(d, vertices + (DOORS * 4 + FLOOR + i) * VERTEX_SIZE + 8, 0x010032C8);
+        }
+        else if (room == UNDRCT17)
+        {
+            p32(d, vertices + (DOORS * 4 + FLOOR + i) * VERTEX_SIZE + 8, 0x01C83200);
         }
     }
 
@@ -384,10 +419,10 @@ static void make_room(int room)
     point_at(d, TERRAIN(T_FACES), list);
     p32(d, TERRAIN(T_NUMFACES), faces);
     point_at(d, TERRAIN(offsetof(Terrain, normalList)), normals);
-    p32(d, TERRAIN(T_NUMNORMALS), 3);
+    p32(d, TERRAIN(T_NUMNORMALS), 100 + 2 * LEAF_FACES);
 
-    /* the spectral realm's normals and colours, which follow the faces and the vertices */
-    if ((room == UNDRCT1) || (room == UNDRCT15) || (room == CITY12) || (room == CITY16))
+    /* the spectral realm's normals and colours, which follow the faces and the vertices, and its bends */
+    if (in_spectral(room))
     {
         point_at(d, TERRAIN(T_MORPHNORMALS), append(d, faces * 2));
         point_at(d, TERRAIN(T_MORPHCOLOR), append(d, corners * 2));
@@ -399,8 +434,27 @@ static void make_room(int room)
 
         for (i = 0; i < corners; i++)
         {
-            p16(d, g32(d, TERRAIN(T_MORPHCOLOR)) + i * 2, 2000 + i);
+            p16(d, g32(d, TERRAIN(T_MORPHCOLOR)) + i * 2, (room == CITY9) ? 20 : (room == UNDRCT17) ? 20 << 10 : 2000 + i);
         }
+    }
+
+    if (bends || earlier)
+    {
+        static const short from[3] = { 0, 10, 6 };
+        long moves = append(d, 2 * MORPH_SIZE);
+
+        for (k = 0; k < 3; k++)
+        {
+            /* undrct1's floor, which the others have too */
+            static const short place[3] = { 12160, 5747, -12447 };
+
+            p16(d, moves + k * 2, earlier ? bend[k] : 0);
+            p16(d, moves + 8 + k * 2, place[k] + ((room == FEB_UNDRCT1) ? from[k] : 0));
+        }
+
+        p16(d, moves + 6, earlier ? BENT : -1);
+        p16(d, moves + MORPH_SIZE + 6, -1);
+        point_at(d, TERRAIN(T_MORPHDIFF), moves);
     }
 
     entries = append(d, PICTURES * size);
@@ -436,10 +490,10 @@ static void make_room(int room)
 
     put_leaf(d, leaf + leaves * LEAF_SIZE, list + solid * FACE_SIZE, faces - solid, vertices);
     names = append(d, 20);
-    d->body[names + ((s->layout == AS_FEBRUARY) ? 16 : 0)] = 255;
+    d->body[names + ((s->layout >= AS_FEBRUARY) ? 16 : 0)] = 255;
     point_at(d, LEVEL(objectNameList), names);
 
-    if (s->layout == AS_FEBRUARY)
+    if (s->layout >= AS_FEBRUARY)
     {
         set_name16(d, names, "gone");
         intros = append(d, INTRO_SIZE + 4);
@@ -755,7 +809,7 @@ static int room_of(const char *path, int layout, int *image)
 
 static unsigned char *read_file(void *ctx, const char *build, const char *path, long *size)
 {
-    int image, room = room_of(path, (build == NULL) ? AS_JULY : (strcmp(build, APRIL) == 0) ? AS_APRIL : AS_FEBRUARY, &image);
+    int image, room = room_of(path, (build == NULL) ? AS_JULY : (strcmp(build, APRIL) == 0) ? AS_APRIL : (strcmp(build, FEBRUARY_16) == 0) ? AS_FEBRUARY_16 : AS_FEBRUARY, &image);
     unsigned char *file;
 
     CHECK(ctx == built);
@@ -1000,7 +1054,7 @@ static void check_roof(void)
 static void check_end(const char *name, int room, int pipe, const short corner[3][3], int axis, const int shift[3])
 {
     Terrain *terrain = load_built(room)->terrain, *other = load_built(pipe)->terrain;
-    TFace *face = &terrain->faceList[terrain->numFaces - 1], *old = other->faceList;
+    TFace *face = &terrain->faceList[terrain->numFaces - ((room == UNDRCT1) ? 2 : 1)], *old = other->faceList;      /* undrct1's railing comes after it */
     int at[3][3], i, k;
     SVECTOR from, to;
     PCollideInfo there = { .newPoint = &to, .oldPoint = &from }, back = { .newPoint = &from, .oldPoint = &to };
@@ -1103,7 +1157,7 @@ static void check_wall(void)
     Level *level = load_built(UNDRCT1);
     Terrain *terrain = level->terrain;
     BSPLeaf *leaf = terrain->BSPTreeArray[0].startLeaves;
-    int old = ROOM_VERTICES, y, z, i, k;
+    int old = ROOM_VERTICES, bent, y, z, i, k;
 
     scenario = "the pipe's mouth";
 
@@ -1134,7 +1188,12 @@ static void check_wall(void)
         {
             TFace *face = &leaf->faceList[i];
 
-            CHECK(terrain->morphNormalIdx[face - terrain->faceList] == 1000 + face->normal);
+            for (k = 0, bent = 0; k < 3; k++)
+            {
+                bent |= ((&face->face.v0)[k] == BENT);
+            }
+
+            CHECK((terrain->morphNormalIdx[face - terrain->faceList] == 1000 + face->normal) == !bent);
 
             for (k = 0; k < 3; k++)
             {
@@ -1145,8 +1204,8 @@ static void check_wall(void)
         }
     }
 
-    /* the new trigger's two faces, before the pipe's */
-    for (i = terrain->numFaces - 3; i < terrain->numFaces - 1; i++)
+    /* the new trigger's two faces, before the pipe's and the railing's */
+    for (i = terrain->numFaces - 4; i < terrain->numFaces - 2; i++)
     {
         CHECK((terrain->faceList[i].attr == 0x44) && (terrain->faceList[i].normal == terrain->morphNormalIdx[i]));
     }
@@ -1162,6 +1221,88 @@ static void check_wall(void)
     {
         CHECK(*(int *)&terrain->vertexList[old + light[i].added].r0 == 0x01020300 + DOORS * 4 + light[i].from);
         CHECK(((short *)terrain->MorphColorList)[old + light[i].added] == 2000 + DOORS * 4 + light[i].from);
+    }
+}
+
+/* The last two rooms have light from undrct17's blue to city9's red. This corner is as
+ * bright as the mean of its room. It is 19,352 from doorway 10 and 17,788 from doorway 22. */
+static void check_last_rooms(void)
+{
+    static const int last[] = { UNDRCT24, UNDRCT25 };
+    int i;
+
+    scenario = "the light of undrct24 and undrct25";
+
+    for (i = 0; i < COUNT(last); i++)
+    {
+        Terrain *terrain = load_built(last[i])->terrain;
+        TVertex *v = &terrain->vertexList[BENT];
+
+        /* undrct25 had none of the two lists */
+        CHECK((last[i] == UNDRCT24) || ((terrain->MorphColorList != NULL) && (terrain->MorphDiffList != NULL) && (terrain->MorphDiffList[0].vindex < 0)));
+        CHECK((v->r0 == 104) && (v->g0 == 50) && (v->b0 == 96) && ((terrain->MorphColorList[BENT].morphColor15 & 0x7FFF) == (10 << 10 | 10)));
+    }
+}
+
+static void check_bends(void)
+{
+    static const int bent[] = { UNDRCT1, UNDRCT10, UNDRCT11 };
+    int i;
+
+    scenario = "the rooms bend where February's do";
+
+    for (i = 0; i < COUNT(bent); i++)
+    {
+        MorphVertex *m = load_built(bent[i])->terrain->MorphDiffList;
+
+        CHECK((m[0].vindex == BENT) && (m[0].x == bend[0]) && (m[0].y == bend[1]) && (m[0].z == bend[2]));
+        CHECK((m[0].hx == 12160) && (m[0].hy == 5747) && (m[0].hz == -12447) && (m[1].vindex < 0));
+    }
+}
+
+/* The railing's face is the last one, and its picture is in the block of each room that shows it. */
+static void check_railing(void)
+{
+    static const int shows = 1 << UNDRCT1 | 1 << UNDRCT2 | 1 << UNDRCT4 | 1 << UNDRCT10 | 1 << UNDRCT15 | 1 << UNDRCT22 | 1 << CITY16;
+    static const struct { int room; const short (*at)[3]; short by[2]; } rail[] = { { UNDRCT1, rail1, { -10, -6 } }, { UNDRCT22, rail22, { 0, 0 } } };
+    const ImageMove *wood = moves;
+    int i, k, x, y, there;
+
+    scenario = "the railing";
+
+    while (!(wood->of & (1 << FEB_UNDRCT1)))
+    {
+        wood++;
+    }
+
+    wood++;                 /* the face shows the second picture */
+
+    for (i = 0; i < COUNT(rail); i++)
+    {
+        Terrain *terrain = load_built(rail[i].room)->terrain;
+        TFace *face = &terrain->faceList[terrain->numFaces - 1];
+        const unsigned char *entry = (const unsigned char *)terrain->StartTextureList + face->textoff;
+
+        for (k = 0; k < 3; k++)
+        {
+            Position *v = (Position *)&terrain->vertexList[(&face->face.v0)[k]].vertex;
+
+            CHECK((v->x == rail[i].at[k][0]) && (v->y == rail[i].at[k][1] + rail[i].by[0]) && (v->z == rail[i].at[k][2] + rail[i].by[1]));
+        }
+
+        for (there = 0; there < UNDERCITY_FILES; there++)
+        {
+            for (y = 0; (shows & (1 << there)) && (y < 31); y++)     /* the line in the middle goes */
+            {
+                for (x = 0; x < 64; x++)
+                {
+                    unsigned short word = blocks[FEB_UNDRCT1][wood->y + y][wood->x + x / 4];
+
+                    CHECK(colour_at(entry, (unsigned short *)(built[there][1].data + CRM_HEADER), x, y) ==
+                          blocks[FEB_UNDRCT1][wood->clutY][wood->clutX + ((word >> (x % 4 * 4)) & 15)]);
+                }
+            }
+        }
     }
 }
 
@@ -1765,7 +1906,7 @@ static void check_pictures(void)
 
     CHECK((added == 45) && (built[UNDRCT23][0].data == NULL) && (built[UNDRCT23][1].data == NULL));     /* the warp gate's room keeps its files */
 
-    for (room = 0; room < UNDERCITY_FILES; room++)
+    for (room = 0; room < FEB_UNDRCT1; room++)        /* check_railing has February's */
     {
         scenario = unit[room];
         CHECK(first_clash(moves, COUNT(moves), copies, COUNT(copies), room) < 0);
@@ -1878,6 +2019,9 @@ static void other_word(int room, int scene, const short *w, int n, int old)
     p16(&rooms[room], g32(&rooms[room], scene_code[scene] + 4) + i * 2, 300);
 }
 
+/* the first corner that moves is the end of the list */
+static void no_bends(int room, int at) { (void)at; p16(&rooms[room], list_of(room, T_MORPHDIFF) + 6, -1); }
+
 static void other_voice(int room, int at) { other_word(room, 0, view, COUNT(view), at); }
 static void other_pose(int room, int at) { other_word(room, 1, speech, COUNT(speech), at); }
 
@@ -1919,6 +2063,10 @@ int main(void)
         { "another trigger 97 in city16", other_signal, CITY16, 0, "the pipe's doorways are not as expected" },
         { "another trigger 2 in city16", other_signal, CITY16, 1, "the pipe's mouths are not as expected" },
         { "another portal 2 in city16", other_portal, CITY16, 1, "the pipe's mouths are not as expected" },
+        { "another doorway 11 in undrct17", other_portal, UNDRCT17, 0, "the light of undrct24 or undrct25 is not as expected" },
+        { "a February undrct1 that does not bend", no_bends, FEB_UNDRCT1, 0, "February's undrct1, undrct10, undrct11 or undrct22 is not as expected" },
+        { "a February undrct11 that does not bend", no_bends, FEB_UNDRCT11, 0, "February's undrct1, undrct10, undrct11 or undrct22 is not as expected" },
+        { "a February undrct22 without its railing", other_vertex, FEB_UNDRCT22, DOORS * 4 + FLOOR, "February's undrct1, undrct10, undrct11 or undrct22 is not as expected" },
         { "another voice", other_voice, CITY9, 299, "the scenes of April's city9 are not as expected" },
         { "another pose", other_pose, CITY9, 7, "the scenes of April's city9 are not as expected" },
         { "no event -2", other_event, CITY9, 1, "the scenes of April's city9 are not as expected" },
@@ -1944,6 +2092,9 @@ int main(void)
     check_light(CITY16, 0, 93, 105, 107, 19438);            /* a third of the way */
     check_light(CITY16, DOORS * 4 + FLOOR, 103, 106, 73, 13728);        /* the bright spot */
     check_wall();
+    check_last_rooms();
+    check_bends();
+    check_railing();
     check_scenes(load_built(CITY9));
     check_exit("out of undrct25 to city9", UNDRCT25, 22, CITY9, 0);
     check_exit("out of undrct24", UNDRCT24, 10, UNDRCT1, 0);        /* in place of undrct17, which gives the camera back one time only */

@@ -27,7 +27,7 @@ long COLLIDE_LineWithSignals(SVector *startPoint, SVector *endPoint, MultiSignal
 
 static const char *const room_path[ROOMS] =
 {
-    "\\kain2\\area\\lair\\bin\\lair2", "\\kain2\\area\\lair\\bin\\lair33", "\\kain2\\area\\retreat\\bin\\retreat6",
+    "\\kain2\\area\\lair\\bin\\lair2", "\\kain2\\area\\lair\\bin\\lair32", "\\kain2\\area\\lair\\bin\\lair33", "\\kain2\\area\\retreat\\bin\\retreat6",
     "\\kain2\\area\\retreat\\bin\\retreat7", "\\kain2\\area\\retreat\\bin\\retreat8", "\\kain2\\area\\treat\\bin\\treat10",
     "\\kain2\\area\\retreat\\bin\\retreat1", "\\kain2\\area\\retreat\\bin\\retreat2", "\\kain2\\area\\retreat\\bin\\retreat3",
     "\\kain2\\area\\retreat\\bin\\retreat4", "\\kain2\\area\\retreat\\bin\\retreat5", "\\kain2\\area\\treat\\bin\\treat11",
@@ -100,12 +100,27 @@ static void make_room(int room, const Shape *shape)
     point_at(d, t + T_MORPHCOLOR, append(d, faces * 3 * 2));
     point_at(d, t + T_MORPHNORMALS, append(d, faces * 2));
 
+    /* The first corner of each face is black, the others are 40 and 80 bright. In lair2 and
+     * retreat6 green rises by 5 with that, in treat13 blue by 3. The rest has no light. */
+    for (i = 0; i < faces * 3; i++)
+    {
+        int bright = i % 3;
+
+        memset(d->body + vertices + i * VERTEX_SIZE + 8, bright * 40, 3);
+        p16(d, g32(d, t + T_MORPHCOLOR) + i * 2, ((room == LAIR2) || (room == RETREAT6)) ? (2 + bright * 5) << 5 : (room == TREAT13) ? (4 + bright * 3) << 10 : 0x1084);
+    }
+
     point_at(d, t + T_TEXSTART, append(d, shape->entries * ENTRY_SIZE));
     point_at(d, t + T_TEXEND, g32(d, t + T_TEXSTART) + shape->entries * ENTRY_SIZE);
     for (i = 0; i < shape->entries; i++)
     {
         memcpy(d->body + g32(d, t + T_TEXSTART) + i * ENTRY_SIZE, shape->entry[i], ENTRY_SIZE);
         p16(d, list + i * FACE_SIZE + 10, i * ENTRY_SIZE);
+
+        for (c = 0; c < 3; c++)
+        {
+            p16(d, list + i * FACE_SIZE + c * 2, i * 3 + c);
+        }
     }
 
     for (i = 0; i < triggers; i++)
@@ -214,11 +229,16 @@ static void make_pictures(void)
 
     memset(pictures, 0, sizeof(pictures));
     memcpy(pictures[LAIR2].entry, shaft_entry, sizeof(shaft_entry));
+    memcpy(pictures[LAIR32].entry, shaft_entry, sizeof(shaft_entry));
     memcpy(pictures[LAIR33].entry, shaft_entry, sizeof(shaft_entry));
     memcpy(pictures[RETREAT6].entry, retreat6_entry, sizeof(retreat6_entry));
     memcpy(pictures[RETREAT7].entry, retreat7_entry, sizeof(retreat7_entry));
-    pictures[LAIR2].entries = pictures[LAIR33].entries = 1;
+    pictures[LAIR2].entries = pictures[LAIR32].entries = pictures[LAIR33].entries = 1;
     pictures[RETREAT6].entries = pictures[RETREAT7].entries = 2;
+
+    /* a face whose picture stays: treat13 has no other */
+    memcpy(pictures[TREAT13].entry, shaft_entry, sizeof(shaft_entry));
+    pictures[TREAT13].entries = 1;
 
     for (i = 0; i < COUNT(moves); i++)
     {
@@ -429,7 +449,7 @@ static void make_blocks(void)
 
 static void make_images(void)
 {
-    static const Shape doors[LEVELS] = { { { 0 } }, { { 74, 76, 52 }, 1 }, { { 75, 77 } } };
+    static const Shape doors[LEVELS] = { [LAIR33] = { { 74, 76, 52 }, 1 }, [RETREAT6] = { { 75, 77 } } };
     int room;
 
     missing = cut = -1;
@@ -777,8 +797,8 @@ static void check_image(int room, int index, const unsigned char *before, unsign
 static void check_textures(void)
 {
     start_game("the textures and the music");
-    CHECK(added == LEVELS + ROOMS - 1);     /* lair2 keeps its block */
-    CHECK(memcmp(levels[LAIR33]->dynamicMusicName, "ml", 3) == 0);
+    CHECK(added == LEVELS + ROOMS - 2);     /* lair2 and lair32 keep their blocks */
+    CHECK((memcmp(levels[LAIR32]->dynamicMusicName, "ml", 3) == 0) && (memcmp(levels[LAIR33]->dynamicMusicName, "ml", 3) == 0));
     for (int room = LAIR33; room < LEVELS; room++)
     {
         CHECK(first_clash(moves, COUNT(moves), copies, COUNT(copies), room) < 0);
@@ -793,6 +813,24 @@ static void check_textures(void)
     check_image(RETREAT6, 1, retreat6_entry[1], 1 << LAIR33 | 1 << RETREAT6 | 1 << RETREAT7, 0);
     check_image(RETREAT7, 0, retreat7_entry[0], 1 << RETREAT6 | 1 << RETREAT7 | 1 << RETREAT8, 1);
     check_image(RETREAT7, 1, retreat7_entry[1], 1 << RETREAT6 | 1 << RETREAT7 | 1 << RETREAT8 | 1 << TREAT10, 0);
+}
+
+/* the three rooms have light as the ones beside them */
+static void check_light(void)
+{
+    static const int dark[] = { LAIR32, LAIR33, TREAT14 };
+
+    scenario = "light in the spectral realm";
+    for (int i = 0; i < COUNT(dark); i++)
+    {
+        Terrain *terrain = levels[dark[i]]->terrain;
+
+        for (int v = 0; v < 3; v++)
+        {
+            CHECK(terrain->vertexList[v].r0 == v * 40);
+            CHECK((terrain->MorphColorList[v].morphColor15 & 0x7FFF) == ((dark[i] == TREAT14) ? (4 + v * 3) << 10 : (2 + v * 5) << 5));
+        }
+    }
 }
 
 /* --- refusals --- */
@@ -818,6 +856,16 @@ static void no_objects(int room) { p32(&rooms[room], offsetof(Level, objectNameL
 static void more_objects(int count) { p32(&rooms[LAIR2], g32(&rooms[LAIR2], 0) + offsetof(Terrain, numIntros), count); }
 static void lost_objects(int past) { p32(&rooms[LAIR2], offsetof(Level, objectNameList), rooms[LAIR2].size + past); }
 static void more_events(int count) { p32(&disc[CATHY8], g32(&disc[CATHY8], offsetof(Level, PuzzleInstances)), count); }
+static void one_colour(int room)
+{
+    Drm *d = &rooms[room];
+
+    for (long v = 0; v < g32(d, g32(d, 0) + T_NUMVERTICES); v++)
+    {
+        memset(d->body + g32(d, g32(d, 0) + T_VERTICES) + v * VERTEX_SIZE + 8, 40, 3);
+    }
+}
+
 static void other_fan(int number) { p16(&rooms[LAIR2], event_of(&rooms[LAIR2]), number); }
 
 #define NO_ROOM     "a room's file is missing or not as expected"
@@ -847,6 +895,7 @@ static const Refusal refusals[] =
     { "more objects than bytes in lair2", more_objects, 100000, NO_ROOM },
     { "lair2's object list is outside the file", lost_objects, 4, NO_ROOM },
     { "more events than bytes in cathy8", more_events, 0x7FFFFFFF, "the disc's cathy15 or cathy8 is missing or not as expected" },
+    { "a treat13 of one colour", one_colour, TREAT13, "the light of lair32, lair33 or treat14 is not as expected" },
     { "no object list in lair33", no_objects, LAIR33, "a room is not as expected" },
 };
 
@@ -864,6 +913,7 @@ int main(void)
     check_fall();
     check_fan();
     check_textures();
+    check_light();
     for (int i = 0; i < COUNT(refusals); i++)
     {
         check_refusal(&refusals[i]);

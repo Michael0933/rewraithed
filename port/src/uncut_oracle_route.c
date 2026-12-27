@@ -9,6 +9,8 @@
  *  - nightb11's two monsters are in adda1. nightb5 shuts its gate behind
  *    Raziel and opens it when they are dead (event 4).
  *  - nightb11's health upgrade is on adda2's altar, with its scene.
+ *  - No build has light in adda2. It goes from that of adda1's doorway to the mean of
+ *    adda1: this port's choice.
  *  - The Stone Forge is in nightb10, beside nightb5 (uncut_stone_forge.c).
  *  - The textures that each room shows of the others (uncut_link.c).
  *
@@ -325,6 +327,15 @@ static const ImageMove moves[] =
     { 32, 204, 64, 16, 0, 192, 239, 464, 88, 432, 192, 0, FORGE }
 };
 
+/* --- adda2's light --- */
+
+static int light_altar(Drm *d, Drm *beside)
+{
+    WayEnd end[2];
+
+    return way_end(d, 55, beside, 56, &end[0]) && far_end(d, &end[0], beside, &end[1]) && light_way(d, end);
+}
+
 /* --- all of it --- */
 
 static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
@@ -364,6 +375,11 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
     if (!move_upgrade(&level[ADDA2], &level[NIGHTB11]))
     {
         return "the health upgrade of nightb11 is not as expected";
+    }
+
+    if (!light_altar(&level[ADDA2], d))
+    {
+        return "the light of adda1 or adda2 is not as expected";
     }
 
     if (!move_images(room, FILES, moves, COUNT(moves)))

@@ -405,6 +405,23 @@ static int is_drawn(Drm *d, long face)
     return !(g16(d, face + 6) & 0xC0) && (g16(d, face + 10) != -1);
 }
 
+/* the height of a face's normal: 4096 for a floor, and 0 for a wall */
+static int normal_z(Drm *d, long face)
+{
+    int index = g16(d, face + 8), z = g16(d, ptr(d, T(d) + T_NORMALS) + abs(index) * 6 + 4);
+
+    return (index < 0) ? -z : z;
+}
+
+#define UPRIGHT         1024    /* the height of a wall's normal is less than this */
+
+static double distance(const int a[3], const int b[3])
+{
+    double x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2];
+
+    return sqrt(x * x + y * y + z * z);
+}
+
 /* The corner of the first `faces` faces that is nearest to `at`: its vertex, or -1. `far` gets its distance. */
 static long nearest_corner(Drm *d, long faces, const int at[3], double *far)
 {
@@ -424,7 +441,7 @@ static long nearest_corner(Drm *d, long faces, const int at[3], double *far)
         }
 
         face_corner(d, face, (int)(i % 3), c);
-        r = sqrt((double)(c[0] - at[0]) * (c[0] - at[0]) + (double)(c[1] - at[1]) * (c[1] - at[1]) + (double)(c[2] - at[2]) * (c[2] - at[2]));
+        r = distance(c, at);
 
         if (r < *far)
         {
@@ -449,9 +466,10 @@ static int near_portal(Drm *d, long portal, const int at[3], int reach)
     return near;
 }
 
-/* Corners of the room moved by at most `by`. Each sphere and box grows by
- * it, and each plane's sides reach that much further across the plane. */
-static void loosen(Drm *d, int by)
+/* Corners of the room moved by at most `by`, in both realms or only in the spectral
+ * one. Each sphere and box grows by it, and each plane's sides reach that much
+ * further across the plane. */
+static void loosen(Drm *d, int by, int spectral)
 {
     long t, off;
     int k;
@@ -462,10 +480,10 @@ static void loosen(Drm *d, int by)
 
         for (off = ptr(d, tree); (off < leaves) && !d->bad; off += NODE_SIZE)
         {
-            p16(d, off + 6, g16(d, off + 6) + by);
+            p16(d, off + 6, g16(d, off + 6) + (spectral ? 0 : by));
             p16(d, off + 0x22, g16(d, off + 0x22) + by);
 
-            for (k = 0; k < 4; k++)
+            for (k = 0; k < (spectral ? 2 : 4); k++)       /* the spectral realm's two come first */
             {
                 p16(d, off + 0x24 + k * 2, g16(d, off + 0x24 + k * 2) + ((k & 1) ? -by : by));
             }
@@ -473,10 +491,10 @@ static void loosen(Drm *d, int by)
 
         for (off = leaves; (off < end) && !d->bad; off += LEAF_SIZE)
         {
-            p16(d, off + 6, g16(d, off + 6) + by);
+            p16(d, off + 6, g16(d, off + 6) + (spectral ? 0 : by));
             p16(d, off + 0x2E, g16(d, off + 0x2E) + by);
 
-            for (k = 0; k < 12; k++)
+            for (k = spectral ? 6 : 0; k < 12; k++)
             {
                 p16(d, off + 0x10 + k * 2, g16(d, off + 0x10 + k * 2) + ((k % 6 < 3) ? -by : by));
             }
@@ -550,7 +568,7 @@ int fit_rim(Drm *d, int num, Drm *from, const short shift[3], int reach)
     }
 
     free(moved);
-    loosen(d, (int)ceil(by));
+    loosen(d, (int)ceil(by), 0);
 
     return (moves > 0) && !d->bad;
 }
@@ -1353,14 +1371,13 @@ static long wall_entry(Drm *d, const short like[3])
     for (i = 0; (i < g32(d, T(d) + T_NUMFACES)) && !d->bad; i++)
     {
         long face = ptr(d, T(d) + T_FACES) + i * FACE_SIZE;
-        int at[3], normal = abs(g16(d, face + 8));
+        int at[3];
 
         for (k = 0; (k < 3) && is_drawn(d, face); k++)
         {
             face_corner(d, face, k, at);
 
-            if ((at[0] == like[0]) && (at[1] == like[1]) && (at[2] == like[2]) &&
-                (abs(g16(d, ptr(d, T(d) + T_NORMALS) + normal * 6 + 4)) < 1024))
+            if ((at[0] == like[0]) && (at[1] == like[1]) && (at[2] == like[2]) && (abs(normal_z(d, face)) < UPRIGHT))
             {
                 return g16(d, face + 10) & 0xFFFF;
             }
@@ -1828,7 +1845,7 @@ static long twin_of(Drm *d, const int at[3], const int light[6], int *far)
 typedef struct
 {
     int at[3], own[6], change[6];
-    int twin;                   /* the later room has it too, so `change` is known */
+    int twin;                   /* the other room has it too, so `change` is known. In spread_light: it has light */
 } Corner;
 
 /* the corners of `d`, and how the light of those that `like` has changes: how many it has */
@@ -1874,16 +1891,10 @@ static const Corner *nearest_twin(const Corner *corner, long count, const Corner
     const Corner *near = c;
     double least = 0;
     long i;
-    int k;
 
     for (i = 0; (i < count) && !c->twin; i++)
     {
-        double away = 0;
-
-        for (k = 0; k < 3; k++)
-        {
-            away += (double)(corner[i].at[k] - c->at[k]) * (corner[i].at[k] - c->at[k]);
-        }
+        double away = distance(corner[i].at, c->at);
 
         if (corner[i].twin && ((near == c) || (away < least)))
         {
@@ -1969,6 +1980,482 @@ int join_light(Drm *d, int num, Drm *from, int there, int reach)
     return (joined > 0) && !d->bad && !from->bad;
 }
 
+/* --- light that a room lacks --- */
+
+#define UNLIT           4       /* of 31, in all three colours: a corner that nobody lit in the spectral realm */
+
+static int is_unlit(const int light[6])
+{
+    return (light[3] == UNLIT) && (light[4] == UNLIT) && (light[5] == UNLIT);
+}
+
+/* 1 for each corner of a drawn face: calloc'd, or NULL */
+static unsigned char *drawn_corners(Drm *d)
+{
+    long count = g32(d, T(d) + T_NUMVERTICES), i;
+    unsigned char *drawn = (count > 0) ? (unsigned char *)calloc((size_t)count, 1) : NULL;
+
+    for (i = 0; (drawn != NULL) && (i < g32(d, T(d) + T_NUMFACES) * 3) && !d->bad; i++)
+    {
+        long face = ptr(d, T(d) + T_FACES) + (i / 3) * FACE_SIZE, v = g16(d, face + (i % 3) * 2) & 0xFFFF;
+
+        if (is_drawn(d, face) && (v < count))
+        {
+            drawn[v] = 1;
+        }
+    }
+
+    return drawn;
+}
+
+/* corner `v` of the list at `corners`: a loop over all of them looks for the list one time */
+static void corner_at(Drm *d, long corners, long v, int at[3])
+{
+    int k;
+
+    for (k = 0; k < 3; k++)
+    {
+        at[k] = g16(d, corners + v * VERTEX_SIZE + k * 2);
+    }
+}
+
+/* the light of the corner's twin */
+static void lit_there(const Corner *c, int light[6])
+{
+    int k;
+
+    for (k = 0; k < 6; k++)
+    {
+        light[k] = c->own[k] + c->change[k];
+    }
+}
+
+int light_unlit(Drm *d, Drm *like, const int shift[3])
+{
+    long count = g32(d, T(d) + T_NUMVERTICES), v;
+    Corner *corner = (count > 0) ? (Corner *)calloc((size_t)count, sizeof(*corner)) : NULL;
+    double ours = 0, theirs = 0;
+    int light[6], lit = 0, k;
+
+    if ((corner == NULL) || (ptr(d, T(d) + T_MORPHCOLOR) == 0) || (ptr(like, T(like) + T_MORPHCOLOR) == 0))
+    {
+        free(corner);
+        return 0;
+    }
+
+    find_twins(d, like, shift, corner, count);
+
+    for (v = 0; v < count; v++)             /* how much brighter `d` is */
+    {
+        lit_there(&corner[v], light);
+
+        for (k = 3; (k < 6) && corner[v].twin && !is_unlit(corner[v].own) && !is_unlit(light); k++)
+        {
+            ours += corner[v].own[k];
+            theirs += light[k];
+        }
+    }
+
+    for (v = 0; (v < count) && (theirs > 0) && !d->bad; v++)
+    {
+        lit_there(&corner[v], light);
+
+        if (corner[v].twin && is_unlit(corner[v].own) && !is_unlit(light))
+        {
+            for (k = 0; k < 6; k++)
+            {
+                light[k] = (k < 3) ? corner[v].own[k] : (int)rint(light[k] * ours / theirs);
+            }
+
+            put_light(d, v, light);
+            lit++;
+        }
+    }
+
+    free(corner);
+
+    return (lit > 0) && !d->bad && !like->bad;
+}
+
+int spread_light(Drm *d)
+{
+    unsigned char *drawn = drawn_corners(d);
+    long count = g32(d, T(d) + T_NUMVERTICES), corners = ptr(d, T(d) + T_VERTICES), v;
+    Corner *corner = (count > 0) ? (Corner *)calloc((size_t)count, sizeof(*corner)) : NULL;
+    int light[6], spread = 0;
+
+    for (v = 0; (drawn != NULL) && (corner != NULL) && (ptr(d, T(d) + T_MORPHCOLOR) != 0) && (v < count) && !d->bad; v++)
+    {
+        corner_at(d, corners, v, corner[v].at);
+        get_light(d, v, corner[v].own);
+        corner[v].twin = drawn[v] && !is_unlit(corner[v].own);
+        spread += drawn[v] && !corner[v].twin;
+    }
+
+    for (v = 0; (v < count) && (spread > 0) && !d->bad; v++)
+    {
+        if (drawn[v] && !corner[v].twin)
+        {
+            const Corner *near = nearest_twin(corner, count, &corner[v]);
+
+            memcpy(light, corner[v].own, 3 * sizeof(int));
+            memcpy(light + 3, near->own + 3, 3 * sizeof(int));
+            put_light(d, v, light);
+        }
+    }
+
+    free(drawn);
+    free(corner);
+
+    return (spread > 0) && !d->bad;
+}
+
+/* The mean light of the drawn corners up to `reach` from the portal, or of all for a `portal` of 0. 1, or 0 for no light. */
+static int mean_light(Drm *d, long portal, int reach, double mean[6])
+{
+    unsigned char *drawn = drawn_corners(d);
+    long corners = ptr(d, T(d) + T_VERTICES), n = 0, v;
+    int at[3], light[6], k;
+
+    memset(mean, 0, 6 * sizeof(double));
+
+    for (v = 0; (drawn != NULL) && (ptr(d, T(d) + T_MORPHCOLOR) != 0) && (v < g32(d, T(d) + T_NUMVERTICES)) && !d->bad; v++)
+    {
+        corner_at(d, corners, v, at);
+
+        if (drawn[v] && ((portal == 0) || near_portal(d, portal, at, reach)))
+        {
+            get_light(d, v, light);
+            n++;
+
+            for (k = 0; k < 6; k++)
+            {
+                mean[k] += light[k];
+            }
+        }
+    }
+
+    for (k = 0; (k < 6) && (n > 0); k++)
+    {
+        mean[k] /= n;
+    }
+
+    free(drawn);
+
+    return (n > 0) && !d->bad;
+}
+
+#define DOORWAY_NEAR    700     /* corners up to this far away are at a doorway: for its light, and for the bends that it stops */
+
+int way_end(Drm *d, int num, Drm *beside, int there, WayEnd *end)
+{
+    long portal = find_portal(d, num), other = find_portal(beside, there);
+    int k;
+
+    for (k = 0; k < 3; k++)
+    {
+        end->at[k] = (g16(d, portal + 0x18 + k * 2) + g16(d, portal + 0x20 + k * 2)) / 2;
+    }
+
+    return (portal != 0) && (other != 0) && mean_light(beside, other, DOORWAY_NEAR, end->light);
+}
+
+int far_end(Drm *d, const WayEnd *near, Drm *beside, WayEnd *end)
+{
+    unsigned char *drawn = drawn_corners(d);
+    double most = 0;
+    long corners = ptr(d, T(d) + T_VERTICES), v;
+    int at[3];
+
+    for (v = 0; (drawn != NULL) && (v < g32(d, T(d) + T_NUMVERTICES)) && !d->bad; v++)
+    {
+        corner_at(d, corners, v, at);
+
+        if (drawn[v] && (distance(at, near->at) > most))
+        {
+            most = distance(at, near->at);
+            memcpy(end->at, at, sizeof(at));
+        }
+    }
+
+    free(drawn);
+
+    return (most > 0) && mean_light(beside, 0, 0, end->light);
+}
+
+int light_way(Drm *d, const WayEnd end[2])
+{
+    double mean[6], room;
+    long corners = ptr(d, T(d) + T_VERTICES), v;
+    int at[3], light[6], k;
+
+    if (!mean_light(d, 0, 0, mean) || ((room = mean[0] + mean[1] + mean[2]) <= 0))
+    {
+        return 0;
+    }
+
+    for (v = 0; (v < g32(d, T(d) + T_NUMVERTICES)) && !d->bad; v++)
+    {
+        double shade, along;
+
+        corner_at(d, corners, v, at);
+        get_light(d, v, light);
+        shade = (light[0] + light[1] + light[2]) / room;
+        along = distance(at, end[0].at);
+        along = (along > 0) ? along / (along + distance(at, end[1].at)) : 0;
+
+        for (k = 0; k < 6; k++)
+        {
+            light[k] = (int)rint((end[0].light[k] + (end[1].light[k] - end[0].light[k]) * along) * shade);
+        }
+
+        put_light(d, v, light);
+    }
+
+    return !d->bad;
+}
+
+int light_like(Drm *d, Drm *const *lit, int rooms)
+{
+    double n = 0, x = 0, xx = 0, y[3] = { 0 }, xy[3] = { 0 };
+    int light[6], r, k;
+    long v;
+
+    for (r = 0; r < rooms; r++)
+    {
+        unsigned char *drawn = drawn_corners(lit[r]);
+
+        for (v = 0; (drawn != NULL) && (ptr(lit[r], T(lit[r]) + T_MORPHCOLOR) != 0) && (v < g32(lit[r], T(lit[r]) + T_NUMVERTICES)) && !lit[r]->bad; v++)
+        {
+            if (drawn[v])
+            {
+                double bright;
+
+                get_light(lit[r], v, light);
+                bright = light[0] + light[1] + light[2];
+                n++;
+                x += bright;
+                xx += bright * bright;
+
+                for (k = 0; k < 3; k++)
+                {
+                    y[k] += light[3 + k];
+                    xy[k] += light[3 + k] * bright;
+                }
+            }
+        }
+
+        free(drawn);
+    }
+
+    if ((n * xx - x * x <= 0) || (ptr(d, T(d) + T_MORPHCOLOR) == 0))
+    {
+        return 0;
+    }
+
+    for (v = 0; (v < g32(d, T(d) + T_NUMVERTICES)) && !d->bad; v++)
+    {
+        get_light(d, v, light);
+
+        for (k = 0; k < 3; k++)         /* a straight line through the corners of the lit rooms */
+        {
+            double slope = (n * xy[k] - x * y[k]) / (n * xx - x * x);
+
+            light[3 + k] = (int)rint(y[k] / n + slope * (light[0] + light[1] + light[2] - x / n));
+        }
+
+        put_light(d, v, light);
+    }
+
+    return !d->bad;
+}
+
+/* --- bends --- */
+
+/* 1 for a place that must stay. It is at the edge of a doorway, or the room beside it has it too. */
+static int is_held(Drm *d, const int at[3], const Held *held, int doors)
+{
+    int shift[3], there[3], i, k;
+    double far;
+
+    for (i = 0; i < doors; i++)
+    {
+        const Held *h = &held[i];
+        long portal = find_portal(d, h->num);
+
+        if (near_portal(d, portal, at, h->reach))
+        {
+            return 1;
+        }
+
+        if ((h->beside != NULL) && near_portal(d, portal, at, DOORWAY_NEAR) && room_shift(d, h->num, h->beside, h->there, shift))
+        {
+            for (k = 0; k < 3; k++)
+            {
+                there[k] = at[k] - shift[k];
+            }
+
+            if ((nearest_corner(h->beside, g32(h->beside, T(h->beside) + T_NUMFACES), there, &far) >= 0) && (far <= 2 * TWIN_FAR))
+            {
+                return 1;
+            }
+        }
+    }
+
+    return 0;
+}
+
+#define FLOOR_Z         2458    /* the height of a floor's normal is more than this */
+
+enum { FLOOR = 2 };             /* a bit beside that of drawn_corners */
+
+/* `by` gets the move of each corner, from the list of `from`. `corner` tells which can move. How many corners move. */
+static int find_bends(Drm *d, Drm *from, const int shift[3], const Held *held, int doors, const unsigned char *corner, int (*by)[3])
+{
+    static const int none[3] = { 0, 0, 0 };
+    long count = g32(d, T(d) + T_NUMVERTICES), corners = ptr(d, T(d) + T_VERTICES), other, v;
+    int bends = 0, c, k;
+
+    for (other = ptr(from, T(from) + T_MORPHDIFF); (other != 0) && (g16(from, other + 6) >= 0) && !from->bad && !d->bad; other += MORPH_SIZE)
+    {
+        int at[3], here[3], move[3], stays = 0;
+
+        for (k = 0; k < 3; k++)
+        {
+            move[k] = g16(from, other + k * 2);
+            at[k] = g16(from, other + 8 + k * 2) + shift[k];
+        }
+
+        for (c = 0; (c < 2) && !stays; c++)     /* first: can all corners at that place move? Then they move alike */
+        {
+            for (v = 0; v < count; v++)
+            {
+                if (corner[v] == 0)
+                {
+                    continue;
+                }
+
+                corner_at(d, corners, v, here);
+
+                if ((abs(here[0] - at[0]) > TWIN_FAR) || (abs(here[1] - at[1]) > TWIN_FAR) || (abs(here[2] - at[2]) > TWIN_FAR))
+                {
+                    continue;
+                }
+
+                if (c == 0)
+                {
+                    stays |= (corner[v] & FLOOR) || is_held(d, here, held, doors);
+                }
+                else if (distance(move, none) > distance(by[v], none))
+                {
+                    /* where the earlier room has two moves for one place, the longer one is for all */
+                    bends += (distance(by[v], none) == 0);
+                    memcpy(by[v], move, sizeof(move));
+                }
+            }
+        }
+    }
+
+    return bends;
+}
+
+/* The room gets its list of the `bends` corners that move, the normals of their faces, and wider bounds. */
+static void write_bends(Drm *d, int (*by)[3], int bends)
+{
+    static const int none[3] = { 0, 0, 0 };
+    long count = g32(d, T(d) + T_NUMVERTICES), to = append(d, ((bends + 1) * MORPH_SIZE + 3) & ~3L), v, i;
+    double most = 0;
+    int k, c;
+
+    p32(d, T(d) + T_MORPHDIFF, to);
+
+    for (v = 0; (v < count) && !d->bad; v++)
+    {
+        double far = distance(by[v], none);
+        int at[3];
+
+        if (far > 0)
+        {
+            corner_at(d, ptr(d, T(d) + T_VERTICES), v, at);
+            most = MAX(most, far);
+            p16(d, to + 6, (int)v);
+
+            for (k = 0; k < 3; k++)
+            {
+                p16(d, to + k * 2, by[v][k]);
+                p16(d, to + 8 + k * 2, at[k]);
+            }
+
+            to += MORPH_SIZE;
+        }
+    }
+
+    p16(d, to + 6, -1);
+
+    for (i = 0; (i < g32(d, T(d) + T_NUMFACES)) && !d->bad; i++)
+    {
+        long face = ptr(d, T(d) + T_FACES) + i * FACE_SIZE;
+        int at[3][3], turned = 0;
+        double n[3];
+
+        for (c = 0; c < 3; c++)
+        {
+            v = g16(d, face + c * 2) & 0xFFFF;
+            face_corner(d, face, c, at[c]);
+
+            for (k = 0; (k < 3) && (v < count); k++)
+            {
+                at[c][k] += by[v][k];
+                turned |= by[v][k];
+            }
+        }
+
+        if (turned)
+        {
+            face_normal(at, n);
+            k = normal_index(d, n);
+            p16(d, ptr(d, T(d) + T_MORPHNORMALS) + i * 2, k);
+        }
+    }
+
+    loosen(d, (int)ceil(most), 1);
+}
+
+int take_bends(Drm *d, Drm *from, const int shift[3], long corners, int floors, const Held *held, int doors)
+{
+    long count = g32(d, T(d) + T_NUMVERTICES), list = ptr(d, T(d) + T_MORPHDIFF), i;
+    unsigned char *corner = drawn_corners(d);
+    int (*by)[3] = (int (*)[3])calloc((size_t)((count > 0) ? count : 1), sizeof(*by));
+    int bends = 0;
+
+    /* a room that bends already is not one of these */
+    if ((corner != NULL) && (by != NULL) && (list != 0) && (g16(d, list + 6) < 0) && (ptr(d, T(d) + T_MORPHNORMALS) != 0))
+    {
+        for (i = 0; (i < g32(d, T(d) + T_NUMFACES) * 3) && !floors && !d->bad; i++)
+        {
+            long face = ptr(d, T(d) + T_FACES) + (i / 3) * FACE_SIZE, v = g16(d, face + (i % 3) * 2) & 0xFFFF;
+
+            if (is_drawn(d, face) && (v < count) && (normal_z(d, face) > FLOOR_Z))
+            {
+                corner[v] |= FLOOR;
+            }
+        }
+
+        for (i = corners; (corners > 0) && (i < count); i++)
+        {
+            corner[i] = 0;
+        }
+
+        bends = find_bends(d, from, shift, held, doors, corner, by);
+        write_bends(d, by, bends);
+    }
+
+    free(corner);
+    free(by);
+
+    return (bends > 0) && !d->bad && !from->bad;
+}
+
 /* a face of the first terrain group of `d` has the corners of the other room's face, and leaves: 1, or 0 for no such face */
 static int drop_twin(Drm *d, Drm *other, long face)
 {
@@ -1990,7 +2477,42 @@ static int drop_twin(Drm *d, Drm *other, long face)
     return 0;
 }
 
-int take_faces(Drm *d, Drm *from, const short low[3], const short high[3], const int shift[3])
+/* only the upright faces of the first terrain group stay in it */
+static void drop_level(Drm *d)
+{
+    long tree = ptr(d, T(d) + T_TREES), leaf;
+    int i;
+
+    for (leaf = ptr(d, tree + 4); (leaf < ptr(d, tree + 8)) && !d->bad; leaf += LEAF_SIZE)
+    {
+        for (i = g16(d, leaf + 0xC) - 1; (i >= 0) && !d->bad; i--)
+        {
+            if (abs(normal_z(d, ptr(d, leaf + 8) + i * FACE_SIZE)) >= UPRIGHT)
+            {
+                drop_face(d, leaf, i);
+            }
+        }
+    }
+}
+
+/* the faces from `first` on get corner `old` in place of `v` */
+static void share_corner(Drm *d, long first, long v, long old)
+{
+    long i;
+
+    for (i = first * 3; (i < g32(d, T(d) + T_NUMFACES) * 3) && !d->bad; i++)
+    {
+        long at = ptr(d, T(d) + T_FACES) + (i / 3) * FACE_SIZE + (i % 3) * 2;
+
+        if ((g16(d, at) & 0xFFFF) == v)
+        {
+            p16(d, at, (int)old);
+        }
+    }
+}
+
+/* take_faces, or with `rail` add_rail */
+static int take_box(Drm *d, Drm *from, const short low[3], const short high[3], const int shift[3], int rail)
 {
     static const short all[3] = { 0, 0, 0 };
     long nv = g32(d, T(d) + T_NUMVERTICES), nf = g32(d, T(d) + T_NUMFACES), leaf, i;
@@ -2015,17 +2537,23 @@ int take_faces(Drm *d, Drm *from, const short low[3], const short high[3], const
 
     drop_side(from, low, high, 0);
 
+    if (rail)
+    {
+        drop_level(from);
+    }
+
     for (i = 0; (i < nf) && !d->bad && !from->bad; i++)
     {
         long face = ptr(d, T(d) + T_FACES) + i * FACE_SIZE;
 
-        leaves[i] = is_drawn(d, face) && face_in_box(d, face, low, high) && !drop_twin(from, d, face);
+        leaves[i] = is_drawn(d, face) && face_in_box(d, face, low, high) && !drop_twin(from, d, face) && !rail;
     }
 
     ok = add_part(d, 0, &p);
 
-    /* The light is that of all old faces, also of those that go. A new corner that is on
-     * an old one is exactly there, so no gap shows. */
+    /* The light is that of all old faces, also of those that go. A new corner that is on an
+     * old one is exactly there, so no gap shows. One of a railing becomes the old one, so
+     * both bend alike. */
     for (i = nv; ok && (i < g32(d, T(d) + T_NUMVERTICES)); i++)
     {
         long to = ptr(d, T(d) + T_VERTICES) + i * VERTEX_SIZE, near;
@@ -2044,7 +2572,11 @@ int take_faces(Drm *d, Drm *from, const short low[3], const short high[3], const
             put_light(d, i, light);
         }
 
-        if (ok && (far <= TWIN_FAR))
+        if (ok && rail && (far <= TWIN_FAR))
+        {
+            share_corner(d, nf, i, near);
+        }
+        else if (ok && (far <= TWIN_FAR))
         {
             memcpy(d->body + to, d->body + ptr(d, T(d) + T_VERTICES) + near * VERTEX_SIZE, 6);
         }
@@ -2066,6 +2598,16 @@ int take_faces(Drm *d, Drm *from, const short low[3], const short high[3], const
     free(leaves);
 
     return ok && !d->bad;
+}
+
+int take_faces(Drm *d, Drm *from, const short low[3], const short high[3], const int shift[3])
+{
+    return take_box(d, from, low, high, shift, 0);
+}
+
+int add_rail(Drm *d, Drm *from, const short low[3], const short high[3], const int shift[3])
+{
+    return take_box(d, from, low, high, shift, 1);
 }
 
 #define L_COLORS        0x3C    /* Level.backColorR: what is behind the fog, in the two realms */

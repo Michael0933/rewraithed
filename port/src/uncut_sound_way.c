@@ -7,7 +7,8 @@
  *  - tompil3 keeps the trigger of its doorway, without a signal. The rock in
  *    front of it goes, and the doorway gets April's carved frame. The retail
  *    room has the same frame round its other doorway.
- *  - The tunnel, soundg1 and soundg2, is April's.
+ *  - The tunnel, soundg1 and soundg2, is April's. The shaft's opening is square, and
+ *    the tunnel has slanted corners. Two faces close what is between them.
  *  - cathy52 is April's room, which has no window. It has the disc's light and
  *    contents.
  *
@@ -75,6 +76,40 @@ static int open_tomb(Drm *d, Drm *april)
 
     return (drop_faces(d, low, high) == ROCK_FACES) && number_trigger(d, corner, TOMB_DOORWAY) && link_doorway(d, TOMB_DOORWAY, "soundg1", 31) &&
         fit_rim(d, TOMB_DOORWAY, april, same, RIM_FAR);
+}
+
+/* --- the shaft --- */
+
+/* Two faces between the opening's corners and the tunnel's slanted ones, all from the
+ * player's disc. 1, or 0 for a room that is not as expected. */
+static int close_mouth(Drm *d, Drm *tunnel)
+{
+    enum { OPENING = 5, SLANT = 2 };
+    static const short low[3] = { -9849, -537, -590 }, high[3] = { -9849, 742, 49 };                    /* the opening's upper half */
+    static const short slant_low[3] = { 20398, 10044, 3167 }, slant_high[3] = { 20398, 11322, 3167 };   /* the tunnel's slanted corners */
+    static const short shift[3] = { -30247, -10580, -3272 };        /* from the tunnel to the shaft */
+    /* a new corner gets the light of the one before it */
+    static const int order[OPENING + SLANT] = { 1, OPENING + 1, 4, 3, 0, OPENING, 2 };
+    static const Quad quad[] = { { { 1, 0, 2, 3 }, 496, 64 }, { { 5, 3, 6, 4 }, 496, 64 } };
+    short from[OPENING + SLANT][3], corner[OPENING + SLANT][3];
+    int i;
+
+    if ((list_corners(d, low, high, from, OPENING) != OPENING) || (list_corners(tunnel, slant_low, slant_high, from + OPENING, SLANT) != SLANT))
+    {
+        return 0;
+    }
+
+    for (i = 0; i < SLANT * 3; i++)
+    {
+        from[OPENING + i / 3][i % 3] += shift[i % 3];
+    }
+
+    for (i = 0; i < OPENING + SLANT; i++)
+    {
+        memcpy(corner[i], from[order[i]], sizeof(corner[i]));
+    }
+
+    return add_quads(d, corner, COUNT(corner), quad, COUNT(quad));
 }
 
 /* --- cathy52 --- */
@@ -166,6 +201,11 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
     if (!link_doorway(&level[SOUNDG2], 34, "soundg3", SHAFT_DOORWAY) || !link_doorway(&level[SOUNDG3], SHAFT_DOORWAY, "soundg2", 34))
     {
         return "the doorway between soundg2 and soundg3 is not as expected";
+    }
+
+    if (!close_mouth(&level[SOUNDG3], &level[SOUNDG2]))
+    {
+        return "the opening of soundg3 is not as expected";
     }
 
     for (i = SOUNDG1; i <= SOUNDG2; i++)

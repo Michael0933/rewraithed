@@ -220,10 +220,44 @@ static void test_upgrade(void)
     drm_free(&from);
 }
 
+/* adda1 is lit at its doorway to adda2, and darker behind it */
+static void test_light(void)
+{
+#define PANEL(x)        { { { x, 0, 0 }, { (x) + 100, 0, 0 }, { (x) + 100, 0, 100 }, { x, 0, 100 } }, 0, NULL }
+    static const Piece4 lit_piece[] = { PANEL(0), PANEL(5000), { { { 0, 0, 0 }, { 0, 200, 0 }, { 0, 200, 200 }, { 0, 0, 200 } }, 56, "adda2,55" } };
+    static const Piece4 dark_piece[] = { PANEL(-100), PANEL(-4000), { { { 0, 0, 0 }, { 0, 200, 0 }, { 0, 200, 200 }, { 0, 0, 200 } }, 55, "adda1,56" } };
+    static const SmallRoom rooms[2] = { { "adda1", 0, lit_piece, COUNT(lit_piece), NULL, 0, 0, 0 }, { "adda2", 0, dark_piece, COUNT(dark_piece), NULL, 0, 0, 0 } };
+    Drm lit, d;
+    int near[6], far[6], v;
+
+    scenario = "adda2 has light from adda1's doorway on";
+    small_room(&lit, &rooms[0]);
+    small_room(&d, &rooms[1]);
+    CHECK(!light_altar(&d, &lit));
+    point_at(&lit, T(&lit) + T_MORPHCOLOR, append(&lit, 12 * 2));
+    point_at(&d, T(&d) + T_MORPHCOLOR, append(&d, 12 * 2));
+
+    for (v = 0; v < 8; v++)
+    {
+        const int light[6] = { (v < 4) ? 200 : 100, 0, 0, 0, 0, (v < 4) ? 20 : 10 }, flat[6] = { 130, 130, 130, 4, 4, 4 };
+
+        put_light(&lit, v, light);
+        put_light(&d, v, flat);
+    }
+
+    CHECK(light_altar(&d, &lit));
+    get_light(&d, 1, near);
+    get_light(&d, 4, far);      /* the farthest corner is 7, over it */
+    CHECK((near[0] >= 197) && (near[5] == 20) && (near[3] == 0) && (far[0] >= 150) && (far[0] <= 152) && (far[5] == 15));
+    drm_free(&lit);
+    drm_free(&d);
+}
+
 int main(void)
 {
     int r;
 
+    test_light();
     test_frame();
     test_monsters();
     test_gate();

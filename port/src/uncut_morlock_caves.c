@@ -5,7 +5,8 @@
  * This file writes into copies of the rooms:
  *
  *  - mrlock1 is that of February 4, the last one with the cave mouth. It has the
- *    disc's light, cameras, monsters, objects and birds, and February's long staff.
+ *    disc's light, cameras, monsters, objects and birds, and February's long staff. Its
+ *    scaffold bends in the spectral realm, as the disc's does.
  *  - mrlock7 and mrlock8 are those of February 16, with their contents. A switch
  *    opens a grate, which shuts behind Raziel. When the Skinner of the sanctuary
  *    comes to the altar, the light kills it, and the Spirit Glyph appears
@@ -182,7 +183,8 @@ int morlock_caves(Drm *mrlock1, Drm *mrlock7, Drm *mrlock8, Drm *city20, Drm *di
 
     /* The light first: the names and doorways do not change the corners. In the material
      * realm it stays February's. The disc's has the glow of the fire, which is gone. */
-    if (!take_light(mrlock1, disc1, entrance.shift, 0) || !take_place(mrlock1, disc1, "mrlock1", &entrance, 1, 0) || !add_birds(mrlock1, disc1))
+    if (!take_light(mrlock1, disc1, entrance.shift, 0) || !take_bends(mrlock1, disc1, entrance.shift, 0, 1, NULL, 0) ||
+        !take_place(mrlock1, disc1, "mrlock1", &entrance, 1, 0) || !add_birds(mrlock1, disc1))
     {
         return 0;
     }

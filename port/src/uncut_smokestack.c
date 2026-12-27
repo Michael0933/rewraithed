@@ -17,6 +17,8 @@
  *  - The Smokestack's puzzle with the water (uncut_morlock_water.c).
  *  - The Spirit Glyph's pickup at the altar (ispirit) is from April's disc. The
  *    retail disc lacks it.
+ *  - lair9's three doors are February's iron grates again. No build has light on them
+ *    in the spectral realm, so they get that of the walls beside them.
  *  - The textures that each room shows of the others (uncut_link.c).
  *
  * Called from uncut_routes.c.
@@ -30,7 +32,7 @@
 enum
 {
     MRLOCK2, MRLOCK3, LAIR9, MRLOCK1, MRLOCK7, MRLOCK8, HUBB3, DOOR, LAIR7, LAIR17, LAIR21, CITY20, MRLOCK4, MRLOCK5, MRLOCK6, MRLOCK10,
-    LAIR6, LAIR16, LAIR20, LAIR31, RETAIL2, RETAIL1, RETAIL7, RETAIL8, NIGHTA5, PICKUP, FILES
+    LAIR6, LAIR16, LAIR20, LAIR31, RETAIL2, RETAIL1, RETAIL7, RETAIL8, NIGHTA5, PICKUP, FEBRUARY9, FILES
 };
 
 #define DOOR_ID         6527    /* UniqueIDs (lost_levels.c, NEW_UNIQUE_ID): 6527, 6528 and 6530 to 6535 */
@@ -248,6 +250,7 @@ static int fit_arch(Drm *d)
 #define L20             (1 << LAIR20)
 #define L21             (1 << LAIR21)
 #define L31             (1 << LAIR31)
+#define F9              (1 << FEBRUARY9)
 
 /* Each image that moves goes from its place in the file to its last one. The
  * canyon, mrlock1 and mrlock7 have many images that hubb3 has too. So their
@@ -462,7 +465,8 @@ static const ImageMove moves[] =
     { 384, 192, 64, 64, 0, 416, 199, 128, 126, 320, 68, M1 | M2 | M3, R2, 63 },
     { 304, 192, 64, 64, 0, 432, 239, 128, 63, 320, 69, M1 | M2, R2, 63 },
     { 448, 0, 64, 63, 0, 448, 255, 32, 189, 192, 49, M4 | M5 | M6, M5 },
-    { 256, 0, 64, 63, 0, 256, 255, 496, 190, 192, 50, M4 | M5 | M6, M5 }
+    { 256, 0, 64, 63, 0, 256, 255, 496, 190, 192, 50, M4 | M5 | M6, M5 },
+    { 416, 161, 64, 31, 0, 192, 240, 16, 193, 0, 191, L9 | M3 | L7 | L17 | L21 | L6 | L16 | L20 | L31, F9 }
 };
 
 /* Images that stay at their places, which are free in the blocks of more rooms */
@@ -493,6 +497,19 @@ static const SharedImage copies[] =
     { HUBB3, M8, 480, 192, 16, 64, 416, 211, 16 },
     { LAIR31, L9, 80, 63, 16, 63, 96, 254, 16 }
 };
+
+/* --- lair9's doors --- */
+
+#define GRATE           (&moves[COUNT(moves) - 1])      /* the part of the picture that shows */
+#define GRATE_FACES     126
+
+/* 1, or 0 for doors that are not as expected */
+static int take_grates(Drm *d, Drm *february)
+{
+    static const short low[3] = { -2940, -2890, -1720 }, high[3] = { 2320, 2790, 205 };     /* the doors are in this box */
+
+    return (take_pictures(d, february, GRATE, 1, low, high) == GRATE_FACES) && spread_light(d);
+}
 
 /* --- all of it --- */
 
@@ -536,6 +553,8 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
     room[MRLOCK1].base = room[MRLOCK2].base = room[MRLOCK7].base = room[HUBB3].image;
     room[RETAIL2].level = retail;               /* the pictures of its fireplaces move */
     room[RETAIL2].some = 1;
+    room[FEBRUARY9].level = &level[FEBRUARY9];  /* and that of its grates */
+    room[FEBRUARY9].some = 1;
 
     if (!move_images(room, FILES, moves, COUNT(moves)))
     {
@@ -543,6 +562,11 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
     }
 
     share_images(room, copies, COUNT(copies));
+
+    if (!take_grates(chamber, &level[FEBRUARY9]))
+    {
+        return "the doors of lair9 are not as expected";
+    }
 
     return add_fireplaces(d, retail) ? NULL : "the fireplaces of mrlock2 are not as expected";
 }
@@ -575,7 +599,8 @@ const Route smokestack_route =
         { "mrlock7", NULL, NULL, READ_LEVEL },
         { "mrlock8", NULL, NULL, READ_LEVEL },
         { "nighta5", NULL, NULL, READ_LEVEL | READ_SOUNDS },
-        { "ispirit", "ispirit", APRIL, NEW_LEVEL | NEW_BLOCK }      /* the Spirit Glyph's pickup, which the disc lacks */
+        { "ispirit", "ispirit", APRIL, NEW_LEVEL | NEW_BLOCK },     /* the Spirit Glyph's pickup, which the disc lacks */
+        { "lair9", NULL, FEBRUARY_16, READ_LEVEL | READ_BLOCK }
     },
     FILES, change_rooms
 };

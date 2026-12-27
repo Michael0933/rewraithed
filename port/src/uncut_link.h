@@ -91,6 +91,12 @@ int list_corners(Drm *d, const short low[3], const short high[3], short (*corner
  * 1, or 0 for a box with nothing new. */
 int take_faces(Drm *d, Drm *from, const short low[3], const short high[3], const int shift[3]);
 
+/* An earlier build's railing comes back. The upright faces in the box that only `from` has
+ * join the first terrain group, with light as in take_faces. All faces of `d` stay.
+ * A corner of the railing that is on one of `d` is that same corner. `from` is changed.
+ * 1, or 0 for a box with nothing new. */
+int add_rail(Drm *d, Drm *from, const short low[3], const short high[3], const int shift[3]);
+
 /* The room turns by a quarter about its origin, (x, y) to (-y, x). Its objects, their
  * paths, its light and its sounds turn too. NULL, or what it has that cannot turn. */
 const char *turn_room(Drm *d);
@@ -222,6 +228,53 @@ void put_light(Drm *d, long v, const int light[6]);
  * corner takes the light of the nearest one there, at most `reach` away. 1, or 0
  * for no such corner. */
 int join_light(Drm *d, int num, Drm *from, int there, int reach);
+
+/* Corners that nobody lit in the spectral realm get the light of the room `like`. That is
+ * an earlier one of the same shape, at `shift` from this one. The light is as much brighter
+ * as `d` is where both have some. 1, or 0 for none. */
+int light_unlit(Drm *d, Drm *like, const int shift[3]);
+
+/* The drawn corners that are still unlit get the spectral light of the nearest one that
+ * has some. 1, or 0 for none. */
+int spread_light(Drm *d);
+
+/* An end of a room without light of its own: a place in it, and the light there (get_light) */
+typedef struct
+{
+    int at[3];
+    double light[6];
+} WayEnd;
+
+/* The end at doorway `num` has the mean light round the doorway `there` of the room
+ * beside it. A dead end is the corner that is farthest from `near`, with the mean light
+ * of that whole room. 1, or 0 for no such doorway or no light. */
+int way_end(Drm *d, int num, Drm *beside, int there, WayEnd *end);
+int far_end(Drm *d, const WayEnd *near, Drm *beside, WayEnd *end);
+
+/* The light goes from one end's to the other's, in both realms. A corner that is
+ * brighter or darker than the room's mean stays so. 1, or 0 for a dark room. */
+int light_way(Drm *d, const WayEnd end[2]);
+
+/* The room's spectral light follows its material light. It does so in the same way as in
+ * the `rooms` rooms beside it, `lit`. 1, or 0 for rooms that show no such rule. */
+int light_like(Drm *d, Drm *const *lit, int rooms);
+
+/* A doorway of a room that bends: its corners up to `reach` away stay. So do those near
+ * it that the room `beside` has at the same place, whose doorway is `there`. NULL: no
+ * such room. */
+typedef struct
+{
+    int num, reach;
+    Drm *beside;
+    int there;
+} Held;
+
+/* The corners of `d` that an earlier build of the room, `from`, moves in the spectral
+ * realm move there too. `shift` is from its place to this one. Only the first `corners`
+ * can move, or all for 0. The corners of floors stay without `floors`. A floor or a wall
+ * that bends can shut Raziel in, so try each room in the game. 1, or 0 for no such corner
+ * or a room that bends already. */
+int take_bends(Drm *d, Drm *from, const int shift[3], long corners, int floors, const Held *held, int doors);
 
 /* The room has the fog of the room `from`. Two rooms that show the same faces
  * need the same one, or a line shows where the copy ends. */

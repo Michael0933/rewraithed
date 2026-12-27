@@ -35,6 +35,8 @@
 #define U_CITY12        (1 << CITY12)
 #define U_CITY16        (1 << CITY16)
 #define PIPE            (U_CITY12 | U_CITY16)
+#define RAILING         (U1 | U2 | U4 | U10 | U15 | U22 | U_CITY16)         /* these show undrct1 or undrct22 */
+#define FEBRUARYS       ((1 << FEB_UNDRCT1) | (1 << FEB_UNDRCT22))
 #define CITADEL         ((1 << CITY8) | (1 << CITY9) | (1 << CITY10) | (1 << UNDRCT25))
 
 /* Each image that moves goes from its place in the file to its last one. The
@@ -186,7 +188,11 @@ static const ImageMove moves[] =
     { 128, 0, 64, 63, 0, 80, 255, 128, 0, 432, 251, U1 | U15 | U16, U15 },
     { 160, 0, 64, 63, 0, 128, 255, 480, 189, 240, 252, U1 | U15 | U16, U15 },
     { 224, 0, 64, 63, 0, 160, 255, 496, 189, 496, 253, U1 | U15 | U16, U15 },
-    { 240, 0, 64, 63, 0, 224, 255, 464, 189, 416, 250, U1 | U15 | U16, U15 }
+    { 240, 0, 64, 63, 0, 224, 255, 464, 189, 416, 250, U1 | U15 | U16, U15 },
+    /* the railing's wood */
+    { 352, 128, 64, 64, 0, 64, 227, 32, 0, 0, 252, RAILING, FEBRUARYS, 63 },
+    { 224, 64, 64, 64, 0, 48, 210, 304, 0, 16, 252, RAILING, FEBRUARYS, 63 },
+    { 224, 128, 64, 64, 0, 48, 209, 304, 189, 32, 252, RAILING, FEBRUARYS, 63 }
 };
 
 /* Images that stay at their places, which are free in the blocks of more rooms */
@@ -233,6 +239,9 @@ int undercity_textures(Drm *level, LinkRoom *room)
     drop_last_line(&level[CITY12]);
     drop_last_line(&level[CITY16]);
     room[CITY12].base = room[CITY16].base = room[UNDRCT1].image;
+    room[FEB_UNDRCT1].level = &level[FEB_UNDRCT1];          /* the pictures of their railing move */
+    room[FEB_UNDRCT22].level = &level[FEB_UNDRCT22];
+    room[FEB_UNDRCT1].some = room[FEB_UNDRCT22].some = 1;
 
     if (!move_images(room, UNDERCITY_FILES, moves, COUNT(moves)))
     {

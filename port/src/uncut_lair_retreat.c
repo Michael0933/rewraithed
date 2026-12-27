@@ -10,6 +10,8 @@
  *    A gliding Raziel rides up to the ledge, and a falling one glides down.
  *  - lair2's fan (event 7) starts with a scene, as the vents of the cathedral
  *    do (cathy8 event 1). lair9's puzzle starts it.
+ *  - lair32, lair33 and treat14 have no light in the spectral realm. Theirs follows the
+ *    material light in the way that it does in the rooms beside them: this port's choice.
  *
  * The builder reads the cathedral's scenes from the player's disc and puts
  * these rooms' objects in them. The game's script code runs them (EVENT.c).
@@ -28,7 +30,7 @@
 
 enum
 {
-    LAIR2, LAIR33, RETREAT6, RETREAT7, RETREAT8, TREAT10, RETREAT1, RETREAT2, RETREAT3, RETREAT4, RETREAT5, TREAT11, TREAT12, TREAT13,
+    LAIR2, LAIR32, LAIR33, RETREAT6, RETREAT7, RETREAT8, TREAT10, RETREAT1, RETREAT2, RETREAT3, RETREAT4, RETREAT5, TREAT11, TREAT12, TREAT13,
     TREAT14, RETREAT9, ROOMS
 };
 
@@ -653,12 +655,19 @@ static const SharedImage copies[] =
 /* NULL, or what is not as expected */
 static const char *change_rooms(Drm *level, LinkRoom *room, Drm *cathy15, Drm *cathy8)
 {
+    Drm *const shaft[] = { &level[LAIR2], &level[RETREAT6] }, *const gate[] = { &level[TREAT13] };      /* the lit rooms beside them */
     int i;
 
     for (i = RETREAT6; i < LEVELS; i++)
     {
         room[i].level = &level[i];
         room[i].some = (i > RETREAT7);      /* `moves` has each image of the first two */
+    }
+
+    if (!light_like(&level[LAIR32], shaft, COUNT(shaft)) || !light_like(&level[LAIR33], shaft, COUNT(shaft)) ||
+        !light_like(&level[TREAT14], gate, COUNT(gate)))
+    {
+        return "the light of lair32, lair33 or treat14 is not as expected";
     }
 
     if (!move_images(room, ROOMS, moves, COUNT(moves)) ||
@@ -685,8 +694,10 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Drm *cathy15, Drm *c
         return "lair2's fan or the disc's cathy8 is not as expected";
     }
 
-    name_music(&level[LAIR2], "ml");
-    name_music(&level[LAIR33], "ml");
+    for (i = LAIR2; i <= LAIR33; i++)
+    {
+        name_music(&level[i], "ml");
+    }
 
     for (i = RETREAT6; i < LEVELS; i++)
     {
@@ -715,7 +726,7 @@ int uncut_lair_retreat(UncutReadFile read, UncutAddFile add, void *ctx, char *re
 {
     static const char *const name[ROOMS] =
     {
-        "lair2", SHAFT, LEDGE, "retreat7", "retreat8", "treat10", "retreat1", "retreat2", "retreat3", "retreat4", "retreat5", "treat11",
+        "lair2", "lair32", SHAFT, LEDGE, "retreat7", "retreat8", "treat10", "retreat1", "retreat2", "retreat3", "retreat4", "retreat5", "treat11",
         "treat12", "treat13", "treat14", "retreat9"
     };
     const char *why = NULL;
@@ -756,7 +767,7 @@ int uncut_lair_retreat(UncutReadFile read, UncutAddFile add, void *ctx, char *re
 
     for (i = 0; i < ROOMS; i++)
     {
-        if ((why == NULL) && (i != LAIR2))
+        if ((why == NULL) && (i > LAIR32))      /* the first two keep their blocks */
         {
             area_path(name[i], "crm", path, sizeof(path));
             add(ctx, path, room[i].image, CRM_SIZE);

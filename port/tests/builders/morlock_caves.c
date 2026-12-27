@@ -156,6 +156,25 @@ static void add_light(Drm *d, int light)
     }
 }
 
+/* the disc's entrance moves the corner at the end of its floor. February's does not. */
+static void add_bends(void)
+{
+    static const short move[] = { 100, 0, 0, 2, -11000 + 17640, -9000 + 14830, FLOOR + 3337, 0, 0, 0, -1, 0, 0, 0 };
+    long list = append(&room[DISC1], sizeof(move));
+    int i;
+
+    for (i = 0; i < COUNT(move); i++)
+    {
+        p16(&room[DISC1], list + i * 2, move[i]);
+    }
+
+    point_at(&room[DISC1], T(&room[DISC1]) + T_MORPHDIFF, list);
+    list = append(&room[M1], MORPH_SIZE + 2);
+    p16(&room[M1], list + 6, -1);
+    point_at(&room[M1], T(&room[M1]) + T_MORPHDIFF, list);
+    point_at(&room[M1], T(&room[M1]) + T_MORPHNORMALS, append(&room[M1], g32(&room[M1], T(&room[M1]) + T_NUMFACES) * 2));
+}
+
 static void make_rooms(void)
 {
     int i;
@@ -174,6 +193,7 @@ static void make_rooms(void)
     add_ends(&room[DISC1], 10);
     add_light(&room[M1], 50);
     add_light(&room[DISC1], 80);
+    add_bends();
     add_altar(&room[M8], altar_pose);
     add_event(&room[M7], 2);
     p32(&room[M7], ptr(&room[M7], T(&room[M7]) + T_TREES) + TREE_SIZE + 0x1C, 9341);
@@ -341,6 +361,10 @@ static void test_look(void)
     {
         CHECK((d->body[ptr(d, T(d) + T_VERTICES) + v * VERTEX_SIZE + 8] == 50) && (g16(d, ptr(d, T(d) + T_MORPHCOLOR) + v * 2) == (80 >> 3)));
     }
+
+    scenario = "the entrance bends where the disc's does";
+    v = ptr(d, T(d) + T_MORPHDIFF);
+    CHECK((g16(d, v) == 100) && (g16(d, v + 6) == 2) && (g16(d, v + 8) == -11000) && (g16(d, v + 10) == -9000) && (g16(d, v + MORPH_SIZE + 6) == -1));
 
     scenario = "the entrance has the disc's cameras";
 
@@ -562,6 +586,11 @@ static void test_refusals(void)
     altar_pose = 30;
     make_rooms();
     altar_pose = 29;
+    CHECK(!build());
+
+    scenario = "the disc's entrance does not bend";
+    make_rooms();
+    cut_pointer(&room[DISC1], T(&room[DISC1]) + T_MORPHDIFF);
     CHECK(!build());
 
     scenario = "the disc's entrance has no script for one end";

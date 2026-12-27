@@ -41,9 +41,12 @@ static const Piece4 tunnel1_piece[] =
 static const Piece4 tunnel2_piece[] =
 {
     FLOOR(18000, 12000, 2065), FLOOR(18500, 11500, 2065), FLOOR(19000, 11000, 2065),
-    { UPRIGHT(14600, 13600, 16100, 13600, 2065, 3345), 33, "soundg1,32" }, { UPRIGHT(20400, 10000, 20400, 11280, 2040, 3320), 34, "soundg3,35" }
+    { UPRIGHT(20398, 10200, 20398, 11180, 2700, 3167), 0, NULL },       /* its upper corners are at -380, 600, -105 in the shaft */
+    { UPRIGHT(14600, 13600, 16100, 13600, 2065, 3345), 33, "soundg1,32" }, { UPRIGHT(20400, 10000, 20400, 11280, 2040, 3320), 34, "soundg3,35" },
 };
-static const Piece4 shaft_piece[] = { FLOOR(-9000, 0, -1230), { UPRIGHT(-9850, -537, -9850, 742, -1230, 50), SHAFT_DOORWAY, "soundg6,91" } };
+/* the shaft's square opening */
+static const Piece4 shaft_piece[] = { FLOOR(-9000, 0, -1230), { UPRIGHT(-9849, 742, -9209, 742, -590, 49), 0, NULL }, { UPRIGHT(-9849, 102, -9849, 742, 49, 689), 0, NULL },
+    { UPRIGHT(-9849, -537, -9209, -537, -590, 49), 0, NULL }, { UPRIGHT(-9850, -537, -9850, 742, -1230, 50), SHAFT_DOORWAY, "soundg6,91" } };
 
 /* the hall's floor, a ledge that is almost as high as the pool, and April's pool */
 #define ROW(x, y, z, n) FLOOR(-3000 + (x), (y) + 18000 - (n) * 200, 9900 + (z)), FLOOR(-2000 + (x), (y) + 18000 - (n) * 200, 9900 + (z)), \
@@ -114,6 +117,12 @@ static void make_rooms(void)
 
     put_picture(entry_at(&level[APRIL_TOMB], 9), &stone, 64);       /* a wall as the disc's, and the floor */
     put_picture(entry_at(&level[APRIL_TOMB], 10), &stone, 64);
+
+    {
+        static const Picture rock = { 496, 64, 64, 64, 0, 432, 0, 0 };
+
+        put_picture(entry_at(&level[SOUNDG3], 1), &rock, 64);
+    }
 
     moving = append(hall, 8);
     p32(hall, moving, 1);
@@ -205,6 +214,43 @@ static void test_tunnel(void)
     }
 }
 
+/* The tunnel's edge has eight sides. A line into the shaft's opening meets a face where the tunnel is not. */
+static void test_mouth(void)
+{
+    static const struct { int y, z, closed; } line[] = { { 700, 0, 1 }, { 650, -100, 1 }, { -500, 0, 1 }, { -400, -60, 1 }, { 102, -300, 0 }, { 520, -95, 0 }, { -270, -200, 0 } };
+    Drm *d = &level[SOUNDG3];
+    long f;
+    int i, k;
+
+    scenario = "the shaft's opening is closed round the tunnel";
+
+    for (i = 0; i < COUNT(line); i++)
+    {
+        int met = 0;
+
+        for (f = COUNT(shaft_piece) * 2; f < g32(d, T(d) + T_NUMFACES); f++)
+        {
+            int at[3][3], inside = 0;
+
+            for (k = 0; k < 3; k++)
+            {
+                corner(d, ptr(d, T(d) + T_FACES) + f * FACE_SIZE, k, at[k]);
+            }
+
+            for (k = 0; k < 3; k++)     /* anticlockwise as seen from the shaft */
+            {
+                int *a = at[k], *b = at[(k + 1) % 3];
+
+                inside += ((long)(b[1] - a[1]) * (line[i].z - a[2]) - (long)(b[2] - a[2]) * (line[i].y - a[1]) > 0);
+            }
+
+            met += (inside == 3) && (at[0][0] == -9849);
+        }
+
+        CHECK(met == line[i].closed);
+    }
+}
+
 static void test_hall(void)
 {
     static const short low[3] = { -4800, 19000, 9500 }, high[3] = { 0, 22000, 9593 }, ledge[3] = { 0, 22000, 9594 };
@@ -265,6 +311,9 @@ static void no_rock(void) { move_corner(TOMPIL3, ROCK, 1700); }
 static void signal_there(void) { p16(&level[TOMPIL3], ptr(&level[TOMPIL3], T(&level[TOMPIL3]) + T_FACES) + TOMB_DOOR * 2 * FACE_SIZE + 10, 0); }
 static void other_wall(void) { move_corner(TOMPIL3, FRAME + 3, 1805); }
 static void no_frame(void) { memset(entry_at(&level[APRIL_TOMB], 2), 0, ENTRY_SIZE); memset(entry_at(&level[APRIL_TOMB], 6), 0, ENTRY_SIZE); }
+static void no_rock_there(void) { memset(entry_at(&level[SOUNDG3], 1), 0, ENTRY_SIZE); }
+static void no_slant(void) { move_corner(SOUNDG2, 3, 20397); p16(&level[SOUNDG2], ptr(&level[SOUNDG2], T(&level[SOUNDG2]) + T_VERTICES) + (3 * 4 + 3) * VERTEX_SIZE, 20397); }
+static void other_opening(void) { move_corner(SOUNDG3, 1, -9850); }
 static void no_shaft(void) { other_number(SOUNDG3, SHAFT_DOORWAY); }
 static void no_start(void) { cut_pointer(&level[SOUNDG2], T(&level[SOUNDG2]) + 0x0C); }
 static void other_pool(void) { move_corner(CATHY52, POOL + 2, -9000); }
@@ -284,6 +333,8 @@ static void test_refusals(void)
         { "a tomb with another wall", other_wall, "frame of tompil3" }, { "an April tomb without a picture", no_frame, "textures" },
         { "a tunnel without light", dark_tunnel, "light of tompil3" },
         { "a room whose list of pictures ends at an odd place", odd_end, "frame of tompil3" }, { "a shaft with another doorway", no_shaft, "soundg3" },
+        { "a shaft without the picture of its rock", no_rock_there, "opening of soundg3" },
+        { "a tunnel without its slanted corners", no_slant, "opening of soundg3" }, { "a shaft with another opening", other_opening, "opening of soundg3" },
         { "a tunnel without a start", no_start, "no start" }, { "a hall with a smaller pool", other_pool, "cathy52" },
         { "a hall whose pool does not move", still_pool, "cathy52" }, { "a disc's hall without an enemy", no_enemy, "cathy52" },
         { "a disc's hall without a start", other_start, "cathy52" }, { "a disc's hall without light", no_light, "cathy52" }
@@ -306,6 +357,7 @@ int main(void)
 {
     test_tomb();
     test_tunnel();
+    test_mouth();
     test_hall();
     test_pictures();
     test_refusals();

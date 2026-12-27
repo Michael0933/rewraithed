@@ -546,6 +546,7 @@ static const char *change(Drm *level, LinkRoom *room, const char *name)
 
 static const char *change_first(Drm *level, LinkRoom *room, Bank *sounds) { (void)sounds; return change(level, room, "first"); }
 static const char *change_second(Drm *level, LinkRoom *room, Bank *sounds) { (void)sounds; return change(level, room, "second"); }
+static const char *change_third(Drm *level, LinkRoom *room, Bank *sounds) { (void)sounds; return change(level, room, "third"); }
 
 /* the other ways, which nobody asks for here */
 const Route undercity_route, spirit_forge_route, sound_way_route, sunlight_way_route, force_altar_route, sound_forge_route;
@@ -558,6 +559,8 @@ const Route smokestack_route =
 {
     { { "four1", NULL, NULL, NEW_LEVEL | NEW_BLOCK, "ml" }, { "five1", NULL, NULL, NEW_BLOCK }, { "door", "door2", NULL, NEW_LEVEL } }, 3, change_second
 };
+
+const Route lair_light_route = { { { "six1", NULL, NULL, NEW_LEVEL | NEW_BLOCK, "ml" }, { "seven1", NULL, NULL, READ_BLOCK } }, 2, change_third };
 
 static unsigned char *give(void *ctx, const char *build, const char *path, long *size)
 {
@@ -591,7 +594,7 @@ static void take(void *ctx, const char *path, const unsigned char *data, long si
     {
         "\\kain2\\area\\one\\bin\\one1.drm", "\\kain2\\area\\one\\bin\\one1.crm", "\\kain2\\area\\two\\bin\\two1.crm",
         "\\kain2\\area\\four\\bin\\four1.drm", "\\kain2\\area\\four\\bin\\four1.crm", "\\kain2\\area\\five\\bin\\five1.crm",
-        "\\kain2\\object\\door2\\door2.drm"
+        "\\kain2\\object\\door2\\door2.drm", "\\kain2\\area\\six\\bin\\six1.drm", "\\kain2\\area\\six\\bin\\six1.crm"
     };
     Drm d;
 
@@ -610,12 +613,12 @@ static void take(void *ctx, const char *path, const unsigned char *data, long si
 
 static void test_routes(void)
 {
-    static const char *const file[] = { "one1.drm", "two1.crm", "three1.drm", "four1.crm", "five1.crm", "door.drm" };
+    static const char *const file[] = { "one1.drm", "two1.crm", "three1.drm", "four1.crm", "five1.crm", "door.drm", "seven1.crm" };
     char report[200];
     int i;
 
-    scenario = "both ways are served";
-    CHECK(uncut_way(WAY_SMOKESTACK, give, take, NULL, report, sizeof(report)) && (served == 7));
+    scenario = "the ways of a group are served";
+    CHECK(uncut_way(WAY_SMOKESTACK, give, take, NULL, report, sizeof(report)) && (served == 9));
 
     for (i = 0; i < COUNT(file); i++)
     {
@@ -630,10 +633,15 @@ static void test_routes(void)
     }
 
     lost = NULL;
-    scenario = "the second way refuses";
-    wrong = "second";
-    CHECK(!uncut_way(WAY_SMOKESTACK, give, take, NULL, report, sizeof(report)) && (served == 0));
-    CHECK(strcmp(report, "a door is not as expected") == 0);
+
+    for (i = 0; i < 2; i++)
+    {
+        wrong = (i == 0) ? "second" : "third";
+        scenario = wrong;           /* it refuses */
+        CHECK(!uncut_way(WAY_SMOKESTACK, give, take, NULL, report, sizeof(report)) && (served == 0));
+        CHECK(strcmp(report, "a door is not as expected") == 0);
+    }
+
     wrong = NULL;
 }
 
@@ -796,6 +804,270 @@ static void test_joined_light(void)
     CHECK(join_light(&d, 5, &from, 8, 50) && !d.bad);
     CHECK(has_light(&d, 2, 106, 0, 90, 6) && has_light(&d, 3, 107, 0, 90, 7));
     CHECK(has_light(&d, 0, 10, 10, 10, 1) && has_light(&d, 1, 10, 10, 10, 1));      /* the foot of the wall is not at the doorway */
+    drm_free(&d);
+    drm_free(&from);
+}
+
+/* --- rooms without light --- */
+
+static void add_colours(Drm *d)
+{
+    point_at(d, T(d) + T_MORPHCOLOR, append(d, g32(d, T(d) + T_NUMVERTICES) * 2));
+}
+
+#define SPECTRAL(r, g, b)       ((r) | ((g) << 5) | ((b) << 10))
+
+/* A dark tunnel between a red room at x 0 and a blue one at x 4000. Its middle is as
+ * far from both. Corners 4 and 5 are brighter than the others. */
+static void test_way(void)
+{
+    static const Piece4 tunnel_piece[] = { SILL(0, 4000, 0, 0), SILL(1900, 2100, 0, 0), WAY(-100, 100, 0, -600, 5), WAY(3900, 4100, 0, -600, 6) };
+    static const Piece4 red_piece[] = { SILL(400, 600, 0, 0), SILL(9000, 9100, 0, 0), WAY(-100, 100, 0, -600, 7) };
+    static const SmallRoom tunnel = { "tunnel", 0, tunnel_piece, COUNT(tunnel_piece), NULL, 0, 0, 0 }, red = { "red", 0, red_piece, COUNT(red_piece), NULL, 0, 0, 0 };
+    WayEnd end[2];
+    Drm d, one, other;
+    int v;
+
+    scenario = "the light goes from one end's to the other's";
+    small_room(&d, &tunnel);
+    small_room(&one, &red);
+    small_room(&other, &red);
+    CHECK(!way_end(&d, 5, &one, 7, &end[0]) && !light_way(&d, end));    /* no light for the spectral realm */
+    add_colours(&d);
+    add_colours(&one);
+    add_colours(&other);
+
+    for (v = 0; v < 8; v++)         /* the light far from the doorway does not count for it, nor does that of the trigger */
+    {
+        int bright = (v == 4) || (v == 5) ? 60 : 36;
+
+        set_light(&d, v, bright - 20, bright, bright + 20, SPECTRAL(4, 4, 4));
+        set_light(&one, v, (v < 4) ? 120 : 200, 40, 0, SPECTRAL((v < 4) ? 20 : 30, 10, 0));
+        set_light(&other, v, 0, 40, 120, SPECTRAL(0, 10, 20));
+    }
+
+    CHECK(!way_end(&d, 9, &one, 7, &end[0]) && !way_end(&d, 5, &one, 9, &end[0]));      /* no such doorway */
+    CHECK(way_end(&d, 5, &one, 7, &end[0]) && way_end(&d, 6, &other, 7, &end[1]));
+    CHECK((end[0].at[0] == 0) && (end[0].at[2] == -150) && (end[1].at[0] == 4000) && (end[0].light[0] == 120) && (end[0].light[3] == 20) && (end[1].light[5] == 20));
+    CHECK(light_way(&d, end) && !d.bad);
+    /* the mean of the tunnel is 42. The ends are 150 from their corners, and 4,002.8 from the others'. */
+    CHECK(has_light(&d, 0, 99, 34, 4, SPECTRAL(17, 9, 1)) && has_light(&d, 2, 4, 34, 99, SPECTRAL(1, 9, 17)));
+    CHECK((d.body[ptr(&d, T(&d) + T_VERTICES) + 4 * VERTEX_SIZE + 8] > 85) && (d.body[ptr(&d, T(&d) + T_VERTICES) + 4 * VERTEX_SIZE + 8] < 92));     /* 60 * 1.43, a little nearer to the red end */
+
+    scenario = "a dead end has the mean light of the room beside it";
+    CHECK(far_end(&d, &end[0], &one, &end[1]) && (end[1].at[0] == 4000) && (end[1].light[0] == 160) && (end[1].light[3] == 25));
+    drm_free(&d);
+    drm_free(&one);
+    drm_free(&other);
+}
+
+static void test_rule(void)
+{
+    static const Piece4 piece[] = { SILL(0, 1000, 0, 0), SILL(2000, 3000, 0, 0) };
+    static const SmallRoom hall = { "hall", 0, piece, COUNT(piece), NULL, 0, 0, 0 };
+    Drm d, one, other;
+    Drm *const lit[] = { &one, &other };
+    int v;
+
+    scenario = "the spectral light follows the material light as in the rooms beside it";
+    small_room(&d, &hall);
+    small_room(&one, &hall);
+    small_room(&other, &hall);
+    CHECK(!light_like(&d, lit, 2));
+    add_colours(&d);
+    add_colours(&one);
+    add_colours(&other);
+
+    for (v = 0; v < 8; v++)         /* 240 more in all: green rises by 8, and blue falls by 10. Red is always 3 */
+    {
+        set_light(&d, v, v * 8, v * 16, v * 24, SPECTRAL(4, 4, 4));
+        set_light(&one, v, 90, 100, 110, SPECTRAL(3, 12, 10));
+        set_light(&other, v, 0, 20, 40, SPECTRAL(3, 4, 20));
+    }
+
+    CHECK(!light_like(&d, lit, 1));             /* one brightness shows no rule */
+    CHECK(light_like(&d, lit, 2) && !d.bad);
+    CHECK(has_light(&d, 0, 0, 0, 0, SPECTRAL(3, 2, 22)) && has_light(&d, 5, 40, 80, 120, SPECTRAL(3, 10, 12)));
+    drm_free(&d);
+    drm_free(&one);
+    drm_free(&other);
+}
+
+/* --- bends and a railing --- */
+
+static void add_moves(Drm *d, const short (*move)[7], int moves)
+{
+    long list = append(d, ((moves + 1) * MORPH_SIZE + 3) & ~3L);
+    int i;
+
+    for (i = 0; i < moves * 7; i++)
+    {
+        p16(d, list + i * 2, move[i / 7][i % 7]);
+    }
+
+    p16(d, list + moves * MORPH_SIZE + 6, -1);
+    point_at(d, T(d) + T_MORPHDIFF, list);
+    point_at(d, T(d) + T_MORPHNORMALS, append(d, g32(d, T(d) + T_NUMFACES) * 2));
+}
+
+#define DRAWN_CORNERS   12      /* then the trigger's, which stay */
+
+/* how far the drawn corners at a place move: 1, or 0 where they do not agree */
+static int moves_by(Drm *d, int x, int y, int z, int bx, int by, int bz)
+{
+    long v, m;
+    int found = 0, ok = 1;
+
+    for (v = 0; v < DRAWN_CORNERS; v++)
+    {
+        long at = ptr(d, T(d) + T_VERTICES) + v * VERTEX_SIZE;
+        int is[3] = { 0, 0, 0 };
+
+        if ((g16(d, at) != x) || (g16(d, at + 2) != y) || (g16(d, at + 4) != z))
+        {
+            continue;
+        }
+
+        for (m = ptr(d, T(d) + T_MORPHDIFF); g16(d, m + 6) >= 0; m += MORPH_SIZE)
+        {
+            if (g16(d, m + 6) == v)
+            {
+                CHECK((g16(d, m + 8) == x) && (g16(d, m + 10) == y) && (g16(d, m + 12) == z));
+                is[0] = g16(d, m);
+                is[1] = g16(d, m + 2);
+                is[2] = g16(d, m + 4);
+            }
+        }
+
+        found++;
+        ok = ok && (is[0] == bx) && (is[1] == by) && (is[2] == bz);
+    }
+
+    return ok && (found > 0);
+}
+
+/* Two walls with a common edge at x 1000. A floor is before the second one, and a doorway
+ * at the first one's end. The earlier room is 10 lower. */
+static void test_bends(void)
+{
+    static const Piece4 piece[] =
+    {
+        SILL(0, 1000, 0, 0), SILL(1000, 2000, 0, 0), { { { 1000, -500, 0 }, { 2000, -500, 0 }, { 2000, 0, 0 }, { 1000, 0, 0 } }, 0, NULL }, WAY(-600, 0, 0, -300, 5)
+    };
+    static const Piece4 next_piece[] = { SILL(5600, 6600, 0, 0), WAY(5000, 5600, 0, -300, 8) };
+    static const SmallRoom hall = { "hall", 0, piece, COUNT(piece), NULL, 0, 0, 0 }, next = { "next", 0, next_piece, COUNT(next_piece), NULL, 0, 0, 0 };
+    /* the move, a corner's number, its place. The wall's foot at 1000 has two corners in the
+     * earlier room, and they part. */
+    static const short move[][7] =
+    {
+        { 30, 40, 0, 0, 1000, 1, -310 }, { 0, -20, 0, 1, 1000, 0, -311 }, { 0, 60, 0, 2, 2000, 0, -10 }, { 0, 70, 0, 3, 0, 0, -310 }, { 0, 80, 0, 4, 0, 0, -10 },
+        { 0, 90, 0, 5, 7000, 0, -10 }
+    };
+    static const int up[3] = { 0, 0, 10 };
+    const Held edge = { 5, 1, NULL, 0 };
+    Drm d, from, beside;
+    const Held shared = { 5, -5000, &beside, 8 };       /* the doorway's own edge does not count here */
+    long leaf, node, normals, n;
+
+    scenario = "a room bends where the earlier one does";
+    small_room(&d, &hall);
+    small_room(&from, &hall);
+    small_room(&beside, &next);
+    node = split_group(&d, ptr(&d, T(&d) + T_TREES), 2);
+    add_moves(&from, move, COUNT(move));
+    CHECK(!take_bends(&d, &from, up, 0, 1, NULL, 0));      /* no list */
+    add_moves(&d, NULL, 0);
+    normals = g32(&d, T(&d) + T_NUMNORMALS);
+    CHECK(take_bends(&d, &from, up, 0, 1, NULL, 0) && !d.bad);
+    CHECK(moves_by(&d, 1000, 0, -300, 30, 40, 0) && moves_by(&d, 2000, 0, 0, 0, 60, 0) && moves_by(&d, 0, 0, -300, 0, 70, 0) && moves_by(&d, 0, 0, 0, 0, 80, 0));
+    CHECK(moves_by(&d, 1000, 0, 0, 0, 0, 0) && moves_by(&d, 1000, -500, 0, 0, 0, 0));
+    /* the first wall leans now, but not in the material realm */
+    CHECK((g32(&d, T(&d) + T_NUMNORMALS) > normals) && (abs(g16(&d, ptr(&d, T(&d) + T_MORPHNORMALS))) >= normals) && (g16(&d, ptr(&d, T(&d) + T_FACES) + 8) == 1));
+    n = ptr(&d, T(&d) + T_NORMALS) + abs(g16(&d, ptr(&d, T(&d) + T_MORPHNORMALS))) * 6;
+    /* of the corners 0 70 -300, 1030 40 -300 and 1000 0 0, as 4,096: 118, 4057, 553 */
+    CHECK(((g16(&d, n) & 0x1FFF) == 118) && (abs(g16(&d, n + 2)) == 4057) && (abs(g16(&d, n + 4)) == 553) && (g16(&d, n + 2) * g16(&d, n + 4) > 0));
+
+    /* no move is longer than 80 */
+    leaf = ptr(&d, ptr(&d, T(&d) + T_TREES) + 4);
+    CHECK((g16(&d, leaf + 6) == 0) && (g16(&d, leaf + 0x2E) == 80) && (g16(&d, leaf + 0x10) == 0) && (g16(&d, leaf + 0x1C) == -80) && (g16(&d, leaf + 0x22) == 80));
+    CHECK((g16(&d, node + 6) == 0) && (g16(&d, node + 0x22) == 80) && (g16(&d, node + 0x24) == 80) && (g16(&d, node + 0x26) == -80));
+    CHECK((g16(&d, node + 0x28) == 0) && (g16(&d, node + 0x2A) == 0));      /* the material realm's */
+    CHECK(!take_bends(&d, &from, up, 0, 1, NULL, 0));      /* it bends already */
+    drm_free(&d);
+
+    scenario = "a corner that came later stays";
+    small_room(&d, &hall);
+    add_moves(&d, NULL, 0);
+    CHECK(take_bends(&d, &from, up, 4, 1, NULL, 0) && !d.bad);          /* the first wall's four can move */
+    CHECK(moves_by(&d, 0, 0, -300, 0, 70, 0) && moves_by(&d, 2000, 0, 0, 0, 0, 0));
+    drm_free(&d);
+
+    scenario = "a floor and a doorway stay";
+    small_room(&d, &hall);
+    add_moves(&d, NULL, 0);
+    CHECK(take_bends(&d, &from, up, 0, 0, &edge, 1) && !d.bad);
+    CHECK(moves_by(&d, 2000, 0, 0, 0, 0, 0) && moves_by(&d, 0, 0, 0, 0, 0, 0) && moves_by(&d, 0, 0, -300, 0, 0, 0) && moves_by(&d, 1000, 0, -300, 30, 40, 0));
+    drm_free(&d);
+
+    scenario = "what the next room has too stays";
+    small_room(&d, &hall);
+    add_moves(&d, NULL, 0);
+    CHECK(take_bends(&d, &from, up, 0, 1, &shared, 1) && !d.bad);
+    CHECK(moves_by(&d, 0, 0, -300, 0, 0, 0) && moves_by(&d, 0, 0, 0, 0, 0, 0));
+    CHECK(moves_by(&d, 1000, 0, -300, 30, 40, 0) && moves_by(&d, 2000, 0, 0, 0, 60, 0));       /* too far from the doorway */
+    drm_free(&d);
+    drm_free(&from);
+    drm_free(&beside);
+}
+
+/* The earlier walkway has other planks and a rail on them. */
+static void test_rail(void)
+{
+#define PLANK(x0, x1)   { { { x0, 0, 0 }, { x1, 0, 0 }, { x1, 500, 0 }, { x0, 500, 0 } }, 0, NULL }
+    static const Piece4 piece[] = { PLANK(0, 2000), SILL(0, 2000, 0, 0) };
+    static const Piece4 earlier_piece[] = { PLANK(0, 900), PLANK(900, 2000), SILL(0, 2000, 0, 0), SILL(0, 2000, 500, 300), SILL(0, 2000, 900, 300) };
+    static const SmallRoom hall = { "hall", 0, piece, COUNT(piece), NULL, 0, 0, 0 }, earlier = { "hall", 0, earlier_piece, COUNT(earlier_piece), NULL, 0, 0, 0 };
+    static const short low[3] = { 0, 0, -300 }, high[3] = { 2000, 500, 300 };
+    static const int here[3] = { 0, 0, 0 };
+    long tree, leaf;
+    int faces = 0, v, i;
+    Drm d, from;
+
+    scenario = "the railing comes back, and the planks stay";
+    small_room(&d, &hall);
+    small_room(&from, &earlier);
+    add_colours(&d);
+    add_colours(&from);
+
+    for (v = 0; v < 8; v++)
+    {
+        set_light(&d, v, 10 + v, 20, 30, 5);
+    }
+
+    CHECK(add_rail(&d, &from, low, high, here) && !d.bad);
+    tree = ptr(&d, T(&d) + T_TREES);
+
+    for (leaf = ptr(&d, tree + 4); leaf < ptr(&d, tree + 8); leaf += LEAF_SIZE)
+    {
+        faces += g16(&d, leaf + 0xC);
+    }
+
+    CHECK((faces == 6) && (g32(&d, T(&d) + T_NUMFACES) == 6) && (g32(&d, T(&d) + T_NUMVERTICES) == 12));       /* ours, and one piece */
+
+    for (i = 4 * 3; i < 6 * 3; i++)     /* its foot is the plank's edge, corners 2 and 3. The rest has the light of these */
+    {
+        long at = ptr(&d, T(&d) + T_VERTICES);
+
+        v = g16(&d, ptr(&d, T(&d) + T_FACES) + i / 3 * FACE_SIZE + i % 3 * 2);
+        at += v * VERTEX_SIZE;
+        CHECK((g16(&d, at + 2) == 500) && ((g16(&d, at + 4) == 0) ? (v == 2) || (v == 3) : (v >= 8)));
+        CHECK(has_light(&d, v, (g16(&d, at) == 0) ? 13 : 12, 20, 30, 5));
+    }
+
+    drm_free(&from);
+    small_room(&from, &earlier);
+    add_colours(&from);
+    CHECK(!add_rail(&d, &from, low, high, here));       /* it is there already */
     drm_free(&d);
     drm_free(&from);
 }
@@ -1198,6 +1470,10 @@ int main(void)
     test_own_room();
     test_light();
     test_joined_light();
+    test_way();
+    test_rule();
+    test_bends();
+    test_rail();
     test_dropped_faces();
     test_turn();
     test_routes();

@@ -24,6 +24,11 @@
  *    doorway between the pipe and undrct1 is behind that mouth.
  *  - Raziel can leave undrct15 for undrct1, high over the water. That is the way
  *    down to undrct12 and its lever.
+ *  - The last two rooms, undrct24 and undrct25, have no light of their own. It goes
+ *    from undrct17's to that of city9: this port's choice, as in the pipe.
+ *  - The towers of undrct1 and the walls of undrct10 and undrct11 bend in the
+ *    spectral realm, as in February. The floors stay, because February's trap Raziel.
+ *  - The walkways of undrct1 and undrct22 have February's railing.
  *  - The Undercity's own rooms get their repairs in uncut_undercity_rooms.c.
  *
  * Called from uncut_routes.c.
@@ -478,6 +483,67 @@ static void light_pipe(Drm *d)
     }
 }
 
+/* --- the light of the last two rooms --- */
+
+/* undrct25 has no list of spectral colours, and none of corners that move */
+static void add_spectral_lists(Drm *d)
+{
+    long colours = append(d, g32(d, T(d) + T_NUMVERTICES) * 2), moves = append(d, MORPH_SIZE);
+
+    p32(d, T(d) + T_MORPHCOLOR, colours);
+    add_reloc(d, T(d) + T_MORPHCOLOR);
+    p32(d, T(d) + T_MORPHDIFF, moves);
+    add_reloc(d, T(d) + T_MORPHDIFF);
+    p16(d, moves + 6, -1);
+}
+
+/* The two rooms are one way, and their places are in the same coordinates. */
+static int light_last_rooms(Drm *level)
+{
+    WayEnd end[2];
+
+    add_spectral_lists(&level[UNDRCT25]);
+
+    return way_end(&level[UNDRCT24], 10, &level[UNDRCT17], 11, &end[0]) && way_end(&level[UNDRCT25], 22, &level[CITY9], ARCH, &end[1]) &&
+        light_way(&level[UNDRCT24], end) && light_way(&level[UNDRCT25], end);
+}
+
+/* --- February's bends and railing --- */
+
+static const int earlier[3] = { 0, -10, -6 }, same[3] = { 0, 0, 0 };       /* from February's undrct1 to this one */
+
+static int add_railing(Drm *level)
+{
+    static const short low1[3] = { 4479, -1291, -6049 }, high1[3] = { 16646, 10871, -5726 };
+    static const short low22[3] = { 4479, 10879, -6042 }, high22[3] = { 12161, 17280, -5720 };
+
+    return add_rail(&level[UNDRCT1], &level[FEB_UNDRCT1], low1, high1, earlier) &&
+        add_rail(&level[UNDRCT22], &level[FEB_UNDRCT22], low22, high22, same);
+}
+
+/* A corner of the railing that is on a wall bends with it. The others stay upright on the
+ * walkways, which do not bend. */
+static int bend_rooms(Drm *level)
+{
+    const long walls = g32(&level[UNDRCT1], T(&level[UNDRCT1]) + T_NUMVERTICES);        /* without the railing's corners */
+    /* The wall round undrct1's doorway 2 stays up to 640 away. Its hole is not where undrct4's is. */
+    const Held chamber[] =
+    {
+        { 1, RIM_SLACK, &level[UNDRCT2], 1 }, { 2, 640, NULL, 0 }, { 3, RIM_SLACK, &level[UNDRCT4], 1 },
+        { 8, RIM_SLACK, &level[UNDRCT15], 3 }, { 9, RIM_SLACK, &level[UNDRCT15], 4 }, { 99, RIM_SLACK, &level[UNDRCT22], 98 },
+        { PIPE_DOORWAY, RIM_SLACK, &level[CITY16], 2 }
+    };
+    const Held window[] =
+    {
+        { 1, RIM_SLACK, &level[UNDRCT22], 4 }, { 3, RIM_SLACK, &level[UNDRCT22], 3 }, { 2, RIM_SLACK, &level[UNDRCT11], 1 }
+    };
+    const Held tunnel[] = { { 1, RIM_SLACK, &level[UNDRCT10], 2 }, { 2, RIM_SLACK, &level[UNDRCT12], 1 } };
+
+    return add_railing(level) && take_bends(&level[UNDRCT1], &level[FEB_UNDRCT1], earlier, walls, 0, chamber, COUNT(chamber)) &&
+        take_bends(&level[UNDRCT10], &level[FEB_UNDRCT10], same, 0, 0, window, COUNT(window)) &&
+        take_bends(&level[UNDRCT11], &level[FEB_UNDRCT11], same, 0, 0, tunnel, COUNT(tunnel));
+}
+
 /* NULL, or what is not as expected */
 static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
 {
@@ -576,6 +642,16 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
         return "the pipe's ends are not as expected";
     }
 
+    if (!light_last_rooms(level))
+    {
+        return "the light of undrct24 or undrct25 is not as expected";
+    }
+
+    if (!bend_rooms(level))
+    {
+        return "February's undrct1, undrct10, undrct11 or undrct22 is not as expected";
+    }
+
     if (!set_camera(&level[UNDRCT24], find_event(&level[UNDRCT24], 1), 10, release, COUNT(release)) ||
         !set_camera(&level[UNDRCT25], find_event(&level[UNDRCT25], 1), 22, release, COUNT(release)))
     {
@@ -650,7 +726,11 @@ const Route undercity_route =
         { "undrct24", NULL, NULL, NEW_LEVEL },
         { "undrct25", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
         { "undrct26", NULL, NULL, NEW_BLOCK },
-        { "city9", NULL, NULL, READ_LEVEL }
+        { "city9", NULL, NULL, READ_LEVEL },
+        { "undrct1", NULL, FEBRUARY_16, READ_LEVEL | READ_BLOCK },
+        { "undrct10", NULL, FEBRUARY_16, READ_LEVEL },
+        { "undrct11", NULL, FEBRUARY_16, READ_LEVEL },
+        { "undrct22", NULL, FEBRUARY_16, READ_LEVEL | READ_BLOCK }
     },
     UNDERCITY_FILES, change_rooms
 };
