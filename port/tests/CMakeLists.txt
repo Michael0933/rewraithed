@@ -24,6 +24,7 @@ include(software.cmake)
 set_target_properties(test_software PROPERTIES EXCLUDE_FROM_ALL FALSE)
 add_test(NAME software COMMAND ${PORT_TEST_RUNNER} $<TARGET_FILE:test_software>)
 
+add_test(NAME publish_release COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/ci/publish_release.sh")
 add_test(NAME update COMMAND "${CMAKE_BINARY_DIR}/launcher/test_update")
 add_test(NAME launcher COMMAND "${CMAKE_BINARY_DIR}/launcher/test_launcher")
 set_tests_properties(launcher PROPERTIES TIMEOUT 30 ENVIRONMENT

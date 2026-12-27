@@ -125,6 +125,6 @@ For a stable release:
 2. In *Actions > Release > Run workflow*, choose the branch and the channel `stable`. It makes a draft with the files for all systems.
 3. Open the draft in *Releases*, write the notes and press *Publish release*. Only then do players get it.
 
-When GitHub had no Mac for the job, use *Re-run failed jobs* later. Keep *Immutable releases* off in the settings of the repository, or the nightly can't be replaced.
+When GitHub has no Mac, a nightly goes out without the macOS file. A stable release waits for it: use *Re-run failed jobs* later. Keep *Immutable releases* off in the settings of the repository, or the nightly can't be replaced.
 
 </details>

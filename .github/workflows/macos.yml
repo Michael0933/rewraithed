@@ -33,6 +33,8 @@ jobs:
     # The oldest supported system: Homebrew's Qt runs there and on newer ones
     runs-on: macos-15
     timeout-minutes: 30
+    # GitHub often has no Mac. A nightly goes out without one, a stable release does not.
+    continue-on-error: ${{ inputs.build != '' && inputs.build != 'stable' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
