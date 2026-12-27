@@ -12,13 +12,17 @@
  * the player's disc. The citadel scene and the Elder God's come from under1.
  * The meeting with Kain starts at "Eternity is relentless".
  *
- * Called from add_uncut_kain2 (mod_files.c) at start-up.
+ * With the first way into the Pillars, under1 also has the lines for that order
+ * (uncut_pillars_story.c).
+ *
+ * Called from add_uncut_kain2 (mod_files.c) at start-up, after the ways.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "uncut_kain2.h"
+#include "uncut_routes.h"
 #include "uncut_script.h"
 
 #define FIGHT_UNIT      "chrono1"
@@ -463,79 +467,16 @@ static int kain2_door(Drm *d, Drm *elder)
 
 /* --- under1: the Elder God's briefing and hint for count 6 --- */
 
-/* a copy of the scene `from` as event `number`, with the citadel line as its
- * voice: 1, or 0 */
-static int copy_scene(Drm *d, int from, int number)
-{
-    static const short voice[] = { GAME, ATTR(ATTR_VOICEPLAY), 12 };
-    long source = find_event(d, from), list = ptr(d, source + E_OBJECTS), unit = g32(d, L_UNIT_ID), ev;
-    int count = (source != 0) ? g16(d, source + 2) : 0, n = 0, at, i, ok = 0;
-    int *index = (int *)malloc((size_t)(count + 1) * sizeof(int));
-    short *w = NULL;
-
-    if ((source != 0) && (index != NULL) && (d->body[source + 4] == 1) && (find_event(d, number) == 0) &&
-        ((w = script_words(d, ptr(d, ptr(d, source + E_ACTIONS)), &n)) != NULL) &&
-        objects_fit(w, n, count) && ((at = find_statement(w, n, 0, voice, COUNT(voice))) >= 0))
-    {
-        w[at + COUNT(voice)] = VOICE_CITADEL;
-        ev = add_event(d, number);
-        ok = 1;
-
-        for (i = 0; (i < count) && !d->bad; i++)
-        {
-            long ob = ptr(d, list + i * 4);
-
-            ok &= (g16(d, ob) == EVENT_ID_INSTANCE) && (g32(d, ob + 4) == unit);
-            index[i] = event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, g32(d, ob + 8));
-        }
-
-        add_action(d, ev, NULL, 0, w, n, index);
-    }
-
-    free(index);
-    free(w);
-
-    return ok && !d->bad;
-}
-
-/* One more action for event 2 (`ev`), which has the counters: the one that
- * calls the scene `from` at count 5, for the scene `to` at count 6. 1, or 0. */
-static int next_count(Drm *d, long ev, int from, int to)
-{
-    static const short count[] = { VARIABLE(ANY, 0), NUM(5) };
-    long unit = g32(d, L_UNIT_ID);
-    const short call[] = { CALL(event_object(d, ev, EVENT_ID_EVENT, from, unit, 0)) };
-    int scene = event_object(d, ev, EVENT_ID_EVENT, to, unit, 0), actions = d->body[ev + 4], i, n = 0, m = 0, at, k, ok = 0;
-
-    for (i = 0; (i < actions) && !ok; i++)
-    {
-        long condition = ptr(d, ptr(d, ev + E_CONDITIONS) + i * 4), action = ptr(d, ptr(d, ev + E_ACTIONS) + i * 4);
-        short *w = (condition != 0) ? script_words(d, condition, &n) : NULL;
-        short *body = ((w != NULL) && (action != 0)) ? script_words(d, action, &m) : NULL;
-
-        if ((body != NULL) && ((at = find_statement(body, m, 0, call, COUNT(call))) >= 0) &&
-            ((k = find_statement(w, n, 0, count, COUNT(count))) >= 0))
-        {
-            body[at + 1] = (short)scene;
-            w[k + COUNT(count) - 1] = 6;
-            add_action(d, ev, w, n, body, m, NULL);
-            ok = 1;
-        }
-
-        free(body);
-        free(w);
-    }
-
-    return ok && !d->bad;
-}
-
 static int kain2_elder(Drm *d)
 {
-    long ev = find_event(d, 2);
+    static const short count5[] = { VARIABLE(ANY, 0), NUM(5) };
+    long ev = find_event(d, 2);     /* it has the counters */
+    const short count6[] = { VARIABLE((short)event_object(d, ev, EVENT_ID_EVENT, 2, hash_unit(ELDER_UNIT), 0), 0), NUM(6), AND };
+    const Edit next = { count5, COUNT(count5), NULL, 0, count6, COUNT(count6) };
 
     /* events -7 and -16 are the briefing and the hint of count 5 */
-    return (ev != 0) && (g32(d, L_UNIT_ID) == hash_unit(ELDER_UNIT)) && copy_scene(d, -7, -17) && copy_scene(d, -16, -18) &&
-        next_count(d, ev, -7, -17) && next_count(d, ev, -16, -18);
+    return (ev != 0) && (g32(d, L_UNIT_ID) == hash_unit(ELDER_UNIT)) && copy_scene(d, -7, -17, VOICE_CITADEL) && copy_scene(d, -16, -18, VOICE_CITADEL) &&
+        copy_call(d, ev, -7, -17, &next, 1) && copy_call(d, ev, -16, -18, &next, 1);
 }
 
 /* --- all of it --- */
@@ -579,7 +520,8 @@ int uncut_kain2(UncutReadFile read, UncutAddFile add, void *ctx, char *report, s
     dumah.smfSize = size[DUMAH_SMF];
 
     /* the first two read chrono18 and under1 as the disc has them */
-    ok = kain2_fight(&d[FIGHT], &d[DOOR], &d[DUMAH], &bank, &dumah) && kain2_door(&d[DOOR], &d[ELDER]) && kain2_elder(&d[ELDER]);
+    ok = kain2_fight(&d[FIGHT], &d[DOOR], &d[DUMAH], &bank, &dumah) && kain2_door(&d[DOOR], &d[ELDER]) && kain2_elder(&d[ELDER]) &&
+        (!uncut_way_made(WAY_PILLARS) || first_order_under1(&d[ELDER]));
     in[SNF] = bank.snf;
     in[SMF] = bank.smf;
 

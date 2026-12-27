@@ -7,6 +7,10 @@
 #include "../common/image_moves.h"
 #include "../common/way_rooms.h"
 
+static int pillars_made;
+
+int uncut_way_made(UncutWay way) { return (way == WAY_PILLARS) && pillars_made; }
+
 /* the pipe: its floor and its roof from the hall on, a piece further away, the doorway to aluka7, and before them the hall */
 enum { HALL_PIECES = HALL_FACES / 2, PIPE_FLOOR = HALL_PIECES, PIPE_ROOF, PIPE_FAR, PIPE_PIECES = PIPE_FAR + 2 };
 static Piece4 pipe_piece[PIPE_PIECES] =
@@ -114,6 +118,7 @@ static void make_rooms(void)
         pipe_piece[i] = (Piece4)FLOOR((i % 70) * 100, (i / 70) * 100, 0);
     }
 
+    pillars_made = 0;
     empty_rooms(&force_altar_route);
     paint(OUT15, 0);
     paint(FEBRUARY_OUT5, 0);
@@ -151,13 +156,6 @@ static void make_rooms(void)
     p32(water, offsetof(Level, fogFar), 3000 << 16 | 7000);
     p32(water, L_UNIT_FLAGS, 1);
     p32(water, offsetof(Level, backColorR), 0x141E28);
-}
-
-static int is_at(Drm *d, long v, int x, int y, int z)
-{
-    long at = ptr(d, T(d) + T_VERTICES) + v * VERTEX_SIZE;
-
-    return (g16(d, at) == x) && (g16(d, at + 2) == y) && (g16(d, at + 4) == z);
 }
 
 /* The light of a corner, or -1 when its two copies are not the same (8 bits for each colour, and 5 bits in rgb15). A shift brings the second one back. */
@@ -332,6 +330,8 @@ static void no_rock(void) { int k; for (k = 0; k < 4; k++) { p16(&level[FEBRUARY
 static void smaller_gate(void) { p16(&level[OUT5], ptr(&level[OUT5], T(&level[OUT5]) + T_VERTICES) + (FAR_FLOOR + 1) * 4 * VERTEX_SIZE + 2, 5000); }
 static void dark_gate(void) { cut_pointer(&level[OUT5], T(&level[OUT5]) + T_MORPHCOLOR); }
 
+static void first_order(void) { pillars_made = 1; }
+
 static void test_refusals(void)
 {
     static const struct { const char *name; void (*spoil)(void); const char *why; } row[] =
@@ -343,7 +343,8 @@ static void test_refusals(void)
         { "an altar with a spot light", spot_light, "altar in out15" }, { "an altar without the picture that moves", no_moving_picture, "textures" },
         { "an altar with another picture that moves", other_moving_picture, "textures" }, { "a February wall with another picture", other_picture, "textures" },
         { "an out5 without the doorway", no_gate_doorway, "gate of out5" }, { "a February out5 without the rock", no_rock, "gate of out5" }, { "an out5 without light", dark_gate, "gate of out5" },
-        { "a gate with other faces", smaller_gate, "gate of out5" }
+        { "a gate with other faces", smaller_gate, "gate of out5" },
+        { "the way into the Pillars, and out5 without the Elder God's scene", first_order, "scene in out5" }
     };
     int i;
 

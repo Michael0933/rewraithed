@@ -1,6 +1,6 @@
 /*
  * -uncut: the ways between rooms as in the prototypes (uncut_routes.c). They lead to
- * the Oracle's Cave, the Smokestack, the Undercity, three glyphs and three forges.
+ * the Oracle's Cave, the Smokestack, the Undercity, three glyphs, three forges and the Pillars.
  */
 #ifndef REWRAITHED_UNCUT_ROUTES_H
 #define REWRAITHED_UNCUT_ROUTES_H
@@ -23,12 +23,22 @@ typedef enum
     WAY_SUNLIGHT_GLYPH,
     WAY_FORCE_GLYPH,
     WAY_SOUND_FORGE,
+    WAY_PILLARS,                /* into the Pillars. Zephon comes before Kain */
     UNCUT_WAYS
 } UncutWay;
 
 /* The rooms of the way change and go to `add`, or none of them when a file is missing
  * or not as expected. Returns 1, or 0. `report` tells what was made or why not. */
 int uncut_way(UncutWay way, RouteRead read, UncutAddFile add, void *ctx, char *report, size_t reportSize);
+
+/* 1 if the game got the rooms of the way at this start */
+int uncut_way_made(UncutWay way);
+
+/* The rooms of other files that tell the story when WAY_PILLARS is made: out5
+ * (uncut_force_altar.c) and under1 (uncut_kain2.c). They are in uncut_pillars_story.c.
+ * 1, or 0. */
+int first_order_out5(Drm *d);
+int first_order_under1(Drm *d);
 
 /* --- the parts of a way, for uncut_routes.c --- */
 
@@ -75,6 +85,7 @@ extern const Route sound_way_route;     /* uncut_sound_way.c */
 extern const Route sunlight_way_route;  /* uncut_sunlight_way.c */
 extern const Route force_altar_route;   /* uncut_force_altar.c */
 extern const Route sound_forge_route;   /* uncut_sound_forge.c */
+extern const Route pillars_way_route;   /* uncut_pillars_way.c */
 
 /* The files of the Undercity: a place in its list, and a bit of ImageMove.rooms */
 enum
@@ -112,5 +123,9 @@ int stone_forge(Drm *d, Drm *altar, Drm *back);
  * event that starts it (1) gave the reaver before the scene. Now it asks for the Soul
  * Reaver and the material realm (uncut_spirit_forge.c). 1, or 0. */
 int fit_forge_scene(Drm *d, int ability);
+
+/* The Elder God's lines and Ariel's count when Zephon comes before Kain
+ * (uncut_pillars_story.c). 1, or 0. */
+int pillars_story(Drm *skinnr9, Drm *cathy55, Drm *pillars1, Drm *pillars9);
 
 #endif

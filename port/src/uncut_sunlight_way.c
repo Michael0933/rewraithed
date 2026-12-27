@@ -84,12 +84,10 @@ static int open_lake(Drm *d, Drm *lake)
 
 /* --- the objects --- */
 
-/* cathy1's portal goes to the bars, and a marker, which nothing shows, has its place */
+/* cathy1's portal goes to the bars: 1, or 0 */
 static int move_portal(Drm *d, Drm *cathedral)
 {
     static const ObjectCopy portal = { "wportal", 1, 0, PORTAL_ID, { -279, -3400, -1427 } };
-    long old = find_intro(cathedral, "wportal", 1);
-    short place[3];
 
     if (!copy_objects(d, cathedral, &portal, 1, NULL))
     {
@@ -97,10 +95,8 @@ static int move_portal(Drm *d, Drm *cathedral)
     }
 
     add_object_name(d, "wportal");
-    memcpy(place, cathedral->body + old + 0x20, sizeof(place));
-    put_intro(cathedral, old, "marker", 1, GATE_ID, place);
 
-    return !d->bad;
+    return hide_object(cathedral, "wportal", 1, GATE_ID);
 }
 
 /* 1, or 0 for no such object */

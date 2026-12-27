@@ -7,6 +7,7 @@
  * game's event code (EVENT.c). The stubs write what the scripts do into a
  * trace. */
 #include "uncut_kain2.h"
+#include "uncut_routes.h"
 #include "../common/level_image.h"
 
 /* the game loads the first four. nighta4 is only a file of the builder */
@@ -18,6 +19,9 @@ enum { DUMAH_FILE = 3, SNF_FILE, SMF_FILE, DUMAH_SNF_FILE, DUMAH_SMF_FILE, FILE_
 static Image images[IMAGE_COUNT];
 static const char *const unit_name[IMAGE_COUNT] = { "chrono1", "chrono18", "under1", "pillars1", "nighta4" };
 static int missing_file = -1;
+static int pillars_made;
+
+int uncut_way_made(UncutWay way) { return (way == WAY_PILLARS) && pillars_made; }
 
 /* chrono1's .snf and .smf, then nighta4's */
 static SoundFile sounds[FILE_COUNT - SNF_FILE];
@@ -320,6 +324,7 @@ static void make_images(void)
     smf(&sounds[DUMAH_SMF_FILE - SNF_FILE], DUMAH_SFX, 12, 0x44);
     smf(&sounds[DUMAH_SMF_FILE - SNF_FILE], SHARED_SFX, 4, 0x55);
     missing_file = -1;
+    pillars_made = 0;
 }
 
 /* --- the builder's files --- */
@@ -390,6 +395,9 @@ static int build(char *report, size_t size)
 
 enum { INSTANCES = 8, SOUL_PROP = 2 };
 
+/* the builder's header has these names too, for files */
+#define find_intro  find_game_intro
+#define find_event  find_game_event
 #include "../common/event_game.h"
 
 static int voice_length(int number)
@@ -757,6 +765,7 @@ static void check_elder(void)
 /* --- refusals --- */
 
 static void no_file(int file) { missing_file = file; }
+static void first_order(int made) { pillars_made = made; }
 static void other_fight(int entrance) { make_fight(entrance); }
 static void other_door(int start) { make_door(start); }
 static void other_briefing(int count) { make_elder(count); }
@@ -796,6 +805,7 @@ static const Refusal refusals[] =
     { "under1's briefing names an object that its event lacks", short_briefing_list, 1, REFUSAL },
     { "under1 has no event -16", other_hint_event, -15, REFUSAL },
     { "under1 has no briefing of count 5", other_briefing, 4, REFUSAL },
+    { "the way into the Pillars, and under1 without the lines for it", first_order, 1, REFUSAL },
     { "nighta4's scene has Dumah in a block", stranger_in_scene, 1, REFUSAL },
     { "nighta4's marker has no sound data", other_magic, 0, REFUSAL },
     { "chrono1 has -1 sound markers", other_markers, -1, "\\kain2\\area\\chrono\\bin\\chrono1.drm isn't on the disc as expected" },

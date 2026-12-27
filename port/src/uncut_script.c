@@ -116,7 +116,7 @@ short *script_words(Drm *d, long code, int *n)
     int i;
 
     *n = g16(d, code) & 0xFFFF;
-    w = (short *)malloc((size_t)(*n + 1) * sizeof(short));    /* one more: copy_scene (uncut_kain2.c) writes after a pattern */
+    w = (short *)malloc((size_t)(*n + 1) * sizeof(short));    /* one more: copy_scene writes after a pattern */
 
     if ((code == 0) || (data == 0) || (w == NULL))
     {
@@ -197,6 +197,11 @@ int event_object(Drm *d, long ev, int type, int number, long unit, long id)
 {
     long list = ptr(d, ev + E_OBJECTS), ob, newList;
     int n = g16(d, ev + 2), i;
+
+    if (ev == 0)
+    {
+        return 0;
+    }
 
     for (i = 0; i < n; i++)
     {
@@ -591,6 +596,85 @@ int edit_script(Drm *d, long ev, long field, int action, const Edit *edit, int e
     return (n > 0) && !d->bad;
 }
 
+/* --- scenes of the room itself --- */
+
+int copy_scene(Drm *d, int from, int number, int voice)
+{
+    static const short line[] = { GAME, ATTR(ATTR_VOICEPLAY), 12 };
+    long source = find_event(d, from), ev;
+    int count = (source != 0) ? g16(d, source + 2) : 0, n = 0, at, i;
+    int *index = (int *)malloc((size_t)(count + 1) * sizeof(int));
+    short *w = ((source != 0) && (d->body[source + 4] == 1)) ? script_words(d, ptr(d, ptr(d, source + E_ACTIONS)), &n) : NULL;
+    int ok = (index != NULL) && (w != NULL) && (find_event(d, number) == 0) && objects_fit(w, n, count) &&
+        ((at = find_statement(w, n, 0, line, COUNT(line))) >= 0);
+
+    if (ok)
+    {
+        w[at + COUNT(line)] = (short)voice;
+        ev = add_event(d, number);
+
+        for (i = 0; (i < count) && !d->bad; i++)
+        {
+            long ob = ptr(d, ptr(d, source + E_OBJECTS) + i * 4);
+
+            index[i] = event_object(d, ev, g16(d, ob), g16(d, ob + O_NUMBER), g32(d, ob + O_UNIT), g32(d, ob + O_ID));
+        }
+
+        add_action(d, ev, NULL, 0, w, n, index);
+    }
+
+    free(index);
+    free(w);
+
+    return ok && !d->bad;
+}
+
+int find_call(Drm *d, long ev, int scene)
+{
+    const short call[] = { CALL((short)event_object(d, ev, EVENT_ID_EVENT, scene, g32(d, L_UNIT_ID), 0)) };
+    int i, n, found = -1;
+
+    for (i = 0; (ev != 0) && (i < d->body[ev + 4]) && (found < 0) && !d->bad; i++)
+    {
+        short *w = script_words(d, ptr(d, ptr(d, ev + E_ACTIONS) + i * 4), &n);
+
+        found = ((w != NULL) && (find_statement(w, n, 0, call, COUNT(call)) >= 0)) ? i : -1;
+        free(w);
+    }
+
+    return found;
+}
+
+int copy_call(Drm *d, long ev, int from, int to, const Edit *edit, int edits)
+{
+    long unit = g32(d, L_UNIT_ID);
+    const short before[] = { CALL((short)event_object(d, ev, EVENT_ID_EVENT, from, unit, 0)) };
+    const short after[] = { CALL((short)event_object(d, ev, EVENT_ID_EVENT, to, unit, 0)) };
+    const Edit call = { before, COUNT(before), NULL, 0, after, COUNT(after) };
+    int action = find_call(d, ev, from), added = 0, last, n, m;
+    short *condition, *w;
+
+    if (action < 0)
+    {
+        return 0;
+    }
+
+    last = d->body[ev + 4];
+    condition = script_words(d, ptr(d, ptr(d, ev + E_CONDITIONS) + action * 4), &n);
+    w = script_words(d, ptr(d, ptr(d, ev + E_ACTIONS) + action * 4), &m);
+
+    if ((condition != NULL) && (w != NULL))
+    {
+        add_action(d, ev, condition, n, w, m, NULL);
+        added = 1;
+    }
+
+    free(condition);
+    free(w);
+
+    return added && edit_script(d, ev, E_ACTIONS, last, &call, 1) && edit_script(d, ev, E_CONDITIONS, last, edit, edits);
+}
+
 /* the scene joins the event: 1, or 0 if it is not as expected */
 int add_scene(Drm *d, long ev, const short *condition, int conditionWords, const short *w, int n)
 {
@@ -708,6 +792,21 @@ void put_intro(Drm *d, long it, const char *name, int num, long id, const short 
     {
         p16(d, it + 0x20 + i * 2, at[i]);
     }
+}
+
+int hide_object(Drm *d, const char *name, int num, long id)
+{
+    long it = find_intro(d, name, num);
+
+    if (it == 0)
+    {
+        return 0;
+    }
+
+    set_name16(d, it, "marker");
+    p32(d, it + 0x14, id);
+
+    return !d->bad;
 }
 
 /* A new intro of `name` with a path of `count` keys from `base`: a

@@ -399,8 +399,7 @@ int fit_doorway(Drm *d, int num, int to, Drm *from, int there, const short shift
     return !d->bad;
 }
 
-/* 1 for a face that is drawn */
-static int is_drawn(Drm *d, long face)
+int is_drawn(Drm *d, long face)
 {
     return !(g16(d, face + 6) & 0xC0) && (g16(d, face + 10) != -1);
 }
@@ -502,24 +501,24 @@ static void loosen(Drm *d, int by, int spectral)
     }
 }
 
-int fit_rim(Drm *d, int num, Drm *from, const short shift[3], int reach)
+int fit_corners(Drm *d, const short low[3], const short high[3], Drm *from, const short shift[3], int reach)
 {
-    long portal = find_portal(d, num), nf = g32(d, T(d) + T_NUMFACES), nv = g32(d, T(d) + T_NUMVERTICES), i;
+    long nf = g32(d, T(d) + T_NUMFACES), nv = g32(d, T(d) + T_NUMVERTICES), i;
     unsigned char *moved = (unsigned char *)calloc((size_t)nv + 1, 1);
     double by = 0;
     int k, c, moves = 0;
 
-    for (i = 0; (i < nf * 3) && (portal != 0) && (moved != NULL) && !d->bad; i++)
+    for (i = 0; (i < nf * 3) && (moved != NULL) && !d->bad; i++)
     {
         long face = ptr(d, T(d) + T_FACES) + (i / 3) * FACE_SIZE, v = g16(d, face + (i % 3) * 2) & 0xFFFF, to;
-        int at[3], on;
+        int at[3], on = 1;
         double r;
 
         face_corner(d, face, (int)(i % 3), at);
-        on = near_portal(d, portal, at, RIM_SLACK);
 
         for (k = 0; k < 3; k++)
         {
+            on = on && (at[k] >= low[k]) && (at[k] <= high[k]);
             at[k] -= shift[k];
         }
 
@@ -571,6 +570,21 @@ int fit_rim(Drm *d, int num, Drm *from, const short shift[3], int reach)
     loosen(d, (int)ceil(by), 0);
 
     return (moves > 0) && !d->bad;
+}
+
+int fit_rim(Drm *d, int num, Drm *from, const short shift[3], int reach)
+{
+    long portal = find_portal(d, num);
+    short low[3], high[3];
+    int k;
+
+    for (k = 0; k < 3; k++)
+    {
+        low[k] = (short)(g16(d, portal + 0x18 + k * 2) - RIM_SLACK);
+        high[k] = (short)(g16(d, portal + 0x20 + k * 2) + RIM_SLACK);
+    }
+
+    return (portal != 0) && fit_corners(d, low, high, from, shift, reach);
 }
 
 void hold_rim(Drm *d, int num, int reach)
@@ -701,10 +715,10 @@ void drop_face(Drm *d, long leaf, int i)
     p16(d, leaf + 0xC, (int)n);
 }
 
-/* the faces of the first terrain group that are in the box leave it, or those that are not (`in` is 0) */
-static int drop_side(Drm *d, const short low[3], const short high[3], int in)
+/* the faces of the terrain group at `tree` that are in the box leave it, or those that are not (`in` is 0) */
+static int drop_side(Drm *d, long tree, const short low[3], const short high[3], int in)
 {
-    long tree = ptr(d, T(d) + T_TREES), leaf = ptr(d, tree + 4), end = ptr(d, tree + 8);
+    long leaf = ptr(d, tree + 4), end = ptr(d, tree + 8);
     int dropped = 0, i;
 
     for (; (leaf < end) && !d->bad; leaf += LEAF_SIZE)
@@ -724,7 +738,14 @@ static int drop_side(Drm *d, const short low[3], const short high[3], int in)
 
 int drop_faces(Drm *d, const short low[3], const short high[3])
 {
-    return drop_side(d, low, high, 1);
+    return drop_side(d, ptr(d, T(d) + T_TREES), low, high, 1);
+}
+
+int drop_group_faces(Drm *d, int id, const short low[3], const short high[3])
+{
+    long tree = find_tree(d, id);
+
+    return (tree != 0) ? drop_side(d, tree, low, high, 1) : 0;
 }
 
 int list_corners(Drm *d, const short low[3], const short high[3], short (*corner)[3], int most)
@@ -1781,6 +1802,12 @@ void put_light(Drm *d, long v, const int light[6])
     long at = ptr(d, T(d) + T_VERTICES) + v * VERTEX_SIZE + 8, morph = ptr(d, T(d) + T_MORPHCOLOR);
     int spectral = g16(d, morph + v * 2) & 0x8000, material = g16(d, at - 2) & 0x8000, k;
 
+    if (morph == 0)
+    {
+        d->bad = 1;
+        return;
+    }
+
     for (k = 0; k < 6; k++)
     {
         int most = (k < 3) ? 255 : 31, value = (light[k] < 0) ? 0 : (light[k] > most) ? most : light[k];
@@ -2535,7 +2562,7 @@ static int take_box(Drm *d, Drm *from, const short low[3], const short high[3], 
         p16(from, to, g16(from, to) + shift[i % 3]);
     }
 
-    drop_side(from, low, high, 0);
+    drop_side(from, ptr(from, T(from) + T_TREES), low, high, 0);
 
     if (rail)
     {

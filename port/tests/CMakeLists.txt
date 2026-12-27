@@ -125,7 +125,7 @@ if(TARGET rewraithed-jly14)
 
     # the port's files that make level files
     set(room_modules "uncut_link;uncut_script;uncut_image;lost_levels;game_folders")
-    game_regression(kain2_chrono builders/kain2_chrono.c "uncut_kain2;uncut_script;uncut_image;EVENT;LOAD3D;RESOLVE;SPLINE" RETAIL)
+    game_regression(kain2_chrono builders/kain2_chrono.c "uncut_kain2;uncut_pillars_story;uncut_script;uncut_image;EVENT;LOAD3D;RESOLVE;SPLINE" RETAIL)
     game_regression(turel_scene builders/turel_scene.c
         "uncut_turel_scene;uncut_turel_water;${room_modules};EVENT;LOAD3D;RESOLVE;SPLINE" RETAIL)
     game_regression(lair_retreat builders/lair_retreat.c
@@ -142,7 +142,9 @@ if(TARGET rewraithed-jly14)
     game_regression(stone_forge builders/stone_forge.c "uncut_stone_forge;uncut_spirit_forge;${room_modules}" RETAIL)
     game_regression(sound_way builders/sound_way.c "${room_modules}" RETAIL)
     game_regression(sunlight_way builders/sunlight_way.c "${room_modules}" RETAIL)
-    game_regression(force_altar builders/force_altar.c "${room_modules}" RETAIL)
+    game_regression(force_altar builders/force_altar.c "uncut_pillars_story;${room_modules}" RETAIL)
+    game_regression(pillars_way builders/pillars_way.c "${room_modules}" RETAIL)
+    game_regression(pillars_story builders/pillars_story.c "uncut_pillars_story;${room_modules};EVENT;LOAD3D;RESOLVE;SIGNAL;SPLINE" RETAIL PARTIAL)
     game_regression(morlock_water builders/morlock_water.c
         "uncut_morlock_water;${room_modules};EVENT;LOAD3D;PIPE3D;RESOLVE;SAVEINFO;SPLINE" RETAIL PARTIAL)
     # undercity.c includes uncut_undercity_rooms.c
@@ -164,7 +166,7 @@ if(TARGET rewraithed-jly14)
 
     # all builders with the player's own files (REWRAITHED_TEST_FILES), or skipped
     game_regression(disc disc/disc.c
-        "uncut_force_altar;uncut_forges;uncut_huba16;uncut_ids;uncut_kain2;uncut_lair_light;uncut_lair_retreat;uncut_lost_music;uncut_monster_clip;uncut_morlock_caves;uncut_morlock_water;uncut_oracle_route;uncut_ramp_clips;uncut_reaver_icons;uncut_routes;uncut_smokestack;uncut_sound_forge;uncut_sound_way;uncut_spirit_cast;uncut_spirit_forge;uncut_stone_forge;uncut_sunlight_way;uncut_turel_scene;uncut_turel_water;uncut_undercity;uncut_undercity_rooms;${room_modules};proto_convert;proto_disc;LOAD3D;RESOLVE;STREAM;warpgate_hooks" RETAIL PARTIAL
+        "uncut_force_altar;uncut_forges;uncut_huba16;uncut_ids;uncut_kain2;uncut_lair_light;uncut_lair_retreat;uncut_lost_music;uncut_monster_clip;uncut_morlock_caves;uncut_morlock_water;uncut_oracle_route;uncut_pillars_story;uncut_pillars_way;uncut_ramp_clips;uncut_reaver_icons;uncut_routes;uncut_smokestack;uncut_sound_forge;uncut_sound_way;uncut_spirit_cast;uncut_spirit_forge;uncut_stone_forge;uncut_sunlight_way;uncut_turel_scene;uncut_turel_water;uncut_undercity;uncut_undercity_rooms;${room_modules};proto_convert;proto_disc;LOAD3D;RESOLVE;STREAM;warpgate_hooks" RETAIL PARTIAL
         WRAP lost_levels_folder)
     set_tests_properties(disc_retail PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
 
@@ -182,6 +184,7 @@ if(TARGET rewraithed-jly14)
     game_regression(turel_evade game/turel_evade.c
         "uncut_turel;uncut_turel_route;MONAPI;MONLIB;MONSTER;MATH3D;PHYSICS;STATE;ANIMG2;INSTNCG2;POOLMMG2;QUATVM;TIMERG2;VM" RETAIL
         HASM PARTIAL)
+    game_regression(hunter_flame game/hunter_flame.c "hunter;MATH3D" PARTIAL)
     game_regression(turel_route game/turel_route.c "uncut_turel_route;MATH3D" RETAIL)
     game_regression(spirit_glyph game/spirit_glyph.c
         "uncut_spirit;uncut_imbue;uncut_reaver;uncut_force;GLYPH;FX;COLLIDE;MONLIB;MONSTER;HUMAN;SOUL;ANIMG2;ANMG2ILF;MATH3D;STATE;POOLMMG2;aluka"

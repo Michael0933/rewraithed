@@ -139,13 +139,6 @@ static void make_rooms(void)
     }
 }
 
-static int is_at(Drm *d, long v, int x, int y, int z)
-{
-    long at = ptr(d, T(d) + T_VERTICES) + v * VERTEX_SIZE;
-
-    return (g16(d, at) == x) && (g16(d, at + 2) == y) && (g16(d, at + 4) == z);
-}
-
 static int light_of(Drm *d, long v)
 {
     return d->body[ptr(d, T(d) + T_VERTICES) + v * VERTEX_SIZE + 8];

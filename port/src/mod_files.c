@@ -1353,8 +1353,8 @@ static void routes_add(void *ctx, const char *path, const unsigned char *data, l
     add_mod_data(path, data, size, "-uncut's ways between the areas");
 }
 
-/* The builder's rooms, from the player's discs. `unit` are the two rooms that
- * the disc does not have: they borrow the directory of `source`. NULL: none. */
+/* The builder's rooms, from the player's discs. `unit` are the rooms that the disc
+ * does not have, one or two: they borrow the directory of `source`. NULL: none. */
 static void add_uncut_way(UncutWay way, const char *made, const char *off, const char *const unit[2], const char *source)
 {
     char report[700];
@@ -1372,7 +1372,7 @@ static void add_uncut_way(UncutWay way, const char *made, const char *off, const
         return;
     }
 
-    for (i = 0; (source != NULL) && (i < 2) && (new_unit_count < MAX_NEW_UNITS); i++, new_unit_count++)
+    for (i = 0; (source != NULL) && (i < 2) && (unit[i] != NULL) && (new_unit_count < MAX_NEW_UNITS); i++, new_unit_count++)
     {
         snprintf(new_unit_name[new_unit_count], 16, "%s", unit[i]);
         snprintf(new_unit_source[new_unit_count], 16, "%s", source);
@@ -1386,9 +1386,11 @@ static void add_uncut_routes(void)
 {
     static const char *const unit[] = { "adda1", "adda2" }, *const tunnel[] = { "soundg1", "soundg2" };
     static const char *const lake_tunnel[] = { "train10", "fill5" }, *const forge[] = { "cathy43", "cathy44" };
+    static const char *const canyon[] = { "pillars7", NULL };
 
     if (uncut_disc_areas())
     {
+        add_uncut_way(WAY_PILLARS, "", "Kain comes before Zephon", canyon, "pillars6");      /* first: others ask for it */
         add_uncut_way(WAY_SMOKESTACK, "", "no way to the Smokestack", unit, "nightb11");      /* adda1 takes nightb11's place */
         add_uncut_way(WAY_SOUND_GLYPH, "", "no way from the Pillars to the Sound Glyph", tunnel, "soundg3");
         add_uncut_way(WAY_SUNLIGHT_GLYPH, "", "no way from the Underworld to the Sunlight Glyph", lake_tunnel, "cathy72");
@@ -1514,8 +1516,8 @@ void LOAD_InitCdLoader(char *bigFileName, char *voiceFileName)
         add_uncut_fire_forge();
         add_uncut_sunlight_forge();
         add_uncut_huba16();
-        add_uncut_kain2();
         add_uncut_routes();
+        add_uncut_kain2();
         add_uncut_turel();
         add_uncut_lost_files();
         add_earlier_areas();

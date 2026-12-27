@@ -1,5 +1,5 @@
 /*
- * -uncut: ways between rooms as in the prototypes, in seven groups:
+ * -uncut: ways between rooms as in the prototypes, in eight groups:
  *
  *  - The snow canyon leads to the Smokestack (uncut_smokestack.c), with two
  *    caves beside it (uncut_morlock_caves.c). The Smokestack has light in the
@@ -17,6 +17,7 @@
  *    (uncut_sunlight_way.c).
  *  - A pipe in the Drowned Abbey leads to the Force Glyph (uncut_force_altar.c).
  *  - The web tower in the Cathedral leads to the Sound Forge (uncut_sound_forge.c).
+ *  - A canyon leads into the Pillars, and Zephon comes before Kain (uncut_pillars_way.c).
  *
  * This file reads the rooms of a group and lets its ways change them in memory.
  * It serves them when nothing is wrong. A fault in one group leaves the others.
@@ -162,8 +163,16 @@ static const struct
     [WAY_SOUND_GLYPH] = { { &sound_way_route }, "the tomb at the Pillars leads to the Sound Glyph" },
     [WAY_SUNLIGHT_GLYPH] = { { &sunlight_way_route }, "the bars in train9 lead to the Sunlight Glyph" },
     [WAY_FORCE_GLYPH] = { { &force_altar_route }, "the pipe behind aluka7 leads to the Force Glyph" },
-    [WAY_SOUND_FORGE] = { { &sound_forge_route }, "the tower cathy42 leads to the Sound Forge" }
+    [WAY_SOUND_FORGE] = { { &sound_forge_route }, "the tower cathy42 leads to the Sound Forge" },
+    [WAY_PILLARS] = { { &pillars_way_route }, "the hole over pillars9 leads into the Pillars, and Zephon comes before Kain" }
 };
+
+static int made[UNCUT_WAYS];
+
+int uncut_way_made(UncutWay way)
+{
+    return made[way];
+}
 
 int uncut_way(UncutWay way, RouteRead read, UncutAddFile add, void *ctx, char *report, size_t reportSize)
 {
@@ -242,6 +251,7 @@ int uncut_way(UncutWay way, RouteRead read, UncutAddFile add, void *ctx, char *r
     }
 
     free(load);
+    made[way] = (why == NULL);
     snprintf(report, reportSize, "%s%s", (why == NULL) ? "" : name,
         (why == NULL) ? group[way].made : why);
 

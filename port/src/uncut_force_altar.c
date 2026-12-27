@@ -240,6 +240,11 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
         return "the gate of out5 is not as expected";
     }
 
+    if (uncut_way_made(WAY_PILLARS) && !first_order_out5(&level[OUT5]))
+    {
+        return "the Elder God's scene in out5 is not as expected";
+    }
+
     return NULL;
 }
 

@@ -549,7 +549,7 @@ static const char *change_second(Drm *level, LinkRoom *room, Bank *sounds) { (vo
 static const char *change_third(Drm *level, LinkRoom *room, Bank *sounds) { (void)sounds; return change(level, room, "third"); }
 
 /* the other ways, which nobody asks for here */
-const Route undercity_route, spirit_forge_route, sound_way_route, sunlight_way_route, force_altar_route, sound_forge_route;
+const Route undercity_route, spirit_forge_route, sound_way_route, sunlight_way_route, force_altar_route, sound_forge_route, pillars_way_route;
 
 const Route oracle_route =
 {

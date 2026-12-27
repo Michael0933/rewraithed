@@ -141,6 +141,14 @@ static void empty_rooms(const Route *route)
     }
 }
 
+/* 1 if corner `v` is there */
+static int is_at(Drm *d, long v, int x, int y, int z)
+{
+    long at = ptr(d, T(d) + T_VERTICES) + v * VERTEX_SIZE;
+
+    return (g16(d, at) == x) && (g16(d, at + 2) == y) && (g16(d, at + 4) == z);
+}
+
 /* the first corner of a piece goes to another x */
 static void move_corner(int file, int piece, int to)
 {

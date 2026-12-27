@@ -21,7 +21,9 @@
 #define DO              8, END
 #define DONE            9
 #define NUM(n)          12, (n)
+#define EQUALS          4       /* in the middle of a statement: 1 or 0 */
 #define PLUS            13
+#define AT_LEAST        20      /* the same */
 #define LESS            21, END
 #define GAME            28
 #define PLAYER          29
@@ -84,7 +86,8 @@ long find_object(Drm *d, long ev, int type, int field, long value);
 long add_event(Drm *d, int number);
 
 /* The index of an object in the event's list. A missing object joins the
- * list. An instance is known by its UniqueID, the others by their number. */
+ * list. An instance is known by its UniqueID, the others by their number. An `ev` of 0
+ * stays as it is. */
 int event_object(Drm *d, long ev, int type, int number, long unit, long id);
 
 /* The unit's events have objects of the kind `type` in the unit `from`. They are
@@ -160,6 +163,17 @@ int edit_words(short *w, int n, const Edit *edit, int edits);
  * E_ACTIONS): 1, or 0. */
 int edit_script(Drm *d, long ev, long field, int action, const Edit *edit, int edits);
 
+/* A copy of the room's scene `from`, an event with one action, as event `number`. It
+ * says the line `voice`. 1, or 0. */
+int copy_scene(Drm *d, int from, int number, int voice);
+
+/* the action of the event that calls the scene `scene`, or -1 */
+int find_call(Drm *d, long ev, int scene);
+
+/* One more action for the event: the one that calls the scene `from`, but it calls
+ * the scene `to`. `edit` has the changes of its condition. 1, or 0. */
+int copy_call(Drm *d, long ev, int from, int to, const Edit *edit, int edits);
+
 /* An action of the disc room's event `number` joins the event with its
  * condition. The objects are as in disc_words, and `edit` has the changes of the
  * action. 1, or 0 */
@@ -201,6 +215,11 @@ long find_intro(Drm *d, const char *name, int num);
 
 /* a new intro of `name` at `at` */
 void put_intro(Drm *d, long it, const char *name, int num, long id, const short at[3]);
+
+/* An object leaves the room. A marker, which nothing shows, has its place in the list. The
+ * game finds a saved object by its UniqueID, so the marker has one of its own (`id`). 1,
+ * or 0 for no such object. */
+int hide_object(Drm *d, const char *name, int num, long id);
 
 /* A new intro of `name` with a path of `count` keys from `base`: a
  * MultiSpline with a positional Spline of SplineKeys. A key's tangents are

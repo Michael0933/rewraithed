@@ -280,6 +280,13 @@ game_fixup(Game/MONSTER/MONSTER.c
     FIND    "    mv = (MonsterVars *)instance->extraData;\n\n    if (data == NULL)\n    {\n        MonsterAttributes *ma;\n"
     REPLACE "    mv = (MonsterVars *)instance->extraData;\n\n    if ((data == NULL) && (instance->matrix == NULL))\n    {\n        return;\n    }\n\n    if (data == NULL)\n    {\n        MonsterAttributes *ma;\n")
 
+# NULL read: the spectral realm stops a Hunter in the middle of his flame and
+# takes his matrices. Back in the material realm he runs one frame before he has
+# new ones. On PSX that reads low RAM. The flame waits for that frame.
+game_fixup(Overlays/hunter/hunter.c
+    FIND    "        mat = weaponInst->matrix;\n"
+    REPLACE "        mat = weaponInst->matrix;\n\n        if (mat == NULL)\n        {\n            return 0;\n        }\n")
+
 # Warp gate destinations: on the PSX (checked on DuckStation) Right steps
 # forward through the destinations and Left back. The decompiled handler,
 # like the disassembly, calls IncrementIndex on pad bit 0x4 (Left in the

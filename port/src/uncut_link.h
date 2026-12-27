@@ -48,10 +48,12 @@ void turn_face(Drm *d, long face);
  * doorway `there` of the room `from`, which is at `shift` from it. 1, or 0. */
 int fit_doorway(Drm *d, int num, int to, Drm *from, int there, const short shift[3]);
 
-/* The corners of the walls around doorway `num` go to the nearest ones of the
- * room `from`, at most `reach` away. That room is at `shift` from this one. Call
- * it before fit_doorway. A second call after it moves the corners that only the new
- * shape has. 1, or 0 for no such corner. */
+/* The corners of the walls in the box go to the nearest ones of the room `from`, at most
+ * `reach` away. That room is at `shift` from this one. 1, or 0 for no such corner. */
+int fit_corners(Drm *d, const short low[3], const short high[3], Drm *from, const short shift[3], int reach);
+
+/* The same for the corners around doorway `num`. Call it before fit_doorway. A second call after
+ * it moves the corners that only the new shape has. */
 int fit_rim(Drm *d, int num, Drm *from, const short shift[3], int reach);
 
 /* The corners up to `reach` from doorway `num` do not move in the spectral realm, as at
@@ -67,6 +69,9 @@ void grow_terrain(Drm *d, int vertices, int faces, int trees);
 /* the place of corner `k` of the face at `face` */
 void face_corner(Drm *d, long face, int k, int at[3]);
 
+/* 1 for a face that shows a picture. A trigger's shows none. */
+int is_drawn(Drm *d, long face);
+
 /* 1 if all corners of the face are in the box */
 int face_in_box(Drm *d, long face, const short low[3], const short high[3]);
 
@@ -79,6 +84,9 @@ void drop_face(Drm *d, long leaf, int i);
 
 /* The faces of the first terrain group that are in the box leave it: how many */
 int drop_faces(Drm *d, const short low[3], const short high[3]);
+
+/* The same for the terrain group `id` */
+int drop_group_faces(Drm *d, int id, const short low[3], const short high[3]);
 
 /* The corners of the drawn faces that are in the box, each one time: from the lowest
  * row up, and a row by y. How many, or 0 for more than `most`. */
@@ -219,7 +227,7 @@ int keep_place(Drm *d, Drm *disc, const char *name, long firstId, const char *co
 int take_light(Drm *d, Drm *like, const int shift[3], int material);
 
 /* The light of corner `v`: 0 to 2 are the material realm's, of 255, 3 to 5 the spectral
- * one's, of 31. The room has both. */
+ * one's, of 31. put_light: a room without the second one is not as expected (`bad`). */
 void get_light(Drm *d, long v, int light[6]);
 void put_light(Drm *d, long v, const int light[6]);
 
