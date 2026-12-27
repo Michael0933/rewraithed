@@ -10,15 +10,6 @@ While the [decompilation](https://github.com/fmil95/soul-re) that this port is b
 
 The port currently works only with the **1999-07-14** build of the game, for which you'll have to provide your own dump of the prototype.
 
-# Downloads
-
-- **Stable**: the [latest release](https://github.com/fmil95/rewraithed/releases/latest).
-- **Nightly**: the [newest state of the game](https://github.com/fmil95/rewraithed/releases/tag/nightly), built each night when something changed. It can have more faults.
-
-The launcher tells you when a new version is out. Its **Update** button shows what is new, and has the choice between the two. On Windows and Linux it also installs the update, after a check of its size and SHA-256. On macOS it opens the download.
-
-To check that a file was built here, from the source of this repository: `gh attestation verify <file> --repo fmil95/rewraithed --signer-workflow fmil95/rewraithed/.github/workflows/release.yml`.
-
 # Building
 
 ## Requirements
