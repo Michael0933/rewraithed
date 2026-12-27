@@ -66,16 +66,16 @@ static long header_word(const File *block, int at)
     return p[0] | (p[1] << 8) | (p[2] << 16) | ((long)p[3] << 24);
 }
 
-/* A February block can have fewer columns than the game's. It gets the rest of
- * the 512, empty. 1, or 0 for a file that is not as expected. */
+/* A February block can have fewer columns than the game's, and an object's has fewer
+ * lines too. It gets the rest of them, empty. 1, or 0 for a file that is not as expected. */
 static int widen_block(File *block)
 {
-    long w = (block->size >= CRM_HEADER) ? header_word(block, 28) : 0;
+    long w = (block->size >= CRM_HEADER) ? header_word(block, 28) : 0, h = (w != 0) ? header_word(block, 32) : 0;
     unsigned char *wide;
     int y;
 
-    if ((w <= 0) || (w > BLOCK_W) || (header_word(block, 20) != 0) || (header_word(block, 24) != 0) ||
-        (header_word(block, 32) != BLOCK_H) || (block->size != CRM_HEADER + w * BLOCK_H * 2) ||
+    if ((w <= 0) || (w > BLOCK_W) || (h <= 0) || (h > BLOCK_H) || (header_word(block, 20) != 0) || (header_word(block, 24) != 0) ||
+        (block->size != CRM_HEADER + w * h * 2) ||
         ((wide = (unsigned char *)calloc(CRM_SIZE, 1)) == NULL))
     {
         return 0;
@@ -84,8 +84,10 @@ static int widen_block(File *block)
     memcpy(wide, block->data, CRM_HEADER);
     wide[28] = (unsigned char)BLOCK_W;
     wide[29] = BLOCK_W >> 8;
+    wide[32] = (unsigned char)BLOCK_H;
+    wide[33] = BLOCK_H >> 8;
 
-    for (y = 0; y < BLOCK_H; y++)
+    for (y = 0; y < h; y++)
     {
         memcpy(wide + CRM_HEADER + y * BLOCK_W * 2, block->data + CRM_HEADER + y * w * 2, (size_t)w * 2);
     }
@@ -104,13 +106,14 @@ static int load_file(const RouteFile *file, RouteRead read, void *ctx, Drm *leve
     char path[64];
     /* a prototype's room. The game loads April's objects as they are. */
     int old = (file->build != NULL) && (strcmp(file->build, LOST) != 0) && (file->newName == NULL), ok = 1;
+    int pictures = (file->newName != NULL) && (file->parts & READ_BLOCK);      /* an object that gives some to a room */
 
     if ((file->parts & (READ_BLOCK | NEW_BLOCK)) || old)
     {
         file_path(file, "crm", 0, path, sizeof(path));
         block->data = read(ctx, file->build, path, &block->size);
-        ok = (block->data != NULL) && (old ? widen_block(block) : (file->newName != NULL) || (block->size == CRM_SIZE));
-        room->image = (file->newName == NULL) ? block->data : NULL;     /* an object's is no block of a room */
+        ok = (block->data != NULL) && ((old || pictures) ? widen_block(block) : (file->newName != NULL) || (block->size == CRM_SIZE));
+        room->image = ((file->newName == NULL) || pictures) ? block->data : NULL;      /* an object's own is no block of a room */
     }
 
     if (ok && (file->parts & (READ_LEVEL | NEW_LEVEL)))
@@ -129,7 +132,7 @@ static int load_file(const RouteFile *file, RouteRead read, void *ctx, Drm *leve
         ok = (drm.data != NULL) && ((file->newName != NULL) ? drm_load : level_load)(level, drm.data, drm.size);
         free(drm.data);
 
-        if (file->parts & NEW_LEVEL)
+        if ((file->parts & NEW_LEVEL) || pictures)
         {
             room->level = level;
             room->object = (file->newName != NULL);

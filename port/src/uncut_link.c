@@ -322,8 +322,7 @@ int turn_doorway(Drm *d, int num)
     return !d->bad;
 }
 
-/* the direction that a face with these corners looks to, of any length */
-static void face_normal(int at[3][3], double n[3])
+void corners_normal(int at[3][3], double n[3])
 {
     int k;
 
@@ -347,7 +346,7 @@ static void set_normal(Drm *d, long index)
         face_corner(d, face, k, at[k]);
     }
 
-    face_normal(at, n);
+    corners_normal(at, n);
     normal = normal_index(d, n);
     p16(d, ptr(d, T(d) + T_FACES) + index * FACE_SIZE + 8, normal);
 
@@ -500,12 +499,49 @@ static void loosen(Drm *d, int by, int spectral)
     }
 }
 
+/* The corners that `moved` marks have new places, at most `by` from the old ones. The
+ * normals, the list of the corners that move in the spectral realm and the bounds follow. */
+static void settle(Drm *d, const unsigned char *moved, double by)
+{
+    long nv = g32(d, T(d) + T_NUMVERTICES), i;
+    int k, c;
+
+    for (i = 0; (i < g32(d, T(d) + T_NUMFACES)) && !d->bad; i++)
+    {
+        long face = ptr(d, T(d) + T_FACES) + i * FACE_SIZE;
+
+        for (k = 0, c = 0; k < 3; k++)
+        {
+            long v = g16(d, face + k * 2) & 0xFFFF;
+
+            c |= (v < nv) && moved[v];
+        }
+
+        if (c && is_drawn(d, face))
+        {
+            set_normal(d, i);
+        }
+    }
+
+    for (i = ptr(d, T(d) + T_MORPHDIFF); (i != 0) && (g16(d, i + 6) >= 0) && !d->bad; i += MORPH_SIZE)
+    {
+        long v = g16(d, i + 6);
+
+        for (k = 0; (k < 3) && (v < nv) && moved[v]; k++)
+        {
+            p16(d, i + 8 + k * 2, g16(d, ptr(d, T(d) + T_VERTICES) + v * VERTEX_SIZE + k * 2));
+        }
+    }
+
+    loosen(d, (int)ceil(by), 0);
+}
+
 int fit_corners(Drm *d, const short low[3], const short high[3], Drm *from, const short shift[3], int reach)
 {
     long nf = g32(d, T(d) + T_NUMFACES), nv = g32(d, T(d) + T_NUMVERTICES), i;
     unsigned char *moved = (unsigned char *)calloc((size_t)nv + 1, 1);
     double by = 0;
-    int k, c, moves = 0;
+    int k, moves = 0;
 
     for (i = 0; (i < nf * 3) && (moved != NULL) && !d->bad; i++)
     {
@@ -537,36 +573,12 @@ int fit_corners(Drm *d, const short low[3], const short high[3], Drm *from, cons
         by = (r > by) ? r : by;
     }
 
-    for (i = 0; (i < nf) && (moves > 0) && !d->bad; i++)
+    if (moves > 0)
     {
-        long face = ptr(d, T(d) + T_FACES) + i * FACE_SIZE;
-
-        for (k = 0, c = 0; k < 3; k++)
-        {
-            long v = g16(d, face + k * 2) & 0xFFFF;
-
-            c |= (v < nv) && moved[v];
-        }
-
-        if (c && is_drawn(d, face))
-        {
-            set_normal(d, i);
-        }
-    }
-
-    /* The list of the corners that move in the spectral realm has their places too */
-    for (i = ptr(d, T(d) + T_MORPHDIFF); (i != 0) && (moves > 0) && (g16(d, i + 6) >= 0) && !d->bad; i += MORPH_SIZE)
-    {
-        long v = g16(d, i + 6);
-
-        for (k = 0; (k < 3) && (v < nv) && moved[v]; k++)
-        {
-            p16(d, i + 8 + k * 2, g16(d, ptr(d, T(d) + T_VERTICES) + v * VERTEX_SIZE + k * 2));
-        }
+        settle(d, moved, by);
     }
 
     free(moved);
-    loosen(d, (int)ceil(by), 0);
 
     return (moves > 0) && !d->bad;
 }
@@ -586,10 +598,39 @@ int fit_rim(Drm *d, int num, Drm *from, const short shift[3], int reach)
     return (portal != 0) && fit_corners(d, low, high, from, shift, reach);
 }
 
-void hold_rim(Drm *d, int num, int reach)
+int close_slit(Drm *d, int reach)
+{
+    long corners = ptr(d, T(d) + T_VERTICES), nv = g32(d, T(d) + T_NUMVERTICES), i;
+    unsigned char *moved = (unsigned char *)calloc((size_t)nv + 1, 1);
+    int moves = 0;
+
+    for (i = 0; (i < nv * nv) && (moved != NULL) && !d->bad; i++)
+    {
+        long v = corners + i / nv * VERTEX_SIZE, to = corners + i % nv * VERTEX_SIZE;
+        int far = g16(d, to) - g16(d, v);
+
+        if (!moved[i / nv] && (far > 0) && (far <= reach) && (g32(d, v + 2) == g32(d, to + 2)))
+        {
+            p16(d, v, g16(d, to));
+            moved[i / nv] = 1;
+            moves++;
+        }
+    }
+
+    if (moves > 0)
+    {
+        settle(d, moved, reach);
+    }
+
+    free(moved);
+
+    return moves;
+}
+
+void hold_corners(Drm *d, const int low[3], const int high[3])
 {
     enum { HELD = 1, MOVES = 2 };
-    long portal = find_portal(d, num), normals = ptr(d, T(d) + T_MORPHNORMALS), nv = g32(d, T(d) + T_NUMVERTICES), at, i;
+    long normals = ptr(d, T(d) + T_MORPHNORMALS), nv = g32(d, T(d) + T_NUMVERTICES), at, i;
     unsigned char *corner = (unsigned char *)calloc((size_t)nv + 1, 1);
     int k;
 
@@ -597,17 +638,22 @@ void hold_rim(Drm *d, int num, int reach)
 
     for (at = ptr(d, T(d) + T_MORPHDIFF); (at != 0) && !d->bad && (g16(d, at + 6) >= 0); at += MORPH_SIZE)
     {
-        const int place[3] = { g16(d, at + 8), g16(d, at + 10), g16(d, at + 12) };
-        int held = near_portal(d, portal, place, reach);
+        int held = 1, moves = 0;
 
-        for (k = 0; (k < 3) && held; k++)
+        for (k = 0; k < 3; k++)
         {
-            p16(d, at + k * 2, 0);
+            held = held && (g16(d, at + 8 + k * 2) >= low[k]) && (g16(d, at + 8 + k * 2) <= high[k]);
+        }
+
+        for (k = 0; k < 3; k++)
+        {
+            p16(d, at + k * 2, held ? 0 : g16(d, at + k * 2));
+            moves |= g16(d, at + k * 2);
         }
 
         if (g16(d, at + 6) < nv)
         {
-            corner[g16(d, at + 6)] = (unsigned char)(held ? HELD : MOVES);
+            corner[g16(d, at + 6)] = (unsigned char)((moves != 0) ? MOVES : HELD);
         }
     }
 
@@ -630,6 +676,23 @@ void hold_rim(Drm *d, int num, int reach)
     }
 
     free(corner);
+}
+
+void hold_rim(Drm *d, int num, int reach)
+{
+    long portal = find_portal(d, num);
+    int low[3], high[3], k;
+
+    for (k = 0; k < 3; k++)
+    {
+        low[k] = g16(d, portal + 0x18 + k * 2) - reach;
+        high[k] = g16(d, portal + 0x20 + k * 2) + reach;
+    }
+
+    if (portal != 0)
+    {
+        hold_corners(d, low, high);
+    }
 }
 
 /* --- terrain --- */
@@ -1325,6 +1388,200 @@ int take_group(Drm *d, Drm *from, int id, const short at[3], const short look[3]
     p16(d, tree + 0x12, g16(from, other + 0x12));
 
     return add_part(d, (tree - ptr(d, T(d) + T_TREES)) / TREE_SIZE, &p);
+}
+
+/* --- a hole in a floor --- */
+
+#define MOST_CORNERS    (3 + OUTLINE_CORNERS)       /* each cut adds one at most */
+
+/* a part of a floor tile: how much of each corner of the tile is in each of its own */
+typedef struct
+{
+    double of[MOST_CORNERS][3];
+    int corners;
+} Tile;
+
+/* over 0 when corner `k` is on the left of the line from `a` to `b`: its distance, times the line's length */
+static double inside(const Tile *p, int k, const int tile[3][3], const short a[2], const short b[2])
+{
+    double x = 0, y = 0;
+    int i;
+
+    for (i = 0; i < 3; i++)
+    {
+        x += p->of[k][i] * tile[i][0];
+        y += p->of[k][i] * tile[i][1];
+    }
+
+    return (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
+}
+
+/* the part of `p` on one side of the line: inside for a `sign` of 1, outside for -1 */
+static Tile cut_piece(const Tile *p, const int tile[3][3], const short a[2], const short b[2], int sign)
+{
+    Tile out = { { { 0 } }, 0 };
+    int k, i;
+
+    for (k = 0; k < p->corners; k++)
+    {
+        int next = (k + 1) % p->corners;
+        double here = inside(p, k, tile, a, b) * sign, there = inside(p, next, tile, a, b) * sign;
+
+        if ((here >= 0) && (out.corners < MOST_CORNERS))
+        {
+            memcpy(out.of[out.corners++], p->of[k], sizeof(out.of[0]));
+        }
+
+        if (((here > 0) != (there > 0)) && (here != 0) && (there != 0) && (out.corners < MOST_CORNERS))
+        {
+            for (i = 0; i < 3; i++)
+            {
+                out.of[out.corners][i] = p->of[k][i] + (p->of[next][i] - p->of[k][i]) * here / (here - there);
+            }
+
+            out.corners++;
+        }
+    }
+
+    return out;
+}
+
+/* the lists of `scratch`, a room that nobody needs any more, which get the pieces */
+typedef struct
+{
+    Drm *d;
+    long vertices, faces;
+} Floor;
+
+static int weigh(const double of[3], int a, int b, int c)
+{
+    return (int)rint(of[0] * a + of[1] * b + of[2] * c);
+}
+
+/* The piece of the floor's face `face` joins the lists, as a fan of triangles: 1, or 0 for no room or no picture */
+static int add_piece(Floor *f, Drm *room, long face, const int tile[3][3], const Tile *p)
+{
+    Drm *d = f->d;
+    long from = ptr(room, T(room) + T_TEXSTART) + (g16(room, face + 10) & 0xFFFF);
+    const unsigned char *entry = room->body + from;
+    int light[3][6], k, i, n;
+
+    if ((f->vertices + p->corners > g32(d, T(d) + T_NUMVERTICES)) || (f->faces + p->corners > g32(d, T(d) + T_NUMFACES)) ||
+        ((f->faces + p->corners) * ENTRY_SIZE > ptr(d, T(d) + T_TEXEND) - ptr(d, T(d) + T_TEXSTART)) ||
+        (g16(room, face + 10) == -1) || (from + ENTRY_SIZE > ptr(room, T(room) + T_TEXEND)))
+    {
+        return 0;
+    }
+
+    for (k = 0; k < 3; k++)
+    {
+        get_light(room, g16(room, face + k * 2) & 0xFFFF, light[k]);
+    }
+
+    for (k = 0; k < p->corners; k++)
+    {
+        long at = ptr(d, T(d) + T_VERTICES) + (f->vertices + k) * VERTEX_SIZE;
+        int own[6];
+
+        /* the byte after the colour tells how it is drawn */
+        memcpy(d->body + at, room->body + ptr(room, T(room) + T_VERTICES) + (g16(room, face) & 0xFFFF) * VERTEX_SIZE, VERTEX_SIZE);
+
+        for (i = 0; i < 3; i++)
+        {
+            p16(d, at + i * 2, weigh(p->of[k], tile[0][i], tile[1][i], tile[2][i]));
+        }
+
+        for (i = 0; i < 6; i++)
+        {
+            own[i] = weigh(p->of[k], light[0][i], light[1][i], light[2][i]);
+        }
+
+        put_light(d, f->vertices + k, own);
+    }
+
+    for (n = 2; n < p->corners; n++, f->faces++)
+    {
+        const int corner[3] = { 0, n - 1, n };
+        long at = ptr(d, T(d) + T_FACES) + f->faces * FACE_SIZE;
+        unsigned char *own = d->body + ptr(d, T(d) + T_TEXSTART) + f->faces * ENTRY_SIZE;
+
+        memcpy(own, entry, ENTRY_SIZE);
+
+        for (k = 0; k < 3; k++)
+        {
+            p16(d, at + k * 2, (int)(f->vertices + corner[k]));
+
+            for (i = 0; i < 2; i++)
+            {
+                own[k * 4 + i] = (unsigned char)weigh(p->of[corner[k]], entry[i], entry[4 + i], entry[8 + i]);
+            }
+        }
+
+        p16(d, at + 6, g16(room, face + 6));
+        p16(d, at + 10, (int)(f->faces * ENTRY_SIZE));
+    }
+
+    f->vertices += p->corners;
+
+    return !d->bad;
+}
+
+int cut_floor(Drm *d, Drm *scratch, const short (*outline)[2], int corners, int height)
+{
+    static const short all[3] = { 0 };
+    static const int box[6] = { 0 }, same[3] = { 0 };
+    const short low[3] = { -0x8000, -0x8000, (short)(height - 5) }, high[3] = { 0x7FFF, 0x7FFF, (short)(height + 5) };
+    long tree = find_tree(d, 0), leaf = ptr(d, tree + 4), end = ptr(d, tree + 8);
+    Floor f = { scratch, 0, 0 };
+    int i, k, side, room = (corners <= OUTLINE_CORNERS);
+
+    for (; (leaf < end) && !d->bad; leaf += LEAF_SIZE)
+    {
+        for (i = g16(d, leaf + 0xC) - 1; (i >= 0) && !d->bad && room; i--)
+        {
+            long face = ptr(d, leaf + 8) + i * FACE_SIZE;
+            Tile in = { { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } }, 3 };
+            Floor before = f;
+            int tile[3][3];
+
+            if (!face_in_box(d, face, low, high))
+            {
+                continue;
+            }
+
+            for (k = 0; k < 3; k++)
+            {
+                face_corner(d, face, k, tile[k]);
+            }
+
+            for (side = 0; (side < corners) && room; side++)
+            {
+                const short *a = outline[side], *b = outline[(side + 1) % corners];
+                Tile out = cut_piece(&in, tile, a, b, -1);
+
+                in = cut_piece(&in, tile, a, b, 1);
+                room = (out.corners < 3) || add_piece(&f, d, face, tile, &out);
+            }
+
+            if (in.corners < 3)     /* the outline does not touch it */
+            {
+                f = before;
+            }
+            else
+            {
+                drop_face(d, leaf, i);
+            }
+        }
+    }
+
+    if (!room)
+    {
+        return 0;
+    }
+
+    put_tree(scratch, (find_tree(scratch, 0) - ptr(scratch, T(scratch) + T_TREES)) / TREE_SIZE, 0, (int)f.faces, box, g16(d, tree + 0x12), 0);
+
+    return take_group(d, scratch, 0, all, all, same);
 }
 
 /* The normal as the lists have it: with x >= 0, and its main axis in the top
@@ -2454,7 +2711,7 @@ static void write_bends(Drm *d, int (*by)[3], int bends)
 
         if (turned)
         {
-            face_normal(at, n);
+            corners_normal(at, n);
             k = normal_index(d, n);
             p16(d, ptr(d, T(d) + T_MORPHNORMALS) + i * 2, k);
         }
@@ -2653,11 +2910,18 @@ int add_rail(Drm *d, Drm *from, const short low[3], const short high[3], const i
 }
 
 #define L_COLORS        0x3C    /* Level.backColorR: what is behind the fog, in the two realms */
+#define L_SPECTRAL_COLOR 0x40   /* Level.specturalColorR: the second of them */
 #define L_FOG           0x44    /* Level.fogFar: far and near of the two realms and of the water */
 #define L_HOLD_FOG      0xA4    /* Level.holdFogFar, and near */
 
+void take_sky(Drm *d, Drm *from)
+{
+    memcpy(d->body + L_SPECTRAL_COLOR, from->body + L_SPECTRAL_COLOR, 4);
+}
+
 void take_fog(Drm *d, Drm *from)
 {
+    take_sky(d, from);
     memcpy(d->body + L_FOG, from->body + L_FOG, 12);
     memcpy(d->body + L_HOLD_FOG, from->body + L_HOLD_FOG, 4);
 }

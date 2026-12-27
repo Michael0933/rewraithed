@@ -13,7 +13,6 @@
  *
  * Called from uncut_oracle_route.c, which has the pictures.
  */
-#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -157,206 +156,8 @@ static void cut_light(Drm *d, Drm *whole, int part)
     }
 }
 
-/* --- the hall's floor --- */
-
-/* The step's outline, a little inside it: anticlockwise from above */
-#define SIDES           6
-static const short outline[SIDES][2] = { { 2540, -690 }, { 3419, -854 }, { 4298, -690 }, { 4298, 690 }, { 3419, 854 }, { 2540, 690 } };
-
-#define MOST_CORNERS    (3 + SIDES)     /* each cut adds one at most */
-
-/* a part of a floor tile: how much of each corner of the tile is in each of its own */
-typedef struct
-{
-    double of[MOST_CORNERS][3];
-    int corners;
-} Tile;
-
-/* over 0 when corner `k` is inside the line through side `side`: its distance, times the side's length */
-static double inside(const Tile *p, int k, const int tile[3][3], int side)
-{
-    const short *a = outline[side], *b = outline[(side + 1) % SIDES];
-    double x = 0, y = 0;
-    int i;
-
-    for (i = 0; i < 3; i++)
-    {
-        x += p->of[k][i] * tile[i][0];
-        y += p->of[k][i] * tile[i][1];
-    }
-
-    return (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
-}
-
-/* the part of `p` on one side of the line: inside for a `sign` of 1, outside for -1 */
-static Tile cut_piece(const Tile *p, const int tile[3][3], int side, int sign)
-{
-    Tile out = { { { 0 } }, 0 };
-    int k, i;
-
-    for (k = 0; k < p->corners; k++)
-    {
-        int next = (k + 1) % p->corners;
-        double here = inside(p, k, tile, side) * sign, there = inside(p, next, tile, side) * sign;
-
-        if ((here >= 0) && (out.corners < MOST_CORNERS))
-        {
-            memcpy(out.of[out.corners++], p->of[k], sizeof(out.of[0]));
-        }
-
-        if (((here > 0) != (there > 0)) && (here != 0) && (there != 0) && (out.corners < MOST_CORNERS))
-        {
-            for (i = 0; i < 3; i++)
-            {
-                out.of[out.corners][i] = p->of[k][i] + (p->of[next][i] - p->of[k][i]) * here / (here - there);
-            }
-
-            out.corners++;
-        }
-    }
-
-    return out;
-}
-
-/* the lists of `scratch`, a room that nobody needs any more, which get the pieces */
-typedef struct
-{
-    Drm *d;
-    long vertices, faces;
-} Floor;
-
-static int weigh(const double of[3], int a, int b, int c)
-{
-    return (int)rint(of[0] * a + of[1] * b + of[2] * c);
-}
-
-/* The piece of the hall's face `face` joins the lists, as a fan of triangles: 1, or 0 for no room or no picture */
-static int add_piece(Floor *f, Drm *hall, long face, const int tile[3][3], const Tile *p)
-{
-    Drm *d = f->d;
-    long from = ptr(hall, T(hall) + T_TEXSTART) + (g16(hall, face + 10) & 0xFFFF);
-    const unsigned char *entry = hall->body + from;
-    int light[3][6], k, i, n;
-
-    if ((f->vertices + p->corners > g32(d, T(d) + T_NUMVERTICES)) || (f->faces + p->corners > g32(d, T(d) + T_NUMFACES)) ||
-        ((f->faces + p->corners) * ENTRY_SIZE > ptr(d, T(d) + T_TEXEND) - ptr(d, T(d) + T_TEXSTART)) ||
-        (g16(hall, face + 10) == -1) || (from + ENTRY_SIZE > ptr(hall, T(hall) + T_TEXEND)))
-    {
-        return 0;
-    }
-
-    for (k = 0; k < 3; k++)
-    {
-        get_light(hall, g16(hall, face + k * 2) & 0xFFFF, light[k]);
-    }
-
-    for (k = 0; k < p->corners; k++)
-    {
-        long at = ptr(d, T(d) + T_VERTICES) + (f->vertices + k) * VERTEX_SIZE;
-        int own[6];
-
-        /* the byte after the colour tells how it is drawn */
-        memcpy(d->body + at, hall->body + ptr(hall, T(hall) + T_VERTICES) + (g16(hall, face) & 0xFFFF) * VERTEX_SIZE, VERTEX_SIZE);
-
-        for (i = 0; i < 3; i++)
-        {
-            p16(d, at + i * 2, weigh(p->of[k], tile[0][i], tile[1][i], tile[2][i]) - altar_shift[i]);
-        }
-
-        for (i = 0; i < 6; i++)
-        {
-            own[i] = weigh(p->of[k], light[0][i], light[1][i], light[2][i]);
-        }
-
-        put_light(d, f->vertices + k, own);
-    }
-
-    for (n = 2; n < p->corners; n++, f->faces++)
-    {
-        const int corner[3] = { 0, n - 1, n };
-        long at = ptr(d, T(d) + T_FACES) + f->faces * FACE_SIZE;
-        unsigned char *own = d->body + ptr(d, T(d) + T_TEXSTART) + f->faces * ENTRY_SIZE;
-
-        memcpy(own, entry, ENTRY_SIZE);
-
-        for (k = 0; k < 3; k++)
-        {
-            p16(d, at + k * 2, (int)(f->vertices + corner[k]));
-
-            for (i = 0; i < 2; i++)
-            {
-                own[k * 4 + i] = (unsigned char)weigh(p->of[corner[k]], entry[i], entry[4 + i], entry[8 + i]);
-            }
-        }
-
-        p16(d, at + 6, g16(hall, face + 6));
-        p16(d, at + 10, (int)(f->faces * ENTRY_SIZE));
-    }
-
-    f->vertices += p->corners;
-
-    return !d->bad;
-}
-
-/* The floor ends at the step. Else it shows through the step, and a monster walks on
- * inside it. The game does not look for new ground while a monster is over the same
- * tile (PhysicsCheckGravity). The tiles that the outline cuts are in pieces after that.
- * 1, or 0 for a floor that is not as expected. */
-static int cut_floor(Drm *d, Drm *scratch)
-{
-    static const short all[3] = { 0 }, low[3] = { -0x8000, -0x8000, FLOOR - 5 }, high[3] = { 0x7FFF, 0x7FFF, FLOOR + 5 };
-    static const int box[6] = { 0 };
-    long tree = find_tree(d, 0), leaf = ptr(d, tree + 4), end = ptr(d, tree + 8);
-    Floor f = { scratch, 0, 0 };
-    int i, k, side, room = 1;
-
-    for (; (leaf < end) && !d->bad; leaf += LEAF_SIZE)
-    {
-        for (i = g16(d, leaf + 0xC) - 1; (i >= 0) && !d->bad && room; i--)
-        {
-            long face = ptr(d, leaf + 8) + i * FACE_SIZE;
-            Tile in = { { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } }, 3 };
-            Floor before = f;
-            int tile[3][3];
-
-            if (!face_in_box(d, face, low, high))
-            {
-                continue;
-            }
-
-            for (k = 0; k < 3; k++)
-            {
-                face_corner(d, face, k, tile[k]);
-            }
-
-            for (side = 0; (side < SIDES) && room; side++)
-            {
-                Tile out = cut_piece(&in, tile, side, -1);
-
-                in = cut_piece(&in, tile, side, 1);
-                room = (out.corners < 3) || add_piece(&f, d, face, tile, &out);
-            }
-
-            if (in.corners < 3)     /* the step does not touch it */
-            {
-                f = before;
-            }
-            else
-            {
-                drop_face(d, leaf, i);
-            }
-        }
-    }
-
-    if (!room)
-    {
-        return 0;
-    }
-
-    put_tree(scratch, (find_tree(scratch, 0) - ptr(scratch, T(scratch) + T_TREES)) / TREE_SIZE, 0, (int)f.faces, box, 0, 0);
-
-    return take_group(d, scratch, 0, all, all, altar_shift);
-}
+/* The step's outline, a little inside it */
+static const short outline[][2] = { { 2540, -690 }, { 3419, -854 }, { 4298, -690 }, { 4298, 690 }, { 3419, 854 }, { 2540, 690 } };
 
 static int add_altar(Drm *d, Drm *altar, Drm *back)
 {
@@ -389,7 +190,7 @@ static int add_altar(Drm *d, Drm *altar, Drm *back)
 
     free(whole.body);
 
-    return done && cut_floor(d, altar);
+    return done && cut_floor(d, altar, outline, COUNT(outline), FLOOR);
 }
 
 /* --- the scene --- */

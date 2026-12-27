@@ -57,7 +57,7 @@ static int after(const short *w, int n, const short *pattern, int length)
 
 static void check_forge(Drm *d, const ForgeIds *id, int ability)
 {
-    short w[128];
+    short w[256];
     int n, voice, gift;
 
     scenario = "the scene uses the room's objects";

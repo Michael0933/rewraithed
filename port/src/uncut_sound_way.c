@@ -216,6 +216,7 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
     /* From tompil4 he looks through the whole tomb into the tunnel, which is two
      * doorways away. The game draws only the next room, so that part is in the tomb too. */
     take_fog(&level[SOUNDG1], &level[TOMPIL3]);
+    take_sky(&level[SOUNDG2], &level[SOUNDG3]);
 
     if (!copy_part(&level[TOMPIL3], TOMB_DOORWAY, &level[SOUNDG1], 31, bend, to_tomb))
     {

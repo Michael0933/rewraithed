@@ -124,6 +124,17 @@ int morlock_water(Drm *d, unsigned char *const image[WATER_ROOMS], Bank *sounds,
  * two copies of February 16's nightb7. Their pictures are at their new places. 1, or 0. */
 int stone_forge(Drm *d, Drm *altar, Drm *back);
 
+/* The pictures of the Sound Forge's bell, in the order of the list that sound_bell gets */
+enum { BELL_STONE, BELL_MOULDING, BELL_SLAB, BELL_BRONZE, BELL_BAND, BELL_PICTURES };
+
+/* The bell stands in the hall of the Sound Forge (uncut_sound_bell.c). `february` is
+ * February 16's cathy44, which is changed. `picture` has the pictures, which are at their
+ * new places in the block of `forge`. 1, or 0. */
+#define BELL_X          -3109   /* its axis, and the top of its step */
+#define BELL_Y          29531
+#define BELL_STEP       11117
+int sound_bell(Drm *forge, Drm *february, const ImageMove *picture);
+
 /* A forge's scene (event -1) says the forges' line and gives the reaver `ability`. The
  * event that starts it (1) gave the reaver before the scene. Now it asks for the Soul
  * Reaver and the material realm (uncut_spirit_forge.c). 1, or 0. */

@@ -56,6 +56,13 @@ int fit_corners(Drm *d, const short low[3], const short high[3], Drm *from, cons
  * it moves the corners that only the new shape has. */
 int fit_rim(Drm *d, int num, Drm *from, const short shift[3], int reach);
 
+/* Two rims of a room that should meet: a corner goes along x to the one with the same y
+ * and z. That one is at most `reach` further on. How many corners moved. */
+int close_slit(Drm *d, int reach);
+
+/* The corners in the box do not move in the spectral realm. */
+void hold_corners(Drm *d, const int low[3], const int high[3]);
+
 /* The corners up to `reach` from doorway `num` do not move in the spectral realm, as at
  * each doorway of the disc (RIM_SLACK). The next room's do not move with them. */
 #define RIM_SLACK       2       /* a corner on the edge of a doorway is this near to its box */
@@ -71,6 +78,9 @@ void face_corner(Drm *d, long face, int k, int at[3]);
 
 /* 1 for a face that shows a picture. A trigger's shows none. */
 int is_drawn(Drm *d, long face);
+
+/* the direction of a face with these corners. Its length is twice the face's area */
+void corners_normal(int at[3][3], double n[3]);
 
 /* 1 if all corners of the face are in the box */
 int face_in_box(Drm *d, long face, const short low[3], const short high[3]);
@@ -142,6 +152,15 @@ int copy_part(Drm *d, int num, Drm *from, int there, const short at[3], const sh
  * the plane come along, as in copy_part, or all for a `look` of 0. 1, or 0 for no
  * such part. */
 int take_group(Drm *d, Drm *from, int id, const short at[3], const short look[3], const int shift[3]);
+
+/* The floor at `height` ends at an outline, which goes anticlockwise as seen from above and
+ * has no corner that points in. Else the floor shows through what stands there, and a monster
+ * walks on inside it. The game does not look for new ground while a monster is over the same
+ * tile (PhysicsCheckGravity). The tiles that the outline cuts are in pieces after that. The
+ * lists of `scratch`, a room that nobody needs any more, hold them on the way. 1, or 0 for a
+ * floor that is not as expected. */
+#define OUTLINE_CORNERS 16
+int cut_floor(Drm *d, Drm *scratch, const short (*outline)[2], int corners, int height);
 
 /* `n` groups with no faces, after the one at place `after` of the list */
 void add_empty_groups(Drm *d, int after, int n);
@@ -295,8 +314,11 @@ typedef struct
  * or a room that bends already. */
 int take_bends(Drm *d, Drm *from, const int shift[3], long corners, int floors, const Held *held, int doors);
 
-/* The room has the fog of the room `from`. Two rooms that show the same faces
- * need the same one, or a line shows where the copy ends. */
+/* The colour behind the room's fog in the spectral realm is that of the room `from` */
+void take_sky(Drm *d, Drm *from);
+
+/* The room has the fog of the room `from`, and the colour behind it in the spectral realm.
+ * Two rooms that show the same faces need the same one, or a line shows where the copy ends. */
 void take_fog(Drm *d, Drm *from);
 
 /* The room is under water like the room `from`: its unit flags, its fog, and the

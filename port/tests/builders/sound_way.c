@@ -135,6 +135,8 @@ static void make_rooms(void)
     p32(&level[DISC_CATHY52], offsetof(Level, fogFar), 6000 << 16 | 8500);
     p32(&level[DISC_CATHY52], offsetof(Level, holdFogFar), 6100 << 16 | 8600);
     p32(tomb, offsetof(Level, fogFar), 5000 << 16 | 10000);
+    p32(tomb, offsetof(Level, specturalColorR), 0x111213);
+    p32(&level[SOUNDG3], offsetof(Level, specturalColorR), 0x212223);
     add_object_name(&level[SOUNDG1], "healthu");      /* the disc does not have April's objects */
     add_object_name(&level[SOUNDG2], "healthu");
 
@@ -199,6 +201,9 @@ static void test_tomb(void)
     scenario = "the tomb has the tunnel's first stretch, up to the bend";
     CHECK(faces_in(d, all_low, all_high) == 2 + 2);
     CHECK(g32(&level[SOUNDG1], offsetof(Level, fogFar)) == (5000 << 16 | 10000));     /* both show it, so with one fog */
+
+    scenario = "each room of the tunnel has the spectral colour of the room beside it";
+    CHECK((g32(&level[SOUNDG1], offsetof(Level, specturalColorR)) == 0x111213) && (g32(&level[SOUNDG2], offsetof(Level, specturalColorR)) == 0x212223));
 }
 
 static void test_tunnel(void)

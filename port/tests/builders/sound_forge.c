@@ -11,6 +11,20 @@
 
 #include <math.h>
 
+/* the bell has a test of its own (sound_bell.c) */
+static const ImageMove *bell_pictures;
+static const Drm *bell_hall, *bell_room;
+static int bell_fits = 1;
+
+int sound_bell(Drm *forge, Drm *february, const ImageMove *picture)
+{
+    bell_hall = forge;
+    bell_room = february;
+    bell_pictures = picture;
+
+    return bell_fits;
+}
+
 #define FLOORS(x, y, z) FLOOR(x, y, z), FLOOR((x) + 100, y, z), FLOOR((x) + 200, y, z), FLOOR((x) + 300, y, z), FLOOR((x) + 400, y, z), FLOOR((x) + 500, y, z)
 
 /* the wall in front of the old doorway, three tiles wide and two high. Its last upper corner is 1 lower, as on the disc. Then five floors with the passage's pictures, and the doorway to cathy40 */
@@ -25,19 +39,25 @@ static const Piece4 tower_piece[] =
 /* cathy43's edge round the doorway, from side to side: three corners on the floor, two at half the height, eight rows of two, and the top */
 #define RIM_X(y)        (1000 - ((y) - 16800) * 2 / 5)
 #define EDGE(y0, z0, y1, z1)    { { { RIM_X(y0), y0, z0 }, { RIM_X(y1), y1, z1 }, { RIM_X(y1) - 900, y1, z1 }, { RIM_X(y0) - 900, y0, z0 } }, 0, NULL }
-enum { SIDES, MIDDLE = 10, TOP_PIECE, FAR_FLOOR, FORGE_FLOOR = FAR_FLOOR + 18 };
+enum { SIDES, MIDDLE = 10, TOP_PIECE, FAR_FLOOR, FAR_WALL = FAR_FLOOR + 18, FORGE_FLOOR };
 static const Piece4 passage_piece[] =
 {
     EDGE(16900, 10960, 16850, 11600), EDGE(16900, 12240, 17000, 12340), EDGE(17050, 12560, 17000, 12780), EDGE(16900, 12880, 16860, 13500), EDGE(16900, 14100, 17100, 14600),
     EDGE(17900, 10960, 18200, 11600), EDGE(18200, 12240, 18000, 12340), EDGE(17950, 12560, 18000, 12780), EDGE(18200, 12880, 18220, 13500), EDGE(18200, 14100, 17900, 14600),
     EDGE(17400, 10960, 17400, 10960), EDGE(17550, 14780, 17550, 14780),
-    FLOORS(-9000, 0, 0), FLOORS(-9000, 200, 0), FLOORS(-9000, 400, 0), QUAD(-4700, 21690, 10710, -1500, 21690, 10710, -1500, 20000, 10710, -4700, 20000, 10710),
+    FLOORS(-9000, 0, 0), FLOORS(-9000, 200, 0), FLOORS(-9000, 400, 0), { UPRIGHT(-9000, 700, -8000, 700, 12000, 12900), 0, NULL }, QUAD(-4700, 21690, 10710, -1500, 21690, 10710, -1500, 20000, 10710, -4700, 20000, 10710),
     { UPRIGHT(430, 18263, 1028, 16781, 10955, 14795), PASSAGE_DOORWAY, "cathy42,76" }, { UPRIGHT(-4700, 21700, -1500, 21700, 10700, 15000), FORGE_DOORWAY, "cathy44,80" },
     { UPRIGHT(-416, 22344, -416, 21064, 3606, 4886), 105, "cathy45,110" }, { UPRIGHT(5983, 18504, 5983, 17224, 3606, 4886), 106, "cathy41,107" }
 };
+enum { SLIT_NEAR = 25, SLIT_FAR, BESIDE, ROW };
 static const Piece4 forge_piece[] =
 {
     QUAD(-4700, 21710, 10710, -1500, 21710, 10710, -1500, 23000, 10710, -4700, 23000, 10710), FLOORS(0, 0, 0), FLOORS(0, 200, 0), FLOORS(0, 400, 0), FLOORS(0, 600, 0),
+    /* the arch's two rims, 25 apart, and a wall 40 from the second */
+    [SLIT_NEAR] = { UPRIGHT(4000, 30000, 3980, 30040, 13000, 13500), 0, NULL }, [SLIT_FAR] = { UPRIGHT(4025, 30000, 4025, 31000, 13000, 13500), 0, NULL },
+    [BESIDE] = { UPRIGHT(4065, 30000, 4500, 30000, 13000, 13500), 0, NULL },
+    /* three corners in a row, 20 apart */
+    [ROW] = { UPRIGHT(5000, 32000, 5100, 32500, 13000, 13500), 0, NULL }, { UPRIGHT(5020, 32000, 5200, 32500, 13000, 13500), 0, NULL }, { UPRIGHT(5040, 32000, 5300, 32500, 13000, 13500), 0, NULL },
     { UPRIGHT(-1500, 21700, -4700, 21700, 10700, 15000), 80, "cathy43,79" }
 };
 static const Piece4 one_piece[] = { FLOOR(0, 0, 0) };
@@ -46,13 +66,78 @@ static const Piece4 one_piece[] = { FLOOR(0, 0, 0) };
 static const SmallObject start_object[] = { { "raziel", 1, 3300, { -1000, 17000, 10960 }, 0 } };
 static const SmallObject forge_object[] = { { "raziel", 1, 3585, { 1, 2, 3 }, 0 }, { "campath", 2, 3589, { 4, 5, 6 }, 1 }, { "msound", 0, 3586, { 7, 8, 9 }, 0 } };
 static const SmallObject february_object[] = { { "hostfor", 0, 41, { 10, 20, 30 }, 0 }, { "marker", 1, 42, { 40, 50, 60 }, 0 }, { "campath", 1, 43, { 70, 80, 90 }, 1 } };
+static const SmallObject bell_object[] = { { "wallcr", 1, 54, { 0 }, 0 }, { "bellsc", 1, 56, { 0 }, 0 } };
 static const ForgeIds old_ids = { 3587, 3588, 3589, 3590 }, new_ids = { 6678, 6679, 6676, 6680 };
+enum { SOURCE_ID = 6677, BELL_ID = 6692 };
+
+/* the bell in cathy40: its sound marker, and the two files of its sfx */
+enum { BELL_SFX = 77, OTHER_SFX = 78, WAVE = 8 };
+static Bank sounds[FILES];
+
+/* The wall falls when he strikes the bell. The stroke is from the seventh statement to the twelfth, and the others are filler */
+static void make_stroke(Drm *d)
+{
+    static const short struck[] = { IF, OBJ(0), ATTR(ATTR_ATTACKED), NUM(1), AND, ENDIF };
+    static const short stroke[] =
+    {
+        DO, TIMER(2), OBJ(1), ATTR(ATTR_INTRO), NUM(1), SET, TIMER(3), TIMER(4), TIMER(5), TIMER(6), GAME, ATTR(ATTR_PAD_SHOCK), 9, 8, 7, 6, END,
+        SOUND(0, 0, ATTR_START), END, TIMER(7), SOUND(0, 1, ATTR_START), END, SOUND(0, 0, ATTR_STOP), END, SOUND(0, 1, ATTR_STOP), END, DONE
+    };
+    long ev = add_event(d, 1), unit = g32(d, L_UNIT_ID);
+
+    event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, 56);
+    event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, 54);
+    add_action(d, ev, struck, COUNT(struck), stroke, COUNT(stroke), NULL);
+}
+
+static void make_sounds(void)
+{
+    /* two sounds: the kind, the count of sfx, the settings, and the sfx */
+    static const unsigned char data[] = { 0xBE, 0xEF, 2, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, BELL_SFX, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, BELL_SFX, 0 };
+    Drm *d = &level[CATHY40];
+    long marker = append(d, SFXMKR_SIZE), sound = append(d, sizeof(data));
+    Bank *b = &sounds[CATHY40];
+    int i;
+
+    memcpy(d->body + sound, data, sizeof(data));
+    point_at(d, marker, sound);
+    p32(d, marker + 4, 55);
+    p32(d, L_SOUNDS, 1);
+    point_at(d, L_SOUNDS + 4, marker);
+
+    for (i = 0; i < FILES; i++)
+    {
+        free(sounds[i].snf);
+        free(sounds[i].smf);
+        sounds[i] = (Bank){ 0 };
+    }
+
+    /* a header, the count, and the IDs. Then a header, and for each sfx its ID, the size of its wave at 0x14, and the wave */
+    b->snfSize = 0x14 + 3 * 2;
+    b->snf = (unsigned char *)calloc(1, (size_t)b->snfSize);
+    b->snf[0x0A] = 2;
+    b->snf[0x14] = OTHER_SFX;
+    b->snf[0x16] = BELL_SFX;
+    b->smfSize = 0x10 + 2 * (0x18 + WAVE);
+    b->smf = (unsigned char *)calloc(1, (size_t)b->smfSize);
+    b->smf[0x08] = 2;
+
+    for (i = 0; i < 2; i++)
+    {
+        unsigned char *own = b->smf + 0x10 + i * (0x18 + WAVE);
+
+        own[0] = (i == 0) ? OTHER_SFX : BELL_SFX;
+        own[0x14] = WAVE;
+        memset(own + 0x18, 0x40 + i, WAVE);
+    }
+}
 
 static const SmallRoom plan[FILES] =
 {
     [CATHY42] = { "cathy42", 0, tower_piece, COUNT(tower_piece), NULL, 0, 2, 0 },
     [CATHY43] = { "cathy43", 0, passage_piece, COUNT(passage_piece), start_object, 1, 0, 0 },
     [CATHY44] = { "cathy44", 0, forge_piece, COUNT(forge_piece), forge_object, COUNT(forge_object), 0, 0 },
+    [CATHY40] = { "cathy40", 0, one_piece, 1, bell_object, COUNT(bell_object), 0, 0 },
     [FEBRUARY_CATHY44] = { "cathy44", 0, one_piece, 1, february_object, COUNT(february_object), 0, 0 }
 };
 
@@ -60,13 +145,55 @@ static const SmallRoom plan[FILES] =
 #define DRAW_CODE       52      /* the byte after a corner's colour: how it is drawn */
 #define OLD_NORMAL      1       /* a normal of the spectral realm that differs from all of cathy43's */
 
-/* These corners of cathy43 move in the spectral realm: one at the doorway, one at the forge, one beside it, and one far behind the bars */
-enum { MOVES_ON = 2 };      /* from this one on */
+/* These corners of cathy43 move in the spectral realm: one at the doorway, two at the forge, and two far behind the bars. The last one is in a wall,
+ * and the others are in floors */
+enum { MOVES_ON = 4 };      /* from this one on */
 static const short moving[][7] =
 {
     { 7, 8, 9, 0, RIM_X(16900), 16900, 10960 }, { 4, 5, 6, FORGE_FLOOR * 4, -4700, 21690, 10710 },
-    { 3, 2, 1, FORGE_FLOOR * 4 + 2, -1500, 20000, 10710 }, { 1, 2, 3, FAR_FLOOR * 4, -9000, 0, 0 }, { 0, 0, 0, -1, 0, 0, 0 }
+    { 3, 2, 1, FORGE_FLOOR * 4 + 2, -1500, 20000, 10710 }, { 1, 2, 3, FAR_FLOOR * 4, -9000, 0, 0 }, { 1, 2, 3, FAR_WALL * 4, -9000, 700, 12000 }, { 0, 0, 0, -1, 0, 0, 0 }
 };
+
+/* bellsc is an object. Its first model has a texture entry of 16 bytes for each of its pictures, and one that nobody needs */
+static void make_bell(void)
+{
+    enum { ENTRIES = 3, OBJECT_ENTRY = 16 };
+    Drm *d = &level[BELL];
+    unsigned short *block = (unsigned short *)(room[BELL].image + CRM_HEADER);
+    long list, model, entry;
+    int i, k, n = 0;
+
+    append(d, 0x40);
+    list = append(d, 4);
+    model = append(d, 0x40);
+    entry = append(d, ENTRIES * OBJECT_ENTRY);
+    point_at(d, 0x0C, list);
+    point_at(d, list, model);
+    point_at(d, model + 0x30, entry);
+    point_at(d, model + 0x34, entry + ENTRIES * OBJECT_ENTRY);
+
+    for (i = 0; i < COUNT(moves); i++)
+    {
+        Picture p = { moves[i].x, moves[i].y, 64, 64, 0, moves[i].clutX, moves[i].clutY, 0 };
+
+        if (!(moves[i].of & (1 << BELL)))
+        {
+            continue;
+        }
+
+        put_picture(d->body + entry + n++ * OBJECT_ENTRY, &p, 64);
+
+        for (k = 0; k < 16 * 64; k++)
+        {
+            block[(p.y + k / 16) * BLOCK_W + p.x + k % 16] = (unsigned short)((i & 15) * 0x1111);
+        }
+
+        block[p.clutY * BLOCK_W + p.clutX + (i & 15)] = (unsigned short)colour_of(i);
+    }
+
+    CHECK(n == ENTRIES - 1);
+    put_picture(d->body + entry + n * OBJECT_ENTRY, &(Picture){ 0, 128, 64, 64, 0, 0, 200, 0 }, 64);
+}
 
 static void make_rooms(void)
 {
@@ -108,7 +235,15 @@ static void make_rooms(void)
 
     paint(CATHY43, 0);
     paint(CATHY44, 0);
+    make_bell();
+    room[BELL].level = &level[BELL];        /* as uncut_routes.c does it */
+    room[BELL].object = 1;
+    room[BELL].some = 1;
     p32(tower, offsetof(Level, fogFar), 3000 << 16 | 7000);
+    p32(tower, offsetof(Level, specturalColorR), 0x332211);
+    p32(&level[CATHY44], offsetof(Level, fogFar), 8500 << 16 | 12000);
+    make_stroke(&level[CATHY40]);
+    make_sounds();
     p32(&level[CATHY44], L_UNIT_FLAGS, 2);
     add_object_name(d, "force");            /* the disc does not have April's objects */
     add_forge(&level[CATHY44], &old_ids, 17);
@@ -203,19 +338,16 @@ static long looks_to(int at[3][3], int k)
     return (long)(at[1][a] - at[0][a]) * (at[2][b] - at[0][b]) - (long)(at[1][b] - at[0][b]) * (at[2][a] - at[0][a]);
 }
 
-/* the face looks to where its normal does, in both realms, and shows picture (x, y) with row 63 at the lower edge */
-static void check_face(Drm *d, long face, int at[3][3], int x, int y)
+/* the face looks to where its normal does. Returns the square of twice its area */
+static double check_direction(Drm *d, long face, int at[3][3])
 {
     long normal = ptr(d, T(d) + T_NORMALS) + abs(g16(d, face + 8)) * 6;
-    const unsigned char *entry = entry_of_face(d, face);
     double length = 0;
-    int k, low = 0;
-    Tex t;
+    int k;
 
     for (k = 0; k < 3; k++)
     {
         length += (double)looks_to(at, k) * looks_to(at, k);
-        low = (at[k][2] < at[low][2]) ? k : low;
     }
 
     for (k = 0; k < 3; k++)
@@ -224,6 +356,22 @@ static void check_face(Drm *d, long face, int at[3][3], int x, int y)
 
         is = (g16(d, face + 8) < 0) ? -is : is;
         CHECK((abs(is - (int)(looks_to(at, k) / sqrt(length) * 4096)) <= 2) || (abs(is) == 4096));
+    }
+
+    return length;
+}
+
+/* it also shows picture (x, y) with row 63 at the lower edge */
+static void check_face(Drm *d, long face, int at[3][3], int x, int y)
+{
+    const unsigned char *entry = entry_of_face(d, face);
+    double length = check_direction(d, face, at);
+    int k, low = 0;
+    Tex t;
+
+    for (k = 0; k < 3; k++)
+    {
+        low = (at[k][2] < at[low][2]) ? k : low;
     }
 
     read_tex(entry, &t);
@@ -266,7 +414,7 @@ static void test_opening(void)
     Tex t;
 
     make_rooms();
-    CHECK((change_rooms(level, room, NULL) == NULL) && !d->bad && !level[CATHY43].bad && !level[CATHY44].bad);
+    CHECK((change_rooms(level, room, sounds) == NULL) && !d->bad && !level[CATHY43].bad && !level[CATHY44].bad);
 
     scenario = "the wall is open";
     CHECK(faces_in(d, wall_box[0], wall_box[1]) == 0);
@@ -395,7 +543,7 @@ static void test_copy(void)
     static const short low[3] = { -8000, -3700, 2560 }, high[3] = { -6150, -1000, 6500 };
     static const struct { const char *name; int piece, normal; } face[] =
     {
-        { "one at the doorway stands still", 0, 2 }, { "one far away moves on", FAR_FLOOR, OLD_NORMAL }, { "one with another corner that moves does too", FORGE_FLOOR, OLD_NORMAL },
+        { "one at the doorway stands still", 0, 2 }, { "a wall far away moves on", FAR_WALL, OLD_NORMAL }, { "one at the forge stands still", FORGE_FLOOR, 2 }, { "a floor far away stands still", FAR_FLOOR, 2 },
         { "one without such corners stays as it is", FAR_FLOOR + 1, OLD_NORMAL }
     };
     Drm *d = &level[CATHY43];
@@ -410,7 +558,7 @@ static void test_copy(void)
     CHECK(faces_in(&level[CATHY42], low, high) == (TOP_PIECE + 1) * 2 + 30);
     CHECK(g32(&level[CATHY42], T(&level[CATHY42]) + T_NUMTREES) == plan[CATHY42].groups + 2);     /* a save has a record of each */
 
-    scenario = "the corners near the two doorways do not move in the spectral realm";
+    scenario = "the floor and the corners near the two doorways do not move in the spectral realm";
 
     for (i = 0; i < COUNT(moving) - 1; i++)
     {
@@ -437,7 +585,7 @@ static void test_light(void)
     scenario = "cathy43 is half as bright, and nothing in it is black in the spectral realm";
     get_light(d, FAR_FLOOR * 4 + 16, far);
     CHECK((far[0] == (unsigned char)(CATHY43 * 10 + FAR_FLOOR * 4 + 16) / 2) && (far[1] == (200 - FAR_FLOOR * 4 - 16) / 2));
-    CHECK((far[3] == 1) && (far[4] == 4) && (far[5] == 4));
+    CHECK((far[3] == 2) && (far[4] == 8) && (far[5] == 8));
 
     scenario = "the light goes on over both doorways";
     get_light(d, 0, door);
@@ -447,15 +595,18 @@ static void test_light(void)
     get_light(&level[CATHY44], 0, forge);
     CHECK(memcmp(behind, forge, sizeof(forge)) == 0);
 
-    scenario = "the three rooms have one fog";
-    CHECK((g32(d, offsetof(Level, fogFar)) == (3000 << 16 | 7000)) && (g32(&level[CATHY44], offsetof(Level, fogFar)) == (3000 << 16 | 7000)));
+    scenario = "the passage has the tower's fog, and from the forge's doorway he sees its end";
+    CHECK((g32(d, offsetof(Level, fogFar)) == (3000 << 16 | 7000)) && (g32(&level[CATHY44], offsetof(Level, fogFar)) == (8500 << 16 | 12000)));
+
+    scenario = "behind the fog of both is the tower's colour in the spectral realm";
+    CHECK((g32(d, offsetof(Level, specturalColorR)) == 0x332211) && (g32(&level[CATHY44], offsetof(Level, specturalColorR)) == 0x332211));
 }
 
 static void test_forge(void)
 {
     static const struct { const char *name; int num, x, y, z; } object[] =
     {
-        { "raziel", 1, 1, 2, 3 }, { "campath", 2, 4, 5, 6 }, { "msound", 0, 7, 8, 9 }, { "marker", 1, 40, 50, 60 }, { "campath", 1, 70, 80, 90 }, { "hostfor", 0, 10, 20, 30 }
+        { "raziel", 1, 1, 2, 3 }, { "campath", 2, 4, 5, 6 }, { "msound", 0, 7, 8, 9 }, { "marker", 1, 40, 50, 11117 }, { "campath", 1, 70, 80, 90 }, { "hostfor", 0, 10, 20, 30 }
     };
     Drm *d = &level[CATHY44];
     int i;
@@ -476,6 +627,92 @@ static void test_forge(void)
     scenario = "it plays the forges' music";
     CHECK(g32(d, L_UNIT_FLAGS) == 0x102);
     check_forge(d, &new_ids, 17);
+
+    scenario = "February's bell comes into the forge, with the first pictures of the list";
+    CHECK((bell_hall == d) && (bell_room == &level[FEBRUARY_CATHY44]) && (bell_pictures == moves));
+}
+
+/* the frames that the script waits, from word `from` to `to` */
+static int waits(const short *w, int from, int to)
+{
+    static const short timer[] = { GAME, ATTR(ATTR_TIMER) };
+    int sum = 0, i;
+
+    for (i = from; ((i = find_statement(w, to, i, timer, COUNT(timer))) >= 0) && (i < to); i++)
+    {
+        sum += w[i + 3];
+    }
+
+    return sum;
+}
+
+static void test_strike(void)
+{
+    Drm *d = &level[CATHY44];
+    const Bank *b = &sounds[CATHY44];
+    long marker = ptr(d, L_SOUNDS + 4);
+    short w[256];
+    int n, lunge, strike, ring;
+
+    scenario = "after the lunge he strikes with msound's clip, and the bell rings when the arm is in front";
+    n = words_of(d, -1, E_ACTIONS, 0, w, COUNT(w));
+    lunge = AFTER(PLAYER, ATTR(ATTR_ENABLEABILITY));
+    strike = find_statement(w, n, lunge, (const short[]){ PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_HOSTINSTANCE) }, 5);
+    ring = AFTER(CALL(ANY));
+    CHECK((strike > lunge) && (named(d, -1, w[strike + 6]) == SOURCE_ID));
+    CHECK((named(d, -1, w[ring + 1]) == -2) && (waits(w, strike, ring) == 24) && (waits(w, lunge, strike) >= 50));
+    strike = find_statement(w, n, strike + 1, (const short[]){ PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_START) }, 5);
+    CHECK((strike > 0) && (strike < ring));
+
+    scenario = "the scene is as long as before, for the voice";
+    CHECK(waits(w, lunge, n) == 330);
+
+    scenario = "a later strike rings it too, 24 frames after its start";
+    n = words_of(d, 2, E_CONDITIONS, 0, w, COUNT(w));
+    CHECK(named(d, 2, w[AFTER(OBJ(ANY), ATTR(ATTR_INTERACTED), NUM(1), AND) + 1]) == SOURCE_ID);
+    n = words_of(d, 2, E_ACTIONS, 0, w, COUNT(w));
+    ring = AFTER(CALL(ANY));
+    CHECK((named(d, 2, w[ring + 1]) == -2) && (waits(w, 0, ring) == 24 - 5));
+
+    scenario = "it rings as the bell in cathy40 does, and no wall falls";
+    n = words_of(d, -2, E_ACTIONS, 0, w, COUNT(w));
+    CHECK((w[0] == 8) && (w[n - 1] == DONE) && (waits(w, 0, n) == 7) && (n < 60) && (ptr(d, ptr(d, find_event(d, -2) + E_CONDITIONS)) == 0));
+    AFTER(GAME, ATTR(ATTR_PAD_SHOCK), 9, 8, 7, 6, END);
+    ring = AFTER(OBJ(ANY), ATTR(ATTR_SOUND), 1, ATTR(ATTR_START));
+    CHECK((named(d, -2, w[ring + 1]) == BELL_ID) && (AFTER(OBJ(ANY), ATTR(ATTR_SOUND), 0, ATTR(ATTR_START)) < ring) && (AFTER(OBJ(ANY), ATTR(ATTR_SOUND), 0, ATTR(ATTR_STOP)) > ring) && (AFTER(OBJ(ANY), ATTR(ATTR_SOUND), 1, ATTR(ATTR_STOP)) > ring));
+
+    scenario = "the forge has the bell's sound marker, and its sfx and no other";
+    CHECK((g32(d, L_SOUNDS) == 1) && (g32(d, marker + 4) == BELL_ID) && (d->body[ptr(d, marker)] == 0xBE) && (d->body[ptr(d, marker) + 2] == 2));
+    CHECK((abs(g16(d, marker + 0x14) + 3109) < 200) && (abs(g16(d, marker + 0x16) - 29531) < 200));
+    CHECK((b->snf[0x0A] == 1) && (b->snf[0x14] == BELL_SFX) && (b->smf[0x08] == 1) && (b->smf[0x10] == BELL_SFX) && (b->smfSize == 0x10 + 0x18 + WAVE) && (b->smf[0x28] == 0x41));
+}
+
+static void test_slit(void)
+{
+    static const Piece4 now = { UPRIGHT(4025, 30000, 3980, 30040, 13000, 13500), 0, NULL };
+    Drm *d = &level[CATHY44];
+    int at[3][3], k;
+    long face;
+    long near = SLIT_NEAR * 4, far = SLIT_FAR * 4, other = BESIDE * 4, vertices = ptr(d, T(d) + T_VERTICES);
+
+    scenario = "the two rims of the arch meet";
+    CHECK((g16(d, vertices + near * VERTEX_SIZE) == 4025) && (g16(d, vertices + (near + 3) * VERTEX_SIZE) == 4025) && (g16(d, vertices + far * VERTEX_SIZE) == 4025));
+
+    scenario = "the face looks to where it stands now";
+    face = face_of(d, &now, 0);
+
+    for (k = 0; k < 3; k++)
+    {
+        corner(d, face, k, at[k]);
+    }
+
+    check_direction(d, face, at);
+
+    scenario = "a corner moves one time, so it never goes further than the slit is wide";
+    CHECK(g16(d, vertices + ROW * 4 * VERTEX_SIZE) == 5020);
+
+    scenario = "a corner that is further away stays";
+    CHECK((g16(d, vertices + (near + 1) * VERTEX_SIZE) == 3980) && (g16(d, vertices + other * VERTEX_SIZE) == 4065) && (g16(d, vertices + (far + 1) * VERTEX_SIZE) == 4025));
 }
 
 static void test_pictures(void)
@@ -506,8 +743,24 @@ static void no_forge_doorway(void) { p32(&level[CATHY43], ptr(&level[CATHY43], T
 static void dark_forge(void) { cut_pointer(&level[CATHY44], T(&level[CATHY44]) + T_MORPHCOLOR); }
 static void no_marker(void) { rename_object(FEBRUARY_CATHY44, "marker", 1); }
 static void no_host(void) { rename_object(FEBRUARY_CATHY44, "hostfor", 0); }
+static void no_source(void) { rename_object(CATHY44, "msound", 0); }
 static void one_more(void) { put_intro(&level[CATHY44], grow_intros(&level[CATHY44], 1) + 3 * INTRO_SIZE, "soul", 1, 9, start_object[0].at); }
 static void no_scene(void) { p16(&level[CATHY44], find_event(&level[CATHY44], -1), 7); }
+/* each piece from the slit on is 100 from the one before it */
+static void no_slit(void)
+{
+    long v = ptr(&level[CATHY44], T(&level[CATHY44]) + T_VERTICES) + SLIT_NEAR * 4 * VERTEX_SIZE;
+    int i;
+
+    for (i = 0; i < (ROW + 3 - SLIT_NEAR) * 4; i++)
+    {
+        p16(&level[CATHY44], v + i * VERTEX_SIZE, 6000 + i / 4 * 100);
+    }
+}
+static void other_bell(void) { bell_fits = 0; }
+static void silent_bell(void) { p32(&level[CATHY40], L_SOUNDS, 0); }
+static void no_stroke(void) { p16(&level[CATHY40], find_event(&level[CATHY40], 1), 7); }
+static void no_bank(void) { sounds[CATHY40].snfSize = 4; }
 static void other_picture(void) { entry_at(&level[CATHY44], 1)[2]++; }
 
 static void test_refusals(void)
@@ -518,8 +771,9 @@ static void test_refusals(void)
         { "an edge with a corner less", narrow_rim, "wall of cathy42" }, { "an edge with a corner more", odd_rim, "wall of cathy42" }, { "a tower without the floor's picture", no_stone, "wall of cathy42" },
         { "a passage without its doorway", no_passage, "wall of cathy42" }, { "a passage without a doorway that closes", no_side_way, "wall of cathy42" },
         { "a passage without the forge's doorway", no_forge_doorway, "light of cathy43" }, { "a forge without light", dark_forge, "light of cathy43" },
-        { "a February room without the marker", no_marker, "contents of cathy44" }, { "a February room without the host", no_host, "contents of cathy44" }, { "a forge with an object more", one_more, "contents of cathy44" },
-        { "a forge without the scene", no_scene, "contents of cathy44" }, { "a forge with another picture", other_picture, "textures" }
+        { "a February room without the marker", no_marker, "contents of cathy44" }, { "a February room without the host", no_host, "contents of cathy44" }, { "a forge without the source of the element", no_source, "contents of cathy44" }, { "a forge with an object more", one_more, "contents of cathy44" },
+        { "a forge without the scene", no_scene, "contents of cathy44" }, { "a forge with another picture", other_picture, "textures" }, { "a forge without the slit", no_slit, "arch of cathy44" }, { "a room without the bell", other_bell, "bell of cathy44" },
+        { "a cathy40 without the bell's sound marker", silent_bell, "bell of cathy40" }, { "a cathy40 without its sfx", no_bank, "bell of cathy40" }, { "a cathy40 without the bell's stroke", no_stroke, "bell of cathy40" }
     };
     int i;
 
@@ -530,7 +784,8 @@ static void test_refusals(void)
         scenario = row[i].name;
         make_rooms();
         row[i].spoil();
-        why = change_rooms(level, room, NULL);
+        why = change_rooms(level, room, sounds);
+        bell_fits = 1;
         CHECK((why != NULL) && (strstr(why, row[i].why) != NULL));
     }
 }
@@ -542,6 +797,8 @@ int main(void)
     test_copy();
     test_light();
     test_forge();
+    test_strike();
+    test_slit();
     test_pictures();
     test_refusals();
     free_rooms();

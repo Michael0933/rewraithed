@@ -8,16 +8,19 @@
  *  - cathy43 and cathy44 are April's. The passage has iron bars, which he can phase
  *    through in the spectral realm. Two of its doorways lead to rooms that are gone.
  *  - The forge has its scripts in April, but not three of the scene's objects. They
- *    are February 16's. The scene gives the Sound Reaver (uncut_content.c).
+ *    are February 16's, as is the bell (uncut_sound_bell.c). The scene gives the Sound
+ *    Reaver (uncut_content.c), and Raziel strikes the bell at its end.
+ *  - The bell rings then, and each time that he takes the element there again.
  *
  * Called from uncut_routes.c.
  */
+#include <stdlib.h>
 #include <string.h>
 
 #include "uncut_routes.h"
 #include "uncut_script.h"
 
-enum { CATHY42, CATHY43, CATHY44, CATHY40, CATHY45, FEBRUARY_CATHY44, FILES };
+enum { CATHY42, CATHY43, CATHY44, CATHY40, CATHY45, FEBRUARY_CATHY44, BELL, FILES };
 
 #define FIRST_ID        6675    /* UniqueIDs: nobody can kill these objects. cathy44's six, then the start of cathy43 */
 #define OBJECTS         6
@@ -148,7 +151,7 @@ static int open_tower(Drm *d, Drm *beyond)
  * are black in the spectral realm. They get a little of its colour. 1, or 0. */
 static int fit_light(Drm *d, Drm *tower, Drm *forge)
 {
-    static const int least[3] = { 1, 4, 4 };
+    static const int least[3] = { 2, 8, 8 };
     long v;
     int light[6], k;
 
@@ -168,18 +171,22 @@ static int fit_light(Drm *d, Drm *tower, Drm *forge)
     return join_light(d, PASSAGE_DOORWAY, tower, TOWER_DOORWAY, JOINT_REACH) && join_light(d, FORGE_DOORWAY, forge, 80, JOINT_REACH);
 }
 
+#define FLOOR_HEIGHT    10960   /* cathy43's floor is just below this */
 #define TO_BARS         1200    /* all corners up to the bars are this near to the tower's doorway */
 
 /* When the camera is behind him on the ledge, it is in cathy40, and the game draws only the
  * tower from there. So the tower also has the passage up to its bars. These corners do not
  * move in the spectral realm, as the tower's do not move with them. Those at the forge's
- * doorway stay for the same reason. 1, or 0. */
+ * doorway stay for the same reason. The floor stays too: in April one of its corners goes
+ * up to his head. 1, or 0. */
 static int copy_stretch(Drm *tower, Drm *d)
 {
     static const short bars[3] = { -160, 16303, 10955 }, to_tower[3] = { 927, 374, 0 };
+    static const int floor_low[3] = { -0x8000, -0x8000, -0x8000 }, floor_high[3] = { 0x7FFF, 0x7FFF, FLOOR_HEIGHT };
 
     hold_rim(d, PASSAGE_DOORWAY, TO_BARS);
     hold_rim(d, FORGE_DOORWAY, JOINT_REACH);
+    hold_corners(d, floor_low, floor_high);
 
     return copy_part(tower, TOWER_DOORWAY, d, PASSAGE_DOORWAY, bars, to_tower);
 }
@@ -196,8 +203,60 @@ static int add_objects(Drm *d, Drm *february)
     }
 
     name_objects(d, names, COUNT(names));
+    p16(d, find_intro(d, "marker", 1) + 0x24, BELL_STEP);       /* the scene puts him there */
 
     return (g32(d, T(d) + 0x08) == OBJECTS) && renumber_intros(d, FIRST_ID);
+}
+
+/* --- the strike --- */
+
+#define SOUND_ID        6692    /* UniqueID of the sound marker */
+#define RING            -2      /* the new events. A script calls the first one */
+#define LATER_STRIKE    2
+#define LUNGE           60      /* the frames of the scene's own clip */
+#define HIT             24      /* frames from the start of the strike until the arm is in front */
+#define SEEN            5       /* of them, until the game tells that he uses msound */
+#define SCENE_TIME      330     /* the last wait of fit_forge_scene, for the voice */
+
+/* A stroke of the bell in cathy40 becomes an event of the forge. It has the shock of the pad
+ * and the bell's two sounds, which come from a marker at the new bell. 1, or 0. */
+static int add_ring(Drm *d, Drm *beside, const Bank *besideSounds, Bank *sounds)
+{
+    static const short place[3] = { BELL_X, BELL_Y, 11443 }, begin[] = { DO }, end[] = { DONE };
+    static const Part bell[] = { { EVENT_ID_INSTANCE, "bellsc", 1, 0 } };
+    static const Piece stroke[] = { { OWN(begin), 7, ATTR_PAD_SHOCK, 12, ATTR_SOUND }, { OWN(end) } };
+    long ring = add_event(d, RING);
+    const int index[] = { event_object(d, ring, EVENT_ID_INSTANCE, 0, g32(d, L_UNIT_ID), SOUND_ID) };
+    int n = 0, added;
+    short *w = disc_words(beside, 1, E_ACTIONS, 0, bell, COUNT(bell), index, &n);
+
+    added = (g32(beside, L_SOUNDS) == 1) && add_pieces(d, ring, w, n, stroke, COUNT(stroke), index) && bank_seed(sounds, besideSounds) &&
+        add_sounds(d, SOUND_ID, place, beside, g32(beside, ptr(beside, L_SOUNDS + 4) + 4), sounds, besideSounds);
+    free(w);
+
+    return added;
+}
+
+/* After the lunge he strikes the bell, with the clip of the forge's source of the element
+ * (msound), and it rings. It rings too when he strikes there later. 1, or 0. */
+static int add_strike(Drm *d)
+{
+    static const short wait[] = { TIMER(SCENE_TIME) };
+    static const short struck[] = { IF, OBJ(0), ATTR(ATTR_INTERACTED), NUM(1), AND, ENDIF }, answer[] = { DO, TIMER(HIT - SEEN), CALL(1), DONE };
+    const long unit = g32(d, L_UNIT_ID), msound = find_intro(d, "msound", 0), source = g32(d, msound + 0x14), scene = find_event(d, -1), later = add_event(d, LATER_STRIKE);
+    const short host = (short)event_object(d, scene, EVENT_ID_INSTANCE, 0, unit, source), ring = (short)event_object(d, scene, EVENT_ID_EVENT, RING, unit, 0);
+    const int index[] = { event_object(d, later, EVENT_ID_INSTANCE, 0, unit, source), event_object(d, later, EVENT_ID_EVENT, RING, unit, 0) };
+    const short strike[] =
+    {
+        TIMER(LUNGE), PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_HOSTINSTANCE), OBJ(host), SET, PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_ANIMATION), NUM(0), SET,
+        PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_INTERPFRAMES), NUM(5), SET, PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_FRAME), NUM(0), SET,
+        PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_START), END, TIMER(HIT), CALL(ring), TIMER(SCENE_TIME - LUNGE - HIT)
+    };
+    const Edit edit = { wait, COUNT(wait), NULL, 0, strike, COUNT(strike) };
+
+    add_action(d, later, struck, COUNT(struck), answer, COUNT(answer), index);
+
+    return (msound != 0) && edit_script(d, scene, E_ACTIONS, 0, &edit, 1);
 }
 
 /* --- textures --- */
@@ -206,9 +265,14 @@ static int add_objects(Drm *d, Drm *february)
 #define C43             (1 << CATHY43)
 #define C44             (1 << CATHY44)
 
-/* cathy42's block has all pictures of cathy43 but the bars */
+/* The bell's pictures come first (BELL_*). cathy42's block has all pictures of cathy43 but the bars. */
 static const ImageMove moves[] =
 {
+    { 320, 0, 64, 64, 0, 384, 241, 112, 63, 240, 255, C43 | C44, C44, 63 },
+    { 240, 192, 64, 64, 0, 384, 202, 176, 127, 240, 253, C43 | C44, C44, 63 },
+    { 256, 0, 64, 64, 0, 384, 191, 112, 0, 176, 255, C43 | C44, C44, 63 },
+    { 0, 0, 64, 64, 0, 0, 194, 336, 0, 144, 252, C43 | C44, 1 << BELL },
+    { 0, 64, 64, 64, 0, 0, 193, 352, 0, 160, 252, C43 | C44, 1 << BELL },
     { 32, 0, 64, 64, 0, 384, 180, 192, 64, 80, 228, 0, C43 },
     { 48, 0, 64, 64, 0, 384, 174, 272, 0, 416, 211, 0, C43 },
     { 64, 0, 64, 64, 0, 384, 194, 256, 64, 80, 208, 0, C43 },
@@ -244,8 +308,6 @@ static const ImageMove moves[] =
     { 0, 0, 64, 64, 0, 384, 199, 32, 0, 112, 255, C43 | C44, C44, 63 },
     { 16, 0, 64, 64, 0, 384, 232, 48, 0, 144, 255, C43 | C44, C44, 63 },
     { 208, 0, 64, 64, 0, 384, 204, 80, 0, 160, 255, C43 | C44, C44, 63 },
-    { 256, 0, 64, 64, 0, 384, 191, 112, 0, 176, 255, C43 | C44, C44, 63 },
-    { 320, 0, 64, 64, 0, 384, 241, 112, 63, 240, 255, C43 | C44, C44, 63 },
     { 384, 0, 64, 64, 0, 384, 205, 112, 126, 304, 255, C43 | C44, C44, 63 },
     { 416, 0, 64, 64, 0, 384, 228, 128, 0, 368, 255, C43 | C44, C44, 63 },
     { 256, 64, 64, 64, 0, 384, 184, 128, 63, 80, 254, C43 | C44, C44, 63 },
@@ -259,7 +321,6 @@ static const ImageMove moves[] =
     { 496, 128, 64, 64, 0, 384, 230, 160, 126, 144, 253, C43 | C44, C44, 63 },
     { 0, 192, 64, 64, 0, 384, 200, 160, 189, 160, 253, C43 | C44, C44, 63 },
     { 224, 192, 64, 64, 0, 384, 203, 176, 64, 176, 253, C43 | C44, C44, 63 },
-    { 240, 192, 64, 64, 0, 384, 202, 176, 127, 240, 253, C43 | C44, C44, 63 },
     { 256, 192, 64, 64, 0, 384, 189, 176, 190, 304, 253, C43 | C44, C44, 63 },
     { 416, 192, 64, 64, 0, 384, 249, 240, 128, 368, 253, C43 | C44, C44, 63 },
     { 496, 192, 64, 64, 0, 384, 229, 304, 0, 80, 252, C43 | C44, C44, 63 }
@@ -267,12 +328,12 @@ static const ImageMove moves[] =
 
 /* --- all of it --- */
 
+#define SLIT            30      /* the two rims of the arch over the hall's end are this far apart */
+
 /* NULL, or what is not as expected */
 static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
 {
     Drm *passage_room = &level[CATHY43], *forge = &level[CATHY44];
-
-    (void)sounds;
 
     room[CATHY43].base = room[CATHY42].image;
     room[CATHY44].base = room[CATHY42].image;
@@ -298,13 +359,29 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
     }
 
     take_fog(passage_room, &level[CATHY42]);
-    take_fog(forge, &level[CATHY42]);
+    take_sky(forge, &level[CATHY42]);      /* not the fog: the tower's would hide the end of the hall */
     name_objects(passage_room, NULL, 0);
+
+    if (close_slit(forge, SLIT) == 0)
+    {
+        return "the arch of cathy44 is not as expected";
+    }
+
+    if (!sound_bell(forge, &level[FEBRUARY_CATHY44], moves))
+    {
+        return "the bell of cathy44 is not as expected";
+    }
+
     p32(forge, L_UNIT_FLAGS, g32(forge, L_UNIT_FLAGS) | FLAG_FORGE);
 
-    if (!add_objects(forge, &level[FEBRUARY_CATHY44]) || !renumber_intros(passage_room, FIRST_ID + OBJECTS) || !fit_forge_scene(forge, ABILITY))
+    if (!add_objects(forge, &level[FEBRUARY_CATHY44]) || !renumber_intros(passage_room, FIRST_ID + OBJECTS) || !fit_forge_scene(forge, ABILITY) || !add_strike(forge))
     {
         return "the contents of cathy44 are not as expected";
+    }
+
+    if (!add_ring(forge, &level[CATHY40], &sounds[CATHY40], &sounds[CATHY44]))
+    {
+        return "the bell of cathy40 is not as expected";
     }
 
     return NULL;
@@ -315,10 +392,11 @@ const Route sound_forge_route =
     {
         { "cathy42", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
         { "cathy43", NULL, APRIL, NEW_LEVEL | NEW_BLOCK, "wc" },
-        { "cathy44", NULL, APRIL, NEW_LEVEL | NEW_BLOCK, "al" },
-        { "cathy40", NULL, NULL, NEW_BLOCK },
+        { "cathy44", NULL, APRIL, NEW_LEVEL | NEW_BLOCK | NEW_SOUNDS, "al" },
+        { "cathy40", NULL, NULL, READ_LEVEL | READ_SOUNDS | NEW_BLOCK },
         { "cathy45", NULL, NULL, NEW_BLOCK },
-        { "cathy44", NULL, FEBRUARY_16, READ_LEVEL }
+        { "cathy44", NULL, FEBRUARY_16, READ_LEVEL },
+        { "bellsc", "bellsc", NULL, READ_LEVEL | READ_BLOCK }       /* the Cathedral's bells */
     },
     FILES, change_rooms
 };

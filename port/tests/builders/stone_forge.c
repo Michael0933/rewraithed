@@ -356,6 +356,13 @@ static void test_shape(void)
         CHECK((faces_at(&hall_piece[i], &push, &light) == 2) && (push == 0));
     }
 
+    scenario = "the light is no ray that gives the element Sunlight (uncut_imbue.c)";
+
+    for (i = 0; i < g32(&hall, T(&hall) + T_NUMTREES); i++)
+    {
+        CHECK((g16(&hall, ptr(&hall, T(&hall) + T_TREES) + i * TREE_SIZE + 0x12) & 0x40) == 0);
+    }
+
     scenario = "the floor ends at the step, and looks as before outside it";
 
     for (i = 0; i < 40 * 20; i++)

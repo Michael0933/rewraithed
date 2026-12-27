@@ -1311,45 +1311,46 @@ static void test_load(void)
     }
 }
 
-/* a February block has fewer columns */
+/* a February block has fewer columns, and an object's has fewer lines too */
 static void test_block(void)
 {
     enum { COLUMNS = 480 };
+    static const struct { const char *name; int lines, missing, ok; } row[] =
+    {
+        { "a narrow block becomes a whole one", BLOCK_H, 0, 1 }, { "an object's block becomes a whole one", 195, 0, 1 },
+        { "a block that ends too soon", BLOCK_H, 2, 0 }, { "a block with too many lines", BLOCK_H + 1, 0, 0 }, { "a block with no lines", 0, 0, 0 }
+    };
     File block;
     int i, x;
 
-    scenario = "a narrow block becomes a whole one";
-
-    for (i = 0; i < 2; i++)
+    for (i = 0; i < COUNT(row); i++)
     {
-        block.size = CRM_HEADER + COLUMNS * BLOCK_H * 2 - i * 2;
+        scenario = row[i].name;
+        block.size = CRM_HEADER + COLUMNS * row[i].lines * 2 - row[i].missing;
         block.data = (unsigned char *)calloc(1, block.size + 2);
         block.data[28] = COLUMNS & 255;
         block.data[29] = COLUMNS >> 8;
-        block.data[33] = BLOCK_H >> 8;
+        block.data[32] = row[i].lines & 255;
+        block.data[33] = row[i].lines >> 8;
 
-        for (x = 0; x < COLUMNS * BLOCK_H; x++)
+        for (x = 0; x < COLUMNS * row[i].lines; x++)
         {
             block.data[CRM_HEADER + x * 2] = 1 + x % COLUMNS % 100;
-            block.data[CRM_HEADER + x * 2 + 1 - ((i == 1) && (x == COLUMNS * BLOCK_H - 1))] = 1 + x / COLUMNS % 100;
+            block.data[CRM_HEADER + x * 2 + 1] = 1 + x / COLUMNS % 100;
         }
 
-        CHECK(widen_block(&block) == (i == 0));     /* the second one is cut */
-        free((i == 1) ? block.data : NULL);
+        CHECK(widen_block(&block) == row[i].ok);
 
-        for (x = 0; (i == 0) && (x < BLOCK_W * BLOCK_H); x++)
+        for (x = 0; row[i].ok && (x < BLOCK_W * BLOCK_H); x++)
         {
-            int column = x % BLOCK_W, line = x / BLOCK_W;
+            int column = x % BLOCK_W, line = x / BLOCK_W, in = (column < COLUMNS) && (line < row[i].lines);
 
-            CHECK(block.data[CRM_HEADER + x * 2] == ((column < COLUMNS) ? 1 + column % 100 : 0));
-            CHECK(block.data[CRM_HEADER + x * 2 + 1] == ((column < COLUMNS) ? 1 + line % 100 : 0));
+            CHECK(block.data[CRM_HEADER + x * 2] == (in ? 1 + column % 100 : 0));
+            CHECK(block.data[CRM_HEADER + x * 2 + 1] == (in ? 1 + line % 100 : 0));
         }
 
-        if (i == 0)
-        {
-            CHECK((block.size == CRM_SIZE) && (header_word(&block, 28) == BLOCK_W));
-            free(block.data);
-        }
+        CHECK(!row[i].ok || ((block.size == CRM_SIZE) && (header_word(&block, 28) == BLOCK_W) && (header_word(&block, 32) == BLOCK_H)));
+        free(block.data);
     }
 }
 
