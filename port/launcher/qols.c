@@ -1,6 +1,7 @@
 /*
  * QoLs window: Yes/No options that change the game's own behaviour for
- * convenience. Each one is read by the game (port/src/qol.c).
+ * convenience. Each one is read by the game (port/src/qol.c,
+ * and port/src/music_change.c for the music).
  */
 #include <string.h>
 
@@ -13,10 +14,10 @@
 #define QOLS_SHOW_ABBEY 0
 
 /* the dialog's rows of options, and the height of each */
-#define QOLS_ROWS       (3 + QOLS_SHOW_ABBEY)
+#define QOLS_ROWS       (4 + QOLS_SHOW_ABBEY)
 #define QOLS_ROW_HEIGHT 32
 
-enum { ID_CHARGERS_YES = 500, ID_CHARGERS_NO, ID_NOREGEN_YES, ID_NOREGEN_NO, ID_ABBEY_YES, ID_ABBEY_NO, ID_FIRELIGHT_YES, ID_FIRELIGHT_NO, ID_OK = 560, ID_CANCEL };
+enum { ID_CHARGERS_YES = 500, ID_CHARGERS_NO, ID_NOREGEN_YES, ID_NOREGEN_NO, ID_ABBEY_YES, ID_ABBEY_NO, ID_FIRELIGHT_YES, ID_FIRELIGHT_NO, ID_MUSIC_YES, ID_MUSIC_NO, ID_OK = 560, ID_CANCEL };
 
 typedef struct
 {
@@ -29,6 +30,8 @@ typedef struct
     HWND noRegenNo;
     HWND fireLightYes;
     HWND fireLightNo;
+    HWND musicYes;
+    HWND musicNo;
     int done;               /* 1 OK, -1 cancel */
 } QolsState;
 
@@ -45,6 +48,8 @@ static void show_all(void)
     }
     SendMessageW(qs->fireLightYes, BM_SETCHECK, qs->work.fireReaverLight ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(qs->fireLightNo, BM_SETCHECK, qs->work.fireReaverLight ? BST_UNCHECKED : BST_CHECKED, 0);
+    SendMessageW(qs->musicYes, BM_SETCHECK, qs->work.quickMusic ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(qs->musicNo, BM_SETCHECK, qs->work.quickMusic ? BST_UNCHECKED : BST_CHECKED, 0);
     SendMessageW(qs->noRegenYes, BM_SETCHECK, qs->work.noPuzzleRespawn ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(qs->noRegenNo, BM_SETCHECK, qs->work.noPuzzleRespawn ? BST_UNCHECKED : BST_CHECKED, 0);
 }
@@ -75,6 +80,11 @@ static LRESULT CALLBACK qols_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         else if ((id == ID_FIRELIGHT_YES) || (id == ID_FIRELIGHT_NO))
         {
             qs->work.fireReaverLight = (id == ID_FIRELIGHT_YES);
+            show_all();
+        }
+        else if ((id == ID_MUSIC_YES) || (id == ID_MUSIC_NO))
+        {
+            qs->work.quickMusic = (id == ID_MUSIC_YES);
             show_all();
         }
         else if (id == ID_OK)
@@ -174,6 +184,9 @@ int qols_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
               L"The Zephonim of the block puzzle rooms stay dead once killed.", ID_NOREGEN_YES },
             { L"Enable Reaver dynamic lighting",
               L"The Reaver, its projectiles and their impacts light up the surroundings in the Reaver's colour.", ID_FIRELIGHT_YES },
+            { L"Faster music change between areas",
+              L"The new area's music starts after about 4 to 9 seconds, not 14 to 19. The old music ends at its "
+              L"next bar, and the transition piece is shorter. The areas' own music stays the same.", ID_MUSIC_YES },
         };
         int row;
 
@@ -215,6 +228,11 @@ int qols_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
             {
                 state.fireLightYes = targets[1];
                 state.fireLightNo = targets[2];
+            }
+            else if (rows[row].yesId == ID_MUSIC_YES)
+            {
+                state.musicYes = targets[1];
+                state.musicNo = targets[2];
             }
             else
             {
@@ -268,6 +286,7 @@ int qols_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     if (state.done == 1)
     {
         s->fireReaverLight = state.work.fireReaverLight;
+        s->quickMusic = state.work.quickMusic;
         s->noPuzzleRespawn = state.work.noPuzzleRespawn;
         s->underChargers = state.work.underChargers;
         s->abbeyJumps = state.work.abbeyJumps;

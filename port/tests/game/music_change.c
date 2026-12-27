@@ -1,0 +1,1044 @@
+/*
+ * The music when Raziel changes area, solves a glyph, meets a boss or loads a game
+ * (music_change.c). The game's own music code and sequencer run in virtual time, with
+ * banks that this test makes. As on the disc, a bank has a control track: it reads the
+ * music's variables and starts one of the bank's themes.
+ */
+#include "common.h"
+#include "Game/LOAD3D.h"
+#include "Game/MEMPACK.h"
+#include "Game/SOUND.h"
+#include "Game/STREAM.h"
+#include "Game/STRMLOAD.h"
+#include "Game/PSX/AADLIB.h"
+#include "Game/PSX/AADVOICE.h"
+#include "Game/RAZIEL/RAZIEL.h"
+#include "settings.h"
+#include "../common/check.h"
+
+#include <signal.h>
+#include <string.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+GameTracker gameTrackerX;
+PortSettings port_settings;
+extern MusicLoadInfo musicInfo;
+
+void RAZIEL_StartNewGame();
+void ProcessInteractiveMusic(Instance *instance);
+
+/* the music's variables */
+enum { MOOD = 0, PLAY_ON = 3, BEATS = 8, FADE = 11, SKINNER_COUNT = 105, GLYPH_DONE = 114, SOLVED = 120, GLYPH_SEEN = 122, IN_BATTLE = 124, IN_GLYPH, IN_FORGE, END_NOW };
+
+enum { COMBAT = 0x10, FORGE_ROOM = 0x100, GLYPH_ROOM = 0x200, BATTLE_ROOM = 0x400, SHAFT = 0x4000 };
+
+#define UPDATES     4       /* of the sequencer in a frame, at 30 frames a second */
+#define BEAT        12      /* updates. 48 ticks, 0.1 s */
+#define BAR         (4 * BEAT)
+#define LOAD_FRAMES 3       /* for each of a bank's two files */
+
+static int now;     /* updates of the sequencer */
+
+/* --- the banks --- */
+
+enum { CONTROL, ROOM, GLYPH, GLYPH_SOLVED, BATTLE, ENEMIES, SEQUENCES };
+
+static const char *const theme_names[] = { "", " room", " glyph", " solved", " battle", " combat" };
+
+static unsigned char bank[2048], *track, *track_start;
+static unsigned long labels[16];
+static int next_time;       /* ticks before the next command */
+
+static void put(int count, const unsigned char *bytes)
+{
+    *track++ = 0x80 | (next_time >> 7);
+    *track++ = next_time & 0x7F;
+    memcpy(track, bytes, count);
+    track += count;
+    next_time = 0;
+}
+
+static void command(int number, int count, int a, int b, int c)
+{
+    put(3 + count, (const unsigned char[]){ 0xFF, number, count, a, b, c });
+}
+
+/* the sequencer's commands, by their place in midiMetaEventFunction */
+static void stop(void) { command(9, 0, 0, 0, 0); }
+static void theme(int number) { command(1, 1, 1, 0, 0); stop(); command(2, 1, number, 0, 0); command(8, 0, 0, 0, 0); }
+static void loop(int turns) { command(46, 1, turns, 0, 0); }
+static void loop_end(void) { command(47, 0, 0, 0, 0); }
+static void go(int label) { command(50, 1, label, 0, 0); }
+static void set(int variable, int value) { command(51, 2, value, variable, 0); }
+static void add_one(int variable) { command(53, 2, 1, variable, 0); }
+static void subtract(int variable, int value) { command(54, 2, value, variable, 0); }
+static void if_equal(int variable, int value, int label) { command(57, 3, variable, value, label); }
+static void if_differ(int variable, int other, int label) { command(66, 0, 0, 0, 0); command(58, 3, variable, other, label); }
+static void if_less(int variable, int value, int label) { command(59, 3, variable, value, label); }
+static void if_more(int variable, int value, int label) { command(60, 3, variable, value, label); }
+static void if_bits(int variable, int bits, int label) { command(63, 3, variable, bits, label); }
+static void end(void) { stop(); set(END_NOW, 0); command(68, 0, 0, 0, 0); }
+static void here(int label) { labels[label] = track - track_start; }
+
+/* The bank ends at a bar, after 32 beats or more of its room's theme. Its themes of glyphs,
+ * battles and combat do not end for another area. After combat, that theme fades for 16 beats.
+ * A glyph room that is solved goes from CHECK to CHANGE and back, and no time passes. So
+ * the bank goes round without an end while 125 and its copy in 122 are different.
+ * In the shaft next to the glyph room its theme plays on: the bank sets 125 again. */
+static void area_control(void)
+{
+    enum { START, AGAIN, CHECK, IN_COMBAT, CALM, CHANGE, WAIT_GLYPH, OUT_OF_GLYPH, TAKE_GLYPH, FIGHT, WAIT_FIGHT, TAKE_FIGHT, LEAVE };
+
+    here(START);
+    set(GLYPH_SEEN, 0);
+    set(BEATS, 0);
+    here(AGAIN);
+    set(FADE, 120);
+    theme(ROOM);
+    here(CHECK);
+    if_differ(IN_GLYPH, GLYPH_SEEN, CHANGE);
+    if_equal(IN_BATTLE, 1, FIGHT);
+    if_equal(MOOD, 4, IN_COMBAT);
+    next_time = 48;
+    add_one(BEATS);
+    if_bits(BEATS, 3, CHECK);
+    if_less(BEATS, 32, CHECK);
+    if_equal(END_NOW, 1, LEAVE);
+    go(CHECK);
+
+    here(IN_COMBAT);
+    theme(ENEMIES);
+    here(CALM);
+    next_time = 48;
+    add_one(BEATS);
+    if_equal(MOOD, 4, CALM);
+    subtract(FADE, 5);
+    if_more(FADE, 40, CALM);
+    go(AGAIN);
+
+    here(CHANGE);
+    set(GLYPH_SEEN, 1);
+    if_equal(GLYPH_DONE, 1, CHECK);
+    theme(GLYPH);
+    here(WAIT_GLYPH);
+    next_time = 48;
+    if_equal(SOLVED, 1, TAKE_GLYPH);
+    if_equal(IN_GLYPH, 0, OUT_OF_GLYPH);
+    go(WAIT_GLYPH);
+    here(OUT_OF_GLYPH);
+    if_equal(PLAY_ON, 0, START);
+    set(IN_GLYPH, 1);
+    go(WAIT_GLYPH);
+    here(TAKE_GLYPH);
+    theme(GLYPH_SOLVED);
+    set(SOLVED, 0);
+    set(GLYPH_DONE, 1);
+    go(WAIT_GLYPH);
+
+    here(FIGHT);
+    theme(BATTLE);
+    here(WAIT_FIGHT);
+    next_time = 48;
+    if_equal(SOLVED, 1, TAKE_FIGHT);
+    if_equal(IN_BATTLE, 0, START);
+    go(WAIT_FIGHT);
+    here(TAKE_FIGHT);
+    add_one(SKINNER_COUNT);
+    set(SOLVED, 0);
+    go(WAIT_FIGHT);
+
+    here(LEAVE);
+    end();
+}
+
+/* the piece between two areas: 32 beats, then it waits for the end of a bar */
+static void transition_control(void)
+{
+    enum { WAIT, LEAVE };
+
+    set(BEATS, 0);
+    theme(ROOM);
+    here(WAIT);
+    next_time = 48;
+    add_one(BEATS);
+    if_bits(BEATS, 3, WAIT);
+    if_less(BEATS, 32, WAIT);
+    if_equal(END_NOW, 1, LEAVE);
+    go(WAIT);
+    here(LEAVE);
+    end();
+}
+
+/* The transition's notes, in phrases of 16 beats, without an end: a long note, or a pulse
+ * that goes round 8 times. */
+enum { PULSE = 1, LONG_NOTES, TRACKS, PHRASES = 3, PULSE_KEY = 60, LONG_KEY = 40 };
+
+static void transition_notes(int kind)
+{
+    int i;
+
+    put(2, (const unsigned char[]){ 0xC0 | kind, 0 });
+    loop(0);
+
+    for (i = 0; i < PHRASES; i++)
+    {
+        int key = ((kind == PULSE) ? PULSE_KEY : LONG_KEY) + i;
+
+        if (kind == PULSE)
+        {
+            loop(8);
+        }
+
+        put(3, (const unsigned char[]){ 0x90 | kind, key, 100 });
+        next_time = (kind == PULSE) ? 48 : 16 * 48;
+        put(2, (const unsigned char[]){ key, 0 });      /* the same status byte: the note's end */
+
+        if (kind == PULSE)
+        {
+            next_time = 48;
+            loop_end();
+        }
+    }
+
+    loop_end();
+    command(68, 0, 0, 0, 0);
+}
+
+static unsigned char *make_bank(int transition, int damaged)
+{
+    AadSoundBankHdr *header = (AadSoundBankHdr *)bank;
+    unsigned long *offsets, *label_offsets;
+    AadProgramAtr *program = (AadProgramAtr *)&header[1];
+    AadToneAtr *tone = (AadToneAtr *)&program[1];
+    unsigned char *first;
+    int i, k;
+
+    memset(bank, 0, sizeof(bank));
+    *header = (AadSoundBankHdr){ .bankID = damaged ? 0 : 0x61534E44 /* aSND */, .headerSize = sizeof(*header), .bankVersion = 262,
+        .numPrograms = 1, .numTones = 1, .numSequences = SEQUENCES, .numLabels = COUNT(labels) };
+    program->numTones = 1;
+    tone->maxNote = 127;
+    offsets = (unsigned long *)&tone[1];
+    label_offsets = &offsets[SEQUENCES];
+    track = first = (unsigned char *)&label_offsets[COUNT(labels)];
+
+    for (i = 0; i < SEQUENCES; i++)
+    {
+        AadSequenceHdr *sequence = (AadSequenceHdr *)(((uintptr_t)track + 3) & ~3);
+
+        unsigned long *tracks = (unsigned long *)&sequence[1];
+
+        offsets[i] = (unsigned char *)sequence - first;
+        *sequence = (AadSequenceHdr){ .quarterNoteTime = 100000, .ppqn = 48, .numTracks = (transition && (i == ROOM)) ? TRACKS : 1 };
+        track = track_start = (unsigned char *)&tracks[sequence->numTracks];
+        tracks[0] = track - (unsigned char *)sequence;
+
+        if (i != CONTROL)
+        {
+            static const unsigned char never[] = { 0xFF, 0xFF, 0x7F, 0xFF, 49, 0 };     /* a label after 2 million ticks */
+
+            memcpy(track, never, sizeof(never));
+            track += sizeof(never);
+
+            for (k = PULSE; k < sequence->numTracks; k++)
+            {
+                tracks[k] = track - (unsigned char *)sequence;
+                transition_notes(k);
+            }
+        }
+        else if (transition)
+        {
+            transition_control();
+        }
+        else
+        {
+            area_control();
+        }
+    }
+
+    CHECK(track <= bank + sizeof(bank));
+    memcpy(label_offsets, labels, sizeof(labels));
+
+    return memcpy(malloc(sizeof(bank)), bank, sizeof(bank));
+}
+
+/* --- the disc: area "zz" has no file, and the one of "dd" is damaged --- */
+
+static struct { char name[32]; void (*done)(); void *data, **place; int frames; } file;
+static char bank_name[2][3];
+static int realm;           /* 0 material, 1 spectral: the banks that must come */
+static int load_frames, bank_loaded;    /* and when the last bank was there, in updates */
+static int transition_damaged;
+
+static void load(const char *name, void *done, void *data, void **place)
+{
+    CHECK(file.frames == 0);
+    snprintf(file.name, sizeof(file.name), "%s", strrchr(name, '\\') + 1);
+    file.done = done;
+    file.data = data;
+    file.place = place;
+    file.frames = load_frames;
+}
+
+void LOAD_NonBlockingFileLoad(char *fileName, void *retFunc, void *retData, void *retData2, void **retPointer, int memType)
+{
+    (void)retData2, (void)memType;
+    load(fileName, retFunc, retData, retPointer);
+}
+
+void LOAD_NonBlockingBufferedLoad(char *fileName, void *retFunc, void *retData, void *retData2)
+{
+    (void)retData2;
+    load(fileName, retFunc, retData, NULL);
+}
+
+static void disc(void)
+{
+    int transition = strncmp(file.name, "uwtr", 4) == 0;
+
+    if ((file.frames == 0) || (--file.frames != 0))
+    {
+        return;
+    }
+
+    bank_loaded = now;
+
+    if (file.place == NULL)
+    {
+        file.done(bank, 16, 1, file.data, NULL);
+        return;
+    }
+
+    CHECK(transition || (strncmp(&file.name[2], realm ? "sp." : "ma.", 3) == 0));
+    memcpy(bank_name[transition], file.name, 2);
+    *file.place = make_bank(transition, transition ? transition_damaged : (strncmp(file.name, "dd", 2) == 0));
+    file.done(*file.place, file.data, NULL);
+}
+
+int STREAM_PollLoadQueue(void)
+{
+    disc();
+
+    return file.frames;
+}
+
+long LOAD_DoesFileExist(char *fileName) { return strstr(fileName, "\\zz") == NULL; }
+void MEMPACK_Free(char *address) { free(address); }
+char *MEMPACK_Malloc(unsigned long size, unsigned char type) { (void)size, (void)type; CHECK(!"called"); return NULL; }
+
+/* --- the chip and the interrupt --- */
+
+static unsigned char locked[128], unlocked[128];        /* the variables at the start and at the end of the last critical section */
+static int held;
+
+int EnterCriticalSection(void)
+{
+    if (aadMem != NULL)
+    {
+        memcpy(locked, aadMem->userVariables, sizeof(locked));
+        held = 1;
+    }
+
+    return 1;
+}
+
+void ExitCriticalSection(void)
+{
+    if (held)
+    {
+        memcpy(unlocked, aadMem->userVariables, sizeof(unlocked));
+        held = 0;
+    }
+}
+
+void SpuGetAllKeysStatus(char *status) { memset(status, 0, 24); }
+int SpuIsTransferCompleted(int flag) { (void)flag; return 1; }
+
+static struct { int key, time; } notes[256];
+static int noteCount;
+
+AadSynthVoice *aadAllocateVoice(int priority) { (void)priority; return &aadMem->synthVoice[0]; }
+
+void aadPlayTone(AadToneAtr *toneAtr, unsigned long waveStartAddr, AadProgramAtr *progAtr, int midiNote, int volume, int masterVolume, int masterPan, int slotVolume, int masterMasterVol, AadSynthVoice *voice, int pitchOffset)
+{
+    CHECK(noteCount < COUNT(notes));
+    notes[noteCount].key = midiNote;
+    notes[noteCount++].time = now + 1;
+}
+
+#define UNUSED(function) function { return 0; }
+
+UNUSED(int SpuSetReverb(int on))
+UNUSED(int SpuSetReverbModeType(int mode))
+UNUSED(int SpuClearReverbWorkArea(int mode))
+UNUSED(unsigned int SpuSetReverbVoice(int on, unsigned int voices))
+UNUSED(unsigned int SpuSetTransferStartAddr(unsigned int address))
+UNUSED(unsigned int SpuWrite(unsigned char *address, unsigned int size))
+UNUSED(int OpenEvent(unsigned int counter, int spec, int mode, long (*function)()))
+UNUSED(int EnableEvent(unsigned int event))
+UNUSED(int SetRCnt(int counter, unsigned short target, int mode))
+UNUSED(int StartRCnt(int counter))
+UNUSED(unsigned long GetGp(void))
+
+void SpuInit(void) { }
+void SpuSetReverbModeDepth(short left, short right) { }
+void SpuSetKey(int on, unsigned int voices) { }
+void SpuSetVoiceVolume(int voice, short left, short right) { }
+void SpuSetCommonMasterVolume(short left, short right) { }
+void SpuSetCommonAttr(SpuCommonAttr *attributes) { }
+void port_uncut_music_wait(int state) { }
+long port_daylight_music(Level *room) { return room->unitFlags & SHAFT; }
+int port_uncut_music_change(const char *from, const char *to) { (void)from, (void)to; return 0; }
+
+/* --- the game --- */
+
+static Level level;
+static Instance raziel;
+static char heard[256], playing[16];    /* the themes so far, and the one that plays now */
+static int started[16], themes;         /* when each began, in updates */
+
+Level *STREAM_GetLevelWithID(long id)
+{
+    CHECK(id == level.streamUnitID);
+
+    return &level;
+}
+
+static void listen(void)
+{
+    AadSequenceSlot *slot = aadMem->sequenceSlots[1];
+    char name[16] = "";
+
+    if ((slot->status & 0x1))
+    {
+        snprintf(name, sizeof(name), "%s%s", bank_name[slot->sequenceAssignedDynamicBank],
+            (slot->sequenceAssignedDynamicBank == 1) ? "" : theme_names[slot->sequenceNumberAssigned]);
+    }
+
+    if (strcmp(name, playing) != 0)
+    {
+        strcpy(playing, name);
+
+        if (name[0] != 0)
+        {
+            CHECK((themes < COUNT(started)) && (strlen(heard) + strlen(name) + 3 < sizeof(heard)));
+            strcat(strcat(heard, (heard[0] != 0) ? ", " : ""), name);
+            started[themes++] = now;
+        }
+    }
+}
+
+static void frames(int count)
+{
+    int i;
+
+    while (count-- > 0)
+    {
+        for (i = 0; i < UPDATES; i++)
+        {
+            aadSlotUpdate();
+            now++;
+            listen();
+        }
+
+        disc();
+        ProcessInteractiveMusic(&raziel);
+        SOUND_UpdateSound();
+    }
+}
+
+static void beats(int count) { frames(count * BEAT / UPDATES); }
+
+static void enter(const char *music, long flags)
+{
+    level.dynamicMusicName = (char *)music;
+    level.unitFlags = flags;
+}
+
+static void forget_heard(void)
+{
+    heard[0] = 0;
+    playing[0] = 0;
+    themes = 0;
+    noteCount = 0;
+}
+
+static void until_the_transition(void)
+{
+    while (strcmp(playing, "uw") != 0)
+    {
+        frames(1);
+    }
+}
+
+/* a theme's length in beats. The next one can start one frame late */
+static int length(int theme)
+{
+    int updates = started[theme + 1] - started[theme];
+
+    CHECK(updates % BEAT <= UPDATES);
+
+    return updates / BEAT;
+}
+
+/* a start of the program, and Raziel in an area with its theme */
+static void start(void)
+{
+    int i;
+
+    for (i = 0; (aadMem != NULL) && (i < 2); i++)
+    {
+        free(aadMem->dynamicSoundBankData[i]);
+    }
+
+    aadMem = NULL;
+    file.frames = 0;
+    load_frames = LOAD_FRAMES;
+    transition_damaged = 0;
+    realm = gameTrackerX.gameData.asmData.MorphType = 0;
+    port_settings.quickMusic = 0;
+    level.PuzzleInstances = NULL;
+    level.streamUnitID = raziel.currentStreamUnitID = 1;
+    gameTrackerX.playerInstance = &raziel;
+    RAZIEL_StartNewGame();
+    SOUND_Init();
+    forget_heard();
+    enter("aa", 0);
+    beats(8);
+    CHECK(strcmp(heard, "aa room") == 0);
+}
+
+static void solve(void) { SOUND_SetMusicModifier(SOUND_MODIFIER_PROBLEM_SOLVED); }
+
+static int is_heard(const char *expected)
+{
+    if (strcmp(heard, expected) != 0)
+    {
+        fprintf(stderr, "heard: %s\n", heard);
+    }
+
+    return strcmp(heard, expected) == 0;
+}
+
+static void never_ends(int signal)
+{
+    (void)signal;
+    fprintf(stderr, "%s %s: the music goes round without an end\n", VARIANT, scenario);
+    _exit(1);
+}
+
+/* --- the scenarios --- */
+
+static void test_glyph_room(void)
+{
+    int i;
+
+    scenario = "out of a glyph room";
+    start();
+    enter("aa", GLYPH_ROOM);
+    beats(4);
+    enter("aa", 0);
+    beats(4);
+    CHECK(is_heard("aa room, aa glyph, aa room"));
+
+    scenario = "out of a solved glyph room, two times";
+    enter("aa", GLYPH_ROOM);
+    beats(4);
+    solve();
+    beats(4);
+
+    for (i = 0; i < 2; i++)
+    {
+        enter("aa", 0);
+        beats(4);
+        CHECK(strcmp(playing, "aa room") == 0);
+        enter("aa", GLYPH_ROOM);
+        beats(4);
+    }
+
+    CHECK(is_heard("aa room, aa glyph, aa room, aa glyph, aa solved, aa room"));
+
+    scenario = "the sequencer's interrupt in the doorway of a solved glyph room";
+    CHECK((aadMem->userVariables[IN_GLYPH] == 1) && (aadMem->userVariables[GLYPH_SEEN] == 1));
+    SOUND_ResetMusicModifier(SOUND_MODIFIER_GLYPH_ROOM);
+    CHECK((locked[IN_GLYPH] == 1) && (locked[GLYPH_SEEN] == 1));
+    CHECK((unlocked[IN_GLYPH] == 0) && (unlocked[GLYPH_SEEN] == 0));
+}
+
+static void into_the_shaft(int solved)
+{
+    start();
+    enter("aa", GLYPH_ROOM);
+    beats(4);
+
+    if (solved)
+    {
+        solve();
+        beats(4);
+    }
+
+    enter("aa", SHAFT);
+    beats(8);
+    CHECK(is_heard(solved ? "aa room, aa glyph, aa solved" : "aa room, aa glyph"));
+}
+
+static void test_shaft(void)
+{
+    scenario = "out of the glyph room by its shaft";
+    into_the_shaft(0);
+    enter("aa", 0);
+    beats(4);
+    CHECK(is_heard("aa room, aa glyph, aa room"));
+
+    scenario = "by the shaft to another area";
+    into_the_shaft(0);
+    enter("bb", 0);
+    beats(80);
+    CHECK(is_heard("aa room, aa glyph, aa room, uw, bb room"));
+
+    scenario = "into the shaft and back";
+    into_the_shaft(0);
+    enter("aa", GLYPH_ROOM);
+    beats(8);
+    solve();
+    beats(4);
+    CHECK(is_heard("aa room, aa glyph, aa solved"));
+
+    scenario = "the glyph is solved, and the realm changes in the shaft";
+    into_the_shaft(1);
+    realm = gameTrackerX.gameData.asmData.MorphType = 1;
+    SOUND_PlaneShift(1);
+    beats(20);
+    enter("aa", 0);
+    beats(4);
+    CHECK(is_heard("aa room, aa glyph, aa solved, aa room"));
+}
+
+static void test_solved_flag(void)
+{
+    static const struct { long flag; int variable; } rooms[] = { { GLYPH_ROOM, IN_GLYPH }, { FORGE_ROOM, IN_FORGE }, { BATTLE_ROOM, IN_BATTLE } };
+    int i;
+
+    for (i = 0; i < COUNT(rooms); i++)
+    {
+        scenario = "a flag of an earlier room";
+        start();
+        solve();
+        beats(4);
+        CHECK(aadMem->userVariables[SOLVED] == 1);
+        enter("aa", rooms[i].flag);
+        frames(1);
+        CHECK((aadMem->userVariables[rooms[i].variable] == 1) && (aadMem->userVariables[SOLVED] == 0));
+
+        scenario = "a flag stays when Raziel goes out";
+        solve();
+        enter("aa", 0);
+        frames(1);
+        CHECK(aadMem->userVariables[SOLVED] == 1);
+    }
+
+    scenario = "a glyph room with a flag of an earlier room";
+    start();
+    solve();
+    enter("aa", GLYPH_ROOM);
+    beats(4);
+    CHECK(is_heard("aa room, aa glyph"));
+    solve();
+    beats(4);
+    CHECK(is_heard("aa room, aa glyph, aa solved"));
+
+    scenario = "solved, and at once into the puzzle's next room";
+    start();
+    enter("aa", GLYPH_ROOM);
+    beats(4);
+    solve();
+    enter("aa", GLYPH_ROOM | 0x1);
+    beats(4);
+    CHECK(is_heard("aa room, aa glyph, aa solved"));
+
+    scenario = "solved while the realm changes";
+    start();
+    enter("aa", GLYPH_ROOM);
+    beats(4);
+    realm = gameTrackerX.gameData.asmData.MorphType = 1;
+    SOUND_PlaneShift(1);
+
+    while (playing[0] != 0)
+    {
+        frames(1);
+    }
+
+    solve();
+    beats(8);
+    CHECK(is_heard("aa room, aa glyph, aa glyph, aa solved"));
+}
+
+static void test_next_area(void)
+{
+    static const struct
+    {
+        const char *name;
+        const char *music;      /* where he goes at this beat of the transition */
+        int beat[2];            /* and with the short one */
+        const char *heard;
+    } move[] =
+    {
+        { "stays", "bb", { 10, 2 }, "aa room, uw, bb room" },
+        { "goes on at once", "cc", { 1, 1 }, "aa room, uw, cc room" },
+        { "goes on", "cc", { 12, 2 }, "aa room, uw, cc room" },
+        { "goes back", "aa", { 12, 2 }, "aa room, uw, aa room" },
+        { "goes on just before the last bar", "cc", { 25, 3 }, "aa room, uw, cc room" },
+        { "goes on in the last bar", "cc", { 30, 6 }, "aa room, uw, bb room, uw, cc room" },
+        { "goes to an area without music", NULL, { 12, 2 }, "aa room, uw, bb room" },
+        { "goes to an area without a file", "zz", { 12, 2 }, "aa room, uw, bb room" },
+        { "goes to an area with a damaged file", "dd", { 12, 2 }, "aa room, uw" }
+    };
+    int i, spectral, quick;
+
+    for (i = 0; i < COUNT(move) * 4; i++)
+    {
+        const char *music = move[i / 4].music;
+
+        scenario = move[i / 4].name;
+        spectral = i & 1;
+        quick = (i >> 1) & 1;
+        start();
+        port_settings.quickMusic = quick;
+
+        if (spectral)
+        {
+            realm = gameTrackerX.gameData.asmData.MorphType = 1;
+            SOUND_PlaneShift(1);
+            beats(20);
+            forget_heard();
+            listen();
+        }
+
+        enter("bb", 0);
+        until_the_transition();
+        beats(move[i / 4].beat[quick]);
+        CHECK(strcmp(playing, "uw") == 0);
+        enter(music, 0);
+        beats(120);
+        CHECK(is_heard(move[i / 4].heard));
+        CHECK((musicInfo.state == MUSIC_STATE_IDLE) && ((playing[0] != 0) == (music != NULL)));
+
+        if (themes > 2)
+        {
+            CHECK(length(1) == (quick ? 8 : 32));
+        }
+    }
+}
+
+static void test_two_moves(void)
+{
+    scenario = "goes on, and on again while the last bar begins";
+    start();
+    enter("bb", 0);
+    until_the_transition();
+    beats(27);
+    enter("cc", 0);
+    beats(1);
+    enter("aa", 0);
+    beats(30);
+    CHECK(is_heard("aa room, uw, aa room"));
+}
+
+/* the option "Faster music change between areas" */
+static void test_quick(void)
+{
+    int quick, wait;
+
+    for (quick = 0; quick < 2; quick++)
+    {
+        scenario = quick ? "the old theme ends at its next bar" : "the old theme plays its 32 beats";
+        start();
+        port_settings.quickMusic = quick;
+        enter("bb", 0);
+
+        while (musicInfo.state != MUSIC_STATE_WAIT_FOR_MAIN_MUSIC_END)
+        {
+            frames(1);
+        }
+
+        wait = now;
+        until_the_transition();
+        CHECK(quick ? ((length(0) % 4 == 0) && (started[1] - wait <= BAR + UPDATES)) : (length(0) == 32));
+
+        scenario = "a theme that starts while the music waits";
+        start();
+        port_settings.quickMusic = quick;
+        enter("aa", GLYPH_ROOM);
+        beats(4);
+        enter("bb", GLYPH_ROOM);
+        beats(50);
+        CHECK(is_heard("aa room, aa glyph") && (musicInfo.state == MUSIC_STATE_WAIT_FOR_MAIN_MUSIC_END));
+        enter("bb", 0);
+        beats(80);
+        CHECK(is_heard("aa room, aa glyph, aa room, uw, bb room"));
+        CHECK((length(2) == (quick ? 4 : 32)) && (length(3) == (quick ? 8 : 32)));
+
+        scenario = "the old theme after combat";
+        start();
+        port_settings.quickMusic = quick;
+        enter("aa", COMBAT);
+        beats(4);
+        enter("bb", COMBAT);
+        beats(50);
+        CHECK(is_heard("aa room, aa combat") && (musicInfo.state == MUSIC_STATE_WAIT_FOR_MAIN_MUSIC_END));
+        enter("bb", 0);
+        wait = now;
+        until_the_transition();
+        CHECK(is_heard("aa room, aa combat, aa room, uw"));
+        CHECK(quick ? (now - wait <= 2 * BAR) : (now - wait > 4 * BAR));
+
+        /* 60 frames: the two files need 40 beats */
+        for (wait = 1; wait <= 60; wait++)
+        {
+            int bars, least = quick ? 2 : 8;
+
+            scenario = "a slow disc";
+            start();
+            port_settings.quickMusic = quick;
+            load_frames = wait;
+            enter("bb", 0);
+
+            while (themes < 3)
+            {
+                frames(1);
+            }
+
+            bars = (bank_loaded - started[1]) / BAR + 1;
+            CHECK(is_heard("aa room, uw, bb room"));
+            CHECK((length(0) % 4 == 0) && (length(1) == 4 * ((bars > least) ? bars : least)));
+        }
+    }
+
+    scenario = "the sequencer's interrupt while the theme ends";
+    start();
+    port_settings.quickMusic = 1;
+    enter("bb", 0);
+
+    while (musicInfo.state != MUSIC_STATE_WAIT_FOR_MAIN_MUSIC_END)
+    {
+        frames(1);
+    }
+
+    CHECK(aadMem->userVariables[BEATS] < 32);
+    frames(1);
+    CHECK((locked[BEATS] < 32) && (unlocked[BEATS] == locked[BEATS] + 32));
+    CHECK(aadMem->userVariables[BEATS] == unlocked[BEATS]);
+}
+
+/* the transition's phrases: 16 beats, or 4 with the option */
+static void test_phrases(void)
+{
+    int i, k;
+
+    for (i = 0; i < 4; i++)
+    {
+        int quick = i & 1, phrase = quick ? 4 : 16, count[2] = { 0, 0 };
+
+        scenario = (i < 2) ? "the transition plays its first two phrases to the end" : "a slow disc: no phrase is cut";
+        start();
+        port_settings.quickMusic = quick;
+        load_frames = (i < 2) ? LOAD_FRAMES : 30;
+        enter("bb", 0);
+
+        while (themes < 3)
+        {
+            frames(1);
+        }
+
+        for (k = 0; k < noteCount; k++)
+        {
+            int beat = (notes[k].time - started[1] + BEAT / 2) / BEAT, pulse = notes[k].key >= PULSE_KEY;
+
+            CHECK(notes[k].key == (pulse ? PULSE_KEY : LONG_KEY) + beat / phrase % PHRASES);
+            CHECK(beat == count[pulse] * (pulse ? 2 : phrase));
+            count[pulse]++;
+        }
+
+        CHECK((length(1) % phrase == 0) && (count[0] == length(1) / phrase) && (count[1] == length(1) / 2));
+        CHECK((i < 2) ? (count[0] == 2) : ((length(1) == (quick ? 24 : 32))));
+    }
+
+    scenario = "a damaged transition";
+    start();
+    port_settings.quickMusic = 1;
+    transition_damaged = 1;
+    enter("bb", 0);
+    beats(60);
+    CHECK(is_heard("aa room") && (musicInfo.state == MUSIC_STATE_IDLE));
+}
+
+static void load_game(int new_realm)
+{
+    SOUND_ShutdownMusic();
+    realm = gameTrackerX.gameData.asmData.MorphType = new_realm;
+    forget_heard();
+}
+
+static void test_load_game(void)
+{
+    static const unsigned char zero[128];
+    int i, spectral;
+
+    /* 210 frames: the wait, the two loads, the end of the old theme and the transition */
+    for (i = 0; i < 210; i += 5)
+    {
+        scenario = "a load at each moment of a change";
+        start();
+        enter("bb", 0);
+        frames(i);
+        load_game(0);
+        CHECK(memcmp(aadMem->userVariables, zero, sizeof(zero)) == 0);
+        CHECK(aadMem->endSequenceCallback == NULL);
+        CHECK(musicInfo.state == MUSIC_STATE_IDLE);
+        enter("cc", 0);
+        beats(20);
+        CHECK(is_heard("cc room"));
+        enter("aa", 0);
+        beats(80);
+        CHECK(is_heard("cc room, uw, aa room"));
+    }
+
+    scenario = "a load in a solved glyph room";
+    start();
+    enter("aa", GLYPH_ROOM);
+    beats(4);
+    solve();
+    beats(4);
+    load_game(0);
+    beats(8);
+    CHECK(is_heard("aa glyph"));
+
+    for (spectral = 0; spectral < 2; spectral++)
+    {
+        scenario = "a start in the other realm";
+        start();
+        load_game(1);
+        beats(8);
+        load_game(spectral);
+        beats(8);
+        CHECK(is_heard("aa room"));
+
+        scenario = "a load just after the realm changes";
+        SOUND_PlaneShift(!spectral);
+        load_game(spectral);
+        beats(20);
+        CHECK(is_heard("aa room"));
+    }
+}
+
+/* How many "solved" flags a boss's scenes raise until its script has this value. A bank
+ * counts them, and picks the battle's theme by the count. */
+static void test_battle(void)
+{
+#ifdef VERSION_RETAIL
+#define RAHAB_FIGHTS    1
+#else
+#define RAHAB_FIGHTS    0       /* July raises the first one when he dies */
+#endif
+    static const struct { const char *name; long unit; int event, variable, music, count[3]; } room[] =
+    {
+        { "skinnr9, Melchiah", 21001, 1, 0, 105, { 0, 1, 2 } },
+        { "cathy55, Zephon", -4744, 4, 4, 108, { 0, 2, 3 } },
+        { "aluka6, Rahab", 21388, 3, 1, 107, { 0, RAHAB_FIGHTS, 2 } },
+        { "nightb3, Dumah", -27789, 3, 1, 104, { 0, 2, 2 } },
+        { "boss2", 6738, 2, 0, 106, { 0, 1, 1 } },
+        { "pillars1, Kain", 31442, 1, 4, 109, { 0, 0, 1 } },
+        { "another room", 7008, 1, 0, 105, { 9, 9, 9 } }
+    };
+    static Event events[3];
+    static struct { long count; Event *event[3]; } list = { 3, { &events[0], &events[1], &events[2] } };
+    int i, value, k;
+
+    for (i = 0; i < COUNT(room); i++)
+    {
+        for (value = -1; value <= 3; value++)
+        {
+            scenario = room[i].name;
+            start();
+            level.streamUnitID = raziel.currentStreamUnitID = room[i].unit;
+            level.PuzzleInstances = (EventPointers *)&list;
+
+            for (k = 0; k < 3; k++)
+            {
+                events[k] = (Event){ .eventNumber = room[i].event + k - 1, .eventVariables = { 2, 2, 2, 2, 2 } };
+            }
+
+            events[1].eventVariables[room[i].variable] = value;
+            memset(&aadMem->userVariables[103], 9, 14);
+            enter("aa", BATTLE_ROOM);
+            frames(1);
+
+            for (k = 104; k <= 116; k++)
+            {
+                /* a damaged save can have any value: no change */
+                int expected = ((k == room[i].music) && (value >= 0) && (value < 3)) ? room[i].count[value] : 9;
+
+                CHECK(aadMem->userVariables[k] == expected);
+            }
+        }
+    }
+
+    scenario = "a boss's room without its script";
+    start();
+    level.streamUnitID = raziel.currentStreamUnitID = room[0].unit;
+    aadMem->userVariables[SKINNER_COUNT] = 1;
+    enter("aa", BATTLE_ROOM);
+    beats(4);
+    CHECK(is_heard("aa room, aa battle") && (aadMem->userVariables[SKINNER_COUNT] == 1));
+
+    scenario = "a boss's room without its event";
+    start();
+    level.streamUnitID = raziel.currentStreamUnitID = room[0].unit;
+    level.PuzzleInstances = (EventPointers *)&list;
+    events[0].eventNumber = events[1].eventNumber = events[2].eventNumber = 7;
+    aadMem->userVariables[SKINNER_COUNT] = 1;
+    enter("aa", BATTLE_ROOM);
+    beats(4);
+    CHECK(aadMem->userVariables[SKINNER_COUNT] == 1);
+
+    scenario = "Melchiah's scene";
+    start();
+    level.streamUnitID = raziel.currentStreamUnitID = room[0].unit;
+    level.PuzzleInstances = (EventPointers *)&list;
+    events[1].eventNumber = 1;
+    events[1].eventVariables[0] = 0;
+    enter("aa", BATTLE_ROOM);
+    beats(4);
+    solve();
+    beats(4);
+    enter("aa", BATTLE_ROOM | 0x8);     /* an enemy is near */
+    beats(4);
+    CHECK((aadMem->userVariables[0] == 3) && (aadMem->userVariables[SKINNER_COUNT] == 1));
+    events[1].eventVariables[0] = 1;
+    beats(4);
+    CHECK(aadMem->userVariables[SKINNER_COUNT] == 1);
+    load_game(0);
+    beats(8);
+    CHECK(is_heard("aa battle") && (aadMem->userVariables[SKINNER_COUNT] == 1));
+}
+
+int main(void)
+{
+    static const struct itimerval limit = { .it_value.tv_sec = 5 };     /* of the processor's time */
+
+    signal(SIGVTALRM, never_ends);
+    setitimer(ITIMER_VIRTUAL, &limit, NULL);
+
+    test_glyph_room();
+    test_shaft();
+    test_solved_flag();
+    test_next_area();
+    test_two_moves();
+    test_quick();
+    test_phrases();
+    test_load_game();
+    test_battle();
+
+    return 0;
+}

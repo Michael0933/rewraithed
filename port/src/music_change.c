@@ -1,0 +1,249 @@
+/*
+ * The music when Raziel changes area, solves a glyph, meets a boss or loads a game.
+ *
+ * The music of an area has a control track. It reads the music's variables, which the
+ * game sets in SOUND_SetMusicVariable (SOUND.c).
+ *
+ *  - Out of a glyph room: the control track keeps a copy of the room's flag. In the Sound
+ *    Glyph's music it goes round without an end while the two are different, and the game
+ *    hangs. So the copy changes with the flag.
+ *  - Out of the Sound Glyph's room by its shaft: the glyph's theme plays on in the shaft.
+ *    For that the control track sets the room's flag again by itself. The flag ends with
+ *    the shaft, as no other area's music can start before.
+ *  - Into a glyph room, a forge or a battle: the "solved" flag of an earlier room ends. The
+ *    music takes it for this room's puzzle.
+ *  - Into a boss's room: the music counts the "solved" flags of the boss's scenes, and
+ *    selects the battle's theme by the count. The count comes from the room's script, as a
+ *    save has the script and not the count.
+ *  - Into a third area while the transition plays: the music of Raziel's area loads, up to
+ *    the last bar of the transition.
+ *  - After a load or a new start: the music has none of the last game's variables, realm
+ *    and waiting changes.
+ *
+ * The launcher's QoLs window has "Faster music change between areas", on by default. Without
+ * it, the old area's music plays for 32 beats or more, and so does the transition. With it,
+ * the old music ends at its next bar. The transition ends after 8 beats, and has the same
+ * phrases with fewer turns of its pulse. After combat, the combat's theme does not fade for
+ * 16 beats first. Combat itself, battles and glyphs still end first.
+ *
+ * Called from SOUND_SetMusicVariable, SOUND_ProcessMusicLoad and SOUND_ShutdownMusic (fixups).
+ */
+#include "common.h"
+#include "Game/GAMELOOP.h"
+#include "Game/LOAD3D.h"
+#include "Game/SOUND.h"
+#include "Game/STREAM.h"
+#include "Game/PSX/AADLIB.h"
+#include "Game/PSX/AADSEQEV.h"
+
+#include "settings.h"
+
+#include <stdio.h>
+#include <string.h>
+
+extern MusicLoadInfo musicInfo;     /* SOUND.c */
+
+void SOUND_MusicInit();
+void *port_ra_raziel(void);         /* fixup: RAZIEL.c's static Raziel */
+int EnterCriticalSection(void);
+void ExitCriticalSection(void);
+
+/* the music's variables */
+enum
+{
+    PLAY_ON = 3,                /* a room where the theme of the glyph room next to it plays on */
+    BEATS = 8,                  /* of the theme that plays, or of the transition */
+    FADE = 11,                  /* the volume of the combat's theme after the combat */
+    SOLVED = 120,
+    SEEN_GLYPH_ROOM = 122,      /* a control track's copy of GLYPH_ROOM */
+    BATTLE_ROOM = 124,
+    GLYPH_ROOM = 125,
+    FORGE_ROOM = 126
+};
+
+#define BAR         4       /* beats. Music ends only at the end of a bar */
+#define LEAST_BEATS 32      /* of a theme, and of the transition, before the end */
+#define FADED       15      /* a combat's theme stops at 40 or less. Each beat takes 5 or 7 from it */
+
+#define LOOP_START  46      /* the sequencer's command, by its place in midiMetaEventFunction */
+#define SHORTER     4       /* a phrase of the transition has 16 beats, and one bar with the option */
+
+#ifdef VERSION_RETAIL
+#define RAHAB_COUNT 1
+#else
+#define RAHAB_COUNT 0       /* July raises his first flag when he dies */
+#endif
+
+static const struct
+{
+    long unit;
+    short event, variable;      /* the script's: how far the fight is, 0 to 2 */
+    int count;                  /* the music's variable */
+    unsigned char flags[3];     /* how many flags the scenes raise until then */
+} bosses[] =
+{
+    { 21001, 1, 0, 105, { 0, 1, 2 } },              /* skinnr9, Melchiah */
+    { -4744, 4, 4, 108, { 0, 2, 3 } },              /* cathy55, Zephon */
+    { 21388, 3, 1, 107, { 0, RAHAB_COUNT, 2 } },    /* aluka6, Rahab */
+    { -27789, 3, 1, 104, { 0, 2, 2 } },             /* nightb3, Dumah */
+    { 6738, 2, 0, 106, { 0, 1, 1 } },               /* boss2 */
+    { 31442, 1, 4, 109, { 0, 0, 1 } }               /* pillars1, Kain */
+};
+
+static void count_flags(void)
+{
+    Level *level = STREAM_GetLevelWithID(gameTrackerX.playerInstance->currentStreamUnitID);
+    EventPointers *events = level->PuzzleInstances;
+    int i, k;
+
+    for (k = 0; (events != NULL) && (k < events->numPuzzles); k++)
+    {
+        Event *event = events->eventInstances[k];
+
+        for (i = 0; i < (int)(sizeof(bosses) / sizeof(bosses[0])); i++)
+        {
+            unsigned short state = event->eventVariables[bosses[i].variable];
+
+            if ((level->streamUnitID == bosses[i].unit) && (event->eventNumber == bosses[i].event) && (state < sizeof(bosses[i].flags)))
+            {
+                aadSetUserVariable(bosses[i].count, bosses[i].flags[state]);
+            }
+        }
+    }
+}
+
+void port_music_set(int variable, int value)
+{
+    Player *raziel = port_ra_raziel();      /* the game sets his copy of GLYPH_ROOM before PLAY_ON */
+
+    /* the sequencer runs on another thread. Between two of these changes it could still hang */
+    EnterCriticalSection();
+
+    aadSetUserVariable(variable, value);
+
+    if ((value == 0) && ((variable == GLYPH_ROOM) || ((variable == PLAY_ON) && !(raziel->soundModifier & (1 << SOUND_MODIFIER_GLYPH_ROOM)))))
+    {
+        aadSetUserVariable(GLYPH_ROOM, 0);
+        aadSetUserVariable(SEEN_GLYPH_ROOM, 0);
+    }
+
+    if ((variable >= BATTLE_ROOM) && (variable <= FORGE_ROOM) && (value != 0))
+    {
+        aadSetUserVariable(SOLVED, 0);
+        count_flags();
+    }
+
+    ExitCriticalSection();
+}
+
+/* The transition stops at a count of beats, wherever its notes are. So each phrase becomes
+ * shorter in the loaded notes: fewer turns of the pulse, and long notes that match them.
+ * The first track has only the tempo. */
+static void shorten_phrases(void)
+{
+    AadSequenceHdr *notes = (AadSequenceHdr *)aadMem->dynamicSequenceAddressTbl[1][1];
+    int track;
+
+    for (track = 1; track < notes->numTracks; track++)
+    {
+        AadSequenceSlot reader = { 0 };
+        unsigned char *time = (unsigned char *)notes + ((unsigned long *)&notes[1])[track];
+        int pulse = 0;      /* its track: the loops follow each other at once */
+
+        reader.sequencePosition[0] = time;
+
+        while (aadQueueNextEvent(&reader, 0) == 0)
+        {
+            AadSeqEvent *event = reader.eventQueue[0];
+
+            if (!pulse)
+            {
+                unsigned long ticks = event->deltaTime / SHORTER;
+                unsigned char *last = time;
+
+                while (*last & 0x80)
+                {
+                    last++;
+                }
+
+                for (; last >= time; last--, ticks >>= 7)
+                {
+                    *last = (*last & 0x80) | (ticks & 0x7F);
+                }
+            }
+
+            /* 0 turns: the loop of the whole piece, without an end */
+            if ((event->statusByte == LOOP_START) && (event->dataByte[0] != 0))
+            {
+                reader.sequencePosition[0][-1] /= SHORTER;
+                pulse = 1;
+            }
+
+            /* the queue is empty again, and does not wait for a loop to play */
+            time = reader.sequencePosition[0];
+            reader.eventIn[0] = 0;
+            reader.trackFlags[0] &= ~0x10;
+        }
+    }
+}
+
+/* Each frame, as a theme of the old area can start while the change waits, and sets the
+ * count to 0. The control tracks look only at the count's bar and its least value. */
+void port_music_quick(void)
+{
+    if (!port_settings.quickMusic)
+    {
+        return;
+    }
+
+    /* one frame long */
+    if ((musicInfo.state == MUSIC_STATE_TRANSITION_MUSIC_LOADED) && (musicInfo.errorStatus == 0))
+    {
+        shorten_phrases();
+    }
+
+    EnterCriticalSection();
+
+    if ((musicInfo.state == MUSIC_STATE_WAIT_FOR_MAIN_MUSIC_END) || (musicInfo.state == MUSIC_STATE_WAIT_FOR_TRANSITION_END))
+    {
+        aadMem->userVariables[BEATS] |= LEAST_BEATS;
+        aadMem->userVariables[FADE] = FADED;    /* the next bank sets its own at its start */
+    }
+
+    ExitCriticalSection();
+}
+
+/* The next music is loaded and waits for the end of the transition: 1 to wait here. */
+int port_music_hold(void)
+{
+    Level *level = STREAM_GetLevelWithID(gameTrackerX.playerInstance->currentStreamUnitID);
+    char name[8], file[32];
+
+    if ((level != NULL) && (level->dynamicMusicName != NULL))
+    {
+        snprintf(name, sizeof(name), "%.2s%s", level->dynamicMusicName, (musicInfo.currentMusicPlane != 0) ? "sp" : "ma");
+        snprintf(file, sizeof(file), "\\kain2\\music\\%s\\%s.snd", name, name);
+
+        if ((strcmpi(name, musicInfo.currentMusicName) != 0) && (LOAD_DoesFileExist(file) != 0))
+        {
+            strcpy(musicInfo.currentMusicName, name);
+
+            musicInfo.state = MUSIC_STATE_MAIN_MUSIC_ENDED;
+
+            return 1;
+        }
+    }
+
+    return aadMem->userVariables[BEATS] < (port_settings.quickMusic ? BAR : LEAST_BEATS - BAR);
+}
+
+/* the state of the program's start */
+void port_music_forget(void)
+{
+    SOUND_MusicInit();
+    aadInstallEndSequenceCallback(NULL, 0);
+    memset(aadMem->userVariables, 0, sizeof(aadMem->userVariables));
+
+    /* Raziel's copy of the flags. RAZIEL_SetInteractiveMusic sends a flag only when the copy changes */
+    ((Player *)port_ra_raziel())->soundModifier = 0;
+}

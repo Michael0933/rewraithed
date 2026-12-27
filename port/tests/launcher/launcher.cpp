@@ -96,8 +96,11 @@ static void drive()
         press(option(main, "VSync", "No"), "VSync No");
         check(saved("VSync=No"), "VSync=No saved");
         check(saved("PGXP=Yes"), "PGXP is on by default");
+        check(saved("QuickMusic=Yes"), "QuickMusic is on by default");
         press(button(main, "QoLs"), "QoLs button"); /* returns once that window closes */
         check(saved("FireReaverLight=No"), "FireReaverLight=No saved");
+        check(saved("QuickMusic=No"), "QuickMusic=No saved");
+        check(saved("NoPuzzleRespawn=Yes"), "the other options stay");
         step = 2;
         press(button(main, "Play"), "Play button"); /* -uncut with July 14: a message, and no game */
         check(step == 3, "-uncut asks for Retail");
@@ -112,6 +115,7 @@ static void drive()
     else if (step == 1 && qols)
     {
         press(option(qols, "Enable Reaver dynamic lighting", "No"), "Reaver lighting No");
+        press(option(qols, "Faster music change between areas", "No"), "Faster music change No");
         press(button(qols, "OK"), "QoLs OK");
     }
 }

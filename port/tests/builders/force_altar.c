@@ -218,6 +218,9 @@ static void test_turn(void)
     CHECK((g16(d, sounds + 0x14) == -4617) && (g16(d, sounds + 0x16) == 5987) && (g16(d, sounds + 0x18) == 447));
     CHECK((g16(d, sounds + SFXMKR_SIZE + 0x14) == -4627) && (g16(d, sounds + SFXMKR_SIZE + 0x16) == 5981));
 
+    scenario = "it keeps its own music: the Abbey's has no theme for a glyph's room";
+    CHECK(force_altar_route.file[OUT15].music == NULL);
+
     scenario = "it is under water like aluka7, and still a glyph's room";
     CHECK((g32(d, L_UNIT_FLAGS) == 0x201) && (g32(d, offsetof(Level, fogFar)) == (3000 << 16 | 7000)) && (g32(d, offsetof(Level, backColorR)) == 0x141E28));
 }

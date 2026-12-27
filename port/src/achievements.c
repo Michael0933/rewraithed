@@ -19,7 +19,12 @@
  * with achievements on sits where the US release had it
  * (port_memory_retail_heap) so that every pointer stays inside those 2 MB.
  * The game's structs are the US release's (the port is 32-bit, as was the
- * PlayStation), which the checks below keep so.
+ * PlayStation), which the checks below keep so. The set knows Raziel's state
+ * and the kind of a creature by the address of a function. So it reads the US
+ * release's address there (ra_functions).
+ *
+ * The set is checked at the start of GAMELOOP_Process, and once more when
+ * Raziel comes into another room, before the room's scripts run (fixup).
  */
 #include <SDL.h>
 
@@ -29,9 +34,14 @@
 #include "common.h"
 #include "settings.h"
 #include "Game/DEBUG.h"
+#include "Game/MONSTER/HUMAN.h"
+#include "Game/MONSTER/MONAPI.h"
+#include "Game/RAZIEL/PUPPET.h"
+#include "Game/RAZIEL/RAZIEL.h"
 #include "Game/SAVEINFO.h"
 #include "Game/STREAM.h"
 #include "Game/SOUND.h"
+#include "Overlays/wallcr/wallcr.h"
 #include "port/cd_drive.h"
 #include "port/memory_map.h"
 
@@ -98,6 +108,50 @@ static const RaGlobal ra_globals[] = {
     { 0x0D5988, 120, at_engaged },        /* EngagedList */
 };
 
+void StateHandlerPuppetShow(CharacterState *In, int CurrentSection, intptr_t Data);     /* RAZIEL.c */
+
+/* the functions that the set knows, at their addresses in the US release */
+static const struct
+{
+    unsigned int address;
+    const void *function;
+} ra_functions[] = {
+    { 0x8009AA98, StateHandlerPuppetShow },
+    { 0x8009AE34, StateHandlerMoveToPosition },
+    { 0x800B12D0, RazielQuery },
+    { 0x8007CDD8, HUMAN_Query },
+    { 0x8007E414, MonsterQuery },
+    { 0x80125E9C, WALLCR_Query },         /* in an overlay: where the set expects it */
+};
+
+/* a byte of the game's memory. In Raziel's state and in an instance's queryFunc
+ * it is one of the US release's address */
+static unsigned char ra_value(const unsigned char *at)
+{
+    const unsigned char *field = (const unsigned char *)&((Player *)port_ra_raziel())->State.SectionList[0].Process;
+    Instance *instances = gameTrackerX.instancePool->instance;
+    size_t offset = at - (const unsigned char *)instances;
+    int i;
+
+    if (offset < sizeof(gameTrackerX.instancePool->instance))
+    {
+        field = (const unsigned char *)&instances[offset / sizeof(Instance)].queryFunc;
+    }
+
+    if ((size_t)(at - field) < sizeof(void *))
+    {
+        for (i = 0; i < (int)(sizeof(ra_functions) / sizeof(ra_functions[0])); i++)
+        {
+            if (*(const void *const *)field == ra_functions[i].function)
+            {
+                return ((const unsigned char *)&ra_functions[i].address)[at - field];
+            }
+        }
+    }
+
+    return *at;
+}
+
 #define RA_HEAP_START  0x0DD3A4u
 #define RA_RAM_END     0x200000u
 #define RA_SCRATCH_END 0x200400u
@@ -110,13 +164,13 @@ static unsigned char ra_byte(unsigned int address)
     {
         if ((address - ra_globals[i].address) < ra_globals[i].size)
         {
-            return ((const unsigned char *)ra_globals[i].where())[address - ra_globals[i].address];
+            return ra_value((const unsigned char *)ra_globals[i].where() + (address - ra_globals[i].address));
         }
     }
 
     if ((address >= RA_HEAP_START) && (address < RA_RAM_END))
     {
-        return *(const unsigned char *)(uintptr_t)(PORT_PSX_RAM + address);
+        return ra_value((const unsigned char *)(uintptr_t)(PORT_PSX_RAM + address));
     }
 
     if ((address >= RA_RAM_END) && (address < RA_SCRATCH_END))

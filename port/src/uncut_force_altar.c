@@ -247,7 +247,7 @@ const Route force_altar_route =
 {
     {
         { "aluka40", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
-        { "out15", NULL, NULL, NEW_LEVEL | NEW_BLOCK, "al" },
+        { "out15", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
         { "out5", NULL, NULL, NEW_LEVEL },
         { "aluka7", NULL, NULL, READ_LEVEL },
         { "out5", NULL, FEBRUARY_16, READ_LEVEL | READ_BLOCK }

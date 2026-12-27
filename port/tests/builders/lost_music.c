@@ -6,6 +6,7 @@
 #include "Game/SOUND.h"
 #include "Game/STREAM.h"
 #include "Game/PSX/AADLIB.h"
+#include "settings.h"
 #include "../common/check.h"
 
 #include <stddef.h>
@@ -21,6 +22,7 @@
 _Static_assert(offsetof(Level, dynamicMusicName) == 0xF4, "Level");
 
 GameTracker gameTrackerX;
+PortSettings port_settings;
 extern MusicLoadInfo musicInfo;
 
 static AadMemoryStruct aad;

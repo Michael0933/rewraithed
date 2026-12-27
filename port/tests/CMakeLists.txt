@@ -147,7 +147,7 @@ if(TARGET rewraithed-jly14)
         "uncut_undercity;uncut_routes;${room_modules};proto_convert;CAMERA;COLLIDE;EVENT;INSTANCE;LOAD3D;MATH3D;RESOLVE;SAVEINFO;SIGNAL;SPLINE" RETAIL HASM PARTIAL)
     set_tests_properties(undercity_retail PROPERTIES TIMEOUT 30)       # 5 s on a free machine
     game_regression(ids builders/ids.c "uncut_ids;uncut_script;uncut_image" RETAIL)
-    game_regression(lost_music builders/lost_music.c "uncut_lost_music;uncut_image;LOAD3D;RESOLVE;SOUND" RETAIL PARTIAL
+    game_regression(lost_music builders/lost_music.c "uncut_lost_music;uncut_image;LOAD3D;RESOLVE;SOUND;music_change" RETAIL PARTIAL
         WRAP LOAD_DoesFileExist)
     game_regression(spirit_cast_anim builders/spirit_cast_anim.c
         "uncut_spirit_cast;uncut_image;uncut_script;LOAD3D;RESOLVE;ANIMG2;ANMG2ILF;POOLMMG2" RETAIL)
@@ -190,7 +190,7 @@ if(TARGET rewraithed-jly14)
     game_regression(possession game/possession.c "uncut_possession;uncut_possession_bolt;uncut_force;uncut_ramp;EVENT;MATH3D;PHYSOBS;VM" RETAIL HASM PARTIAL)
     game_regression(possession_health game/possession_health.c "uncut_possession_bolt" RETAIL PARTIAL)
     game_regression(daylight game/daylight.c
-        "uncut_daylight;GAMELOOP;STREAM;MONLIB;RAZIEL;RAZLIB;SOUND;AADLIB;SAVEINFO;VM;warpgate_hooks" HASM PARTIAL)
+        "uncut_daylight;GAMELOOP;STREAM;MONLIB;RAZIEL;RAZLIB;SOUND;AADLIB;music_change;SAVEINFO;VM;warpgate_hooks" HASM PARTIAL)
     game_regression(warp_gates game/warp_gates.c "warpgate_hooks;STREAM" PARTIAL)
     game_regression(reaver game/reaver.c "REAVER;FX" HASM PARTIAL)
     game_regression(reaver_hold game/reaver_hold.c "" PARTIAL)     # includes ATTACK.c
@@ -205,8 +205,12 @@ if(TARGET rewraithed-jly14)
         # no fault: with -fsanitize, GCC does not see that putCdCommand gets at most the 4 bytes of its room
         target_compile_options(test_speech_volume_${variant} PRIVATE -Wno-stringop-overflow)
     endforeach()
+    game_regression(music_change game/music_change.c "music_change;SOUND;AADLIB;AADSEQEV;AADSQCMD;RAZIEL" PARTIAL)
     game_regression(frame_flip game/frame_flip.c "GAMELOOP;MAIN;hasm_system" PARTIAL WRAP PutDispEnv DrawSync)
     game_regression(cutscene_skip game/cutscene_skip.c "cutscene_hooks")
+    game_regression(achievements game/achievements.c "achievements;cutscene_hooks;GAMELOOP;STREAM" RETAIL PARTIAL
+        WRAP SDL_GetTicks GAMELOOP_DisplayFrame_psx PreloadAllConnectedUnits STREAM_LoadMainVram)
+    target_link_libraries(test_achievements_retail PRIVATE rcheevos)
     game_regression(debug_menu game/debug_menu.c "DEBUG" PARTIAL)
 
     game_regression(melchiah native/melchiah.c "skinbos;MONAPI;MATH3D;STATE")

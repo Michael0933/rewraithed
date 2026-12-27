@@ -333,9 +333,10 @@ game_fixup(Game/SOUND.c
 # Retail's forge only leads to "al" areas. A change away from "al" fades
 # it out and loads the new music, as a plane shift does
 # (port_uncut_music_change, port/src/uncut_content.c).
+# port_music_quick (port/src/music_change.c) shortens each change, as an option.
 game_fixup(Game/SOUND.c
     FIND    "    Level *level;\n\n    switch (musicInfo.state)\n    {\n    case MUSIC_STATE_IDLE:\n"
-    REPLACE "    Level *level;\n\n    {\n        extern void port_uncut_music_wait(int state);\n\n        port_uncut_music_wait(musicInfo.state);\n    }\n\n    switch (musicInfo.state)\n    {\n    case MUSIC_STATE_IDLE:\n")
+    REPLACE "    Level *level;\n\n    {\n        extern void port_uncut_music_wait(int state);\n        extern void port_music_quick(void);\n\n        port_uncut_music_wait(musicInfo.state);\n        port_music_quick();\n    }\n\n    switch (musicInfo.state)\n    {\n    case MUSIC_STATE_IDLE:\n")
 game_fixup(Game/SOUND.c
     FIND    "                                sprintf(sndFileName, \"\\\\kain2\\\\music\\\\%s\\\\%s.snd\", musicName, musicName);\n\n                                if (LOAD_DoesFileExist(sndFileName) != 0)\n                                {\n                                    strcpy(musicInfo.currentMusicName, musicName);\n                                    strcpy(sndFileName,"
     REPLACE "                                sprintf(sndFileName, \"\\\\kain2\\\\music\\\\%s\\\\%s.snd\", musicName, musicName);\n\n                                if ((LOAD_DoesFileExist(sndFileName) != 0) && port_uncut_music_change(musicInfo.currentMusicName, musicName))\n                                {\n                                    musicInfo.state = MUSIC_STATE_MAIN_MUSIC_FADEING_OUT;\n                                    musicInfo.nextState = MUSIC_STATE_PLANE_SHIFT_FADEOUT_DONE;\n\n                                    aadStartMusicMasterVolFade(0, -3, musicFadeoutReturnFunc);\n                                }\n                                else if (LOAD_DoesFileExist(sndFileName) != 0)\n                                {\n                                    strcpy(musicInfo.currentMusicName, musicName);\n                                    strcpy(sndFileName,")
@@ -349,6 +350,24 @@ game_fixup(Game/SOUND.c
 game_fixup(Game/SOUND.c
     FIND    "    gameTrackerX.sound.gVoiceVol = newVolume;\n"
     REPLACE "    gameTrackerX.sound.gVoiceVol = newVolume;\n\n    {\n        SpuCommonAttr attr;\n\n        attr.mask = SPU_COMMON_CDVOLL | SPU_COMMON_CDVOLR;\n        attr.cd.volume.left = attr.cd.volume.right = (short)(newVolume << 8);\n\n        SpuSetCommonAttr(&attr);\n    }\n")
+
+# The music's flags of rooms, glyphs and bosses change together with what the
+# control track keeps of them (port_music_set, port/src/music_change.c).
+game_fixup(Game/SOUND.c
+    FIND    "    aadSetUserVariable(variable, value);\n"
+    REPLACE "    extern void port_music_set(int variable, int value);\n\n    port_music_set(variable, value);\n")
+
+# The next area's music waits, loaded, for the end of the transition. Raziel can be
+# in another area by then, and port_music_hold loads that one's music.
+game_fixup(Game/SOUND.c
+    FIND    "    case MUSIC_STATE_NEW_MAIN_MUSIC_LOADED:\n"
+    REPLACE "    case MUSIC_STATE_NEW_MAIN_MUSIC_LOADED:\n    {\n        extern int port_music_hold(void);\n\n        if (port_music_hold())\n        {\n            break;\n        }\n    }\n\n")
+
+# The next game gets none of the music's variables, its realm and its waiting changes
+# (port_music_forget, port/src/music_change.c).
+game_fixup(Game/SOUND.c
+    FIND    "    aadFreeDynamicSoundBank(1);\n\n    musicInfo.state = MUSIC_STATE_IDLE;\n\n    aadStartMusicMasterVolFade(gameTrackerX.sound.gMusicVol, 1, NULL);\n"
+    REPLACE "    aadFreeDynamicSoundBank(1);\n\n    musicInfo.state = MUSIC_STATE_IDLE;\n\n    aadStartMusicMasterVolFade(gameTrackerX.sound.gMusicVol, 1, NULL);\n\n    {\n        extern void port_music_forget(void);\n\n        port_music_forget();\n    }\n")
 
 # Debug menu "MUSIC ON": the prototype moved it to the main menu but only
 # its (now empty) sound menu ever applied it, so it did nothing. Apply it
@@ -1779,6 +1798,12 @@ game_fixup(Game/DEBUG.c
     FIND    "            if (cheatTriggered != 0)\n            {\n"
     REPLACE "            if (cheatTriggered != 0)\n            {\n                extern void port_achievements_cheat(void);\n\n                port_achievements_cheat();\n\n"
 )
+
+# The set also needs to see Raziel in a room before the room's scripts run. They
+# can raise a flag in the frame in which he comes in.
+game_fixup(Game/GAMELOOP.c
+    FIND    "STREAM_MoveIntoNewStreamUnit();\n"
+    REPLACE "STREAM_MoveIntoNewStreamUnit();\n\n                {\n                    extern void port_achievements_frame(void);\n\n                    port_achievements_frame();\n                }\n")
 
 # rewraithed.log: Psy-X opens it again when the window is made ("wb"), which
 # cut off what the port had printed before (port_start_logging), and the two
