@@ -133,6 +133,7 @@ struct Paint
     int clutX;
     const unsigned char *rgba;      /* TEXTURE_OUTSIDE: not in VRAM (the Dreamcast models') */
     int rgbaWidth, rgbaHeight;
+    bool rgbaBlends;                /* by its alpha (mist.c) */
 
     bool raw;           /* the texture's own colours */
     bool dither;
@@ -199,6 +200,20 @@ static inline void draw_pixel(const Paint &p, int x, int y, int r, int g, int b,
     if (TEXTURE == TEXTURE_OUTSIDE)
     {
         const unsigned char *t = &p.rgba[(std::min((int)v, p.rgbaHeight - 1) * p.rgbaWidth + std::min((int)u, p.rgbaWidth - 1)) * 4];
+
+        if (p.rgbaBlends)
+        {
+            /* what 5 bits cannot tell apart is dithered, or faint layers would not add up */
+            static const unsigned char steps[4][4] = { { 0, 4, 1, 5 }, { 6, 2, 7, 3 }, { 1, 5, 0, 4 }, { 7, 3, 6, 2 } };
+            int step = steps[y & 3][x & 3];
+            int back[3] = { (*at & 31) << 3, ((*at >> 5) & 31) << 3, ((*at >> 10) & 31) << 3 };
+
+            r = back[0] + (((((t[0] * r) >> 7) - back[0]) * t[3]) / 255);
+            g = back[1] + (((((t[1] * g) >> 7) - back[1]) * t[3]) / 255);
+            b = back[2] + (((((t[2] * b) >> 7) - back[2]) * t[3]) / 255);
+            *at = (Pixel)(pack(clamp(r + step, 0, 255) >> 3, clamp(g + step, 0, 255) >> 3, clamp(b + step, 0, 255) >> 3) | maskSet);
+            return;
+        }
 
         if (t[3] < 128)
         {
@@ -474,6 +489,7 @@ static void set_texture(Paint *p, unsigned int page, unsigned int clut)
         if (p->rgba != NULL)
         {
             p->texture = TEXTURE_OUTSIDE;
+            p->rgbaBlends = (clut != 0);
             return;
         }
     }

@@ -58,7 +58,7 @@ void PsyX_PortSetExtTexture(int slot, const unsigned char *rgba, int width, int 
 
 #define DC_TEXTURE_SIZE   256
 #define DC_TEXTURE_SLOT   0x4800
-#define DC_MAX_TEXTURES   32
+#define DC_MAX_TEXTURES   25      /* mist.c and skybox.c have the last seven */
 #define DC_MAX_MODELS     4
 
 typedef struct

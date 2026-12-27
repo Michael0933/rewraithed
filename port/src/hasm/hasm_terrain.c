@@ -184,7 +184,7 @@ static int draw_part(Drawing *d, const Corner *c0, const Corner *c1, const Corne
         int z1 = MFC2(18);
         int z2 = MFC2(19);
 
-        if ((int)MFC2(24) >= 0)
+        if (port_pgxp_facing((int)MFC2(24)) >= 0)
         {
             return 0;
         }
@@ -402,7 +402,7 @@ static void draw_face(Drawing *d, const TFace *face)
     /* a TextureFT3. The assembly has a signed offset. */
     uv = (const unsigned int *)(d->textures + (short)face->textoff);
     gte_nclip();
-    size = MFC2(24);        /* negative in front */
+    size = port_pgxp_facing((int)MFC2(24));     /* negative in front */
     z0 = MFC2(17);
     z1 = MFC2(18);
     z2 = MFC2(19);

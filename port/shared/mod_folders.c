@@ -59,6 +59,44 @@ static char *trim(char *s)
     return s;
 }
 
+/* "dust4, Dust: the start" */
+static void read_area(char *value, FolderMod *mod)
+{
+    char *comma = strchr(value, ',');
+    const char *label = value;
+    ModArea *area;
+
+    if (comma != NULL)
+    {
+        *comma = '\0';
+        label = trim(comma + 1);
+    }
+
+    value = trim(value);
+
+    if ((value[0] == '\0') || (strlen(value) >= sizeof(area->unit)) || (mod->areaCount >= MAX_MOD_AREAS))
+    {
+        return;
+    }
+
+    area = &mod->areas[mod->areaCount++];
+    snprintf(area->unit, sizeof(area->unit), "%s", value);
+    snprintf(area->label, sizeof(area->label), "%s", (label[0] != '\0') ? label : value);
+}
+
+/* "dust, sky.tga" */
+static void read_sky(char *value, FolderMod *mod)
+{
+    char *comma = strchr(value, ',');
+
+    if (comma != NULL)
+    {
+        *comma = '\0';
+        snprintf(mod->skyUnits, sizeof(mod->skyUnits), "%s", trim(value));
+        snprintf(mod->skyPicture, sizeof(mod->skyPicture), "%s", trim(comma + 1));
+    }
+}
+
 static void read_mod_ini(const char *path, FolderMod *mod)
 {
     char line[1024];
@@ -96,6 +134,9 @@ static void read_mod_ini(const char *path, FolderMod *mod)
         else if (_stricmp(key, "description") == 0)     snprintf(mod->description, sizeof(mod->description), "%s", value);
         else if (_stricmp(key, "requires") == 0)        snprintf(mod->requires, sizeof(mod->requires), "%s", value);
         else if (_stricmp(key, "missing") == 0)         snprintf(mod->missing, sizeof(mod->missing), "%s", value);
+        else if (_stricmp(key, "area") == 0)            read_area(value, mod);
+        else if (_stricmp(key, "sky") == 0)             read_sky(value, mod);
+        else if (_stricmp(key, "mist") == 0)            snprintf(mod->mistUnits, sizeof(mod->mistUnits), "%s", value);
     }
 
     fclose(f);
@@ -154,6 +195,28 @@ int mod_folders_list(FolderMod *out, int max)
 
     FindClose(h);
     qsort(out, count, sizeof(FolderMod), compare_mods);
+
+    return count;
+}
+
+int mod_folders_areas(char (*on)[FOLDER_MOD_NAME], int onCount, ModArea *out, int max)
+{
+    static FolderMod mods[MAX_FOLDER_MODS];
+    int modCount = mod_folders_list(mods, MAX_FOLDER_MODS);
+    int count = 0;
+    int i, k, a;
+
+    for (i = 0; i < modCount; i++)
+    {
+        for (k = 0; (k < onCount) && (_stricmp(on[k], mods[i].folder) != 0); k++)
+        {
+        }
+
+        for (a = 0; (k < onCount) && (a < mods[i].areaCount) && (count < max); a++)
+        {
+            out[count++] = mods[i].areas[a];
+        }
+    }
 
     return count;
 }

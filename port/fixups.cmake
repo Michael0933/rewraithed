@@ -64,6 +64,16 @@ game_fixup(Game/GAMELOOP.c
     FIND    "        mainStreamUnit = GAMELOOP_GetMainRenderUnit();\n"
     REPLACE "        mainStreamUnit = GAMELOOP_GetMainRenderUnit();\n\n        if (mainStreamUnit == NULL)\n        {\n            extern StreamUnit *port_main_render_unit(void);\n\n            mainStreamUnit = port_main_render_unit();\n        }\n")
 
+# The mist and the sky of a level that has them, the sky over the fill with the fog's colour.
+game_fixup(Game/GAMELOOP.c
+    FIND    "        blkfill = (BLK_FILL *)gameTrackerX.primPool->nextPrim;\n\n        *blkfill = clearRect"
+    REPLACE "        {\n            extern void port_mist_draw(unsigned long **table);\n            extern void port_sky_draw(unsigned long **table);\n\n            port_mist_draw(drawot);\n            port_sky_draw(drawot);\n        }\n\n        blkfill = (BLK_FILL *)gameTrackerX.primPool->nextPrim;\n\n        *blkfill = clearRect")
+
+# In a level with a sky (port/src/skybox.c), a doorway shows it too, not the fog's colour.
+game_fixup(Game/STREAM.c
+    FIND    "    (void)primPool;\n\n    polyg4 = (POLY_G4 *)gameTrackerX.primPool->nextPrim;\n"
+    REPLACE "    (void)primPool;\n\n    {\n        extern int port_sky_here(void);\n\n        if (port_sky_here())\n        {\n            return;\n        }\n    }\n\n    polyg4 = (POLY_G4 *)gameTrackerX.primPool->nextPrim;\n")
+
 # Preload Chunks (launcher setting): the units next to the one entered are
 # loaded right away instead of in the background.
 game_fixup(Game/STREAM.c
@@ -818,10 +828,11 @@ psycross_fixup(gpu/PsyX_GPU.cpp
     REPLACE "\tsplit.drawenv.tw.w = texWidth;\n\tsplit.drawenv.tw.h = texHeight;\n")
 
 # RGBA textures: a texel with no alpha is not drawn (the Dreamcast textures'
-# cut-out parts, like the PSX's black texels).
+# cut-out parts, like the PSX's black texels). With a CLUT (mist.c), the alpha
+# is how solid it is.
 psycross_fixup(render/PsyX_render.cpp
     FIND    "\t\"\t\tvec2 tc = v_texcoord.xy * texelSize + texelSize * 0.5;\\n\"\\\n\t\"\t\tvec4 color = texture2D(s_texture, tc);\\n\"\\\n"
-    REPLACE "\t\"\t\tvec2 tc = v_texcoord.xy * texelSize + texelSize * 0.5;\\n\"\\\n\t\"\t\tvec4 color = texture2D(s_texture, tc);\\n\"\\\n\t\"\t\tif (color.a < 0.5) discard;\\n\"\\\n")
+    REPLACE "\t\"\t\tvec2 tc = v_texcoord.xy * texelSize + texelSize * 0.5;\\n\"\\\n\t\"\t\tvec4 color = texture2D(s_texture, tc);\\n\"\\\n\t\"\t\tif (color.a < 0.5 && v_page_clut.z < 0.01) discard;\\n\"\\\n")
 # Font glyphs are never filtered. They are POLY_FT4s cut from the font page
 # and drawn among the 3D polygons, so with Filtering set to Bilinear they
 # were filtered too, and the filter reads texels past each glyph's edge

@@ -506,7 +506,8 @@ static void build_ui(HWND hwnd)
         option_tip(hwnd, lbl, ID_PARAMS, 0,
             L"Extra options for the game, as on its command line, separated by spaces. For example: "
             L"-uncut restores content cut from the game (Retail only), -material starts in the material realm, "
-            L"-skipcutscene skips the cutscenes.");
+            L"-skipcutscene skips the cutscenes, -reaver gives Raziel the Soul Reaver, -allglyphs gives him every glyph "
+            L"and all the Glyph energy.");
     }
 
     /* no Exit button: the window's close button does that; no Save button:
@@ -579,15 +580,25 @@ static void build_ui(HWND hwnd)
     combo_add(ID_FPS, L"60");
 }
 
-/* the Area list's entry after the game's areas: the map chosen with Load
- * Earlier Areas, if one is */
-static void area_earlier_item(void)
+/* the areas of the mod folders turned on, last in the Area list */
+static ModArea mod_areas[MAX_FOLDER_MODS];
+static int mod_area_count;
+
+static int area_first_mod_item(void)
+{
+    return COUNT(launcher_areas) + 1 + (settings.earlierAreas[0] != '\0');
+}
+
+/* the Area list's entries after the game's areas: the map chosen with Load
+ * Earlier Areas, if one is, and the areas of mods */
+static void area_other_items(void)
 {
     int count = (int)SendDlgItemMessageW(main_window, ID_AREA, CB_GETCOUNT, 0, 0);
+    int i;
 
-    if (count > COUNT(launcher_areas) + 1)
+    while (count > COUNT(launcher_areas) + 1)
     {
-        SendDlgItemMessageW(main_window, ID_AREA, CB_DELETESTRING, COUNT(launcher_areas) + 1, 0);
+        SendDlgItemMessageW(main_window, ID_AREA, CB_DELETESTRING, --count, 0);
     }
 
     if (settings.earlierAreas[0] != '\0')
@@ -611,6 +622,45 @@ static void area_earlier_item(void)
         text[63] = L'\0';
         combo_add(ID_AREA, text);
     }
+
+    mod_area_count = mod_folders_areas(settings.folderMods, settings.folderModCount, mod_areas, COUNT(mod_areas));
+
+    for (i = 0; i < mod_area_count; i++)
+    {
+        wchar_t text[64];
+
+        MultiByteToWideChar(CP_UTF8, 0, mod_areas[i].label, -1, text, 64);
+        combo_add(ID_AREA, text);
+    }
+}
+
+/* the Area list's entry for settings.area */
+static int area_item(void)
+{
+    int i;
+
+    if (settings.earlierAreas[0] != '\0')
+    {
+        return COUNT(launcher_areas) + 1;
+    }
+
+    for (i = 0; i < COUNT(launcher_areas); i++)
+    {
+        if (_stricmp(launcher_areas[i].unit, settings.area) == 0)
+        {
+            return i + 1;
+        }
+    }
+
+    for (i = 0; i < mod_area_count; i++)
+    {
+        if (_stricmp(mod_areas[i].unit, settings.area) == 0)
+        {
+            return area_first_mod_item() + i;
+        }
+    }
+
+    return 0;
 }
 
 /* what the Software renderer does not have cannot be chosen with it; the
@@ -701,24 +751,8 @@ static void show_settings(void)
         }
     }
 
-    sel = 0;
-    area_earlier_item();
-
-    for (i = 0; i < COUNT(launcher_areas); i++)
-    {
-        if (_stricmp(launcher_areas[i].unit, settings.area) == 0)
-        {
-            sel = i + 1;
-            break;
-        }
-    }
-
-    if (settings.earlierAreas[0] != '\0')
-    {
-        sel = COUNT(launcher_areas) + 1;
-    }
-
-    combo_set(ID_AREA, sel);
+    area_other_items();
+    combo_set(ID_AREA, area_item());
     combo_set(ID_SKIP, settings.skipIntros);
     combo_set(ID_DITHER, settings.dithering ? 1 : 0);
     combo_set(ID_GAME_VERSION, settings.gameVersion);
@@ -788,14 +822,27 @@ static void read_settings(void)
     sel = combo_get(ID_AREA);
 
     /* the earlier area stays until another is chosen */
-    if ((sel <= COUNT(launcher_areas)) || (settings.earlierAreas[0] == '\0'))
+    if ((sel != COUNT(launcher_areas) + 1) || (settings.earlierAreas[0] == '\0'))
     {
-        snprintf(settings.area, sizeof(settings.area), "%s", (sel > 0) ? launcher_areas[sel - 1].unit : "");
+        int mod = sel - area_first_mod_item();
+        const char *unit = "";
+
+        if ((mod >= 0) && (mod < mod_area_count))
+        {
+            unit = mod_areas[mod].unit;
+        }
+        else if ((sel > 0) && (sel <= COUNT(launcher_areas)))
+        {
+            unit = launcher_areas[sel - 1].unit;
+        }
+
+        snprintf(settings.area, sizeof(settings.area), "%s", unit);
 
         if (settings.earlierAreas[0] != '\0')
         {
             settings.earlierAreas[0] = '\0';
-            area_earlier_item();
+            area_other_items();
+            combo_set(ID_AREA, area_item());
         }
     }
 
@@ -1410,19 +1457,22 @@ static LRESULT CALLBACK main_proc_options(HWND hwnd, UINT msg, WPARAM wp, LPARAM
             ra_dialog(hwnd, &settings, ui_font, dpi);
             return 0;
         case ID_MODS:
+            read_settings();        /* the area chosen, to keep it */
             mods_dialog(hwnd, &settings, ui_font, dpi);
+            area_other_items();     /* mods turned on or off add or take areas */
+            combo_set(ID_AREA, area_item());
             return 0;
         case ID_LOAD_LOST:
             if (lost_load_dialog(hwnd, &settings, ui_font, dpi))
             {
-                area_earlier_item();
+                area_other_items();
                 combo_set(ID_AREA, COUNT(launcher_areas) + 1);
             }
             return 0;
         case ID_LOAD_EARLIER:
             if (earlier_load_dialog(hwnd, &settings, ui_font, dpi))
             {
-                area_earlier_item();
+                area_other_items();
                 combo_set(ID_AREA, COUNT(launcher_areas) + 1);
             }
             return 0;

@@ -5,6 +5,7 @@
 #include <SDL.h>
 
 #include "common.h"
+#include "mod_folders.h"
 #include "settings.h"
 
 extern int devstation;
@@ -39,6 +40,24 @@ void CheckForDevStation(void)
     devstation = 0;
 }
 
+/* an area a mod turned on adds (mod.ini's area=) */
+static int starts_in_mod_area(const char *area)
+{
+    static ModArea areas[MAX_FOLDER_MODS];
+    int count = mod_folders_areas(port_settings.folderMods, port_settings.folderModCount, areas, MAX_FOLDER_MODS);
+    int i;
+
+    for (i = 0; i < count; i++)
+    {
+        if (SDL_strcasecmp(areas[i].unit, area) == 0)
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
 /* The disc's kain2.arg is read as usual; then the PC command line can
  * override the start area and skip the main menu:
  *   -area <name>   start in that area, e.g. city5 (default from the disc)
@@ -47,10 +66,12 @@ void CheckForDevStation(void)
  *                  the legal screen after them (see CINE_Play below)
  *   -debugmenu     unlock the debug menu (Square + Circle in game)
  *   -material      start in the material realm instead of the spectral one
+ *                  (the areas mods add always do)
  *   -skipcutscene  no cutscenes: under1's opening is left out (below), every
  *                  other in-engine scene is fast-forwarded (cutscene_hooks.c)
  *                  and the movies level scripts play are skipped (CINE_Play)
- *   -swim, -abilities <mask>: see port/src/raziel_hooks.c
+ *   -allglyphs     every glyph and all the mana (debug_player.c)
+ *   -reaver, -swim, -abilities <mask>: see port/src/raziel_hooks.c
  *   -vramlog       log object texture placement: see port/src/vram_hooks.c */
 void ProcessArgs(char *baseAreaName, GameTracker *gameTracker)
 {
@@ -93,7 +114,7 @@ void ProcessArgs(char *baseAreaName, GameTracker *gameTracker)
 
     /* the disc's kain2.arg has -INSPECTRAL, so areas start in the spectral
      * realm, where most enemies are absent */
-    if (port_has_flag("-material"))
+    if (port_has_flag("-material") || starts_in_mod_area(baseAreaName))
     {
         gameTracker->gameData.asmData.MorphType = 0;
     }

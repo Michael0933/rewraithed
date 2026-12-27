@@ -6,6 +6,8 @@
  * Called from GTE_RotTransPers (PsyX_GTE.cpp, fixup).
  * port_pgxp_store and port_pgxp_load follow it to memory and back. Called from
  * the gte_stsxy macros (port/gte_compat.h) and port/src/hasm.
+ * port_pgxp_facing tells which way a polygon of the terrain faces. Called from
+ * port/src/hasm/hasm_terrain.c.
  * port_pgxp_clip and port_pgxp_swap do this for the corners that the terrain's
  * near clip makes. Called from DRAW_DisplayTFace_zclipped_C (DRAW.c, fixups).
  * port_pgxp_vertex finds the position of a polygon corner by its address. Called
@@ -171,6 +173,21 @@ void port_pgxp_load(unsigned int address, int reg)
     {
         sxy[reg - 12] = *p;
     }
+}
+
+/* Without the polygons whose whole pixels have no area, there are lines between others. */
+int port_pgxp_facing(int area)
+{
+    const PgxpPosition *a = &sxy[0], *b = &sxy[1], *c = &sxy[2];
+
+    if ((area < 0) || !pgxp_on() || (a->z <= 0.0f) || (b->z <= 0.0f) || (c->z <= 0.0f))
+    {
+        return area;
+    }
+
+    double exact = ((double)b->x - a->x) * ((double)c->y - a->y) - ((double)c->x - a->x) * ((double)b->y - a->y);
+
+    return (exact < 0.0) ? -1 : area;
 }
 
 /* The near clip cuts the edge from vertex `n` to the next one. The game calls this

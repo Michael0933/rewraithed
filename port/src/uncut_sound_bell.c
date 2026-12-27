@@ -12,6 +12,7 @@
  *
  * Called from uncut_sound_forge.c, which has the pictures.
  */
+#define _USE_MATH_DEFINES       /* M_PI, with Visual Studio */
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>

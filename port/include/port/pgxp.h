@@ -17,6 +17,10 @@ extern int g_port_pgxp;     /* the PGXP setting and F7 */
 void port_pgxp_store(unsigned int address, int reg);
 void port_pgxp_load(unsigned int address, int reg);
 
+/* `area` is what the GTE's nclip gave for the rounded positions: negative in front.
+ * -1 if only the exact ones face the camera, as with thin and far polygons. */
+int port_pgxp_facing(int area);
+
 void port_pgxp_clip(void *corner, int n, const short *v0, const short *v1, const short *v2);
 void port_pgxp_swap(void *corner, void *other);
 

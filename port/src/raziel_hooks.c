@@ -2,7 +2,8 @@
  * PC wrappers for functions in soul-re's RAZIEL/RAZIEL.c
  * (renamed there to <name>_psx through port/overrides.txt).
  *
- * Test abilities from the command line:
+ * Abilities from the command line:
+ *   -reaver             the Soul Reaver from the start
  *   -swim               swimming (with the abilities before it: the debug
  *                       menu's "SWIM", 0x1F)
  *   -abilities <mask>   any ability bits (hex or decimal), e.g. 0x3F for all
@@ -36,6 +37,11 @@ void mdRazielProcess(Instance *playerInstance, GameTracker *gameTracker, long *c
         if (port_has_flag("-swim"))
         {
             port_abilities |= 0x1F;
+        }
+
+        if (port_has_flag("-reaver"))
+        {
+            port_abilities |= 0xC08;    /* as picking it up gives (razReaverPickup) */
         }
 
         if (mask != NULL)

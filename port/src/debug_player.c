@@ -21,6 +21,7 @@
 #include "common.h"
 #include "Game/CAMERA.h"
 #include "Game/STREAM.h"
+#include "Game/INSTANCE.h"
 
 extern GameTracker gameTrackerX;
 
@@ -64,11 +65,11 @@ void port_player_state(char *buf, int size)
         (long)player->currentStreamUnitID, (gameTrackerX.gameFlags & 0x10) ? "off" : "on", (long)theCamera.mode);
 }
 
-/* -allglyphs: every glyph, and mana at the debug menu's highest level (6,
- * 24 mana), as its Glyph Abilities "ALL" and MANA LEVEL do. Given once
- * Raziel exists, again if he is set up anew (a new area or a loaded game). */
+/* -allglyphs: every glyph, and all the mana Raziel can ever have, full. Given
+ * once he exists, and again if he has less (a new game or a loaded one); mana
+ * that is spent stays so. */
 #define ALL_GLYPHS      0x01FC0000
-#define MANA_LEVEL_MAX  6
+#define MOST_MANA       52      /* where the game itself stops (SENSES.c) */
 
 extern unsigned long debugRazielFlags1;
 int port_has_flag(const char *name);
@@ -76,7 +77,6 @@ void RAZIEL_DebugManaSetMax(long manaScale);
 
 static void all_glyphs(void)
 {
-    static Instance *given;
     static int flag = -1;
 
     if (flag < 0)
@@ -84,17 +84,18 @@ static void all_glyphs(void)
         flag = port_has_flag("-allglyphs");
     }
 
-    if (!flag || (gameTrackerX.playerInstance == NULL) || (gameTrackerX.playerInstance == given))
+    if (!flag || (gameTrackerX.playerInstance == NULL))
     {
         return;
     }
 
-    given = gameTrackerX.playerInstance;
-
     debugRazielFlags1 |= ALL_GLYPHS;
-    RAZIEL_DebugManaSetMax(MANA_LEVEL_MAX);
 
-    printf("[rewraithed] -allglyphs: all glyphs, mana level %d\n", MANA_LEVEL_MAX);
+    if (INSTANCE_Query(gameTrackerX.playerInstance, queryManaMax) < MOST_MANA)
+    {
+        RAZIEL_DebugManaSetMax(MOST_MANA / 4);
+        printf("[rewraithed] -allglyphs: all glyphs, %d mana\n", MOST_MANA);
+    }
 }
 
 static void teleport(int frame, const char *tp)

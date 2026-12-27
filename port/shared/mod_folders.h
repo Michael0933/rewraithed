@@ -12,6 +12,11 @@
  *   description=What it changes, shown when the pointer rests on it.
  *   requires=sr2\*.iso       files it needs from the player, next to the game
  *   missing=What to do when they aren't there.
+ *   area=dust4, Dust: the start    a room of its own to start in, for the
+ *                            launcher's Area list; a line for each. Raziel
+ *                            starts in the material realm there.
+ *   sky=dust, sky.tga        a sky for its rooms dust1, dust2... (skybox.c)
+ *   mist=dust                drifting mist in the distance there (mist.c)
  *
  * The launcher's Mods window lists each one after the built-in mods
  * (mod_list.h), off until turned on; [Mods] in rewraithed.ini keeps the ones
@@ -27,6 +32,13 @@
 
 #define MAX_FOLDER_MODS     32
 #define FOLDER_MOD_NAME     64
+#define MAX_MOD_AREAS       16
+
+typedef struct
+{
+    char unit[16];
+    char label[48];
+} ModArea;
 
 typedef struct
 {
@@ -36,6 +48,11 @@ typedef struct
     char description[512];
     char requires[260];
     char missing[512];
+    ModArea areas[MAX_MOD_AREAS];
+    int areaCount;
+    char skyUnits[16];
+    char skyPicture[64];
+    char mistUnits[16];
 } FolderMod;
 
 /* "<folder of the running exe>\mods" */
@@ -43,6 +60,9 @@ void mod_folders_root(char *out, size_t size);
 
 /* The mod folders (those with a mod.ini), sorted by folder name. */
 int mod_folders_list(FolderMod *out, int max);
+
+/* The areas of the mods turned on (`on`: folder names), in the list's order. */
+int mod_folders_areas(char (*on)[FOLDER_MOD_NAME], int onCount, ModArea *out, int max);
 
 /* 1 if what the mod requires is there; else 0 and what to do in `problem`. */
 int mod_folders_available(const FolderMod *mod, char *problem, size_t problemSize);
