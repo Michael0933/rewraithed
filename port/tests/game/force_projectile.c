@@ -213,13 +213,14 @@ static void test_retail_amplified(void)
     CHECK((enemy.flags == 0) && (enemy.flags2 == 0x10000));
 }
 
+/* The bolt hurts as the blade does. The force gives the push and the throw. */
 static void test_reaver(int rules)
 {
     set_rules(rules);
     hit(&raziel, MATERIAL, 0);
     CollideReaverProjectile(&shot, &gameTrackerX);
 
-    CHECK(got.reaverHits == (rules != PLAIN));
+    CHECK((got.reaverHits == 1) && (got.reaverPower == 4096));
     CHECK((got.hits == 1) && (got.power == ((rules == PLAIN) ? 0 : 4096)) && (got.push == ((rules == AMPLIFIED) ? 600 : 200)));
     CHECK(got.throwSpeed == ((rules == AMPLIFIED) ? 300 : 100));
 
@@ -311,7 +312,7 @@ static int dumahPower;
 
 void MonsterMessage(Instance *instance, unsigned long message, unsigned long data)
 {
-    CHECK((instance == &enemy) && (message == HIT));
+    CHECK((instance == &enemy) && ((message == HIT) || (message == REAVER_HIT)));
     dumahPower = ((evMonsterHitData *)data)->power;
 }
 
@@ -321,12 +322,13 @@ unsigned long MON_GetTime(Instance *instance)
     return 10000;
 }
 
-/* Dumah takes 4096 from each hit, but nothing from the plain projectile */
+/* Dumah takes 4096 from each hit, but nothing from the plain projectile. The
+ * Reaver's bolt sends its own hit first, and that one counts. */
 static void test_dumah(int rules)
 {
     RoninbssVars extra = {0};
     MonsterVars vars = {.extraVars = &extra};
-    evMonsterHitData push = {.power = 0}, claw = {.power = 1};
+    evMonsterHitData push = {.power = 0}, claw = {.power = 1}, bolt = {.power = 4096};
 
     set_rules(rules);
     memset(&enemy, 0, sizeof(enemy));
@@ -338,6 +340,13 @@ static void test_dumah(int rules)
     extra.hit_timer = dumahPower = 0;
     RONINBSS_Message(&enemy, HIT, (unsigned long)&claw);
     CHECK((dumahPower == 4096) && (extra.hit_timer > 10000));
+
+    extra.hit_timer = dumahPower = 0;
+    RONINBSS_Message(&enemy, REAVER_HIT, (unsigned long)&bolt);
+    CHECK(dumahPower == 4096);
+    dumahPower = 0;
+    RONINBSS_Message(&enemy, HIT, (unsigned long)&push);
+    CHECK(dumahPower == 0);
 }
 
 /* The ring of a projectile and Raziel's shield: 4096 / 128 steps to fade in, whatever

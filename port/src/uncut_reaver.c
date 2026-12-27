@@ -51,23 +51,17 @@ int port_uncut_reaver_amplified(Instance *target)
            (INSTANCE_Query(gameTrackerX.playerInstance, queryRazielAbilities) & ABILITY_AMPLIFIED_REAVER);
 }
 
-/* `power` is the release's, which has only the plain and the Fire Reaver. A bolt
- * with the power 0 hits nothing: that is the plain force's (uncut_force.c). */
-long port_uncut_reaver_power(long number, long power, Instance *target)
+/* `power` is the release's, which has only the plain and the Fire Reaver */
+long port_uncut_reaver_power(long number, long power)
 {
     static const short elements[REAVER_LAST + 1] = { [3] = 0x40, [4] = 0x10, [5] = 0x400, [7] = 0x800, [8] = 0x200 };
 
-    if (!port_has_flag("-uncut"))
-    {
-        return power;
-    }
-
-    if ((number <= REAVER_LAST) && (elements[number] != 0))
+    if (port_has_flag("-uncut") && (number <= REAVER_LAST) && (elements[number] != 0))
     {
         return elements[number];
     }
 
-    return ((power == 0) && port_uncut_reaver_amplified(target)) ? PLAIN_POWER : power;
+    return power;
 }
 
 /* A monster's answer to a hit (0x100001F, 0x1000021), as in April. The power is the

@@ -27,7 +27,7 @@
 
 #include <string.h>
 
-enum { NOW = 100000, FORCE_ABILITY = 0x100, HIT_POINTS = 0x5000 };
+enum { NOW = 100000, HIT_POINTS = 0x5000 };
 enum weapon { BLADE, BOLT, EXECUTION, GLYPH };
 enum enemy { VAMPIRE, ALUKA, HUMAN, BOSS, ENEMIES };
 enum before { FRESH, STUNNED, PETRIFIED, STATES };
@@ -501,11 +501,10 @@ static const struct row release[] =
     { 7, "hsT|hsT|hsT|hsT", NO_BOLT, NULL }, { 8, "hsT|hsT|hsT|hsT", NO_BOLT, NULL }
 };
 
-/* April's, but Stone lasts 7 seconds and any blade shatters stone, as in the release. A bolt shatters it only with an element.
- * The plain force makes the plain bolt harmless (uncut_force.c). */
+/* April's, but Stone lasts 7 seconds and any blade shatters stone, as in the release. A bolt shatters it only with an element. */
 static const struct row elements[] =
 {
-    { 1, "hsT|hsT|hsT|hsT", NO_BOLT }, { 2, "hsT|hsT|hsT|hsT", NO_BOLT }, { 3, "hUT|hUT|hUT|hsT", "hUT|hUT|hUT|hs." },
+    { 1, "hsT|hsT|hsT|hsT", "hs.|hs.|hs.|hs." }, { 2, "hsT|hsT|hsT|hsT", "hs.|hs.|hs.|hs." }, { 3, "hUT|hUT|hUT|hsT", "hUT|hUT|hUT|hs." },
     { 4, "hWT|..T|hWT|hsT", "hWT|..T|hWT|hs." }, { 5, "pTT|pTT|pTT|hsT", "pTT|pTT|pTT|hs." },
     { 6, "FFT|FFT|FFT|hsT", "FFT|FFT|FFT|hs." }, { 7, "GGT|GGT|GGT|hsT", "GGT|GGT|GGT|hs." },
     { 8, "NNT|NNT|..T|hsT", "NNT|NNT|..T|hs." }
@@ -514,7 +513,7 @@ static const struct row elements[] =
 /* Each hit kills, but not a boss */
 static const struct row amplified[] =
 {
-    { 1, "DDT|DDT|DDT|hsT", "DDT|DDT|DDT|   " }, { 2, "DDT|DDT|DDT|hsT", "DDT|DDT|DDT|   " },
+    { 1, "DDT|DDT|DDT|hsT", "DDT|DDT|DDT|hs." }, { 2, "DDT|DDT|DDT|hsT", "DDT|DDT|DDT|hs." },
     { 3, "UUT|UUT|UUT|hsT", "UUT|UUT|UUT|hs." }, { 4, "WWT|WWT|WWT|hsT", "WWT|WWT|WWT|hs." },
     { 5, "TTT|TTT|TTT|hsT", "TTT|TTT|TTT|hs." }, { 6, "FFT|FFT|FFT|hsT", "FFT|FFT|FFT|hs." },
     { 7, "GGT|GGT|GGT|hsT", "GGT|GGT|GGT|hs." }, { 8, "NNT|NNT|DDT|hsT", "NNT|NNT|DDT|hs." }
@@ -844,8 +843,6 @@ int main(void)
     check_hits(elements, COUNT(elements));
     check_weapon(0, GLYPH, "NN.|NN.|...|...");
     check_priestess();
-    abilities = FORCE_ABILITY;
-    check_weapon(2, BOLT, "hs.|hs.|hs.|hs.");
     abilities = ABILITY_AMPLIFIED_REAVER;
     scenario = "the amplified Reaver";
     check_hits(amplified, COUNT(amplified));

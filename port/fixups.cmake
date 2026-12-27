@@ -1315,10 +1315,10 @@ game_fixup(Game/REAVER.c
     REPLACE "#include \"Game/PSX/MAIN.h\"\n#include \"uncut_reaver.h\"\n")
 game_fixup(Game/REAVER.c
     FIND    "                    type = 32;\n                    break;\n                }\n"
-    REPLACE "                    type = 32;\n                    break;\n                }\n\n                type = port_uncut_reaver_power(reaverData->CurrentReaver, type, target);\n")
+    REPLACE "                    type = 32;\n                    break;\n                }\n\n                type = port_uncut_reaver_power(reaverData->CurrentReaver, type);\n")
 game_fixup(Game/REAVER.c
     FIND    "        if (reavType != 0)\n"
-    REPLACE "        reavType = port_uncut_reaver_power(type, reavType, target);\n\n        if (reavType != 0)\n")
+    REPLACE "        reavType = port_uncut_reaver_power(type, reavType);\n\n        if (reavType != 0)\n")
 game_fixup(Game/REAVER.c
     FIND    "    FX_ReaverBladeInit();\n}\n"
     REPLACE "    port_uncut_reaver_colors(instance);\n\n    FX_ReaverBladeInit();\n}\n")
@@ -2006,11 +2006,8 @@ game_fixup(Game/MONSTER/MONSTER.c
     FIND    "    MON_TakeDamage(instance, 0x3000, 0x100);\n"
     REPLACE "    extern int port_uncut_force_impact(Instance *instance);\n\n    MON_TakeDamage(instance, port_uncut_force_impact(instance), 0x100);\n")
 
-# port_uncut_force_plain removes two more sources of damage: the Reaver's own
-# hit, and Dumah's rule that each hit does the same damage.
-game_fixup(Game/REAVER.c
-    FIND    "        case 2:\n            reavType = 4096;\n            break;\n"
-    REPLACE "        case 2:\n        {\n            extern int port_uncut_force_plain(void);\n\n            reavType = port_uncut_force_plain() ? 0 : 4096;\n            break;\n        }\n")
+# Dumah takes the same damage from each hit. port_uncut_force_plain keeps the
+# plain force, a hit with no power, out of that rule.
 game_fixup(Overlays/roninbss/roninbss.c
     FIND    "        if (vars->hit_timer < time)\n        {\n            ((evMonsterHitData *)data)->power = 4096;\n"
     REPLACE "        extern int port_uncut_force_plain(void);\n\n        if ((vars->hit_timer < time) && ((((evMonsterHitData *)data)->power != 0) || (port_uncut_force_plain() == 0)))\n        {\n            ((evMonsterHitData *)data)->power = 4096;\n")

@@ -5,7 +5,8 @@
  * The plain force throws an enemy as the retail game does. The hit and a wall
  * in the way do no damage. The amplified force does the retail game's damage,
  * throws the enemy three times as fast, and opens the doors that ask for it.
- * The Soul Reaver's projectiles follow the same rules.
+ * The Soul Reaver's projectiles follow the same rules for the throw and the
+ * wall. Their hit does the blade's damage (REAVER.c).
  *
  * Also the end of a projectile that something absorbs (Turel's, and the bolt of
  * Raziel's possession), and the speed of a force field's pulse above 30 FPS.
@@ -14,10 +15,9 @@
  * EVENT_GetTGroupValue (EVENT.c).
  *
  * Called from PhysObGetWeapon, GetPhysObCollisionType and CheckForceCollision
- * (PHYSOBS.c), CollideReaverProjectile (REAVER.c), MON_DefaultMessageHandler
- * (MONMSG.c), MON_LaunchMonster (MONLIB.c), MON_ImpactEntry (MONSTER.c),
- * FX_StartInstanceEffect and FX_DrawFField (FX.c) and RONINBSS_Message
- * (roninbss.c) (fixups).
+ * (PHYSOBS.c), MON_DefaultMessageHandler (MONMSG.c), MON_LaunchMonster
+ * (MONLIB.c), MON_ImpactEntry (MONSTER.c), FX_StartInstanceEffect and
+ * FX_DrawFField (FX.c) and RONINBSS_Message (roninbss.c) (fixups).
  */
 #include "uncut_force.h"
 #include "Game/COLLIDE.h"

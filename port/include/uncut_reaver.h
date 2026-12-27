@@ -23,7 +23,7 @@ enum
 int port_uncut_reaver_amplified(Instance *target);
 
 /* the power of a hit (REAVER.c), and what it does to a monster (MONMSG.c, MONSTER.c, MONLIB.c) */
-long port_uncut_reaver_power(long number, long power, Instance *target);
+long port_uncut_reaver_power(long number, long power);
 int port_uncut_reaver_hit(Instance *instance, evMonsterHitData *data, int *fatal, int *damage);
 int port_uncut_bolt_shatters(Instance *instance, evMonsterHitData *data);
 

@@ -2348,12 +2348,6 @@ static void test_reaver_blade(void)
     assert(tree_flags(0x200, 0x200, 0x200) && (reaverData.CurrentReaver == 9));
 }
 
-static uintptr_t amplified_query(Instance *instance, unsigned long query)
-{
-    (void)instance;
-    return (query == queryRazielAbilities) ? 0x100 : 0;
-}
-
 static void test_reaver_bolt(void)
 {
     /* the charged Reaver's bolt on Turel */
@@ -2369,19 +2363,13 @@ static void test_reaver_bolt(void)
     expect("post turel 100001e bolt;enter %d;", MONSTER_STATE_THROWN);
     assert((boss.flags & 0x4));
 
-    /* a bolt of the Material Reaver is the game's */
+    /* a bolt of the Material Reaver is the game's: a hit, and no throw */
     setup();
     hit.type1 = 1;
     ((int *)&boltData)[1] = 4;
     assert(port_uncut_turel_reaver(&bolt) == 0);
     expect("");
     CollideReaverProjectile(&bolt, &gameTrackerX);
-    assert(!has("post turel 1000021 data;") && (mv.auxFlags == 0));
-
-    /* it is a hit with the amplified force only */
-    raziel.queryFunc = amplified_query;
-    CollideReaverProjectile(&bolt, &gameTrackerX);
-    raziel.queryFunc = NULL;
     assert(has("post turel 1000021 data;") && (mv.auxFlags == 0));
 
     /* on a pillar */
