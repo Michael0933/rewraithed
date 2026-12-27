@@ -48,7 +48,7 @@ static RazielData *PlayerData;
 static unsigned long ControlFlag;
 static GameTracker *gameTracker;
 extern FXBlastringEffect *fx_blastring;
-extern unsigned long debugRazielFlags3;
+extern unsigned long debugRazielFlags2, debugRazielFlags3;
 void Glyph_EndFX(void);
 #ifdef VERSION_RETAIL
 #include "Game/RAZIEL/HEALTH.c"
@@ -1155,6 +1155,156 @@ static void check_reaver_souls(void)
     CHECK(t->seen.births == 0 && t->vars.soulJuice == 4096 && t->vars.soulID == 0);
 }
 
+static int imbued;
+
+void razReaverImbue(int reaverType)
+{
+    CHECK(reaverType == REAVER_SPIRIT);
+    debugRazielFlags2 = REAVER_BIT(REAVER_SPIRIT);
+    imbued++;
+}
+
+Level *STREAM_GetLevelWithID(long id)
+{
+    static BSPTree tree;
+    static Terrain terrain = {.BSPTreeArray = &tree, .numBSPTrees = 1};
+    static Level level = {.terrain = &terrain};
+
+    CHECK(id == 0);
+    return &level;
+}
+
+Instance *razGetHeldItem(void)
+{
+    return NULL;
+}
+
+int port_daylight_sun(void)
+{
+    CHECK(!"called");
+    return 0;
+}
+
+/* a dead monster at x, and its free soul */
+static Target *dead_target(int what, short x, short z)
+{
+    Target *t = target(0, what, 4096, x, z);
+
+    t->body.currentMainState = MONSTER_STATE_DEAD;
+    t->vars.mvFlags |= 0x200;
+    MON_BirthSoul(&t->body, 1);
+    t->soul.currentMainState = MONSTER_STATE_IDLE;
+    imbued = 0;
+    debugRazielFlags2 = REAVER_BIT(2);
+    abilities = REAVER_BIT(REAVER_SPIRIT);
+    hold_blade(100, 400);
+    blade_pose.m[2][2] = 4096;                  /* the tip is at 100, 0, 800 */
+    return t;
+}
+
+static void frame(int ms)
+{
+    gameTrackerX.currentMaterialTime += ms;
+    if (targets[0].soul.currentMainState == MONSTER_STATE_GRABBED && !(targets[0].soul.flags & 0x20))
+    {
+        SOUL_SoulSuck(&targets[0].soul);
+    }
+    port_uncut_imbue_frame(&player);
+}
+
+/* The blade touches a free soul: the soul flies in, and then the blade is the Spirit Reaver */
+static void check_touched_souls(void)
+{
+    enum { TAKEN = 1, NO_ABILITY, SPIRIT_BLADE, NO_BODY, EATEN, RETURNS, SPECTRAL, BLADE_OUT, REMOVED, NOT_ITS_BODY };
+    static const struct { const char *name; short x, z; int what; } row[] =
+    {
+        { "a soul at the hand", 299, 400, TAKEN }, { "a soul at the tip", 100, 999, TAKEN }, { "a soul at the middle of the blade", -99, 600, TAKEN },
+        { "a soul too far to the side", 301, 600, 0 }, { "a soul behind the hand", 100, 199, 0 }, { "a soul beyond the tip", 100, 1001, 0 },
+        { "a soul without the ability", 100, 600, NO_ABILITY }, { "a soul at the Spirit Reaver", 100, 600, SPIRIT_BLADE },
+        { "a soul whose body is gone", 100, 600, NO_BODY }, { "a soul that Raziel eats", 100, 600, EATEN },
+        { "a soul that goes back to its body", 100, 600, RETURNS }, { "a soul of the spectral realm", 100, 600, SPECTRAL },
+        { "a soul at a blade that is out", 100, 600, BLADE_OUT }, { "a soul that the game removes", 100, 600, REMOVED },
+        { "a soul whose body has another one", 100, 600, NOT_ITS_BODY }
+    };
+    int i;
+
+    for (i = 0; i < (int)(sizeof(row) / sizeof(row[0])); i++)
+    {
+        int what = row[i].what;
+
+        reset(row[i].name);
+        Target *t = dead_target(2, row[i].x, row[i].z);
+        long state = (what == EATEN) ? MONSTER_STATE_GRABBED : (what == RETURNS) ? MONSTER_STATE_DEAD : MONSTER_STATE_IDLE;
+
+        abilities = (what == NO_ABILITY) ? 0 : abilities;
+        debugRazielFlags2 = (what == SPIRIT_BLADE) ? REAVER_BIT(REAVER_SPIRIT) : debugRazielFlags2;
+        t->body.flags = (what == NO_BODY) ? 0x20 : 0;
+        t->vars.soulID = (what == NOT_ITS_BODY) ? FIRST_SOUL + 1 : t->vars.soulID;
+        t->soul.currentMainState = state;
+        t->soul.flags = (what == REMOVED) ? 0x20 : 0;
+        t->soul.flags2 |= (what == SPECTRAL) ? 0x8000000 : 0;
+        blade_on = (what != BLADE_OUT);
+        port_uncut_imbue_frame(&player);
+        CHECK(t->soul.currentMainState == ((what == TAKEN) ? MONSTER_STATE_GRABBED : state));
+        CHECK(((t->soul.flags2 & 0x80) != 0) == (what == TAKEN) && imbued == 0);
+    }
+
+    for (i = 0; i < 2; i++)
+    {
+        int frames;
+
+        reset(i ? "a human's soul" : "the soul flies in, and the blade is Spirit");
+        Target *t = dead_target(i ? 8 : 2, 280, 600);
+        frame(0);
+        for (frames = 0; frames < 100 && t->seen.absorbed == 0; frames++)
+        {
+            CHECK(imbued == 0 && sound_calls == 0);
+            frame(33);
+        }
+        CHECK(frames > 10 && t->seen.absorbed == 1 && imbued == 1 && sound_calls == 1);
+        CHECK(t->seen.births == 1 && t->vars.soulID == 0 && t->vars.soulJuice == 0);
+        CHECK(Raziel.HitPoints == 100000 && history_calls == 0 && shocks == 0);  /* he has nothing of it */
+        CHECK(t->seen.mana == !i);                                               /* a monster's body goes */
+    }
+
+    reset("a wound while the soul flies");
+    Target *t = dead_target(2, 280, 600);
+    frame(0);
+    frame(100);
+    CHECK(t->soul.currentMainState == MONSTER_STATE_GRABBED && t->soul.position.x < 280);
+    blade_on = 0;
+    frame(33);
+    CHECK(t->soul.currentMainState == MONSTER_STATE_IDLE && t->seen.absorbed == 0 && imbued == 0);
+    CHECK(t->vars.soulID == t->soul.introUniqueID && t->vars.soulJuice == 4096);
+
+    /* a human's body goes 4 seconds after his death */
+    for (i = 0; i < 2; i++)
+    {
+        reset(i ? "a wound while the soul flies, and its body is gone" : "the body goes while the soul flies");
+        t = dead_target(8, 280, 600);
+        frame(0);
+        frame(100);
+        t->body.flags |= 0x20;
+        blade_on = !i;
+        frame(33);
+        CHECK(t->soul.currentMainState == (i ? MONSTER_STATE_IDLE : MONSTER_STATE_GRABBED));
+        frame(1000);
+        CHECK(t->seen.absorbed == !i && imbued == !i && sound_calls == !i);
+    }
+
+    reset("the soul of a victim, and a newer element");
+    t = target(0, 2, 4096, 280, 600);
+    imbued = 0;
+    abilities = REAVER_BIT(REAVER_SPIRIT);
+    hold_blade(100, 400);
+    debugRazielFlags2 = REAVER_BIT(REAVER_SPIRIT);
+    reaver_hit(t);
+    debugRazielFlags2 = REAVER_BIT(REAVER_WATER);
+    frame(0);
+    frame(1000);
+    CHECK(t->seen.absorbed == 1 && sound_calls == 1 && imbued == 0);
+}
+
 /* February 4, 1999 MON_GeneralDeathEntry (0x8008010C): damage 0x800 loops
  * AGONY with cause of death 5. The victim has no soul and knows Raziel, so
  * the ordinary death would flinch. check_fall_at_loop_point checks the fall. */
@@ -1717,6 +1867,7 @@ int main(void)
     check_no_new_entitlement();
     check_interruption();
     check_reaver_souls();
+    check_touched_souls();
     check_absorption_collision();
     check_death_animation();
     check_fall_at_loop_point();
@@ -1732,7 +1883,7 @@ int main(void)
 
 /* Unrelated branches of the linked modules resolve against fixture stubs.
  * Fail immediately if the Spirit cases enter one of those branches. */
-unsigned long debugRazielFlags3;
+unsigned long debugRazielFlags2, debugRazielFlags3;
 GlobalSaveTracker *GlobalSave;
 
 char *MEMPACK_Malloc(unsigned long size, unsigned char type)

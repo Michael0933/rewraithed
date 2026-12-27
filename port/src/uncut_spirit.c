@@ -8,7 +8,8 @@
  * inside it. A victim flashes green, writhes and screams, then falls at the first
  * AGONY loop point, as in the February 4, 1999 prototype. When the ring passes a
  * victim, its soul flies to Raziel. The soul of a victim of the Spirit Reaver
- * (uncut_reaver.c) flies into the blade.
+ * (uncut_reaver.c) flies into the blade. So does a free soul that the blade touches
+ * (uncut_imbue.c).
  *
  * Fixups call in from GLYPH.c (the menu and the ring), SENSES.c (the pickup)
  * and RAZIEL.c (the cast). MONMSG.c, MON_GeneralDeath and ALUKA_GeneralDeath (in
@@ -168,6 +169,7 @@ enum
 #define SPIRIT_COLLECTED 0x04000000UL
 #define SPIRIT_FLIGHT    0x02000000UL
 #define SPIRIT_SCREAMED  0x01000000UL
+#define SPIRIT_TOUCHED   0x00400000UL  /* the soul gives the blade its element */
 
 static struct
 {
@@ -314,8 +316,32 @@ void port_uncut_spirit_reaver(Instance *instance)
     release_soul(instance, 0, 0);
 }
 
-/* The soul leaves the body and flies to Raziel. `serial` is that of the cast, and
- * `elapsed` its time. The serial 0 is the Spirit Reaver: the soul flies to the blade. */
+/* `serial` is that of the cast, and `elapsed` its time. The serial 0 is the Reaver: the
+ * soul flies to the blade. */
+static void start_flight(Instance *soul, unsigned long serial, int elapsed)
+{
+    MonsterVars *soul_vars = (MonsterVars *)soul->extraData;
+
+    MON_SwitchState(soul, MONSTER_STATE_GRABBED);
+    /* Its body sphere would push Raziel away when it reaches him. */
+    MON_TurnOffBodySpheres(soul);
+    soul_vars->auxFlags |= SPIRIT_FLIGHT;
+    soul_vars->generalTimer = serial;
+    soul_vars->generalTimer2 = elapsed;
+    soul_vars->effectTimer = gameTrackerX.currentMaterialTime;
+    soul->flags2 |= 0x80;  /* a far soul keeps flying */
+}
+
+/* The body that a soul came from, or NULL when it is gone */
+static Instance *soul_body(const Instance *soul)
+{
+    Instance *body = INSTANCE_Find(((MonsterVars *)soul->extraData)->soulID);
+
+    return ((body != NULL) && !(body->flags & 0x20) && (body->extraData != NULL) &&
+            (((MonsterVars *)body->extraData)->soulID == soul->introUniqueID)) ? body : NULL;
+}
+
+/* The soul leaves the body and flies to Raziel or to the blade (start_flight). */
 static void release_soul(Instance *instance, unsigned long serial, int elapsed)
 {
     MonsterVars *mv = (MonsterVars *)instance->extraData;
@@ -351,14 +377,20 @@ static void release_soul(Instance *instance, unsigned long serial, int elapsed)
         }
     }
 
-    MON_SwitchState(soul, MONSTER_STATE_GRABBED);
-    /* Its body sphere would push Raziel away when it reaches him. */
-    MON_TurnOffBodySpheres(soul);
-    soul_vars->auxFlags |= SPIRIT_FLIGHT;
-    soul_vars->generalTimer = serial;
-    soul_vars->generalTimer2 = elapsed;
-    soul_vars->effectTimer = gameTrackerX.currentMaterialTime;
-    soul->flags2 |= 0x80;  /* a far soul keeps flying */
+    start_flight(soul, serial, elapsed);
+}
+
+/* The Reaver touched a soul. One that Raziel or a Sluagh draws in is not free, nor is one
+ * that goes back to its body (SOUL_Reanimate). A soul whose body is gone is not taken,
+ * nor is one that only the spectral realm shows (0x8000000). */
+void port_uncut_spirit_touch(Instance *soul)
+{
+    if ((soul->currentMainState != MONSTER_STATE_GRABBED) && (soul->currentMainState != MONSTER_STATE_DEAD) &&
+        !(soul->flags & 0x20) && !(soul->flags2 & 0x8000000) && (soul_body(soul) != NULL))
+    {
+        start_flight(soul, 0, 0);
+        ((MonsterVars *)soul->extraData)->auxFlags |= SPIRIT_TOUCHED;
+    }
 }
 
 int port_uncut_spirit_body_collected(Instance *instance)
@@ -385,9 +417,10 @@ void port_uncut_spirit_body_cleanup(Instance *instance)
 /* --- the scream ---
  * INSTANCE.c reads mvFlags as PhysObData.Mode. Thus the burn flag (0x400000)
  * plays a victim's burning-only object sounds: the flames (sfx 46) and a
- * scream. A victim of Spirit or of the Sound Reaver plays the scream only.
+ * scream. A victim of Spirit, or of the Water or the Sound Reaver, plays the scream only.
  * Humans have no object sounds. */
-#define FLAME_SFX 46
+#define FLAME_SFX      46
+#define WATER_AGONY_MS 3000    /* MON_GeneralDeathEntry */
 
 /* the object's burning-only periodic sound that is not the flames, or NULL */
 static const ObjectPeriodicSound *spirit_scream(const Instance *instance)
@@ -422,7 +455,7 @@ static const ObjectPeriodicSound *spirit_scream(const Instance *instance)
 }
 
 /* Each frame of MON_GeneralDeath. generalTimer holds the time of the strike, or
- * the end of a death by Sound. */
+ * the end of a death by Sound or of the agony in water. */
 void port_uncut_spirit_dying(Instance *instance)
 {
     MonsterVars *mv = (MonsterVars *)instance->extraData;
@@ -436,6 +469,10 @@ void port_uncut_spirit_dying(Instance *instance)
     {
         strike -= PORT_SOUND_DEATH_MS;
         port_uncut_sound_dying(instance);
+    }
+    else if (mv->causeOfDeath == MONSTER_CAUSEOFDEATH_WATER && port_uncut_water_kill(instance))
+    {
+        strike -= WATER_AGONY_MS;
     }
     else if (mv->causeOfDeath != MONSTER_CAUSEOFDEATH_SPIRIT)
     {
@@ -484,8 +521,7 @@ static short spirit_advance_axis(short from, short to, int step, int remaining)
 #define BLADE_SOUL_TIME   700
 #define BLADE_SOUL_HEIGHT 200  /* along the blade, from Raziel's hand */
 
-/* The Reaver in Raziel's hand, or NULL when no blade is there to take a soul. */
-static const Instance *lit_blade(void)
+const Instance *port_uncut_lit_blade(void)
 {
     Instance *held = (gameTrackerX.playerInstance != NULL) ? gameTrackerX.playerInstance->LinkChild : NULL;
 
@@ -504,6 +540,7 @@ int port_uncut_spirit_soul(Instance *instance)
     Instance *body;
     const Instance *blade = NULL;
     int to_blade = (mv->generalTimer == 0);
+    int touched = (mv->auxFlags & SPIRIT_TOUCHED) != 0;
     int elapsed;
     int previous;
     Position destination;
@@ -525,7 +562,7 @@ int port_uncut_spirit_soul(Instance *instance)
     previous = (int)mv->generalTimer2;
     if (to_blade)
     {
-        blade = lit_blade();
+        blade = port_uncut_lit_blade();
         elapsed = (blade != NULL) ? (int)(gameTrackerX.currentMaterialTime - mv->effectTimer) : -1;
     }
     else if (mv->generalTimer != cast.serial)
@@ -568,44 +605,52 @@ int port_uncut_spirit_soul(Instance *instance)
     }
 
     instance->flags2 &= ~0x80;
-    mv->auxFlags &= ~SPIRIT_FLIGHT;
+    mv->auxFlags &= ~(SPIRIT_FLIGHT | SPIRIT_TOUCHED);
     mv->generalTimer = 0;
-    body = INSTANCE_Find(mv->soulID);
-    if (body != NULL && !(body->flags & 0x20) && body->extraData != NULL &&
-        ((MonsterVars *)body->extraData)->soulID == instance->introUniqueID)
+    body = soul_body(instance);
+    if ((elapsed < previous) && (to_blade || (body != NULL)))
+    {
+        /* The cast ended, or the blade is gone: the soul becomes a normal soul. */
+        MON_TurnOnBodySpheres(instance);
+        MON_SwitchState(instance, MONSTER_STATE_IDLE);
+        return 1;
+    }
+
+    if (to_blade)
+    {
+        /* Raziel has nothing of it. The body of a human can be gone by now. The soul of a
+         * victim gives no element: the blade can have a newer one. */
+        SOUND_Play3dSound(&instance->position, 8, -0x1C2, 0x50, 0xDAC);
+        if (touched)
+        {
+            port_uncut_imbue(REAVER_SPIRIT);
+        }
+    }
+
+    if (body != NULL)
     {
         MonsterVars *body_vars = (MonsterVars *)body->extraData;
-
-        if (elapsed < previous)
-        {
-            /* The cast ended, or the blade is gone: the soul becomes a normal linked soul. */
-            MON_TurnOnBodySpheres(instance);
-            MON_SwitchState(instance, MONSTER_STATE_IDLE);
-            return 1;
-        }
 
         body_vars->soulJuice = 0;
         body_vars->soulID = 0;
         body_vars->auxFlags |= SPIRIT_COLLECTED;
         port_uncut_spirit_body_cleanup(body);
 
-        if (to_blade)
+        if (!to_blade)
         {
-            /* Raziel has nothing of it. */
-            SOUND_Play3dSound(&instance->position, 8, -0x1C2, 0x50, 0xDAC);
-        }
-        /* The devour messages need Raziel's devour state. */
-        else if (gameTrackerX.debugFlags2 & 0x800)
-        {
-            GainHealth(mv->soulJuice);
-            razSetPlayerEventHistory(0x1000);
-        }
+            /* The devour messages need Raziel's devour state. */
+            if (gameTrackerX.debugFlags2 & 0x800)
+            {
+                GainHealth(mv->soulJuice);
+                razSetPlayerEventHistory(0x1000);
+            }
 
-        if (!to_blade && !cast.feedback)
-        {
-            cast.feedback = 1;
-            SOUND_Play3dSound(&instance->position, 8, -0x1C2, 0x50, 0xDAC);
-            GAMEPAD_Shock1(0x80, 0x5000);
+            if (!cast.feedback)
+            {
+                cast.feedback = 1;
+                SOUND_Play3dSound(&instance->position, 8, -0x1C2, 0x50, 0xDAC);
+                GAMEPAD_Shock1(0x80, 0x5000);
+            }
         }
     }
 

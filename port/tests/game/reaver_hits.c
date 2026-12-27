@@ -20,6 +20,8 @@
 #include "Game/MONSTER/MONSENSE.h"
 #include "Game/MONSTER/MONSTER.h"
 #include "Game/MONSTER/MONTABLE.h"
+#include "Game/MEMPACK.h"
+#include "Game/PHYSICS.h"
 #include "Game/PLAN/ENMYPLAN.h"
 #include "Overlays/aluka/aluka.h"
 
@@ -32,6 +34,7 @@ enum before { FRESH, STUNNED, PETRIFIED, STATES };
 
 GameTracker gameTrackerX;
 FXTracker *gFXT;
+unsigned long debugRazielFlags2;
 ObjectAccess objectAccess[32];      /* no soul: spirit_glyph.c has it */
 
 static Instance raziel, reaver, bolt, victim;
@@ -39,6 +42,7 @@ static MonsterVars mv;
 static MonsterAttributes attributes;
 static int uncut;
 static unsigned long abilities;
+static int imbued;                  /* the element that the hit gave to the Reaver */
 
 int port_has_flag(const char *name)
 {
@@ -56,7 +60,7 @@ uintptr_t INSTANCE_Query(Instance *instance, int query)
 
     if (query != queryWhatAmI)
     {
-        return 0;
+        return (instance == &reaver) && (query == queryReaverStatus);
     }
 
     return (instance == &raziel) ? 1 : (instance == &bolt) ? 0x20 : (instance == &reaver) ? 0x20000 : (unsigned long)attributes.whatAmI;
@@ -64,9 +68,16 @@ uintptr_t INSTANCE_Query(Instance *instance, int query)
 
 /* the hit on its way: Raziel sends the blade's to the enemy that it names (StateHandlerAttack2) */
 static struct { unsigned long id; evMonsterHitData hit; int count, effect; } posted;
+static int revivals;                /* messages that bring the soul back to its body */
 
 void INSTANCE_Post(Instance *instance, int message, intptr_t data)
 {
+    if (message == 0x100000D)
+    {
+        revivals++;
+        return;
+    }
+
     if (message == 0x400000)
     {
         CHECK(instance == &victim);
@@ -211,7 +222,7 @@ static void set_enemy(enum enemy who, enum before before)
     static Object object;
 
     enemy = (MonsterIR){ .instance = &raziel };
-    object = (Object){ 0 };
+    object = (Object){ .name = "ronin___" };
     sub = (MonsterSubAttributes){ .combatAttributes = &combat, .fireVuln = 2, .soundVuln = 1, .sunVuln = (who == HUMAN) ? 0 : 2,
         .waterVuln = (who == ALUKA) ? 0 : (who == HUMAN) ? 2 : 3 };
     attributes = (MonsterAttributes){ .whatAmI = (who == HUMAN) ? 0x8 : (who == BOSS) ? 0x10002 : 0x2 };
@@ -264,6 +275,50 @@ static void strike(int number, enum weapon weapon)
     }
 
     CHECK(posted.effect == posted.hit.power);           /* blood, or the burns of Fire and Water */
+}
+
+void razReaverImbue(int reaverType)
+{
+    imbued = reaverType;
+}
+
+/* The blade and the bolt touch an object that is not alive */
+static void check_bell(void)
+{
+    enum { BELL_ABILITY = REAVER_BIT(REAVER_SOUND) };
+    static const struct { const char *name, *object; int uncut; unsigned long abilities; int gets, before, out; } row[] =
+    {
+        { "a bell", "bellsc__", 1, BELL_ABILITY, REAVER_SOUND }, { "a bell without the ability", "bellsc__", 1, 0, 0 },
+        { "the Sound Reaver on a bell", "bellsc__", 1, BELL_ABILITY, 0, REAVER_SOUND }, { "a bolt that comes after a wound", "bellsc__", 1, BELL_ABILITY, 0, 0, 1 },
+        { "a bell without -uncut", "bellsc__", 0, BELL_ABILITY, 0 }, { "another object", "brazier_", 1, BELL_ABILITY, 0 }
+    };
+    static MATRIX matrix;
+    int i, is_bolt;
+
+    gameTrackerX.gameData.asmData.MorphTime = 1000;
+
+    for (i = 0; i < COUNT(row) * 2; i++)
+    {
+        static HSphere sphere = { .id = 9 };
+        ReaverData blade = { .CurrentReaver = 2 };
+        PhysObData thrown = { 0 };
+        Object object = { .name = (char *)row[i / 2].object };
+        Instance target = { .object = &object };
+        CollideInfo collide = { .type0 = 1, .type1 = 5, .prim0 = &sphere, .inst1 = &target };
+
+        is_bolt = i & 1;
+        scenario = row[i / 2].name;
+        uncut = row[i / 2].uncut;
+        abilities = row[i / 2].abilities;
+        imbued = 0;
+        debugRazielFlags2 = REAVER_BIT(row[i / 2].before);
+        raziel.LinkChild = row[i / 2].out ? NULL : &reaver;
+        *(int *)((char *)&thrown + 4) = 4;
+        reaver = (Instance){ .extraData = &blade, .collideInfo = &collide, .LinkParent = &raziel, .matrix = &matrix };
+        bolt = (Instance){ .extraData = &thrown, .collideInfo = &collide };
+        (is_bolt ? CollideReaverProjectile : SoulReaverCollide)(is_bolt ? &bolt : &reaver, &gameTrackerX);
+        CHECK((imbued == row[i / 2].gets) && (target.flags == 0x4));
+    }
 }
 
 /* The game makes a plain hit of each bolt on an Aluka that swims. The amplified one still kills. */
@@ -358,6 +413,7 @@ static char hit(int number, enum weapon weapon, enum enemy who, enum before befo
     CHECK(victim.currentMainState == MONSTER_STATE_GENERALDEATH);
     MON_GeneralDeathEntry(&victim);
     CHECK(mv.causeOfDeath < COUNT(deaths) - 1);
+    CHECK(port_uncut_water_kill(&victim) == (mv.causeOfDeath == MONSTER_CAUSEOFDEATH_WATER));
     CHECK((mv.causeOfDeath != MONSTER_CAUSEOFDEATH_SOUND) || ((clip == MONSTER_ANIM_DEAF) && (clip_mode == 2)));
 
     return deaths[mv.causeOfDeath];
@@ -493,12 +549,35 @@ static struct
 
 enum { SCREAM = 700, FLAMES = 46, SHATTER = 0x30, STEAM = 35, SOUND_GLYPH = 19, STONE_GLYPH = 50 };
 
-/* 30 frames in a second, until the enemy is gone or `limit` ms */
-static int live(int limit)
+enum { SOUL_ID = 77 };
+static Instance soul;
+static MonsterVars soul_vars;
+
+Instance *INSTANCE_Find(long id)
+{
+    return (id == SOUL_ID) ? &soul : NULL;
+}
+
+/* The enemy has the sounds and the model of its object, and the soul `id`, or 0 */
+static void prepare(int id)
+{
+    static Model model;
+    static Model *models[1] = { &model };
+
+    victim.object->modelList = models;
+    victim.object->soundData = (unsigned char *)&object_sounds;
+    victim.object->oflags2 = 0x4;
+    soul_vars = (MonsterVars){ .soulID = 1 };
+    soul = (Instance){ .extraData = &soul_vars };
+    mv.soulID = id;
+}
+
+/* 30 frames in a second after the strike, until the enemy is gone or `until` ms */
+static void live(int from, int until)
 {
     int time;
 
-    for (time = 0; (time <= limit) && !(victim.flags & 0x20); time += 33)
+    for (time = from; (time <= until) && !(victim.flags & 0x20); time += 33)
     {
         gameTrackerX.currentMaterialTime = NOW + time;
 
@@ -521,15 +600,13 @@ static int live(int limit)
             if (mv.mvFlags & 0x1)
             {
                 mv.mvFlags &= ~0x1;
-                mv.soulJuice = 0;
+                mv.soulJuice = (mv.soulID != 0) ? mv.soulJuice : 0;
                 MON_DeadEntry(&victim);
             }
 
             MON_Dead(&victim);
         }
     }
-
-    return time;
 }
 
 static void check_sounds(int number, int amplify, const char *name, int first, int scream, int last, int last_at)
@@ -539,13 +616,12 @@ static void check_sounds(int number, int amplify, const char *name, int first, i
     scenario = name;
     abilities = amplify ? ABILITY_AMPLIFIED_REAVER : 0;
     hit(number, BLADE, VAMPIRE, ((number == 3) || (number == 4)) ? STUNNED : FRESH);
-    victim.object->soundData = (unsigned char *)&object_sounds;
-    victim.object->oflags2 = 0x4;
+    prepare(0);
     mv.mvFlags &= ~0x1;
     mv.effectTimer = 0x12345;                           /* an old time */
     ended = tone_changes = 0;
     tone_volume[0] = tone_volume[1] = 120;
-    live(2000);
+    live(0, 2000);
 
     if (first != 0)
     {
@@ -600,11 +676,87 @@ static void check_tones_end(void)
     hit(8, BLADE, VAMPIRE, FRESH);
     mv.mvFlags &= ~0x1;
     tone_volume[0] = tone_volume[1] = 120;
-    live(500);
+    live(0, 500);
     CHECK((sound_count == 2) && (tone_volume[0] > 0) && (tone_volume[0] < 120));
     ended = 0;
     MON_CleanUp(&victim);
     CHECK((ended == 2) && (mv.effect == NULL) && (mv.effectTimer == 0));
+}
+
+/* --- a death by water, on dry land --- */
+
+/* no face of water over the body */
+void PHYSICS_CheckLineInWorld(Instance *instance, PCollideInfo *info)
+{
+    (void)info;
+    CHECK(instance == &victim);
+}
+
+static unsigned long burnt[4];
+
+char *MEMPACK_Malloc(unsigned long size, unsigned char type)
+{
+    (void)type;
+    CHECK(size == 0);
+
+    return (char *)burnt;
+}
+
+void MEMPACK_Free(char *address)
+{
+    CHECK(address == (char *)burnt);
+}
+
+static void check_water_death(void)
+{
+    MonsterSubAttributes *ages[1];
+    MonsterSaveInfo save;
+
+    scenario = "the Water Reaver's victim stays dead on dry land";
+    abilities = 0;
+    revivals = ended = 0;
+    hit(4, BLADE, VAMPIRE, STUNNED);
+    prepare(SOUL_ID);
+    live(0, 2970);
+    CHECK(victim.currentMainState == MONSTER_STATE_GENERALDEATH);
+    live(3003, 11900);
+    CHECK((victim.currentMainState == MONSTER_STATE_DEAD) && (revivals == 0) && (mv.soulID == SOUL_ID));
+    CHECK((sound_count == 2) && (sounds[0].sfx == STEAM) && (sounds[1].sfx == SCREAM) && (ended == 0));
+    CHECK((sounds[1].at >= 5 * 1000 / 30) && (sounds[1].at < 5 * 1000 / 30 + 33));
+    live(11933, 12100);
+    CHECK((ended == 1) && (mv.effect == NULL));
+
+    scenario = "it stays dead after a load";
+    MON_SetUpSaveInfo(&victim, &save);
+    ages[0] = mv.subAttr;
+    set_enemy(VAMPIRE, FRESH);
+    attributes.subAttributesList = ages;
+    MON_GetSaveInfo(&victim, &save);
+    prepare(SOUL_ID);
+    live(0, 1000);
+    CHECK((victim.currentMainState == MONSTER_STATE_DEAD) && (revivals == 0) && (sound_count == 0));
+
+    scenario = "its soul comes back, and the steam ends";
+    hit(4, BLADE, VAMPIRE, STUNNED);
+    prepare(SOUL_ID);
+    live(0, 5000);
+    ended = 0;
+    EnMessageQueueData(&mv.messageQueue, 0x100000D, 0);
+    MON_Dead(&victim);
+    CHECK((ended == 1) && (mv.effect == NULL) && (mv.causeOfDeath == 0) && !port_uncut_water_kill(&victim));
+
+    /* the release's own rule, also for an enemy that the Water Reaver only wounded */
+    scenario = "a death in water, and the body leaves the water";
+    hit(4, BLADE, VAMPIRE, FRESH);
+    CHECK(mv.causeOfDeath == 0);
+    sound_count = 0;
+    mv.damageType = 0x10;
+    MON_SwitchState(&victim, MONSTER_STATE_GENERALDEATH);
+    MON_GeneralDeathEntry(&victim);
+    prepare(SOUL_ID);
+    live(0, 5000);
+    CHECK((revivals == 1) && (mv.causeOfDeath == MONSTER_CAUSEOFDEATH_DAMAGE));
+    CHECK((sound_count == 1) && (sounds[0].sfx == STEAM));                      /* and no scream */
 }
 
 /* The glow and the two colours of the blade, for each Reaver */
@@ -675,13 +827,15 @@ int main(void)
     object_sounds.scream_sfx[0] = SCREAM;
 
     check_sounds(3, 0, "the sounds of Sunlight", 0, 0, 0, 0);
-    check_sounds(4, 0, "the sound of Water", STEAM, 0, 0, 0);
+    check_sounds(4, 0, "the sounds of Water", STEAM, 1, 0, 0);
     check_sounds(5, 0, "the sound of Stone", STONE_GLYPH, 0, 0, 0);
     check_sounds(5, 1, "the sound of a statue", 0, 0, SHATTER, 0);
     check_sounds(6, 0, "the sounds of Fire", 0, 0, 0, 0);
     check_sounds(7, 0, "the sound of Spirit", 0, 1, 0, 0);
     check_sounds(8, 0, "the sounds of Sound", SOUND_GLYPH, 1, SHATTER, 1000);
     check_tones_end();
+    check_water_death();
+    check_bell();
 
     puts("PASS reaver hits");
 

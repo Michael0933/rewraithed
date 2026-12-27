@@ -61,6 +61,12 @@ int port_has_flag(const char *name)
     return uncut && (strcmp(name, "-uncut") == 0);
 }
 
+/* No hit here is on a bell: reaver_hits.c has them */
+void port_uncut_imbue_strike(Instance *target)
+{
+    (void)target;
+}
+
 uintptr_t INSTANCE_Query(Instance *instance, int query)
 {
     CHECK((instance == &raziel) || (query != queryRazielAbilities));

@@ -33,8 +33,12 @@ void port_uncut_spirit_hit(Instance *instance, long data);
 void port_uncut_spirit_reaver(Instance *instance);
 void port_uncut_spirit_dying(Instance *instance);
 int port_uncut_spirit_soul(Instance *instance);
+void port_uncut_spirit_touch(Instance *soul);
 void port_uncut_spirit_body_cleanup(Instance *instance);
 int port_uncut_spirit_body_collected(Instance *instance);
+
+/* the Reaver in Raziel's hand in the material realm, or NULL when its blade is not lit */
+const Instance *port_uncut_lit_blade(void);
 
 /* the cast (RAZIEL.c) */
 SAnim *port_uncut_spirit_cast(Instance *player, SAnim *sound, SAnim *sunlight);

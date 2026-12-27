@@ -41,6 +41,11 @@ void port_uncut_reaver_colors(Instance *reaver)
     (void)reaver;
 }
 
+void port_uncut_imbue_strike(Instance *target)
+{
+    (void)target;
+}
+
 void port_qol_reaver_light(Instance *instance)
 {
     (void)instance;

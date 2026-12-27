@@ -1340,6 +1340,15 @@ game_fixup(Game/MONSTER/MONSTER.c
     FIND    "    if (mv->causeOfDeath == MONSTER_CAUSEOFDEATH_WATER && mv->effect != NULL)\n"
     REPLACE "    port_uncut_sound_end(instance);\n\n    if (mv->causeOfDeath == MONSTER_CAUSEOFDEATH_WATER && mv->effect != NULL)\n")
 
+# The body of an enemy that the Water Reaver killed stays dead on dry land
+# (port_uncut_water_kill). When its soul revives it, the steam ends.
+game_fixup(Game/MONSTER/MONSTER.c
+    FIND    "            if (instance->waterFace == NULL) \n"
+    REPLACE "            if ((instance->waterFace == NULL) && !port_uncut_water_kill(instance))\n")
+game_fixup(Game/MONSTER/MONSTER.c
+    FIND    "            mv->causeOfDeath = 0;\n"
+    REPLACE "            port_uncut_water_revives(instance);\n\n            mv->causeOfDeath = 0;\n")
+
 # The game makes a plain hit of each bolt on an Aluka that swims, but an
 # amplified one still kills it.
 game_fixup(Overlays/aluka/aluka.c
@@ -1377,6 +1386,24 @@ endif()
 game_fixup(Game/RAZIEL/SENSES.c
     FIND    "INSTANCE_Query(Ptr->instance, queryPhysicalInteractProperties);\n"
     REPLACE "INSTANCE_Query(Ptr->instance, queryPhysicalInteractProperties);\n\n            {\n                extern PhysObInteractProperties *port_uncut_source_reach(PhysObInteractProperties *source);\n\n                interactProp = port_uncut_source_reach(interactProp);\n            }\n")
+
+# -uncut: elements from the world (port/src/uncut_imbue.c). Each frame, after the
+# water that puts Fire out: water, rays, boulders and souls. A bell counts when
+# the blade or the bolt marks it as struck.
+game_fixup(Game/RAZIEL/RAZIEL.c
+    FIND    "    ProcessSpecialAbilities(instance);\n"
+    REPLACE "    ProcessSpecialAbilities(instance);\n\n    {\n        extern void port_uncut_imbue_frame(Instance *player);\n\n        port_uncut_imbue_frame(instance);\n    }\n")
+game_fixup(Game/REAVER.c
+    FIND    "        inst->flags |= 0x4;\n"
+    REPLACE "        inst->flags |= 0x4;\n\n        port_uncut_imbue_strike(inst);\n")
+
+# A broken boulder returns with its room (port_uncut_boulder_returns).
+game_fixup(Game/INSTANCE.c
+    FIND    "        else if (SAVE_IsIntroDeadDead(intro) != 0)\n"
+    REPLACE "        else if ((SAVE_IsIntroDeadDead(intro) != 0) && !port_uncut_boulder_returns(intro))\n")
+game_fixup(Game/INSTANCE.c
+    FIND    "long INSTANCE_Introduced(Intro *intro, short streamUnitID)\n"
+    REPLACE "int port_uncut_boulder_returns(const Intro *intro);\n\nlong INSTANCE_Introduced(Intro *intro, short streamUnitID)\n")
 
 # April's pictures of the Reavers in the pause screen (port_uncut_reaver_hud).
 game_fixup(Game/GLYPH.c

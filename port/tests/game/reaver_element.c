@@ -1,7 +1,8 @@
-/* How Raziel wins and loses the element of his Reaver. The page "Cut Content", a source in a room and a forge give it. A wound,
- * the spectral realm, water and a loaded game take it. His code is the game's (RAZIEL.c with SENSES.c, HEALTH.c and RAZLIB.c), the page is
- * uncut_content.c. */
+/* How Raziel wins and loses the element of his Reaver. The page "Cut Content", a source in a room, a forge, water and a boulder
+ * (uncut_imbue.c) give it. A wound, the spectral realm, water and a loaded game take it. His code is the game's (RAZIEL.c with
+ * SENSES.c, HEALTH.c and RAZLIB.c), the page is uncut_content.c. */
 #include "../common/check.h"
+#include "uncut_daylight.h"
 #include "uncut_reaver.h"
 #ifdef VERSION_RETAIL
 #include "Game/RAZIEL/RAZIEL.c"
@@ -9,7 +10,7 @@
 #include "Game/RAZIEL/RAZIEL-JLY14.c"
 #endif
 
-enum { SPECTRAL_BLADE = 1, MATERIAL_BLADE = 2, SUNLIGHT = 3, WATER = 4, STONE = 5, FIRE = 6, SPIRIT = 7, SOUND_ELEMENT = 8 };
+enum { SPECTRAL_BLADE = 1, MATERIAL_BLADE = 2 };
 
 GameTracker gameTrackerX;
 DebugMenuLine standardMenu[] = { { DEBUG_LINE_TYPE_ENDLIST }, { DEBUG_LINE_TYPE_ENDLIST } };
@@ -25,7 +26,10 @@ static RazielData tune = { .healthInvinciblePostHit = 1 };
 static PhysObInteractProperties interact;
 static Level level;
 static MATRIX pose[42];
-static int uncut, shown;                /* the Reaver's own number (REAVER.c) */
+static InstanceList nobody;             /* no soul: spirit_glyph.c has them */
+static BSPTree tree;                    /* no ray: imbue_ray.c has them */
+static Terrain terrain = { .BSPTreeArray = &tree, .numBSPTrees = 1 };
+static int uncut, lit, shown;           /* the Reaver's own number (REAVER.c) */
 
 int port_has_flag(const char *name)
 {
@@ -41,7 +45,7 @@ uintptr_t INSTANCE_Query(Instance *instance, int query)
     }
 
     return ((instance == &raziel) && (query == queryRazielAbilities)) ? (uintptr_t)Raziel.Abilities :
-        ((instance == &reaver) && (query == queryReaverStatus)) ? 1 : 0;
+        (instance != &reaver) ? 0 : (query == queryReaverStatus) ? lit : (query == queryWhatAmI) ? 0x20000 : 0;
 }
 
 void INSTANCE_Post(Instance *instance, int message, intptr_t data)
@@ -50,6 +54,15 @@ void INSTANCE_Post(Instance *instance, int message, intptr_t data)
     {
         shown = data;
     }
+    else if ((instance == &reaver) && ((message == 0x800100) || (message == 0x800101)))
+    {
+        lit = (message == 0x800100);
+    }
+}
+
+int port_daylight_sun(void)
+{
+    return 1;
 }
 
 Level *STREAM_GetLevelWithID(long id)
@@ -94,6 +107,7 @@ static void frames(int n)
         }
 
         ProcessSpecialAbilities(&raziel);
+        port_uncut_imbue_frame(&raziel);
     }
 }
 
@@ -116,8 +130,10 @@ static int holds(int number)
 /* The mark on the page: the element that he holds. It has no line for Fire. */
 static int marked(int number)
 {
-    return (*page() & ~(1 << FIRE)) == ((number == 0) ? 0 : 1 << number);
+    return (*page() & ~(1 << REAVER_FIRE)) == ((number == 0) ? 0 : 1 << number);
 }
+
+enum { HAND = 1000, TIP = HAND - 400 };
 
 static void enter_realm(int plane)
 {
@@ -133,7 +149,12 @@ static void start(const char *name, int number)
     *page() = 0;
     gameTrackerX = (GameTracker){ .playerInstance = &raziel, .timeMult = 4096 };
     raziel = (Instance){ .matrix = pose, .LinkChild = &reaver };
-    level = (Level){ .waterZLevel = -32767 };
+    gameTrackerX.instanceList = &nobody;
+    gameTrackerX.gameData.asmData.MorphTime = 1000;
+    reaver = (Instance){ .matrix = &pose[41] };
+    pose[41] = (MATRIX){ .m[2][2] = -4096, .t = { 0, 0, HAND } };  /* he holds the blade down */
+    level = (Level){ .terrain = &terrain, .waterZLevel = -32767 };
+    lit = 1;
     memset(&Raziel, 0, sizeof(Raziel));
     Raziel.State.CharacterInstance = &raziel;
     PlayerData = &tune;
@@ -150,9 +171,9 @@ static void start(const char *name, int number)
     frames(10);
     CHECK(holds(MATERIAL_BLADE));
 
-    if (number == FIRE)
+    if (number == REAVER_FIRE)
     {
-        razReaverImbue(FIRE);
+        razReaverImbue(REAVER_FIRE);
     }
     else if (number != MATERIAL_BLADE)
     {
@@ -161,7 +182,7 @@ static void start(const char *name, int number)
 
     frames(10);
     CHECK(holds(number));
-    CHECK(!uncut || marked((number >= SUNLIGHT) ? number : 0) || (number == FIRE));
+    CHECK(!uncut || marked((number >= REAVER_SUNLIGHT) ? number : 0) || (number == REAVER_FIRE));
 }
 
 static void check_wound(int number)
@@ -174,7 +195,7 @@ static void check_wound(int number)
     frames(10);
     CHECK(holds(MATERIAL_BLADE));
 
-    if (number != FIRE)
+    if (number != REAVER_FIRE)
     {
         *page() |= 1 << number;                         /* the page gives it again */
         frames(10);
@@ -191,7 +212,7 @@ static void check_realm(int number)
 
     if (uncut)
     {
-        *page() |= 1 << STONE;                          /* no element there */
+        *page() |= 1 << REAVER_STONE;                   /* no element there */
         frames(10);
         CHECK(holds(SPECTRAL_BLADE) && marked(0));
     }
@@ -204,9 +225,9 @@ static void check_realm(int number)
 static void check_water(int number)
 {
     start("only Fire goes out in water", number);
-    level.waterZLevel = 100;
+    level.waterZLevel = HAND + 1;
     frames(10);
-    CHECK(holds((number == FIRE) ? MATERIAL_BLADE : number));
+    CHECK(holds((number == REAVER_FIRE) ? MATERIAL_BLADE : number));
 }
 
 /* Raziel holds the Reaver to a source: the alarm of his clip */
@@ -220,7 +241,7 @@ static void check_source(int number, int expected)
     StateHandlerBreakOff(&Raziel.State, 0, 0);
     frames(10);
     CHECK(holds(expected));
-    CHECK(!uncut || marked((expected >= SUNLIGHT) ? expected : 0) || (expected == FIRE));
+    CHECK(!uncut || marked((expected >= REAVER_SUNLIGHT) ? expected : 0) || (expected == REAVER_FIRE));
 }
 
 /* The place of a source from Raziel, in front of him with y below 0 (UpdateEngagementList) */
@@ -256,12 +277,97 @@ static void check_reach(int number, int wider)
     CHECK(memcmp(&interact, &before, sizeof(before)) == 0);
 }
 
+/* He goes into the water, or lifts an object */
+static void check_world(void)
+{
+    static const struct { const char *name; int element, from; long water; int face; const char *lifts; int gets; } row[] =
+    {
+        { "the hand is under water", REAVER_WATER, MATERIAL_BLADE, HAND + 1, 0, NULL, 1 },
+        { "the tip of the blade is under water", REAVER_WATER, MATERIAL_BLADE, TIP + 1, 0, NULL, 1 },
+        { "the blade is above the water", REAVER_WATER, MATERIAL_BLADE, TIP, 0, NULL, 0 },
+        { "a face of water", REAVER_WATER, MATERIAL_BLADE, TIP + 1, 1, NULL, 1 },
+        { "the blade is above a face of water", REAVER_WATER, MATERIAL_BLADE, TIP, 1, NULL, 0 },
+        { "water takes Fire", REAVER_WATER, REAVER_FIRE, HAND + 1, 0, NULL, 1 },
+        { "water without the ability", REAVER_SOUND, MATERIAL_BLADE, HAND + 1, 0, NULL, 0 },
+        { "he lifts a boulder", REAVER_STONE, MATERIAL_BLADE, 0, 0, "boldasc_", 1 },
+        { "a boulder takes Fire", REAVER_STONE, REAVER_FIRE, 0, 0, "boldasf_", 1 },
+        { "he lifts an urn", REAVER_STONE, MATERIAL_BLADE, 0, 0, "urnx____", 0 },
+        { "a boulder without the ability", REAVER_WATER, MATERIAL_BLADE, 0, 0, "boldasc_", 0 }
+    };
+    int i;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        static TFace water;
+        Object object = { .name = (char *)row[i].lifts };
+        Instance lifted = { .object = &object };
+        /* the game puts Fire out in water */
+        int before = ((row[i].from == REAVER_FIRE) && (row[i].element == REAVER_WATER)) ? MATERIAL_BLADE : row[i].from;
+        int expected = (uncut && row[i].gets) ? row[i].element : before;
+
+        start(row[i].name, row[i].from);
+        Raziel.Abilities |= REAVER_BIT(row[i].element);
+        raziel.waterFace = row[i].face ? &water : NULL;
+        raziel.splitPoint.z = row[i].water;
+        level.waterZLevel = row[i].face ? -32767 : row[i].water;
+        reaver.LinkSibling = (row[i].lifts != NULL) ? &lifted : NULL;
+        frames(1);
+        CHECK(holds(expected));
+        frames(10);
+        CHECK(holds(expected));
+    }
+}
+
+/* Only a new contact gives an element */
+static void check_contacts(void)
+{
+    Object object = { .name = "boldasc_" };
+    Instance boulder = { .object = &object };
+
+    start("a boulder that he lifts in water", MATERIAL_BLADE);
+    Raziel.Abilities |= REAVER_BIT(REAVER_WATER) | REAVER_BIT(REAVER_STONE);
+    level.waterZLevel = HAND + 1;
+    frames(10);
+    CHECK(holds(REAVER_WATER));
+    reaver.LinkSibling = &boulder;
+    frames(10);
+    CHECK(holds(REAVER_STONE));
+    reaver.LinkSibling = NULL;                          /* he throws it, still in the water */
+    frames(10);
+    CHECK(holds(REAVER_STONE));
+    level.waterZLevel = 0;
+    frames(1);
+    level.waterZLevel = HAND + 1;
+    frames(1);
+    CHECK(holds(REAVER_WATER));
+
+    scenario = "a wound in water";
+    LoseHealth(4096);
+    frames(10);
+    CHECK(!lit && holds(MATERIAL_BLADE));
+    enter_realm(1);                                     /* full health */
+    frames(1);
+    CHECK(lit && holds(REAVER_WATER));
+
+    scenario = "water in the spectral realm";
+    enter_realm(2);
+    frames(10);
+    CHECK(holds(SPECTRAL_BLADE));
+    enter_realm(1);
+    gameTrackerX.gameData.asmData.MorphTime = 500;      /* the shift is not over */
+    frames(10);
+    CHECK(holds(MATERIAL_BLADE));
+    gameTrackerX.gameData.asmData.MorphTime = 1000;
+    frames(1);
+    CHECK(holds(REAVER_WATER));
+}
+
 static void check_lifts(void)
 {
-    start("another pick, and none", SUNLIGHT);
-    *page() |= 1 << SPIRIT;
+    start("another pick, and none", REAVER_SUNLIGHT);
+    *page() |= 1 << REAVER_SPIRIT;
     frames(10);
-    CHECK(holds(SPIRIT) && marked(SPIRIT));
+    CHECK(holds(REAVER_SPIRIT) && marked(REAVER_SPIRIT));
     *page() = 0;
     frames(10);
     CHECK(holds(MATERIAL_BLADE) && marked(0));
@@ -275,7 +381,7 @@ static void check_forge(int number, int expected)
     RazielPost(&raziel, 0x40015, ability);              /* the forge's script (EVENT.c) */
     frames(10);
     CHECK((Raziel.Abilities & ability) && holds(expected));
-    CHECK(!uncut || marked((expected == FIRE) ? 0 : expected));
+    CHECK(!uncut || marked((expected == REAVER_FIRE) ? 0 : expected));
     LoseHealth(4096);
     frames(10);
     CHECK((Raziel.Abilities & ability) && holds(MATERIAL_BLADE) && marked(0));
@@ -326,14 +432,14 @@ static void check_aim(int ability, int throws)
 
 int main(void)
 {
-    static const int elements[] = { SUNLIGHT, WATER, STONE, SPIRIT, SOUND_ELEMENT, FIRE };
+    static const int elements[] = { REAVER_SUNLIGHT, REAVER_WATER, REAVER_STONE, REAVER_SPIRIT, REAVER_SOUND, REAVER_FIRE };
     int i;
 
     objectAccess[22].object = &source_object;
 
     for (i = 0; i < COUNT(elements); i++)
     {
-        int expected = (elements[i] == FIRE) ? FIRE : MATERIAL_BLADE;
+        int expected = (elements[i] == REAVER_FIRE) ? REAVER_FIRE : MATERIAL_BLADE;
 
         check_source(elements[i], expected);
         check_reach(elements[i], 0);
@@ -341,9 +447,10 @@ int main(void)
         check_load(elements[i]);
     }
 
-    check_wound(FIRE);
-    check_realm(FIRE);
-    check_water(FIRE);
+    check_wound(REAVER_FIRE);
+    check_realm(REAVER_FIRE);
+    check_water(REAVER_FIRE);
+    check_world();
     uncut = 1;
 
     for (i = 0; i < COUNT(elements); i++)
@@ -352,7 +459,7 @@ int main(void)
         check_realm(elements[i]);
         check_water(elements[i]);
         check_source(elements[i], elements[i]);
-        check_reach(elements[i], elements[i] != FIRE);
+        check_reach(elements[i], elements[i] != REAVER_FIRE);
         check_forge(elements[i], elements[i]);
         check_load(elements[i]);
     }
@@ -360,6 +467,8 @@ int main(void)
     check_aim(0, 0);
     check_aim(0x4, 1);
     check_lifts();
+    check_world();
+    check_contacts();
 
     puts("PASS reaver element");
 

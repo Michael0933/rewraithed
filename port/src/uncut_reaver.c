@@ -7,6 +7,8 @@
  *
  *  - Sunlight (3): burns a stunned monster to death. Else a hard hit.
  *  - Water (4):    the same, for monsters that water hurts. Nothing to others.
+ *                  The body stays dead on dry land. The release's own death by water
+ *                  needs water for that.
  *  - Stone (5):    turns a monster to stone. A stunned one shatters.
  *  - Fire (6):     burns a monster to death.
  *  - Spirit (7):   kills in agony. The soul flies into the blade (uncut_spirit.c).
@@ -38,6 +40,8 @@ int port_has_flag(const char *name);  /* pc_main.c */
 #define WHAT_BOSS       0x10000
 #define PLAIN_POWER     4096
 #define SOURCE_ELEMENTS 0x1B8   /* 1 << number, without Fire (6) */
+/* an unused MonsterVars.auxFlags bit. A save keeps it, and a revival clears it */
+#define WATER_KILL      0x00200000UL
 
 int port_uncut_reaver_amplified(Instance *target)
 {
@@ -84,7 +88,7 @@ int port_uncut_reaver_hit(Instance *instance, evMonsterHitData *data, int *fatal
     case 0x10:  /* water */
         if (mv->subAttr->waterVuln == 0)
         {
-            return 1;       /* only an amplified hit kills it */
+            break;          /* only an amplified hit kills it */
         }
         /* fall through */
     case 0x40:  /* sunlight */
@@ -130,9 +134,34 @@ int port_uncut_reaver_hit(Instance *instance, evMonsterHitData *data, int *fatal
     if (*fatal)
     {
         mv->messageData = data;
+
+        if (data->power == 0x10)
+        {
+            mv->auxFlags |= WATER_KILL;
+        }
     }
 
     return 1;
+}
+
+/* The Water Reaver killed this enemy. The release revives a death by water when the body is
+ * not in water (MON_Dead). April had no such rule. */
+int port_uncut_water_kill(Instance *instance)
+{
+    return (((MonsterVars *)instance->extraData)->auxFlags & WATER_KILL) != 0;
+}
+
+/* Its soul comes back to the body (MON_Dead): the steam is a loop, and would not end */
+void port_uncut_water_revives(Instance *instance)
+{
+    MonsterVars *mv = (MonsterVars *)instance->extraData;
+
+    if (port_uncut_water_kill(instance) && (mv->effect != NULL))
+    {
+        SndEndLoop((unsigned long)mv->effect);
+
+        mv->effect = NULL;
+    }
 }
 
 int port_uncut_bolt_shatters(Instance *instance, evMonsterHitData *data)

@@ -182,7 +182,7 @@ if(TARGET rewraithed-jly14)
         HASM PARTIAL)
     game_regression(turel_route game/turel_route.c "uncut_turel_route;MATH3D" RETAIL)
     game_regression(spirit_glyph game/spirit_glyph.c
-        "uncut_spirit;uncut_reaver;uncut_force;GLYPH;FX;COLLIDE;MONLIB;MONSTER;HUMAN;SOUL;ANIMG2;ANMG2ILF;MATH3D;STATE;POOLMMG2;aluka"
+        "uncut_spirit;uncut_imbue;uncut_reaver;uncut_force;GLYPH;FX;COLLIDE;MONLIB;MONSTER;HUMAN;SOUL;ANIMG2;ANMG2ILF;MATH3D;STATE;POOLMMG2;aluka"
         WRAP _FX_BuildSplinters MON_MonsterGlow FX_DoInstanceTwoSegmentGlow)
     game_regression(ramp game/ramp.c "uncut_ramp;PHYSOBS;PHYSICS;COLLIDE;MATH3D;STATE" RETAIL HASM PARTIAL
         WRAP G2EmulationInstancePlayAnimation PHYSICS_CheckLineInWorldMask)
@@ -195,12 +195,13 @@ if(TARGET rewraithed-jly14)
     game_regression(warp_gates game/warp_gates.c "warpgate_hooks;STREAM" PARTIAL)
     game_regression(reaver game/reaver.c "REAVER;FX" HASM PARTIAL)
     game_regression(reaver_hold game/reaver_hold.c "" PARTIAL)     # includes ATTACK.c
-    game_regression(reaver_element game/reaver_element.c "uncut_content;uncut_reaver;STATE;MATH3D" RETAIL PARTIAL      # includes RAZIEL.c
+    game_regression(reaver_element game/reaver_element.c "uncut_content;uncut_imbue;uncut_reaver;uncut_spirit;STATE;MATH3D" RETAIL PARTIAL      # includes RAZIEL.c
         WRAP StateSwitchStateData)
-    game_regression(reaver_hits game/reaver_hits.c "uncut_reaver;uncut_spirit;uncut_force;REAVER;MONMSG;MONSTER;MONLIB;STATE;aluka" PARTIAL
+    game_regression(reaver_hits game/reaver_hits.c "uncut_imbue;uncut_reaver;uncut_spirit;uncut_force;REAVER;MONMSG;MONSTER;MONLIB;STATE;aluka" PARTIAL
         WRAP MonsterMessage MON_PlayAnim MON_AnimPlaying MON_SetUpKnockBack)
+    game_regression(imbue_ray game/imbue_ray.c "uncut_imbue" RETAIL)
     game_regression(room_change game/room_change.c "load_hooks;GAMELOOP;STRMLOAD" PARTIAL WRAP SDL_GetTicks)
-    game_regression(saved_room game/saved_room.c "SAVEINFO" PARTIAL)
+    game_regression(saved_room game/saved_room.c "uncut_imbue;INSTANCE;SAVEINFO" PARTIAL)
     game_regression(speech_volume game/speech_volume.c "MENUDEFS;SOUND;VOICEXA" SOURCES "${PORT_DIR}/src/spu.c")
     foreach(variant IN ITEMS retail jly14)
         # no fault: with -fsanitize, GCC does not see that putCdCommand gets at most the 4 bytes of its room

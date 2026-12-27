@@ -4,8 +4,17 @@
 #include "common.h"
 
 /* -uncut: the elements of the Soul Reaver (port/src/uncut_reaver.c) */
-#define REAVER_FIRST 3 /* Sunlight */
-#define REAVER_LAST 8  /* Sound */
+enum
+{
+    REAVER_SUNLIGHT = 3,
+    REAVER_WATER,
+    REAVER_STONE,
+    REAVER_FIRE,
+    REAVER_SPIRIT,
+    REAVER_SOUND,
+    REAVER_FIRST = REAVER_SUNLIGHT,
+    REAVER_LAST = REAVER_SOUND
+};
 #define REAVER_BIT(n) (1UL << ((n) + 9)) /* of a reaver in Raziel's abilities and debugRazielFlags2 */
 /* April's bit of Raziel's abilities. The release has no use for it */
 #define ABILITY_AMPLIFIED_REAVER 0x200
@@ -25,10 +34,21 @@ void port_uncut_sound_dying(Instance *instance);
 int port_uncut_sound_shatters(Instance *instance);
 void port_uncut_sound_end(Instance *instance);
 
+/* the body of a victim of the Water Reaver (MON_Dead) */
+int port_uncut_water_kill(Instance *instance);
+void port_uncut_water_revives(Instance *instance);
+
 /* how near Raziel must be to a source of an element (SENSES.c) */
 PhysObInteractProperties *port_uncut_source_reach(PhysObInteractProperties *source);
 
 void port_uncut_reaver_colors(Instance *reaver);
+
+/* elements from the world (port/src/uncut_imbue.c). port_uncut_imbue does nothing
+ * without the ability or a lit blade, or if the blade has the element. */
+void port_uncut_imbue(int element);
+void port_uncut_imbue_frame(Instance *player);
+void port_uncut_imbue_strike(Instance *target);
+int port_uncut_boulder_returns(const Intro *intro);
 
 /* the pictures in the pause screen (HUD_Draw, port/src/uncut_reaver_icons.c) */
 void port_uncut_reaver_hud(void);

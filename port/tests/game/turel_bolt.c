@@ -103,6 +103,12 @@ int port_has_flag(const char *name)
     return strcmp(name, "-uncut") == 0;
 }
 
+/* No hit here is on a bell: reaver_hits.c has them */
+void port_uncut_imbue_strike(Instance *target)
+{
+    (void)target;
+}
+
 char *MEMPACK_Malloc(unsigned long allocSize, unsigned char memType)
 {
     (void)memType;
