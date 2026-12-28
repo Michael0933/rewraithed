@@ -8,18 +8,16 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.view.View;
 
-import java.util.Arrays;
-import java.util.Locale;
 
-/** Lower-screen gauges. All coordinates are in a 500 by 260 design space. */
+/** Lower-screen gauges. All coordinates are in a 500 by 210 design space. */
 final class SoulStatus extends View {
     private static final int IVORY = 0xfff1e8cb, GOLD = 0xffd5b67b, DIM = 0xff426263;
     private static final int SPECTRAL = 0xff78eed1, MATERIAL = 0xffffb16e, GLYPH = 0xffaeacff;
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final int[] state = new int[8];
+    private final int[] state = new int[7];
     private final Typeface title = Typeface.create("serif", Typeface.BOLD);
     private final RadialGradient halo = new RadialGradient(0, 0, 93, 0xff183538, 0xff081517, Shader.TileMode.CLAMP);
-    private String clock = "", fragments = "", glyphs = "", energy = "", health = "";
+    private String fragments = "", glyphs = "", energy = "", health = "";
     private float life, magic;
 
     SoulStatus(Context context) {
@@ -28,8 +26,10 @@ final class SoulStatus extends View {
     }
 
     void update(int[] values) {
-        // Realm, health, max health, mana, max mana, fragments, glyph mask, session seconds.
-        if (Arrays.equals(state, values)) return;
+        // Realm, health, max health, mana, max mana, fragments, glyph mask.
+        int i = 0;
+        while (i < state.length && state[i] == values[i]) ++i;
+        if (i == state.length) return;
         System.arraycopy(values, 0, state, 0, state.length);
         life = fraction(state[1], state[2]);
         magic = fraction(state[3], state[4]);
@@ -37,8 +37,7 @@ final class SoulStatus extends View {
         energy = state[3] + " / " + state[4];
         fragments = "Health fragments   " + state[5] + " / 15";
         glyphs = "Glyphs   " + Integer.bitCount(state[6]) + " / 6";
-        int t = state[7];
-        clock = String.format(Locale.US, "%02d:%02d:%02d", t / 3600, t / 60 % 60, t % 60);
+        if (state[0] == 0) health = energy = "--";
         invalidate();
     }
 
@@ -67,7 +66,8 @@ final class SoulStatus extends View {
 
     private void dial(Canvas c, int x, String name, String value, float fill, int color) {
         c.save();
-        c.translate(x, 122);
+        c.translate(x, 88);
+        c.scale(.78f, .78f);
         pen.setStyle(Paint.Style.FILL);
         pen.setShader(halo);
         c.drawCircle(0, 0, 93, pen);
@@ -93,40 +93,30 @@ final class SoulStatus extends View {
         double angle = Math.toRadians(130 + 280 * fill);
         diamond(c, (float)Math.cos(angle) * 73, (float)Math.sin(angle) * 73, 4, IVORY, true);
         label(c, value, 0, 4, 29, IVORY, title);
-        label(c, name, 0, 27, 12, color, Typeface.DEFAULT_BOLD);
+        label(c, name, 0, 27, 14, color, Typeface.DEFAULT_BOLD);
         diamond(c, 0, -37, 5, color, fill > 0);
         c.restore();
     }
 
     @Override protected void onDraw(Canvas c) {
         super.onDraw(c);
-        float scale = Math.min(getWidth() / 500f, getHeight() / 260f);
+        float scale = Math.min(getWidth() / 500f, getHeight() / 210f);
         c.save();
-        c.translate((getWidth() - 500 * scale) / 2, (getHeight() - 260 * scale) / 2);
+        c.translate((getWidth() - 500 * scale) / 2, (getHeight() - 210 * scale) / 2);
         c.scale(scale, scale);
-        boolean spectral = state[0] == 2;
-        int realm = spectral ? SPECTRAL : MATERIAL;
-        label(c, spectral ? "SPECTRAL REALM" : "MATERIAL REALM", 250, 22, 16, realm, title);
-        pen.setColor(DIM);
-        pen.setStrokeWidth(1);
-        c.drawLine(12, 16, 149, 16, pen);
-        c.drawLine(351, 16, 488, 16, pen);
-        diamond(c, 149, 16, 3, GOLD, true);
-        diamond(c, 351, 16, 3, GOLD, true);
-        dial(c, 117, "HEALTH", health, life, life <= .25f ? 0xffff765e : realm);
-        dial(c, 383, "GLYPH ENERGY", energy, magic, GLYPH);
-        label(c, "SESSION", 250, 111, 11, GOLD, Typeface.DEFAULT_BOLD);
-        label(c, clock, 250, 134, 15, IVORY, Typeface.MONOSPACE);
+        int realm = state[0] == 1 ? MATERIAL : SPECTRAL;
+        dial(c, 76, "HEALTH", health, life, state[0] != 0 && life <= .25f ? 0xffff765e : realm);
+        dial(c, 424, "GLYPH ENERGY", energy, magic, GLYPH);
         for (int i = 0; i < 15; ++i) {
             boolean found = i < state[5];
-            diamond(c, 18 + i * 13 + i / 5 * 8, 210, 3.4f, found ? realm : DIM, found);
+            diamond(c, 8 + i * 9 + i / 5 * 5, 162, 2.45f, found ? realm : DIM, found);
         }
         for (int i = 0; i < 6; ++i) {
             boolean found = (state[6] & (1 << i)) != 0;
-            diamond(c, 308 + i * 30, 210, 6, found ? GLYPH : DIM, found);
+            diamond(c, 369 + i * 22, 162, 4, found ? GLYPH : DIM, found);
         }
-        label(c, fragments, 117, 240, 14, IVORY, Typeface.DEFAULT);
-        label(c, glyphs, 383, 240, 14, IVORY, Typeface.DEFAULT);
+        label(c, fragments, 76, 187, 12, IVORY, Typeface.DEFAULT);
+        label(c, glyphs, 424, 187, 12, IVORY, Typeface.DEFAULT);
         c.restore();
     }
 }

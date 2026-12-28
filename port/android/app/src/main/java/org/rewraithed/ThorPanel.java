@@ -15,6 +15,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -32,11 +33,17 @@ import java.util.concurrent.TimeUnit;
 /** Leave keyboard and gamepad focus on SDL's window while handling taps here. */
 final class ThorPanel extends Presentation {
     private static native long frameCount();
-    private static native void readPlayer(int[] state);
-    private final int[] player = new int[8];
+    private static native String readPlayer(int[] state);
+    static native void selectGlyph(int index);
+    private final int[] player = new int[20];
     private SoulStatus status;
+    private final Journey journey;
+    private GlyphWheel wheel;
+    private Atlas atlas;
+    private LinearLayout game, video;
     private Button toggle;
-    private boolean showLog;
+    private TextView realm, session;
+    private int lastSecond = -1;
     private volatile boolean logVisible;
     private final File folder;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -44,8 +51,9 @@ final class ThorPanel extends Presentation {
     private ScheduledExecutorService sampler;
     private long previousTime, previousFrames;
 
-    ThorPanel(Context context, Display display) {
+    ThorPanel(Context context, Display display, Journey journey) {
         super(context, display);
+        this.journey = journey;
         folder = context.getExternalFilesDir(null);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
     }
@@ -56,28 +64,44 @@ final class ThorPanel extends Presentation {
         LinearLayout root = new LinearLayout(getContext());
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xff081517);
-        int inset = Math.round(18 * getContext().getResources().getDisplayMetrics().density);
-        root.setPadding(inset, inset, inset, inset);
+        int inset = Math.round(10 * getContext().getResources().getDisplayMetrics().density);
+        root.setPadding(inset, 0, inset, inset);
         metrics = new TextView(getContext());
         metrics.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         metrics.setTextColor(0xff89e4cd);
-        metrics.setTextSize(13);
-        metrics.setText("REWRAITHED");
+        metrics.setTextSize(11);
+        metrics.setText("THOR");
         LinearLayout header = new LinearLayout(getContext());
         header.setGravity(Gravity.CENTER_VERTICAL);
+        realm = new TextView(getContext());
+        realm.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        realm.setTextSize(16);
+        session = new TextView(getContext());
+        session.setTextColor(0xffd5b67b);
+        session.setTextSize(12);
+        session.setTypeface(Typeface.MONOSPACE);
+        header.addView(realm, new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(session, new LinearLayout.LayoutParams(0, -2, 1));
         header.addView(metrics, new LinearLayout.LayoutParams(0, -2, 1));
         toggle = new Button(getContext());
         toggle.setTextSize(12);
         toggle.setTextColor(0xff9eead9);
-        toggle.setBackgroundColor(0xff10292b);
-        toggle.setOnClickListener(v -> {
-            showLog = !showLog;
-            updatePage();
-        });
+        toggle.setBackgroundTintList(ColorStateList.valueOf(0xff183c40));
+        toggle.setOnClickListener(v -> showLogs(!logVisible));
         header.addView(toggle);
         root.addView(header);
+
+        game = new LinearLayout(getContext());
+        game.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout gauges = new FrameLayout(getContext());
         status = new SoulStatus(getContext());
-        root.addView(status, new LinearLayout.LayoutParams(-1, 0, 1));
+        wheel = new GlyphWheel(getContext());
+        atlas = new Atlas(getContext(), journey);
+        gauges.addView(status);
+        gauges.addView(wheel);
+        game.addView(gauges, new LinearLayout.LayoutParams(-1, 0, 210));
+        game.addView(atlas, new LinearLayout.LayoutParams(-1, 0, 170));
+        root.addView(game, new LinearLayout.LayoutParams(-1, 0, 1));
         output = new TextView(getContext());
         output.setTypeface(Typeface.MONOSPACE);
         output.setTextColor(0xffcbdbd7);
@@ -86,12 +110,7 @@ final class ThorPanel extends Presentation {
         output.setPadding(0, 0, 0, inset);
         root.addView(output, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        LinearLayout actions = new LinearLayout(getContext());
-        addKey(actions, "Start / Pause", KeyEvent.KEYCODE_ESCAPE);
-        addKey(actions, "Confirm / Jump", KeyEvent.KEYCODE_SPACE);
-        addKey(actions, "Glyph menu", KeyEvent.KEYCODE_TAB);
-        root.addView(actions);
-        LinearLayout video = new LinearLayout(getContext());
+        video = new LinearLayout(getContext());
         addKey(video, "VSync", KeyEvent.KEYCODE_F5);
         addKey(video, "30 / 60 FPS", KeyEvent.KEYCODE_F6);
         addKey(video, "Pillarbox", KeyEvent.KEYCODE_F8);
@@ -99,23 +118,36 @@ final class ThorPanel extends Presentation {
         setContentView(root);
     }
 
-    private void updatePage() {
-        boolean playing = player[0] == 1 || player[0] == 2;
-        boolean stats = playing && !showLog;
-        logVisible = !stats;
-        toggle.setVisibility(playing ? View.VISIBLE : View.INVISIBLE);
-        toggle.setText(stats ? "Log" : "Status");
-        status.setVisibility(stats ? View.VISIBLE : View.GONE);
-        output.setVisibility(stats ? View.GONE : View.VISIBLE);
+    private void showLogs(boolean logs) {
+        logVisible = logs;
+        toggle.setText(logs ? "Game" : "Logs");
+        game.setVisibility(logs ? View.GONE : View.VISIBLE);
+        output.setVisibility(logs ? View.VISIBLE : View.GONE);
+        video.setVisibility(logs ? View.VISIBLE : View.GONE);
+        metrics.setVisibility(logs ? View.VISIBLE : View.GONE);
+        realm.setVisibility(logs ? View.GONE : View.VISIBLE);
+        session.setVisibility(logs ? View.GONE : View.VISIBLE);
     }
 
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
             int previous = player[0];
-            readPlayer(player);
-            player[7] = Integer.divideUnsigned(player[7], 1000);
-            if (previous != player[0]) updatePage();
-            if (status.getVisibility() == View.VISIBLE) status.update(player);
+            String location = readPlayer(player);
+            int seconds = Integer.divideUnsigned(player[7], 1000);
+            if (previous != player[0] || lastSecond < 0) {
+                realm.setText(player[0] == 2 ? "Spectral Realm" : player[0] == 1 ? "Material Realm" : "Rewraithed");
+                realm.setTextColor(player[0] == 1 ? 0xffffb16e : 0xff78eed1);
+            }
+            if (seconds != lastSecond || previous != player[0]) {
+                lastSecond = seconds;
+                session.setText(player[0] == 0 ? "" : String.format(Locale.US, "SESSION  %02d:%02d:%02d",
+                        seconds / 3600, seconds / 60 % 60, seconds % 60));
+            }
+            if (journey.record(player, location)) atlas.invalidate();
+            if (!logVisible) {
+                status.update(player);
+                wheel.update(player);
+            }
             ui.postDelayed(this, 100);
         }
     };
@@ -127,7 +159,7 @@ final class ThorPanel extends Presentation {
         button.setTextSize(13);
         button.setTextColor(0xffe6f4f1);
         button.setBackgroundTintList(ColorStateList.valueOf(
-                key >= KeyEvent.KEYCODE_F1 && key <= KeyEvent.KEYCODE_F12 ? 0xff203439 : 0xff18564f));
+                0xff203439));
         button.setStateListAnimator(null);
         button.setOnClickListener(v -> {
             if (frameCount() == 0 || !v.isEnabled()) return;
@@ -145,7 +177,7 @@ final class ThorPanel extends Presentation {
     @Override
     protected void onStart() {
         super.onStart();
-        updatePage();
+        showLogs(logVisible);
         refresh.run();
         previousTime = SystemClock.elapsedRealtime();
         previousFrames = frameCount();
@@ -166,7 +198,7 @@ final class ThorPanel extends Presentation {
         double fps = (frames - previousFrames) * 1000.0 / (time - previousTime);
         previousTime = time;
         previousFrames = frames;
-        String summary = String.format(Locale.US, "%.1f FPS    %d MiB native heap",
+        String summary = String.format(Locale.US, "%.1f FPS     %d MiB heap",
                 fps, Debug.getNativeHeapAllocatedSize() >> 20);
         String lines = logVisible ? tail() : null;
         ui.post(() -> {

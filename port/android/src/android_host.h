@@ -21,7 +21,7 @@ int android_gl_attribute(SDL_GLattr attribute, int value);
 void android_swap_window(SDL_Window *window);
 #define SDL_GL_SwapWindow android_swap_window
 
-void host_player_status(int plane, int health, int maximum, int mana,
-                        int capacity, int fragments, int glyphs, int elapsed);
+void host_player_status(const int *state, const char *room, const char *region);
+int host_glyph_request(void);
 
 #endif

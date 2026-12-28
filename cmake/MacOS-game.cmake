@@ -60,6 +60,7 @@ endif()
 
 function(inner_targets)
     if(REWRAITHED_ANDROID_GAME)
+        target_sources(rewraithed PRIVATE "${PORT_DIR}/android/src/companion.c")
         set_source_files_properties("${PORT_DIR}/src/debug_player.c" PROPERTIES COMPILE_DEFINITIONS PORT_ANDROID_PANEL)
     endif()
     # Media Foundation and WASAPI, then glad.c, which inside_gl.c replaces

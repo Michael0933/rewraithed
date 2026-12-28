@@ -14,6 +14,7 @@ import org.libsdl.app.SDLActivity;
  *  shared storage: Android/data/org.rewraithed/files. */
 public class MainActivity extends SDLActivity implements DisplayManager.DisplayListener {
     private ThorPanel panel;
+    private final Journey journey = new Journey();
 
     @Override
     protected void onResume() {
@@ -43,7 +44,7 @@ public class MainActivity extends SDLActivity implements DisplayManager.DisplayL
             if (!"Screen-2".equals(display.getName()) || display.getState() != Display.STATE_ON
                     || display.getDisplayId() == getWindowManager().getDefaultDisplay().getDisplayId()) continue;
             try {
-                panel = new ThorPanel(this, display);
+                panel = new ThorPanel(this, display, journey);
                 panel.show();
             } catch (WindowManager.InvalidDisplayException removed) {
                 panel = null;

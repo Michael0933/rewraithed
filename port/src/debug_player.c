@@ -139,31 +139,14 @@ static void teleport(int frame, const char *tp)
     printf("[rewraithed] teleported to %d,%d,%d (in %s)\n", x, y, z, gameTrackerX.baseAreaName);
 }
 
-#ifdef PORT_ANDROID_PANEL
-/* Sample on the game thread. The UI never follows a pointer into game memory. */
-static void publish_player(void)
-{
-    extern MainTracker mainTrackerX;
-    extern void *port_ra_raziel(void);
-    extern void host_player_status(int plane, int health, int maximum, int mana,
-                                   int capacity, int fragments, int glyphs, int elapsed);
-    const Player *p = port_ra_raziel();
-    int plane = (mainTrackerX.mainState == 1 && gameTrackerX.playerInstance) ? p->CurrentPlane : 0;
-    /* Match FX_Health_Spiral. The bottom 100000 belong to the Spectral realm. */
-    int health = p->HitPoints - (plane == 1 ? 100000 : 0);
-    int maximum = plane == 1 ? p->HealthScale * 100000 : 100000;
-    host_player_status(plane, health, maximum, p->GlyphManaBalls, p->GlyphManaMax,
-                       p->HealthBalls, (p->Abilities >> 18) & 63, gameTrackerX.currentTime);
-}
-#endif
-
 void port_test_teleport(int frame)
 {
     const char *tp = getenv("REWRAITHED_TEST_TP");
 
     all_glyphs();
 #ifdef PORT_ANDROID_PANEL
-    publish_player();
+    extern void port_panel_publish(void);
+    port_panel_publish();
 #endif
 
     while ((tp != NULL) && (*tp != 0) && (gameTrackerX.playerInstance != NULL))

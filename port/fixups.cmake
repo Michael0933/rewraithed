@@ -1865,6 +1865,13 @@ game_fixup(Game/COLLIDE.c
     FIND    "                        cameraStreamID = WarpRoomArray[number].streamUnit->StreamUnitID;\n"
     REPLACE "                        cameraStreamID = (WarpRoomArray[number].streamUnit != NULL) ? WarpRoomArray[number].streamUnit->StreamUnitID : 0;\n")
 
+if(REWRAITHED_ANDROID_GAME AND GAME_VERSION STREQUAL "RETAIL")
+    # Read the wheel while the game owns a live glyph instance.
+    game_fixup(Game/GLYPH.c
+        FIND "    data->process(instance, 0, 0);\n\n    instance->oldPos"
+        REPLACE "    data->process(instance, 0, 0);\n\n    extern void port_panel_glyphs(Instance *instance);\n    port_panel_glyphs(instance);\n\n    instance->oldPos")
+endif()
+
 # RetroAchievements (port/src/achievements.c): the set reads Raziel and his
 # engaged instances, which are static here, and goes off for the session once
 # a pause-menu cheat code is entered.
