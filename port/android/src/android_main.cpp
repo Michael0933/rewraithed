@@ -11,6 +11,7 @@
 #include <unwind.h>
 
 #include <atomic>
+#include <algorithm>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
@@ -30,6 +31,77 @@ static std::mutex playerLock;
 static jint playerStatus[20];
 static std::string location;
 static std::atomic<int> glyphRequest{0};
+
+/* The PSX HUD is built on the game thread. Copy only its finished primitives
+ * and decoded icons, never references into the game or its drawing pool. */
+static jint spiral[64 * 17];
+static jint icons[7 * 48 * 48];
+static bool iconsReady;
+
+void host_panel_spiral(const void *segments)
+{
+    std::lock_guard<std::mutex> guard(playerLock);
+    memcpy(spiral, segments, sizeof(spiral));
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_org_rewraithed_SoulStatus_readSpiral(JNIEnv *env, jclass, jintArray result)
+{
+    std::lock_guard<std::mutex> guard(playerLock);
+    env->SetIntArrayRegion(result, 0, 64 * 17, spiral);
+}
+
+/* FX_SetupPolyGT4 maps UV2 to the top left, UV1 to the top right and UV0
+ * to the bottom left. Resolve packed PSX texture pages and their palettes. */
+int host_panel_icons(const unsigned short *vram, const void *textures, const void *colors)
+{
+    const auto *tint = static_cast<const unsigned char *>(colors);
+    for (int i = 0; i < 7; ++i)
+    {
+        const auto *tex = static_cast<const unsigned char *>(textures) + 16 * i;
+        int clut = tex[2] | (tex[3] << 8), page = tex[6] | (tex[7] << 8);
+        int depth = (page >> 7) & 3;
+        if (depth == 3) return 0;
+        int bits = 4 << depth, perWord = 16 / bits;
+        int visible = 0;
+        for (int y = 0; y < 48; ++y)
+        {
+            int v = tex[9] + ((tex[1] - tex[9]) * y) / 47;
+            int row = ((page & 16) * 16 + v) * 1024;
+            for (int x = 0; x < 48; ++x)
+            {
+                int u = tex[8] + ((tex[4] - tex[8]) * x) / 47;
+                int word = vram[row + (((page & 15) * 64 + u / perWord) & 1023)];
+                int index = (word >> ((u % perWord) * bits)) & ((1 << bits) - 1);
+                int pixel = depth == 2 ? index :
+                    vram[((clut >> 6) & 511) * 1024 + (((clut & 63) * 16 + index) & 1023)];
+                int rgb = 0;
+                for (int k = 0; k < 3; ++k)
+                {
+                    const auto *c = tint + i * 16 + k;
+                    int light = ((c[0] * (47 - x) + c[4] * x) * (47 - y) +
+                                 (c[8] * (47 - x) + c[12] * x) * y) / (47 * 47);
+                    rgb = (rgb << 8) | std::min(255, ((pixel >> (5 * k)) & 31) * light / 16);
+                }
+                if (rgb) ++visible;
+                icons[(i * 48 + y) * 48 + x] = rgb ? 0xff000000u | rgb : 0;
+            }
+        }
+        if (!visible) return 0; // the texture upload may still be pending
+    }
+    std::lock_guard<std::mutex> guard(playerLock);
+    iconsReady = true;
+    return 1;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_org_rewraithed_GlyphWheel_readIcons(JNIEnv *env, jclass, jintArray result)
+{
+    std::lock_guard<std::mutex> guard(playerLock);
+    if (!iconsReady) return JNI_FALSE;
+    env->SetIntArrayRegion(result, 0, 7 * 48 * 48, icons);
+    return JNI_TRUE;
+}
 
 void host_player_status(const int *state, const char *room, const char *region)
 {

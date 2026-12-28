@@ -1,6 +1,7 @@
 /* WebAssembly side of the Thor companion. Only the game thread touches game objects. */
 #include "common.h"
 #include "Game/GLYPH.h"
+#include "Game/FX.h"
 #include "Game/INSTANCE.h"
 #include "Game/STREAM.h"
 
@@ -10,9 +11,12 @@ extern void *port_ra_raziel(void);
 extern const char *port_region_of(const char *unit);
 extern void host_player_status(const int *state, const char *room, const char *region);
 extern int host_glyph_request(void);
+extern int host_panel_icons(const unsigned short *vram, const void *textures, const void *colors);
+extern unsigned short vram[];
 
 /* Same layout as the array read by ThorPanel. Costs occupy the last seven words. */
 static int state[20];
+static int have_icons;
 
 void port_panel_glyphs(Instance *instance)
 {
@@ -23,6 +27,12 @@ void port_panel_glyphs(Instance *instance)
     state[11] = state[12] = 0;
     if (!tune || !instance->parent || instance->parent != gameTrackerX.playerInstance)
         return;
+    if (!have_icons)
+    {
+        /* FX_MakeGlyphIcon uses the first seven consecutive textures of model 0. */
+        _Static_assert(sizeof(TextureMT3) == 16 && sizeof(POLY_2G4) == 68, "PSX HUD layout");
+        have_icons = host_panel_icons(vram, FX_GetTextureObject(instance->object, 0, 0), tune->color_array);
+    }
     for (int i = 0; i < 7; ++i)
         state[13 + i] = tune->glyph_costs[i];
     if (!open)

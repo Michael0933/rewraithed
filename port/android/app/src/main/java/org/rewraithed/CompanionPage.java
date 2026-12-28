@@ -13,7 +13,7 @@ abstract class CompanionPage extends View {
     static final int MINT = 0xff78eed1, LILAC = 0xffb5b4ff, LINE = 0xff355357, DARK = 0xff10292b;
     static final Typeface TITLE = Typeface.create("serif", Typeface.BOLD);
     final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private float scale, left, top;
+    private float scale, left, top, startX, startY;
 
     private final int designHeight;
 
@@ -39,8 +39,19 @@ abstract class CompanionPage extends View {
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
-        if (event.getActionMasked() == MotionEvent.ACTION_UP && scale > 0) {
-            tap((event.getX() - left) / scale, (event.getY() - top) / scale);
+        if (scale <= 0) return false;
+        float x = (event.getX() - left) / scale, y = (event.getY() - top) / scale;
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            startX = x;
+            startY = y;
+        } else if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+            float dx = x - startX, dy = y - startY;
+            if (Math.abs(dx) >= 24 && Math.abs(dx) > Math.abs(dy)) {
+                swipe(dx < 0 ? 1 : -1);
+                return true;
+            }
+            if (Math.hypot(dx, dy) >= 24) return true;
+            tap(x, y);
             performClick();
         }
         return true;
@@ -66,5 +77,6 @@ abstract class CompanionPage extends View {
     }
 
     abstract void drawPage(Canvas c);
+    void swipe(int direction) { }
     abstract void tap(float x, float y);
 }

@@ -99,8 +99,8 @@ final class ThorPanel extends Presentation {
         atlas = new Atlas(getContext(), journey);
         gauges.addView(status);
         gauges.addView(wheel);
-        game.addView(gauges, new LinearLayout.LayoutParams(-1, 0, 210));
         game.addView(atlas, new LinearLayout.LayoutParams(-1, 0, 170));
+        game.addView(gauges, new LinearLayout.LayoutParams(-1, 0, 210));
         root.addView(game, new LinearLayout.LayoutParams(-1, 0, 1));
         output = new TextView(getContext());
         output.setTypeface(Typeface.MONOSPACE);
@@ -148,7 +148,7 @@ final class ThorPanel extends Presentation {
                 status.update(player);
                 wheel.update(player);
             }
-            ui.postDelayed(this, 100);
+            ui.postDelayed(this, logVisible || player[0] == 0 ? 100 : 33);
         }
     };
 
