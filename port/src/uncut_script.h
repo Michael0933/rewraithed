@@ -264,6 +264,9 @@ void add_plan_marker(Drm *d, const short at[3], int id);
 /* 1 if the bank has sfx `id` */
 int bank_has(const Bank *bank, int id);
 
+/* sfx `id` of `from` joins `to`: 1, or 0 */
+int bank_add(Bank *to, const Bank *from, int id);
+
 /* An empty bank for add_sounds: the two headers of `from`, with no sfx. 1, or 0. */
 int bank_seed(Bank *to, const Bank *from);
 

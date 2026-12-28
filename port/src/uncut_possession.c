@@ -11,7 +11,8 @@
  *    that has the clip goes to arm's length of the switch and turns to it
  *    first. It hears nothing until the clip's end.
  *  - Feed again, or the monster's death, gives Raziel back his body. So does
- *    turning possession off on the debug menu's Cut Content page.
+ *    taking the ability away on the debug menu's Cut Content page, but not while he
+ *    has the Amplified Force.
  *  - Far from his body soul energy leaves the monster, and then the link breaks.
  *  - A cutscene (Raziel puppeted by a level script) gives Raziel back his body
  *    before it starts. None can be possessed until it ends.
@@ -29,7 +30,9 @@
  * MON_IdleMessageHandler (MONMSG.c), MON_Attack, MON_Projectile, MON_Surprised
  * and MON_Notice (MONSTER.c) (fixups).
  */
+#include "uncut_force.h"
 #include "uncut_possession.h"
+#include "uncut_priestess.h"
 #include "uncut_turel.h"
 #include "common.h"
 #include "Game/INSTANCE.h"
@@ -49,7 +52,6 @@ extern MainTracker mainTrackerX;
 
 int port_has_flag(const char *name);  /* pc_main.c */
 void port_cut_content_frame(void);    /* uncut_content.c */
-int port_cut_possession_on(void);
 int ratan2(int y, int x);
 int rsin(int a);
 int rcos(int a);
@@ -88,6 +90,7 @@ int rcos(int a);
 enum { NOTHING, GOES, STOPS, TURNS, PULLS };
 
 #define ARM             390     /* from the Turelim to a lever that his hands meet */
+#define HUMAN_ARM       260     /* the same for the worshipper */
 #define ARM_SLACK       60
 #define WAY_TIME        (150 * 4096)    /* 5 s of timeMult: then something is in his way */
 
@@ -327,7 +330,8 @@ static long distance_to(Instance *instance)
     return MATH3D_LengthXYZ(instance->position.x - body->x, instance->position.y - body->y, instance->position.z - body->z);
 }
 
-/* no wall between the bodies: the bolt does not stop at one */
+/* No wall between the bodies: the bolt does not stop at one. The bars before the guard of
+ * undrct17 count as a wall, but one sees him. */
 static int in_sight(Instance *instance)
 {
     Instance *raziel = gameTrackerX.playerInstance;
@@ -337,7 +341,7 @@ static int in_sight(Instance *instance)
     from.z += HEAD;
     to.z += HEAD;
 
-    return !port_uncut_turel_line(STREAM_GetLevelWithID(raziel->currentStreamUnitID), &from, &to, 1);
+    return (instance->introUniqueID == PRIESTESS_GUARD) || !port_uncut_turel_line(STREAM_GetLevelWithID(raziel->currentStreamUnitID), &from, &to, 1);
 }
 
 /* the monster nearest the middle of the view, within range */
@@ -355,7 +359,7 @@ Instance *port_uncut_aimed_monster(void)
         long distance;
         int off;
 
-        if (!is_monster(i) || is_dead(i))
+        if (!is_monster(i) || is_dead(i) || port_uncut_priestess_refuses(i))
         {
             continue;
         }
@@ -614,7 +618,8 @@ static int hands_at_switch(Instance *monster)
     }
     else if (handsAt == GOES)
     {
-        long gap = MATH3D_LengthXYZ(sw->position.x - monster->position.x, sw->position.y - monster->position.y, 0) - ARM;
+        long arm = (((MonsterAttributes *)monster->data)->whatAmI & 0x8) ? HUMAN_ARM : ARM;
+        long gap = MATH3D_LengthXYZ(sw->position.x - monster->position.x, sw->position.y - monster->position.y, 0) - arm;
 
         if (wayTime == 0)
         {
@@ -791,8 +796,8 @@ void port_uncut_frame(GameTracker *gameTracker)
         return;
     }
 
-    /* turned off on the debug menu's Cut Content page */
-    if (!port_cut_possession_on())
+    /* A save with Turel's soul is from before the Priestess gave this one, or he has both */
+    if (!(INSTANCE_Query(gameTracker->playerInstance, queryRazielAbilities) & (ABILITY_POSSESSION | ABILITY_AMPLIFIED_FORCE)))
     {
         release();
         return;

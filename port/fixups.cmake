@@ -1984,11 +1984,20 @@ if(GAME_VERSION STREQUAL "RETAIL")
         REPLACE "*(mcardx_id_t *)port_save_id(D_88005824[language]);")
 endif()
 
-# -uncut: Turel's fight (port/src/uncut_turel.c). The Lost Levels' morboss
-# object gets its function table before the game tests its module.
+# -uncut: the fights of Turel (port/src/uncut_turel.c) and the Priestess
+# (port/src/uncut_priestess.c). The Lost Levels' objects morboss and priests get their
+# function tables before the game tests their modules.
 game_fixup(Game/MONSTER/MONAPI.c
     FIND    "    if (!(object->oflags2 & 0x10000000))\n    {\n"
-    REPLACE "    {\n        extern void port_uncut_turel_bind(Object *object);\n\n        port_uncut_turel_bind(object);\n    }\n\n    if (!(object->oflags2 & 0x10000000))\n    {\n")
+    REPLACE "    {\n        extern void port_uncut_turel_bind(Object *object);\n        extern void port_uncut_priestess_bind(Object *object);\n\n        port_uncut_turel_bind(object);\n        port_uncut_priestess_bind(object);\n    }\n\n    if (!(object->oflags2 & 0x10000000))\n    {\n")
+
+# The Priestess' servants have red dots. Those that a wraith brings back have blue ones.
+game_fixup(Game/MONSTER/MONSTER.c
+    FIND    "        if ((mv->mvFlags & 0x10000200) == 0x10000000)\n        {\n"
+    REPLACE "        extern int port_uncut_priestess_servant(Instance *instance);\n        int servant = port_uncut_priestess_servant(instance);\n\n        if (((mv->mvFlags & 0x10000200) == 0x10000000) || (servant != 0))\n        {\n")
+game_fixup(Game/MONSTER/MONSTER.c
+    FIND    "FX_Dot(&location, &vel, &accel, 0, 0xFF2828, 24, 16, 2);"
+    REPLACE "FX_Dot(&location, &vel, &accel, 0, (servant != 0) ? 0x2828FF : 0xFF2828, 24, 16, 2);")
 
 # The Reaver that holds Turel's projectile throws what it hits and breaks a
 # pillar, from its blade (SoulReaverCollide) and its bolt

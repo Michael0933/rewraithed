@@ -16,6 +16,7 @@
 #include "uncut_lair_retreat.h"
 #include "uncut_lost_music.h"
 #include "uncut_monster_clip.h"
+#include "uncut_priestess_object.h"
 #include "uncut_ramp_clips.h"
 #include "uncut_reaver_icons.h"
 #include "uncut_routes.h"
@@ -145,6 +146,11 @@ static int monster_clip(UncutReadFile read, UncutAddFile add, void *ctx, char *r
     return uncut_monster_clip(read, read_april, add, ctx, report, size);
 }
 
+static int worshipper_clip(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t size)
+{
+    return uncut_worshipper_clip(read, read_april, add, ctx, report, size);
+}
+
 static int reaver_icons(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t size)
 {
     return uncut_reaver_icons(read, read_april, add, ctx, report, size);
@@ -190,12 +196,14 @@ static const struct
     { "the second Kain fight", uncut_kain2, read_disc },
     { "Turel's fight", uncut_turel_scene, read_both },
     { "the themes of Turel and Dumah", boss_music, read_disc },
+    { "the Priestess' object", uncut_priestess_object, read_both },
     { "the way to the Retreat", uncut_lair_retreat, read_both },
     { "the Undercity", NULL, NULL, WAY_UNDERCITY },
     { "the Spirit Forge", NULL, NULL, WAY_SPIRIT_FORGE },
     { "the Lost Levels' music", lost_music, read_lost },
     { "the Spirit Glyph's cast", spirit_cast, read_disc },
     { "a possessed Turelim's arms", monster_clip, read_disc },
+    { "a possessed worshipper's arms", worshipper_clip, read_disc },
     { "April's pictures of the Reavers", reaver_icons, read_disc },
     { "a block on a ramp", ramp_clips, read_disc }
 };

@@ -63,7 +63,7 @@ typedef struct
     const char *music;          /* the area's (name_music), or NULL: the file's own */
 } RouteFile;
 
-#define ROUTE_FILES     31      /* each has a bit in ImageMove.rooms */
+#define ROUTE_FILES     33      /* the first 31 have a bit in ImageMove.rooms */
 
 typedef struct
 {
@@ -87,13 +87,15 @@ extern const Route force_altar_route;   /* uncut_force_altar.c */
 extern const Route sound_forge_route;   /* uncut_sound_forge.c */
 extern const Route pillars_way_route;   /* uncut_pillars_way.c */
 
-/* The files of the Undercity: a place in its list, and a bit of ImageMove.rooms */
+/* The files of the Undercity: a place in its list, and a bit of ImageMove.rooms for those with textures */
 enum
 {
     CITY8, CITY9, CITY10, CITY11, CITY12, CITY16, UNDRCT1, UNDRCT2, UNDRCT3, UNDRCT4, UNDRCT5, UNDRCT8, UNDRCT9, UNDRCT10, UNDRCT11,
     UNDRCT12, UNDRCT15, UNDRCT16, UNDRCT17, UNDRCT20, UNDRCT21, UNDRCT22, UNDRCT23, UNDRCT24, UNDRCT25, UNDRCT26,
     DISC_CITY9,                 /* the disc's, for its contents */
     FEB_UNDRCT1, FEB_UNDRCT10, FEB_UNDRCT11, FEB_UNDRCT22,      /* February 16's, for their bends and the railing */
+    UNDERCITY_ROOMS,            /* up to here the files have textures */
+    HUBA4 = UNDERCITY_ROOMS, NIGHTA4,       /* the disc's, for the sounds of a door and a reward */
     UNDERCITY_FILES
 };
 
@@ -104,6 +106,11 @@ int undercity_textures(Drm *level, LinkRoom *room);
 /* undrct17's two switches open its upper doors. A gate that shuts on its block opens again
  * (uncut_undercity_rooms.c). 1, or 0. */
 int undercity_scripts(Drm *level);
+
+/* The Priestess' fight in undrct17 (uncut_priestess_scene.c), and its three scenes
+ * (uncut_priestess_story.c). undrct17 gets a bank of sounds. 1, or 0. */
+int priestess_fight(Drm *level, Bank *sounds);
+int priestess_story(Drm *d, Drm *dumah, Bank *bank, const Bank *dumahBank);
 
 /* The three gates fill the main chamber 640 higher, and undrct4 is full with the third
  * water. The water falls when undrct5's gate shuts. The surface has no double tiles, no hole

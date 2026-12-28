@@ -35,6 +35,7 @@
  *  - The walkways of undrct1 and undrct22 have February's railing.
  *  - The Undercity's own rooms get their repairs in uncut_undercity_rooms.c, and their
  *    water in uncut_undercity_water.c.
+ *  - undrct17 has the Priestess' fight (uncut_priestess_scene.c).
  *
  * Called from uncut_routes.c.
  */
@@ -609,8 +610,6 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
     long names;
     int i;
 
-    (void)sounds;
-
     if (!undercity_textures(level, room))
     {
         return "the textures are not as expected";
@@ -619,6 +618,11 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
     if (!undercity_scripts(level) || !undercity_water(level))
     {
         return "the switches or the water are not as expected";
+    }
+
+    if (!priestess_fight(level, sounds))
+    {
+        return "the Priestess' room is not as expected";
     }
 
     if (!fit_doorway(&level[CITY10], 1, 1, &level[CITY9], 2, here) || !fit_doorway(&level[CITY10], 2, 2, &level[CITY9], 3, here) ||
@@ -784,7 +788,7 @@ const Route undercity_route =
         { "undrct12", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
         { "undrct15", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
         { "undrct16", NULL, NULL, NEW_BLOCK },
-        { "undrct17", NULL, NULL, NEW_LEVEL | READ_BLOCK },
+        { "undrct17", NULL, NULL, NEW_LEVEL | READ_BLOCK | NEW_SOUNDS },
         { "undrct20", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
         { "undrct21", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
         { "undrct22", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
@@ -796,7 +800,9 @@ const Route undercity_route =
         { "undrct1", NULL, FEBRUARY_16, READ_LEVEL | READ_BLOCK },
         { "undrct10", NULL, FEBRUARY_16, READ_LEVEL },
         { "undrct11", NULL, FEBRUARY_16, READ_LEVEL },
-        { "undrct22", NULL, FEBRUARY_16, READ_LEVEL | READ_BLOCK }
+        { "undrct22", NULL, FEBRUARY_16, READ_LEVEL | READ_BLOCK },
+        { "huba4", NULL, NULL, READ_LEVEL | READ_SOUNDS },
+        { "nighta4", NULL, NULL, READ_LEVEL | READ_SOUNDS }
     },
     UNDERCITY_FILES, change_rooms
 };

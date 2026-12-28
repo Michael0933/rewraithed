@@ -4,6 +4,7 @@
  * (EVENT.c, EVENT_GetInstanceValue). A frame has the game's order: the pad, the
  * scripts, the objects, then their matrices. */
 #include "common.h"
+#include "uncut_priestess.h"
 #include "Game/CAMERA.h"
 #include "Game/EVENT.h"
 #include "Game/EXTRA.h"
@@ -26,7 +27,7 @@ enum { ON = 0x1, ENABLED = 0x2, TURNING_ON = 0x4 };             /* a switch's st
 enum { ON_ANIM = 0, OFF_ANIM = 1, FAILED_ANIM = 2, ANIMS };
 enum { PULL = 14, LEVER_ID = 912 };                             /* frames of an animation */
 enum { TURNING = 0x10000000, ANIM_RUNS = 0x4000000 };           /* mv->auxFlags and mvFlags */
-enum { CLIP = 19, TURN = 200, STEP = 25, ARM = 390 };           /* frames of the monster's clip, its turn and its walk in a frame, and its reach */
+enum { CLIP = 19, TURN = 200, STEP = 25, ARM = 390, HUMAN_ARM = 260 };           /* frames of the monster's clip, its turn and its walk in a frame, and its reach */
 
 enum { STAND = 0, COIL = 110, CAST = 109, STASIS = 94, CAST_FRAMES = 8, FLY_FRAMES = 30 };     /* Raziel's clips */
 
@@ -68,7 +69,7 @@ static Object boltObject = { .modelList = boltModels, .data = &boltProperties };
 static FXForceFieldEffect ring, shield;
 static FXParticle glow;
 static int touches;              /* the bolt can hit things */
-static int births, shields, shielded, dust, holdsAgain, clip, clipMode, stands, page = 1, uncut = 1, wall = 32767, ledge = -1;     /* the height of a wall between them, over the hips */
+static int births, shields, shielded, dust, holdsAgain, clip, clipMode, stands, abilities = 0x80, uncut = 1, wall = 32767, ledge = -1;     /* the height of a wall between them, over the hips */
 
 /* two other states of his */
 static void in_the_water(void) { CHECK(!"called"); }
@@ -200,9 +201,9 @@ static void stand(const char *name, int class, int state)
     if (list.first != NULL)
     {
         step(possesses() ? FEED : 0);
-        page = 0;
+        abilities = 0x7F;
         step(0);
-        page = 1;
+        abilities = 0x80;
         steps(PULL * 4, 0);     /* what the scenario before leaves comes to its end */
     }
 
@@ -423,6 +424,14 @@ static void test_hands(void)
         check_one_pull();
     }
 
+    start_hands("a human's arms are shorter", ENABLED);
+    ((MonsterAttributes *)monster.data)->whatAmI = 0x8;
+    lever.position.y = monster.position.y + 600;
+    step(ATTACK);
+    steps(120, 0);
+    CHECK((clips == 1) && (abs(MATH3D_LengthXYZ(monster.position.x - lever.position.x, monster.position.y - lever.position.y, 0) - HUMAN_ARM) <= STEP));
+    ((MonsterAttributes *)monster.data)->whatAmI = 0;
+
     start_hands("a wall is in his way", ENABLED);
     lever.position.y = monster.position.y + 800;
     stuck = 1;
@@ -642,6 +651,8 @@ static void test_cutscene(void)
     CHECK(raziel.position.x == 5000);
 }
 
+static int refuses;            /* the monster is the Priestess, or one of her servants */
+
 /* Which monster he takes: the camera is at (0, 0), and he is 500 in front of it.
  * MATH3D_LengthXYZ gives 6% less than the distance along an axis. */
 static void test_aim(void)
@@ -690,6 +701,36 @@ static void test_aim(void)
         monster.flags = monster.flags2 = 0;
         monster.currentMainState = MONSTER_STATE_IDLE;
     }
+
+    stand("the Priestess and her servants are not his", 6, ENABLED);
+    refuses = 1;
+    step(AIM);
+    gameTrackerX.controlCommand[0][1] = FEED;
+    step(AIM | FEED);
+    steps(100, AIM);
+    CHECK(theCamera.focusInstance == &raziel);
+    refuses = 0;
+}
+
+/* The ability comes from the Priestess' soul. A save from before that has Turel's. */
+static void test_ability(void)
+{
+    static const struct { const char *name; int abilities, has; } saves[] =
+    {
+        { "all abilities of the release", 0x7F, 0 }, { "the Priestess' soul", 0xFF, 1 }, { "Turel's soul in an old save", 0x17F, 1 }
+    };
+    int i;
+
+    for (i = 0; i < COUNT(saves); i++)
+    {
+        stand(saves[i].name, 6, ENABLED);
+        abilities = saves[i].abilities;
+        shoot(1);
+        steps(200, 0);
+        CHECK(possesses() == saves[i].has);
+    }
+
+    abilities = 0x80;
 }
 
 static void test_without_uncut(void)
@@ -835,7 +876,12 @@ static void test_shot(void)
     ledge = 1000;
     shoot(1);
     CHECK(until_possessed(AIM) == 300);
-    scenario = "he sees over a ledge";
+    scenario = "one sees the guard of undrct17 behind his bars";
+    monster.introUniqueID = PRIESTESS_GUARD;
+    shoot(1);
+    CHECK(until_possessed(AIM) < 300);
+
+    stand("he sees over a ledge", 6, ENABLED);
     ledge = 250;
     shoot(1);
     CHECK(until_possessed(AIM) < 300);
@@ -876,7 +922,7 @@ static void test_shot_ends(void)
         case 1: raziel.next = &lever; break;
         case 2: monster.matrix = NULL; break;
         case 3: port_uncut_cutscene(1); break;
-        case 4: page = 0; break;
+        case 4: abilities = 0x7F; break;
         case 5: list.first = &raziel; bolt.extraData = NULL; break;
         case 6: monster.flags2 |= 0x4000000; break;
         }
@@ -885,7 +931,7 @@ static void test_shot_ends(void)
         CHECK(!bolt_lives() && !possesses() && !(raziel.flags & 0x100) && (shielded == 0) && (births == 1));
         CHECK((i / 2 == 1) || !(monster.flags2 & 0x80));
         port_uncut_cutscene(0);
-        page = 1;
+        abilities = 0x80;
         monster.flags2 = 0;
         monster.currentMainState = MONSTER_STATE_IDLE;
     }
@@ -996,6 +1042,7 @@ int main(void)
     test_directions();
     test_cutscene();
     test_aim();
+    test_ability();
     test_without_uncut();
     test_shot();
     test_shot_ends();
@@ -1028,9 +1075,9 @@ void port_cut_content_frame(void)
 {
 }
 
-int port_cut_possession_on(void)
+int port_uncut_priestess_refuses(Instance *instance)
 {
-    return page;
+    return refuses && (instance == &monster);
 }
 
 /* a wall between them, up to this height over their hips */
@@ -1232,6 +1279,11 @@ void port_qol_reaver_projectile_light(Instance *instance)
 
 unsigned long INSTANCE_Query(Instance *instance, int query)
 {
+    if ((instance == &raziel) && (query == queryRazielAbilities))
+    {
+        return abilities;
+    }
+
     return (instance == &lever) ? PhysicalObjectQuery(instance, query) : 0;
 }
 

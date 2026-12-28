@@ -22,6 +22,7 @@
 #include "uncut_lair_retreat.h"
 #include "uncut_lost_music.h"
 #include "uncut_monster_clip.h"
+#include "uncut_priestess_object.h"
 #include "uncut_ramp_clips.h"
 #include "uncut_reaver_icons.h"
 #include "uncut_routes.h"
@@ -1192,9 +1193,27 @@ static void add_uncut_boss_music(void)
     }
 }
 
+/* -uncut: the Priestess' object (uncut_priestess_object.c) */
+static void priestess_add(void *ctx, const char *path, const unsigned char *data, long size)
+{
+    (void)ctx;
+    add_mod_data(path, data, size, "-uncut's Priestess");
+}
+
+static void add_uncut_priestess(void)
+{
+    char report[128];
+
+    if (port_has_flag("-uncut") && lost_levels_ready())
+    {
+        uncut_priestess_object(turel_read, priestess_add, NULL, report, sizeof(report));
+        printf("[rewraithed] -uncut: %s\n", report);
+    }
+}
+
 /* -uncut: objects of the disc get something from the April disc. They are the
- * Spirit Glyph's cast (uncut_spirit_cast.c), the arms of a possessed Turelim at a
- * lever (uncut_monster_clip.c), the pictures of the Reavers (uncut_reaver_icons.c)
+ * Spirit Glyph's cast (uncut_spirit_cast.c), the arms of a possessed Turelim or worshipper
+ * at a lever (uncut_monster_clip.c), the pictures of the Reavers (uncut_reaver_icons.c)
  * and a block's way over a ramp (uncut_ramp_clips.c). An object in the mods folder
  * comes first. Without the cast, the Spirit Glyph is off (uncut_spirit.c). Without
  * the arms, he works a lever as he stands. */
@@ -1215,6 +1234,7 @@ static void add_uncut_april_clips(void)
     {
         { UNCUT_RAZIEL_DRM, uncut_spirit_cast_anim, "the Spirit Glyph's cast, ", "the Spirit Glyph is off: " },
         { UNCUT_MORLOCK_DRM, uncut_monster_clip, "", "" },
+        { UNCUT_WRSHP_DRM, uncut_worshipper_clip, "", "" },
         { UNCUT_SREAVR_DRM, uncut_reaver_icons, "", "" },
         { UNCUT_PATHS_DRM, uncut_ramp_clips, "", "ramps stop the blocks: " }
     };
@@ -1539,6 +1559,7 @@ void LOAD_InitCdLoader(char *bigFileName, char *voiceFileName)
         add_uncut_routes();
         add_uncut_kain2();
         add_uncut_turel();
+        add_uncut_priestess();
         add_uncut_lost_files();
         add_earlier_areas();
         add_uncut_lost_units();

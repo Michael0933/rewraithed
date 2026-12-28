@@ -194,6 +194,12 @@ int port_has_flag(const char *name)
     return (uncut != 0) && (strcmp(name, "-uncut") == 0);
 }
 
+/* MonsterTranslateAnim also asks for the Priestess (priestess.c) */
+void port_uncut_priestess_bind(Object *object)
+{
+    assert(object->data == &attributes);
+}
+
 /* No hit here is on a bell: reaver_hits.c has them */
 void port_uncut_imbue_strike(Instance *target)
 {

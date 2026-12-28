@@ -1072,8 +1072,7 @@ int bank_has(const Bank *bank, int id)
     return 0;
 }
 
-/* sfx `id` of `from` joins `to`: 1, or 0 */
-static int bank_add(Bank *to, const Bank *from, int id)
+int bank_add(Bank *to, const Bank *from, int id)
 {
     long n = (from->smfSize >= SMF_RECORDS) ? word(from->smf + SMF_COUNT) : 0, at = SMF_RECORDS, size = 0, i;
     unsigned long wave;

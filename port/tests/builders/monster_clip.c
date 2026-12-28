@@ -8,19 +8,20 @@
 #include "Game/MONSTER/MONLIB.h"
 
 #include "uncut_monster_clip.h"
-#define OBJECT_PATH UNCUT_MORLOCK_DRM
+static const char *objectPath = UNCUT_MORLOCK_DRM;
+#define OBJECT_PATH objectPath
 #include "../common/object_files.h"
 
 #include <stddef.h>
 
 enum { SEGMENTS = 37, CLIPS = 4, ROWS = 5, EMPTY_ROW = 3, DATA = 40 };
-enum { APRIL_CLIP = 2, APRIL_ROW = 1 };
+enum { APRIL_CLIP = 2, APRIL_ROW = 1, SWITCH_ROW = 3 };      /* the clip for a shove, and the row for a switch */
 
 /* April's MonsterAttributes have a number more in front of the lists. */
 static void make_object(int april, int segments, int fx)
 {
     Drm d = { 0 };
-    long models, model, list, attributes, more = april ? 4 : 0, subs, sub, roles, rows, k, i;
+    long models, model, list, attributes, more = april ? 4 : 0, subs, sub, child, roles, rows, k, i;
 
     append(&d, sizeof(Object));
     models = append(&d, 4);
@@ -53,18 +54,23 @@ static void make_object(int april, int segments, int fx)
     attributes = append(&d, sizeof(MonsterAttributes) + more);
     point_at(&d, offsetof(Object, data), attributes);
     d.body[attributes + offsetof(MonsterAttributes, numAnims) + (april ? 3 : 0)] = ROWS;
-    subs = append(&d, 4);
+    d.body[attributes + offsetof(MonsterAttributes, numSubAttributes) + (april ? 3 : 0)] = 2;
+    subs = append(&d, 8);
     sub = append(&d, sizeof(MonsterSubAttributes));
-    roles = append(&d, 48);
+    child = append(&d, sizeof(MonsterSubAttributes));
+    roles = append(&d, 2 * 48);         /* the second list is a child's */
     rows = append(&d, ROWS * sizeof(MonsterAnim));
     point_at(&d, attributes + offsetof(MonsterAttributes, subAttributesList) + more, subs);
     point_at(&d, subs, sub);
     point_at(&d, sub, roles);
+    point_at(&d, subs + 4, child);
+    point_at(&d, child, roles + 48);
     point_at(&d, attributes + offsetof(MonsterAttributes, animList) + more, rows);
-    memset(d.body + roles, -1, 48);
+    memset(d.body + roles, -1, 2 * 48);
     d.body[roles + MONSTER_ANIM_SHOVE] = april ? APRIL_ROW : (unsigned char)-1;
+    d.body[roles + MONSTER_ANIM_FLIPSWITCH] = april ? SWITCH_ROW : (unsigned char)-1;
     d.body[roles + MONSTER_ANIM_WALK] = 0;
-    d.body[roles + 48 - sizeof(MonsterAnim) + offsetof(MonsterAnim, index)] = 1;        /* the row in front of the first looks like one */
+    d.body[roles + 2 * 48 - sizeof(MonsterAnim) + offsetof(MonsterAnim, index)] = 1;        /* the row in front of the first looks like one */
 
     for (k = 0; k < ROWS; k++)
     {
@@ -117,6 +123,7 @@ static void test_clip(void)
     vars.subAttr = attributes->subAttributesList[0];
     row = MON_GetAnim(&monster, vars.subAttr->animList, MONSTER_ANIM_FLIPSWITCH);
     CHECK((row == &attributes->animList[EMPTY_ROW]) && (row->index[0] == CLIPS) && (row->index[1] == -1) && (row->interpFrames == 6) && (row->playSpeed == 4096));
+    CHECK(MON_GetAnim(&monster, attributes->subAttributesList[1]->animList, MONSTER_ANIM_FLIPSWITCH) == row);
     clip = object->animList[CLIPS];
     CHECK((clip->sectionCount == 2) && (clip->keyCount == 5 + APRIL_CLIP) && (clip->fxList == NULL));
     CHECK((*(unsigned char *)clip->sectionData[0] == 100 + APRIL_CLIP) && (((unsigned char *)clip->sectionData[1])[DATA / 2 - 1] == 100 + APRIL_CLIP));
@@ -131,6 +138,37 @@ static void test_clip(void)
     }
 }
 
+static long april_role(Drm *d, int role)
+{
+    long attributes = ptr(d, offsetof(Object, data));
+
+    return ptr(d, ptr(d, ptr(d, attributes + offsetof(MonsterAttributes, subAttributesList) + 4))) + role;
+}
+
+/* April's worshipper has no clip for a shove, so the one for a switch counts. */
+static void test_worshipper(void)
+{
+    char report[200] = "";
+    Drm d = { 0 };
+    G2AnimKeylist *clip;
+
+    scenario = "April has only a clip for a switch";
+    make_object(0, SEGMENTS, 0);
+    make_object(1, SEGMENTS, 1);
+    CHECK(drm_load(&d, file[1], size[1]));
+    d.body[april_role(&d, MONSTER_ANIM_SHOVE)] = (unsigned char)-1;
+    save_object(&d, APRIL);
+    free(served);
+    served = NULL;
+    objectPath = UNCUT_WRSHP_DRM;
+    CHECK(uncut_worshipper_clip(read_main, read_april, add_file, NULL, report, sizeof(report)) && (served != NULL));
+    CHECK(strcmp(report, "a possessed worshipper's arms at a lever") == 0);
+    LOAD_RelocBinaryData((intptr_t *)served, servedSize);
+    clip = ((Object *)served)->animList[CLIPS];
+    CHECK((clip->keyCount == 5 + SWITCH_ROW) && (clip->fxList == NULL));        /* its sounds stay behind */
+    objectPath = UNCUT_MORLOCK_DRM;
+}
+
 /* a file that is not as expected: nothing is served */
 static void test_refusals(void)
 {
@@ -140,10 +178,6 @@ static void test_refusals(void)
 
     scenario = "another skeleton";
     make_object(1, SEGMENTS - 1, 0);
-    CHECK(!build());
-
-    scenario = "April's clip has events";
-    make_object(1, SEGMENTS, 1);
     CHECK(!build());
 
     for (i = 0; i < 3; i++)
@@ -164,7 +198,8 @@ static void test_refusals(void)
         }
         else
         {
-            d.body[roles + ((i == 0) ? MONSTER_ANIM_FLIPSWITCH : MONSTER_ANIM_SHOVE)] = (unsigned char)((i == 0) ? 1 : -1);
+            d.body[roles + MONSTER_ANIM_SHOVE] = (unsigned char)-1;
+            d.body[roles + MONSTER_ANIM_FLIPSWITCH] = (unsigned char)((i == 0) ? 1 : -1);
         }
 
         save_object(&d, i == 2);
@@ -206,6 +241,7 @@ static void test_refusals(void)
 int main(void)
 {
     test_clip();
+    test_worshipper();
     test_refusals();
     free(served);
     free(file[0]);

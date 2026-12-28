@@ -5,6 +5,10 @@
 
 /* -uncut: Raziel's possession ability (port/src/uncut_possession.c) */
 
+/* The debug menus of both February 1999 prototypes have it (POSSESS), and no room gives
+ * it. Here the Priestess' soul does (uncut_priestess_story.c). */
+#define ABILITY_POSSESSION 0x80
+
 /* game commands (GAMEPAD's translation of the pad) */
 #define CMD_TELEKINESIS 0x0010  /* Triangle */
 #define CMD_ATTACK      0x0020  /* Square */

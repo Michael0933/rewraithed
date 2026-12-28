@@ -38,6 +38,15 @@ void port_daylight_restore(void)
 {
 }
 
+static int noFight;     /* the fight's room is not as expected */
+
+/* it has its own test (priestess_scene.c) */
+int priestess_fight(Drm *level, Bank *sounds)
+{
+    CHECK((level[HUBA4].size > 0) && (level[NIGHTA4].size > 0) && (sounds[NIGHTA4].smf[0] == NIGHTA4));
+    return !noFight && (sounds[UNDRCT17].snf == NULL) && bank_seed(&sounds[UNDRCT17], &sounds[HUBA4]);
+}
+
 /* --- small rooms --- */
 
 #define DOORS       4
@@ -48,7 +57,7 @@ static const char *const unit[UNDERCITY_FILES] =
 {
     "city8", "city9", "city10", "city11", "city12", "city16", "undrct1", "undrct2", "undrct3", "undrct4", "undrct5", "undrct8",
     "undrct9", "undrct10", "undrct11", "undrct12", "undrct15", "undrct16", "undrct17", "undrct20", "undrct21", "undrct22", "undrct23", "undrct24",
-    "undrct25", "undrct26", "city9", "undrct1", "undrct10", "undrct11", "undrct22"
+    "undrct25", "undrct26", "city9", "undrct1", "undrct10", "undrct11", "undrct22", "huba4", "nighta4"
 };
 
 /* A doorway: its trigger's number (0: no signal), where it leads, and two
@@ -113,6 +122,11 @@ static int pictures_of(int room, Picture *list)
 {
     int n = 0, i;
 
+    if (room >= UNDERCITY_ROOMS)
+    {
+        return 0;               /* a room that gives only sounds */
+    }
+
     for (i = 0; (i < 3) && (shape[room].picture[i].w != 0); i++)
     {
         list[n++] = shape[room].picture[i];
@@ -145,7 +159,7 @@ static int pictures_of(int room, Picture *list)
 }
 
 static Drm rooms[UNDERCITY_FILES];
-static unsigned short blocks[UNDERCITY_FILES][BLOCK_H][BLOCK_W];
+static unsigned short blocks[UNDERCITY_ROOMS][BLOCK_H][BLOCK_W];
 static int missing, cut;                /* a file that is not there, one that ends early */
 
 /* where a field of the July build's Level and Terrain is in another layout */
@@ -503,7 +517,7 @@ static int in_spectral(int room)        /* the room has a list of spectral colou
     static const int has = 1 << CITY9 | 1 << CITY12 | 1 << CITY16 | 1 << UNDRCT1 | 1 << UNDRCT10 | 1 << UNDRCT11 | 1 << UNDRCT12 | 1 << UNDRCT15 | 1 << UNDRCT17 | 1 << UNDRCT22 |
         1 << UNDRCT24 | 1 << FEB_UNDRCT1 | 1 << FEB_UNDRCT10 | 1 << FEB_UNDRCT11 | 1 << FEB_UNDRCT22;
 
-    return (has >> room) & 1;
+    return (room < UNDERCITY_ROOMS) && ((has >> room) & 1);
 }
 
 /* the pipe's pictures have a line that undrct1's lack */
@@ -1089,7 +1103,7 @@ static void make_blocks(void)
 
     srand(7);
 
-    for (room = 0; room < UNDERCITY_FILES; room++)
+    for (room = 0; room < UNDERCITY_ROOMS; room++)
     {
         for (y = 0; y < BLOCK_H; y++)
         {
@@ -1122,7 +1136,7 @@ static void make_blocks(void)
             first++;
         }
 
-        for (room = first + 1; room < UNDERCITY_FILES; room++)
+        for (room = first + 1; room < UNDERCITY_ROOMS; room++)
         {
             for (y = 0; (m->of & (1 << room)) && (y < m->h); y++)
             {
@@ -1154,6 +1168,7 @@ static void make_rooms(void)
     int room;
 
     missing = cut = -1;
+    noFight = 0;
 
     for (room = 0; room < UNDERCITY_FILES; room++)
     {
@@ -1181,9 +1196,11 @@ typedef struct
     long size;
 } File;
 
-static File built[UNDERCITY_FILES][2];            /* .drm, .crm */
+enum { KINDS = 4 };
+static const char *const kind[KINDS] = { "drm", "crm", "snf", "smf" };
+static File built[UNDERCITY_FILES][KINDS];
 static int added;
-static char asked[UNDERCITY_FILES][2];  /* the files that the builder reads */
+static char asked[UNDERCITY_FILES][KINDS];      /* the files that the builder reads */
 
 /* the room of this layout, or the first one of that name for a `layout` of -1 */
 static int room_of(const char *path, int layout, int *image)
@@ -1193,9 +1210,9 @@ static int room_of(const char *path, int layout, int *image)
 
     for (room = 0; room < UNDERCITY_FILES; room++)
     {
-        for (*image = 0; *image < 2; ++*image)
+        for (*image = 0; *image < KINDS; ++*image)
         {
-            area_path(unit[room], *image ? "crm" : "drm", name, sizeof(name));
+            area_path(unit[room], kind[*image], name, sizeof(name));
 
             if ((strcmp(path, name) == 0) && ((layout < 0) || (layout == shape[room].layout)))
             {
@@ -1216,7 +1233,7 @@ static unsigned char *read_file(void *ctx, const char *build, const char *path, 
     CHECK(ctx == built);
     asked[room][image] = 1;
 
-    if (missing == room * 2 + image)
+    if (missing == room * KINDS + image)
     {
         return NULL;
     }
@@ -1224,6 +1241,15 @@ static unsigned char *read_file(void *ctx, const char *build, const char *path, 
     if (!image)
     {
         return drm_save(&rooms[room], size);
+    }
+
+    if (image >= 2)
+    {
+        *size = 0x20;
+        file = calloc(1, 0x20);
+        file[0] = (unsigned char)room;
+
+        return file;
     }
 
     *size = (cut == room) ? CRM_SIZE - 4 : CRM_SIZE;
@@ -1250,10 +1276,10 @@ static int build(char *report, size_t size)
 {
     int i;
 
-    for (i = 0; i < UNDERCITY_FILES * 2; i++)
+    for (i = 0; i < UNDERCITY_FILES * KINDS; i++)
     {
-        free(built[i / 2][i % 2].data);
-        built[i / 2][i % 2].data = NULL;
+        free(built[i / KINDS][i % KINDS].data);
+        built[i / KINDS][i % KINDS].data = NULL;
     }
 
     added = 0;
@@ -1743,7 +1769,7 @@ static void check_railing(void)
             CHECK((v->x == rail[i].at[k][0]) && (v->y == rail[i].at[k][1] + rail[i].by[0]) && (v->z == rail[i].at[k][2] + rail[i].by[1]));
         }
 
-        for (there = 0; there < UNDERCITY_FILES; there++)
+        for (there = 0; there < UNDERCITY_ROOMS; there++)
         {
             for (y = 0; (shows & (1 << there)) && (y < 31); y++)     /* the line in the middle goes */
             {
@@ -2713,7 +2739,7 @@ static void check_picture(int room, int i, const Picture *p)
         old = stone;
     }
 
-    for (there = 0; there < UNDERCITY_FILES; there++)
+    for (there = 0; there < UNDERCITY_ROOMS; there++)
     {
         unsigned char *file = built[there][1].data;
 
@@ -2756,7 +2782,7 @@ static void check_pictures(void)
     Picture picture[PICTURES];
     int room, i;
 
-    CHECK((added == 45) && (built[UNDRCT23][0].data == NULL) && (built[UNDRCT23][1].data == NULL));     /* the warp gate's room keeps its files */
+    CHECK((added == 47) && (built[UNDRCT17][2].size > 0) && (built[UNDRCT17][3].size > 0) && (built[UNDRCT23][0].data == NULL) && (built[UNDRCT23][1].data == NULL));     /* the warp gate's room keeps its files */
 
     for (room = 0; room < FEB_UNDRCT1; room++)        /* check_railing has February's */
     {
@@ -2798,22 +2824,22 @@ static void check_refusal(const char *why)
 
 static void check_missing(void)
 {
-    char why[64], read[UNDERCITY_FILES][2];
+    char why[64], read[UNDERCITY_FILES][KINDS];
     int i;
 
     scenario = "a missing file";
     memcpy(read, asked, sizeof(read));
 
-    for (i = 0; i < UNDERCITY_FILES * 2; i++)
+    for (i = 0; i < UNDERCITY_FILES * KINDS; i++)
     {
-        if (!read[i / 2][i % 2])
+        if (!read[i / KINDS][i % KINDS])
         {
             continue;
         }
 
         make_rooms();
         missing = i;
-        snprintf(why, sizeof(why), "%s is missing or not as expected", unit[i / 2]);
+        snprintf(why, sizeof(why), "%s is missing or not as expected", unit[i / KINDS]);
         check_refusal(why);
     }
 }
@@ -2821,6 +2847,7 @@ static void check_missing(void)
 /* --- what each refusal spoils: `at` is an index, a field or a word --- */
 
 static void end_early(int room, int at) { (void)at; cut = room; }
+static void no_fight(int room, int at) { (void)room; noFight = at; }
 
 /* where a list of a room's terrain begins */
 static long list_of(int room, long field)
@@ -2964,6 +2991,7 @@ int main(void)
         { "another ramp in undrct12", other_vertex, UNDRCT12, ROOM_VERTICES + HALL_VERTICES, NO_WALL },
         { "another ramp by undrct12's second block", other_vertex, UNDRCT12, ROOM_VERTICES + HALL_VERTICES + STAIR_VERTICES, NO_WALL },
         { "a switch that undrct17 lacks", other_intro, UNDRCT17, 1, NO_SCRIPT },
+        { "no fight in undrct17", no_fight, UNDRCT17, 1, "the Priestess' room is not as expected" },
         { "another doorway 1 in city10", other_portal, CITY10, 0, "the cellar's doorways are not as expected" },
         { "another doorway 2 in city10", other_portal, CITY10, 1, "the cellar's doorways are not as expected" },
         { "another doorway 3 in city10", other_portal, CITY10, 2, "the cellar's doorways are not as expected" },

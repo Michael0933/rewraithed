@@ -14,6 +14,7 @@
 #include "uncut_lair_retreat.h"
 #include "uncut_boss_music.h"
 #include "uncut_lost_music.h"
+#include "uncut_priestess_object.h"
 #include "uncut_turel_scene.h"
 #include "../common/check.h"
 
@@ -143,6 +144,13 @@ int uncut_boss_music(UncutReadFile readMain, UncutReadFile readMay, UncutAddFile
 int uncut_turel_scene(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t size)
 {
     return uncut_lair_retreat(read, add, ctx, report, size);
+}
+
+int uncut_priestess_object(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t size)
+{
+    (void)read; (void)add; (void)ctx;
+    snprintf(report, size, "she stands still and is silent");
+    return 0;
 }
 
 /* --- the game folder --- */

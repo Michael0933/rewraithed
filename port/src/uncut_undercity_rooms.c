@@ -247,7 +247,7 @@ int undercity_textures(Drm *level, LinkRoom *room)
     room[FEB_UNDRCT22].level = &level[FEB_UNDRCT22];
     room[FEB_UNDRCT1].some = room[FEB_UNDRCT22].some = 1;
 
-    if (!move_images(room, UNDERCITY_FILES, moves, COUNT(moves)))
+    if (!move_images(room, UNDERCITY_ROOMS, moves, COUNT(moves)))
     {
         return 0;
     }

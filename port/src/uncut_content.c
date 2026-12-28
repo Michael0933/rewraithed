@@ -23,6 +23,7 @@
 #include "Game/DEBUG.h"
 #include "Game/MONSTER/MONLIB.h"
 #include "uncut_force.h"
+#include "uncut_possession.h"
 #include "uncut_reaver.h"
 #include "uncut_spirit.h"
 
@@ -35,9 +36,6 @@ int port_has_flag(const char *name);  /* pc_main.c */
 #define ABILITY_REAVER  0x8                 /* Raziel holds the Soul Reaver */
 #define ABILITY_SOUL_REAVER 0x9             /* the debug menu's Soul Reaver ability */
 
-#define CUT_POSSESSION  0x1
-
-static long cutToggles = CUT_POSSESSION;
 static long cutReavers;         /* 1 << reaver number, one at most */
 static long shownReavers;       /* what the page showed last frame */
 static int pendingReaver;       /* imbue this for a few more frames */
@@ -52,7 +50,7 @@ static void set_game_time(long *time)
 
 DebugMenuLine port_cutContentMenu[] = {
     {DEBUG_LINE_TYPE_MENU, 0, 0, "MAIN MENU...", (long *)standardMenu, 0},
-    {DEBUG_LINE_TYPE_BIT, 0, 0, "Possession", &cutToggles, CUT_POSSESSION},
+    {DEBUG_LINE_TYPE_BIT, 0, 0, "Possession", (long *)&debugRazielFlags1, ABILITY_POSSESSION},
     {DEBUG_LINE_TYPE_BIT, 0, 0, "Spirit Glyph", (long *)&debugRazielFlags1, ABILITY_SPIRIT_GLYPH},
     {DEBUG_LINE_TYPE_BIT, 0, 0, "Amplified Force", (long *)&debugRazielFlags1, ABILITY_AMPLIFIED_FORCE},
     {DEBUG_LINE_TYPE_BIT, 0, 0, "Amplified Soul Reaver", (long *)&debugRazielFlags1, ABILITY_AMPLIFIED_REAVER},
@@ -65,11 +63,6 @@ DebugMenuLine port_cutContentMenu[] = {
     {DEBUG_LINE_TYPE_LONG, 0, 2359, "Time Of Day", &debugGameTime, (intptr_t)set_game_time},
     {DEBUG_LINE_TYPE_ENDLIST, 0, 0, "", &gameTrackerX.debugFlags, 0},
 };
-
-int port_cut_possession_on(void)
-{
-    return (cutToggles & CUT_POSSESSION) != 0;
-}
 
 /* the reaver Raziel holds, from the debug flags the game keeps in step */
 static int held_reaver(void)
