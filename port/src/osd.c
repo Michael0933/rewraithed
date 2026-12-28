@@ -31,12 +31,17 @@ void port_osd_note(const char *fmt, ...)
     osd_since = SDL_GetTicks();
 }
 
+int port_osd_showing(void)
+{
+    return (osd_text[0] != '\0') && ((SDL_GetTicks() - osd_since) <= OSD_SHOW_MS);
+}
+
 /* the start of FONT_Flush: the note joins the text buffered this frame */
 void port_osd_draw(void)
 {
     long color;
 
-    if ((osd_text[0] == '\0') || ((SDL_GetTicks() - osd_since) > OSD_SHOW_MS))
+    if (!port_osd_showing())
     {
         osd_text[0] = '\0';
         return;

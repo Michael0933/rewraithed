@@ -1866,16 +1866,36 @@ game_fixup(Game/COLLIDE.c
     FIND    "                        cameraStreamID = WarpRoomArray[number].streamUnit->StreamUnitID;\n"
     REPLACE "                        cameraStreamID = (WarpRoomArray[number].streamUnit != NULL) ? WarpRoomArray[number].streamUnit->StreamUnitID : 0;\n")
 
+# The port's own achievements (port/src/achievement_menu.c): an entry under Options in the
+# main menu and in the pause menu. The list hides the HUD and the health. Not in July.
+if(GAME_VERSION STREQUAL "RETAIL")
+    game_fixup(Game/MENU/MENUDEFS.c
+        FIND    "#include \"Game/FONT.h\"\n"
+        REPLACE "#include \"Game/FONT.h\"\n#include \"achievement_menu.h\"\n")
+    game_fixup(Game/MENU/MENUDEFS.c
+        FIND    "(long)&options_menu, localstr_get(LOCALSTR_options));\n"
+        REPLACE "(long)&options_menu, localstr_get(LOCALSTR_options));\n    menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)&port_achievement_menu, port_achievement_menu_name());\n")
+    game_fixup(Game/MENU/MENUDEFS.c
+        FIND    "(long)options_menu, localstr_get(LOCALSTR_options));\n"
+        REPLACE "(long)options_menu, localstr_get(LOCALSTR_options));\n        menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)port_achievement_menu, port_achievement_menu_name());\n")
+    game_fixup(Game/GLYPH.c
+        FIND    "    ObjectAccess *temp; // not from decls.h\n\n    if (((theCamera.instance_mode & 0x80000000)) || (warpDraw != 0))\n"
+        REPLACE "    ObjectAccess *temp; // not from decls.h\n    extern int port_achievement_menu_hides_hud(void);\n\n    if (port_achievement_menu_hides_hud())\n    {\n        return;\n    }\n\n    if (((theCamera.instance_mode & 0x80000000)) || (warpDraw != 0))\n")
+    game_fixup(Game/GAMELOOP.c
+        FIND    "        if ((!(GlobalSave->flags & 0x1)) && ((gameTracker->wipeType != 11)"
+        REPLACE "        extern int port_achievement_menu_no_health(void);\n\n        if (!port_achievement_menu_no_health() && (!(GlobalSave->flags & 0x1)) && ((gameTracker->wipeType != 11)")
+endif()
+
 # RetroAchievements (port/src/achievements.c): the set reads Raziel and his
 # engaged instances, which are static here, and goes off for the session once
-# a pause-menu cheat code is entered.
+# a pause-menu cheat code is entered. So does the port's own list (achievement_list.c).
 game_fixup(Game/RAZIEL/RAZIEL.c
     FIND    "static EngagedInstance EngagedList[15];\n"
     REPLACE "static EngagedInstance EngagedList[15];\n\nvoid *port_ra_raziel(void)\n{\n    return &Raziel;\n}\n\nvoid *port_ra_engaged(void)\n{\n    return EngagedList;\n}\n")
 
 game_fixup(Game/DEBUG.c
     FIND    "            if (cheatTriggered != 0)\n            {\n"
-    REPLACE "            if (cheatTriggered != 0)\n            {\n                extern void port_achievements_cheat(void);\n\n                port_achievements_cheat();\n\n"
+    REPLACE "            if (cheatTriggered != 0)\n            {\n                extern void port_achievements_cheat(void);\n                extern void port_achievement_list_cheat(void);\n\n                port_achievements_cheat();\n                port_achievement_list_cheat();\n\n"
 )
 
 # The set also needs to see Raziel in a room before the room's scripts run. They
@@ -1972,6 +1992,12 @@ game_fixup(Game/SAVEINFO.c
 game_fixup(Game/SAVEINFO.c
     FIND    "    GlobalSave->CurrentBirthID = 8192;\n"
     REPLACE "    GlobalSave->CurrentBirthID = 8192;\n\n    {\n        extern void port_daylight_restore(void);\n\n        port_daylight_restore();\n    }\n")
+
+# -uncut: a save that began in retail has the Fire Forge as aluka47, which is the Water
+# Forge now (port/src/uncut_saves.c).
+game_fixup(Game/SAVEINFO.c
+    FIND    "    savedInfoTracker.InfoEnd = &savedInfoTracker.InfoStart[GlobalSave->sizeUsedInBlock];\n"
+    REPLACE "    savedInfoTracker.InfoEnd = &savedInfoTracker.InfoStart[GlobalSave->sizeUsedInBlock];\n\n    {\n        extern void port_uncut_restore_forge(void);\n\n        port_uncut_restore_forge();\n    }\n")
 
 # -uncut: the menu lists and makes saves with another name, so a save of retail and one
 # of -uncut stay apart (port/src/uncut_saves.c).

@@ -159,6 +159,8 @@ static unsigned long abilities;
 static ObjectTracker trackers[48];
 static int uncut, slices;
 
+int port_achievement_menu_hides_hud(void) { return 0; }
+
 int port_has_flag(const char *name)
 {
     return uncut && (strcmp(name, "-uncut") == 0);

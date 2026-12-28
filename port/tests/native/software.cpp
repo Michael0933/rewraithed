@@ -429,6 +429,45 @@ static void test_sheet(void)
     CHECK((port_page_place(0x401F) == 0x1F));
 }
 
+/* the pictures of the achievements: a place of their own, by a bit of the page. Their alpha counts */
+static void test_pictures(void)
+{
+    static unsigned char pictures[256][256][4];
+    const Word page = PORT_PAGE_OUTSIDE | PORT_PAGE_PICTURES | 0x4000 | (2 << 7), one = 1 << 16;    /* a CLUT */
+    const Word code = 0x2E000000 | rgb(128, 128, 128);
+
+    for (int y = 0; y < 256; y++)
+    {
+        for (int x = 0; x < 256; x++)
+        {
+            pictures[y][x][0] = 80;
+            pictures[y][x][1] = (unsigned char)(x & 0xF8);
+            pictures[y][x][2] = (unsigned char)(y & 0xF8);
+            pictures[y][x][3] = (x < 128) ? 255 : 0;
+        }
+    }
+
+    PsyX_PortSetExtTexture(PORT_PICTURE_SLOT, &pictures[0][0][0], 256, 256);
+    reset();
+    DRAW(code, xy(0, 0), one, xy(200, 0), 200 | (page << 16), xy(0, 200), 200 << 8, xy(200, 200), 200 | (200 << 8));
+    CHECK(at(100, 40) == (10 | ((100 >> 3) << 5) | ((40 >> 3) << 10)));
+    CHECK(at(150, 40) == 0);
+
+    /* all other pages have the place that they had */
+    CHECK((port_page_slot(page) == 33) && (port_page_place((short)page) == 0));
+
+    for (int number = 0; number < 32; number++)
+    {
+        for (int mode = 0; mode < 4; mode++)
+        {
+            const int other = PORT_PAGE_OUTSIDE | (2 << 7) | (mode << 5) | number;
+
+            CHECK((port_page_slot(other) == number) && (port_page_slot(other | PORT_PAGE_SHEET) == PORT_SHEET_SLOT));
+            CHECK((port_page_slot(other | 0x4000) == number) && (port_page_place((short)other) == 0));
+        }
+    }
+}
+
 int main(void)
 {
     g_port_software = 1;
@@ -441,6 +480,7 @@ int main(void)
     test_window();
     test_depth();
     test_sheet();
+    test_pictures();
 
     printf("software: %s\n", failed ? "FAILED" : "passed");
 

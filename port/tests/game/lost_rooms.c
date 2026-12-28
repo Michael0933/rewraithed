@@ -10,6 +10,7 @@
 #include "mod_folders.h"
 #include "proto_disc.h"
 #include "settings.h"
+#include "achievement_pictures.h"
 #include "uncut_ids.h"
 #include "uncut_lair_retreat.h"
 #include "uncut_boss_music.h"
@@ -115,6 +116,29 @@ const char *port_arg(const char *name) { return (strcmp(name, "-earlierareas") =
 int port_has_flag(const char *name) { return uncut && (strcmp(name, "-uncut") == 0); }
 int __wrap_lost_levels_ready(void) { return 1; }
 
+static int pictures_made;
+
+/* It reads the disc before the game does: each file that is there, and no other one */
+int port_achievement_pictures(UncutReadFile readMain, UncutReadFile readApril, void *april, unsigned char *rgba)
+{
+    int i;
+
+    (void)readApril, (void)april, (void)rgba;
+    pictures_made++;
+
+    for (i = 0; i < COUNT(cases); i++)
+    {
+        long size = 0;
+        unsigned char *data = readMain(NULL, cases[i].path, &size);
+
+        CHECK((data != NULL) == (cases[i].onDisc != 0));
+        CHECK((data == NULL) || ((size == 4) && (data[0] == DISC)));
+        free(data);
+    }
+
+    return 0;
+}
+
 int mod_folders_list(FolderMod *out, int max) { (void)out, (void)max; return 0; }
 
 int uncut_new_ids(const char *path, unsigned char *data, long size) { (void)path, (void)data, (void)size; return 0; }
@@ -213,6 +237,7 @@ static int start(int withUncut)
 
     uncut = withUncut;
     LOAD_InitCdLoader("\\BIGFILE.DAT;1", "\\VOICE.XA;1");
+    CHECK(pictures_made == PORT_RETAIL);
 
     for (i = 0; i < COUNT(cases); i++)
     {

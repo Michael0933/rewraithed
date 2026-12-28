@@ -115,6 +115,7 @@ if(TARGET rewraithed-jly14)
         "${PORT_DIR}/shared/proto_disc.c"
         "${PORT_DIR}/src/native/disc_folder_win32.c"
         "${PORT_DIR}/src/native/mods_folder_win32.c"
+        "${PORT_DIR}/src/native/replace_file.c"
         PROPERTIES COMPILE_DEFINITIONS "PORT_NATIVE;_GNU_SOURCE"
     )
     set_source_files_properties(native/rng_contract_host.c PROPERTIES COMPILE_DEFINITIONS PORT_NATIVE)   # libc's rand
@@ -170,7 +171,7 @@ if(TARGET rewraithed-jly14)
 
     # all builders with the player's own files (REWRAITHED_TEST_FILES), or skipped
     game_regression(disc disc/disc.c
-        "uncut_boss_music;uncut_force_altar;uncut_forges;uncut_huba16;uncut_ids;uncut_kain2;uncut_lair_light;uncut_lair_retreat;uncut_lost_music;uncut_monster_clip;uncut_morlock_caves;uncut_morlock_water;uncut_oracle_route;uncut_pillars_story;uncut_pillars_way;uncut_priestess_scene;uncut_priestess_story;uncut_priestess_object;uncut_ramp_clips;uncut_reaver_icons;uncut_retreat_door;uncut_routes;uncut_smokestack;uncut_sound_bell;uncut_sound_forge;uncut_sound_way;uncut_spirit_cast;uncut_spirit_forge;uncut_stone_forge;uncut_sunlight_way;uncut_turel_scene;uncut_turel_water;uncut_undercity;uncut_undercity_rooms;uncut_undercity_water;${room_modules};proto_convert;proto_disc;LOAD3D;RESOLVE;STREAM;warpgate_hooks" RETAIL PARTIAL
+        "achievement_pictures;uncut_boss_music;uncut_force_altar;uncut_forges;uncut_huba16;uncut_ids;uncut_kain2;uncut_lair_light;uncut_lair_retreat;uncut_lost_music;uncut_monster_clip;uncut_morlock_caves;uncut_morlock_water;uncut_oracle_route;uncut_pillars_story;uncut_pillars_way;uncut_priestess_scene;uncut_priestess_story;uncut_priestess_object;uncut_ramp_clips;uncut_reaver_icons;uncut_retreat_door;uncut_routes;uncut_smokestack;uncut_sound_bell;uncut_sound_forge;uncut_sound_way;uncut_spirit_cast;uncut_spirit_forge;uncut_stone_forge;uncut_sunlight_way;uncut_turel_scene;uncut_turel_water;uncut_undercity;uncut_undercity_rooms;uncut_undercity_water;${room_modules};proto_convert;proto_disc;LOAD3D;RESOLVE;STREAM;warpgate_hooks" RETAIL PARTIAL
         WRAP lost_levels_folder)
     set_tests_properties(disc_retail PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
 
@@ -214,7 +215,7 @@ if(TARGET rewraithed-jly14)
     game_regression(imbue_ray game/imbue_ray.c "uncut_imbue" RETAIL)
     game_regression(path_camera game/path_camera.c "CAMERA;SPLINE;MATH3D;VM" HASM PARTIAL)
     game_regression(room_change game/room_change.c "load_hooks;GAMELOOP;STRMLOAD" PARTIAL WRAP SDL_GetTicks)
-    game_regression(saved_room game/saved_room.c "canyon_doors;uncut_imbue;INSTANCE;SCRIPT;SPLINE;SAVEINFO;MATH3D" HASM PARTIAL)
+    game_regression(saved_room game/saved_room.c "canyon_doors;uncut_imbue;uncut_saves;INSTANCE;SCRIPT;SPLINE;SAVEINFO;MATH3D" HASM PARTIAL)
     game_regression(save_menu game/save_menu.c "memcard;uncut_saves;mcardx;mcardx_table;mcardx_data;game_data;MEMCARD;MENU;SAVEINFO" PARTIAL)
     game_regression(lost_rooms game/lost_rooms.c "mod_files;lost_levels;mods_folder_win32;disc_folder_win32;LOAD3D" PARTIAL
         WRAP CdSearchFile lost_levels_ready LOAD_InitCdLoader_psx LOAD_GetBigFileEntryByHash_psx)
@@ -229,6 +230,9 @@ if(TARGET rewraithed-jly14)
     game_regression(achievements game/achievements.c "achievements;cutscene_hooks;GAMELOOP;STREAM" RETAIL PARTIAL
         WRAP SDL_GetTicks GAMELOOP_DisplayFrame_psx PreloadAllConnectedUnits STREAM_LoadMainVram)
     target_link_libraries(test_achievements_retail PRIVATE rcheevos)
+    game_regression(achievement_list game/achievement_list.c "achievement_list;replace_file;uncut_reaver;SAVEINFO;EVENT;MONMSG;MONSTER;MONLIB;SLUAGH;STATE" RETAIL
+        HASM PARTIAL WRAP MON_PlayAnim MON_SetUpKnockBack)
+    game_regression(achievement_menu game/achievement_menu.c "achievement_list;achievement_menu;replace_file;FONT;MENU;MENUDEFS;MENUUTIL" RETAIL PARTIAL)
     game_regression(debug_menu game/debug_menu.c "DEBUG" PARTIAL)
 
     game_regression(melchiah native/melchiah.c "skinbos;MONAPI;MATH3D;STATE")

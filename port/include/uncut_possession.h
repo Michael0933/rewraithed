@@ -28,6 +28,9 @@ Instance *port_uncut_aimed_monster(void);
 /* The bolt arrives: Raziel leaves his body for `monster` */
 void port_uncut_possess(Instance *monster);
 
+/* 1 for the monster that he controls */
+int port_uncut_is_possessed(Instance *instance);
+
 /* 1 while Raziel is out of his body */
 int port_uncut_raziel_away(void);
 

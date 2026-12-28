@@ -25,6 +25,8 @@
 #include "uncut_priestess_object.h"
 #include "uncut_ramp_clips.h"
 #include "uncut_reaver_icons.h"
+#include "achievement_pictures.h"
+#include "port/textures.h"
 #include "uncut_routes.h"
 #include "uncut_spirit_cast.h"
 #include "uncut_turel_scene.h"
@@ -414,6 +416,7 @@ static void build_unit_directories(void)
 #include "proto_disc.h"
 
 int port_has_flag(const char *name);  /* pc_main.c */
+void PsyX_PortSetExtTexture(int slot, const unsigned char *rgba, int width, int height);    /* port/psycross/psyx_port.cpp */
 
 #define ICON_SHEET          "\\kain2\\object\\glphicon\\glphicon.crm"
 #define ICON_SHEET_SIZE     8228
@@ -423,60 +426,24 @@ int port_has_flag(const char *name);  /* pc_main.c */
 #define ICON_SWIRL          7
 #define ICON_APRIL_SPIRIT   4
 
-/* a file of the running game's BIGFILE.DAT by hash, before the loader has read
- * its directories: every directory is searched */
+static BigFileEntry *disc_entry(long hash);
+
+/* a file of the running game's disc, before the loader reads its directories.
+ * read_disc_directories comes first */
 static unsigned char *read_disc_file(long hash, long *size)
 {
-    unsigned char word[4];
-    unsigned char *dirs;
-    long num_dirs, d;
+    const BigFileEntry *entry = disc_entry(hash);
+    unsigned char *data = (entry != NULL) ? (unsigned char *)malloc(entry->fileLen) : NULL;
 
-    if (!read_bigfile(0, word, 4) || ((num_dirs = get32(word)) <= 0) || (num_dirs > 4096))
+    if ((data == NULL) || !read_bigfile(entry->filePos, data, entry->fileLen))
     {
+        free(data);
         return NULL;
     }
 
-    dirs = (unsigned char *)malloc(num_dirs * 8);
+    *size = entry->fileLen;
 
-    if ((dirs == NULL) || !read_bigfile(4, dirs, num_dirs * 8))
-    {
-        free(dirs);
-        return NULL;
-    }
-
-    for (d = 0; d < num_dirs; d++)
-    {
-        long offset = get32(dirs + d * 8 + 4);
-        long num_files, i;
-        unsigned char entry[16];
-
-        if (!read_bigfile(offset, word, 4) || ((num_files = get32(word)) <= 0) || (num_files > 65536))
-        {
-            continue;
-        }
-
-        for (i = 0; i < num_files; i++)
-        {
-            if (read_bigfile(offset + 4 + i * 16, entry, 16) && (get32(entry) == hash))
-            {
-                unsigned char *data = (unsigned char *)malloc(get32(entry + 4));
-
-                if ((data != NULL) && read_bigfile(get32(entry + 8), data, get32(entry + 4)))
-                {
-                    *size = get32(entry + 4);
-                    free(dirs);
-                    return data;
-                }
-
-                free(data);
-                free(dirs);
-                return NULL;
-            }
-        }
-    }
-
-    free(dirs);
-    return NULL;
+    return data;
 }
 
 static int icon_sheet_ok(const unsigned char *sheet, long size)
@@ -1253,6 +1220,18 @@ static void add_uncut_april_clips(void)
     }
 }
 
+/* the pictures of the port's achievements (achievement_pictures.c) */
+static void add_achievement_pictures(void)
+{
+    static unsigned char rgba[PICTURE_TEXTURE * PICTURE_TEXTURE * 4];
+    char image[600];
+    char problem[700];
+    int april = port_has_flag("-uncut") && proto_disc_locate(PROTO_DISC_APRIL, image, sizeof(image), problem, sizeof(problem));
+
+    printf("[rewraithed] achievements: %d pictures\n", port_achievement_pictures(fire_forge_read, april ? proto_read : NULL, image, rgba));
+    PsyX_PortSetExtTexture(PORT_PICTURE_SLOT, rgba, PICTURE_TEXTURE, PICTURE_TEXTURE);
+}
+
 /* For LOAD_ChangeDirectoryByID: the index in the directory table that stands
  * in for an earlier map's missing directory, or -1. Another map of its area
  * (the same name up to the number) if the disc has one, else the first map's. */
@@ -1308,9 +1287,8 @@ int port_earlier_directory(int id, const BigFileDirEntry *list, int count)
     return (count > 1) ? 1 : -1;
 }
 
-/* a file no directory the game has read lists: any directory's, else the
- * prototype's own object */
-static BigFileEntry *earlier_disc_entry(long hash)
+/* the first one with this hash in all directories of the disc, or NULL */
+static BigFileEntry *disc_entry(long hash)
 {
     long i;
 
@@ -1320,6 +1298,21 @@ static BigFileEntry *earlier_disc_entry(long hash)
         {
             return &disc_entries[i];
         }
+    }
+
+    return NULL;
+}
+
+/* a file no directory the game has read lists: any directory's, else the
+ * prototype's own object */
+static BigFileEntry *earlier_disc_entry(long hash)
+{
+    BigFileEntry *entry = disc_entry(hash);
+    long i;
+
+    if (entry != NULL)
+    {
+        return entry;
     }
 
     for (i = 0; i < mod_count; i++)
@@ -1570,6 +1563,11 @@ void LOAD_InitCdLoader(char *bigFileName, char *voiceFileName)
         add_proto_assets();
         add_uncut_boss_music();
         add_uncut_april_clips();
+
+        if (PORT_RETAIL)
+        {
+            add_achievement_pictures();
+        }
 
         for (i = 0; i < mod_count; i++)
         {

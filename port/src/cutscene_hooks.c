@@ -23,6 +23,8 @@
 #include <SDL.h>
 
 #include "common.h"
+#include "achievement_list.h"
+#include "achievement_menu.h"
 #include "Game/CAMERA.h"
 #include "Game/STREAM.h"
 #include "Game/VOICEXA.h"
@@ -135,6 +137,8 @@ void GAMELOOP_DisplayFrame(GameTracker *gameTracker)
         return;
     }
 
+    port_achievement_menu_before_draw();
+
     /* the warp gates' swirls drawn behind their frames' edges (warpgate_hooks.c) */
     port_warpgate_push_covers();
     GAMELOOP_DisplayFrame_psx(gameTracker);
@@ -148,6 +152,7 @@ void GAMELOOP_Process(GameTracker *gameTracker)
     int i;
 
     port_achievements_frame();
+    port_achievement_list_frame();
 
     if (!skip_active)
     {
@@ -194,6 +199,7 @@ void GAMELOOP_Process(GameTracker *gameTracker)
         }
 
         skip_end();
+        port_achievement_list_frame();      /* before the scene's room can go */
 
         if (skip_frames >= SKIP_LIMIT)
         {

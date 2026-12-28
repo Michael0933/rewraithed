@@ -8,6 +8,7 @@
  * it walks through all doorways of the game. The next room must already be
  * right in the texture block of the room before it. The files that the builders
  * make stay in memory. */
+#include "achievement_pictures.h"
 #include "uncut_boss_music.h"
 #include "uncut_forges.h"
 #include "uncut_huba16.h"
@@ -22,8 +23,10 @@
 #include "uncut_routes.h"
 #include "uncut_spirit_cast.h"
 #include "uncut_turel_scene.h"
+#include "../common/achievement_rows.h"
 #include "../common/check.h"
 #include "../../shared/proto_disc.h"
+#include "Game/EXTRA.h"
 #include "Game/LOAD3D.h"
 #include "Game/OBTABLE.h"
 #include "Game/STREAM.h"
@@ -554,12 +557,16 @@ static unsigned char *game_file(World *w, Room *room, int block)
         }
     }
 
-    data = proto_bigfile_read(disc[DISC], path, &size);
+    /* the Water Forge in aluka47's place (add_uncut_lost_files) comes before the disc */
+    data = w->uncut ? whole_file("/uncut", path, &size) : NULL;
+    data = (data != NULL) ? data : proto_bigfile_read(disc[DISC], path, &size);
 
-    if ((data == NULL) && w->uncut && ((data = whole_file("", path, &size)) != NULL))
+    if ((data == NULL) && w->uncut)
     {
-        CHECK(uncut_new_ids(path, data, size) >= 0);
+        data = whole_file("", path, &size);
     }
+
+    CHECK((data == NULL) || !w->uncut || (uncut_new_ids(path, data, size) >= 0));
 
     room->file[block] = data;
 
@@ -832,7 +839,8 @@ static Prop *find_prop(const char *name)
     prop_count++;
     snprintf(prop->name, sizeof(prop->name), "%s", name);
     snprintf(path, sizeof(path), "\\kain2\\object\\%s\\%s.drm", name, name);
-    prop->file = read_disc(NULL, path, &size);
+    prop->file = whole_file("/uncut", path, &size);
+    prop->file = (prop->file != NULL) ? prop->file : read_disc(NULL, path, &size);
     prop->file = (prop->file != NULL) ? prop->file : read_lost(NULL, path, &size);
 
     if (prop->file != NULL)
@@ -861,8 +869,8 @@ static const unsigned short *old_block(Room *room)
     if (room->old == NULL)
     {
         area_path(room->name, "crm", path, sizeof(path));
-        room->old = read_lost(NULL, path, &size);
-        room->old = (room->old != NULL) ? room->old : read_disc(NULL, path, &size);
+        room->old = whole_file("/uncut", path, &size);
+        room->old = (room->old != NULL) ? room->old : read_both(NULL, path, &size);
     }
 
     return (room->old != NULL) ? (const unsigned short *)(room->old + CRM_HEADER) : NULL;
@@ -1140,6 +1148,240 @@ static void test_gates(World *w)
     }
 }
 
+/* --- the port's achievements --- */
+
+/* Does a script give the event's variable at least this value? A sum counts. */
+static int writes(const Event *event, const ScriptPCode *code, const Goal *goal)
+{
+    int i;
+
+    for (i = 0; (code != NULL) && (i + 7 < code->sizeOfPcodeStream); i++)
+    {
+        const short *w = &code->data[i];
+        const EventEventObject *object;
+
+        if ((w[0] != 1) || (w[1] < 0) || (w[1] >= event->numInstances) || (w[2] != 2) || (w[3] != ATTR_VARIABLE) || (w[4] != goal->variable))
+        {
+            continue;
+        }
+
+        object = (const EventEventObject *)event->instanceList[w[1]];
+
+        if ((object->id == EVENT_ID_EVENT) && (object->eventNumber == goal->event) && (object->unitID == goal->unit) &&
+            ((w[5] == 1) || (w[5] == 17) || ((w[5] == 12) && (w[7] == 3) && (w[6] >= goal->least))))
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+/* "PLAYER ENABLEABILITY n =" */
+static int gives(const ScriptPCode *code, int ability)
+{
+    int i;
+
+    for (i = 0; (code != NULL) && (i + 5 < code->sizeOfPcodeStream); i++)
+    {
+        const short *w = &code->data[i];
+
+        if ((w[0] == 29) && (w[1] == 2) && (w[2] == ATTR_ENABLEABILITY) && (w[3] == 12) && (w[4] == ability) && (w[5] == 3))
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+/* how many scripts do what the goal, or without one the ability, asks for */
+static int scripts(const World *w, const Goal *goal, int ability)
+{
+    int i, k, n, found = 0;
+
+    for (i = 0; i < w->rooms; i++)
+    {
+        const EventPointers *events = (w->room[i].level != NULL) ? w->room[i].level->PuzzleInstances : NULL;
+
+        for (k = 0; (events != NULL) && (k < events->numPuzzles); k++)
+        {
+            const Event *event = events->eventInstances[k];
+
+            for (n = 0; n < event->numActions; n++)
+            {
+                found += (goal != NULL) ? writes(event, event->actionList[n], goal) : gives(event->actionList[n], ability);
+            }
+
+            if ((goal != NULL) && (event->eventNumber == goal->event) && (w->room[i].level->streamUnitID == goal->unit) &&
+                (event->eventVariables[goal->variable] >= goal->least))
+            {
+                fault("a new game already has the goal in", w->room[i].name);
+            }
+        }
+    }
+
+    return found;
+}
+
+/* The pieces of the disc are those of the list, no more and no less */
+static void check_pieces(const World *w, const char *object, const int *piece, int count)
+{
+    int i, k, n;
+
+    for (n = 0; n <= count; n++)
+    {
+        int here = 0;
+
+        for (i = 0; i < w->rooms; i++)
+        {
+            const Level *level = w->room[i].level;
+
+            for (k = 0; (level != NULL) && (k < level->numIntros); k++)
+            {
+                const Intro *intro = &level->introList[k];
+
+                if (_stricmp(intro->name, object) == 0)
+                {
+                    int listed = (intro->UniqueID == 6453) ? 4194 : (int)intro->UniqueID;       /* huba16 has huba18's (uncut_huba16.c) */
+
+                    here += (n == count) || (listed == piece[n]);
+                }
+            }
+        }
+
+        if ((n < count) ? (here == 0) : (here != count))
+        {
+            fault((n < count) ? "a piece is in no room:" : "another number of pieces:", object);
+        }
+    }
+}
+
+static void test_achievements(const World *w)
+{
+    int i, k;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        int found = 0, n = goals(&row[i]);
+
+        if (row[i].mode == (w->uncut ? ONLY_RETAIL : ONLY_UNCUT))
+        {
+            continue;
+        }
+
+        for (k = 0; k < n; k++)
+        {
+            Goal goal = goal_of(&row[i], k);
+
+            found += scripts(w, &goal, 0) > 0;
+        }
+
+        if (found < ((row[i].need == ONE_GOAL) ? 1 : n))
+        {
+            fault("no script gets there:", row[i].title);
+        }
+
+        for (k = 7; k <= 17; k++)               /* Possession and the Reavers. The glyphs are objects */
+        {
+            if ((row[i].abilities & (1UL << k)) && (scripts(w, NULL, k) == 0))
+            {
+                fault("no script gives it:", row[i].title);
+            }
+        }
+    }
+
+    check_pieces(w, "healthu", health, COUNT(health));
+    check_pieces(w, "eaggotu", energy, COUNT(energy));
+}
+
+static unsigned char *read_nothing(void *ctx, const char *path, long *size)
+{
+    (void)ctx, (void)path, (void)size;
+
+    return NULL;
+}
+
+static unsigned char *read_half(void *ctx, const char *path, long *size)
+{
+    unsigned char *data = read_disc(ctx, path, size);
+
+    *size /= 2;
+
+    return data;
+}
+
+/* blocks that say they are 65535 x 65535 */
+static unsigned char *read_wide(void *ctx, const char *path, long *size)
+{
+    unsigned char *data = read_disc(ctx, path, size);
+
+    if ((data != NULL) && (strstr(path, ".crm") != NULL))
+    {
+        memset(&data[28], 0xFF, 2);
+        memset(&data[32], 0xFF, 2);
+    }
+
+    return data;
+}
+
+static int texels(const unsigned char *rgba, int picture, int *colours)
+{
+    int x, y, solid = 0, low = 255, high = 0;
+
+    for (y = 0; y < PICTURE_SIZE; y++)
+    {
+        for (x = 0; x < PICTURE_SIZE; x++)
+        {
+            const unsigned char *at = &rgba[((picture / PICTURE_COLUMNS * PICTURE_PITCH + y) * PICTURE_TEXTURE + picture % PICTURE_COLUMNS * PICTURE_PITCH + x) * 4];
+
+            solid += at[3] > 127;
+            low = ((at[3] > 127) && (at[1] < low)) ? at[1] : low;
+            high = ((at[3] > 127) && (at[1] > high)) ? at[1] : high;
+        }
+    }
+
+    *colours = high - low;
+
+    return solid;
+}
+
+static void test_pictures(void)
+{
+    static unsigned char rgba[PICTURE_TEXTURE * PICTURE_TEXTURE * 4], uncut[PICTURE_TEXTURE * PICTURE_TEXTURE * 4];
+    char number[20];
+    int i, colours;
+
+    scenario = "the pictures of the achievements";
+    CHECK(port_achievement_pictures(read_disc, NULL, NULL, rgba) == PICTURE_REAVER_SUNLIGHT);
+    CHECK(port_achievement_pictures(read_disc, read_april, NULL, uncut) == PICTURE_COUNT);
+
+    for (i = 0; i < PICTURE_COUNT; i++)
+    {
+        snprintf(number, sizeof(number), "%d", i);
+
+        if ((texels(uncut, i, &colours) < PICTURE_SIZE * PICTURE_SIZE / 8) || (colours < 40))
+        {
+            fault("nothing to see in picture", number);
+        }
+
+        if ((texels(rgba, i, &colours) == 0) != (i >= PICTURE_REAVER_SUNLIGHT))
+        {
+            fault("without the April disc, picture", number);
+        }
+    }
+
+    scenario = "the pictures without their files";
+    CHECK(port_achievement_pictures(read_nothing, read_nothing, NULL, rgba) == 0);
+    CHECK(port_achievement_pictures(read_half, read_nothing, NULL, rgba) == 0);
+    CHECK(port_achievement_pictures(read_wide, read_nothing, NULL, rgba) == 0);
+
+    for (i = 0; i < (int)sizeof(rgba); i++)
+    {
+        CHECK(rgba[i] == 0);
+    }
+}
+
 int main(void)
 {
     static const char *const folder[DISCS] =
@@ -1172,13 +1414,16 @@ int main(void)
 
     free(file);
 
+    test_pictures();
     test_builders();
     test_files();
     scenario = "retail";
     test_blocks(&worlds[DISC_ONLY]);
+    test_achievements(&worlds[DISC_ONLY]);
     scenario = "-uncut";
     worlds[UNCUT].uncut = 1;
     test_blocks(&worlds[UNCUT]);
+    test_achievements(&worlds[UNCUT]);
     test_ids(&worlds[UNCUT]);
     test_objects(&worlds[UNCUT]);
     test_gates(&worlds[UNCUT]);

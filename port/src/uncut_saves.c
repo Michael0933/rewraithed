@@ -9,15 +9,22 @@
  *    Called from card_load in memcard.c.
  *  - Before, both used memcard1.mcd. The first start without the new card moves
  *    the saves of -uncut there. The old card stays as memcard1-before-uncut.mcd.
+ *  - Such a save can have begun in retail, where aluka47 is the Fire Forge. Here that
+ *    is huba12, and aluka47 is the Water Forge, which starts only when its event has 0.
+ *    So the old forge's event moves to huba12. Called from SAVE_RestoreGame (fixup).
  */
 #include "common.h"
 #include "card_image.h"
+#include "Game/SAVEINFO.h"
 #include "uncut_daylight.h"
 #include "uncut_saves.h"
 
 #define ID_SIZE       12
 #define SAVE_START    384      /* the save's header, with one icon */
 #define SAVE_VERSION  21796    /* SAVE_UpdateGlobalSaveTracker */
+#define WATER_FORGE   21429    /* aluka47 */
+#define FIRE_FORGE    7008     /* huba12 */
+#define FIRE_DONE     2        /* the Water Forge leaves 1 */
 
 int port_has_flag(const char *name);  /* pc_main.c */
 
@@ -179,4 +186,16 @@ const char *port_uncut_card(const char *folder)
     }
 
     return "-uncut";
+}
+
+void port_uncut_restore_forge(void)
+{
+    SavedEventSmallVars *forge = (SavedEventSmallVars *)SAVE_GetSavedEvent(WATER_FORGE, 1);
+
+    if (port_has_flag("-uncut") && (forge != NULL) && (forge->eventVariables[0] == FIRE_DONE))
+    {
+        SAVE_DeleteSavedEvent(FIRE_FORGE, 1);
+        forge = (SavedEventSmallVars *)SAVE_GetSavedEvent(WATER_FORGE, 1);     /* it moved */
+        forge->areaID = FIRE_FORGE;
+    }
 }
