@@ -2,6 +2,8 @@ package org.rewraithed;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Bitmap;
+import android.graphics.RectF;
 import android.graphics.Paint;
 import android.view.View;
 import android.graphics.Typeface;
@@ -17,6 +19,7 @@ final class Atlas extends CompanionPage {
     private int page, pages;
     private static final int ROWS = 3;
     // Same order as port_warp_rooms, including the two optional Lost Levels.
+    // Slot zero is the starting room. Skip it in the UI while retaining game indices.
     private static final String[] GATES = {"under3", "clfpil3", "huba8", "out10", "city6",
             "cathy58", "cathy62", "stone15", "add6", "aluka43", "fill3", "hubb4",
             "oracle1", "chrono17", "undrct23", "retreat9"};
@@ -25,16 +28,34 @@ final class Atlas extends CompanionPage {
     private final SoulStatus status;
 
     private final GlyphWheel wheel;
-    private int gateCount = 14, activeGates;
+    private int gateCount = 14, activeGates, upgrades;
+    private static native boolean readEmblems(int[] pixels);
+    private final Bitmap[] emblems = new Bitmap[14];
+    private final RectF bounds = new RectF();
 
-    void gates(int count, int mask) {
-        if (count < 1 || (gateCount == count && activeGates == mask)) return;
+    private void loadEmblems() {
+        int[] pixels = new int[emblems.length * 128 * 128];
+        if (!readEmblems(pixels)) return;
+        for (int i = 0; i < emblems.length; ++i)
+            emblems[i] = Bitmap.createBitmap(pixels, i * 128 * 128, 128, 128, 128, Bitmap.Config.ARGB_8888);
+    }
+
+    void collectibles(int count, int mask, int energy) {
+        if (count < 1 || (gateCount == count && activeGates == mask && upgrades == energy)) return;
+        upgrades = energy;
         gateCount = count;
         activeGates = mask;
         invalidate();
     }
 
-    private void drawGate(Canvas c, float x, float y) {
+    private void drawGate(Canvas c, int gate, float x, float y) {
+        if (gate < emblems.length && emblems[gate] != null) {
+            bounds.set(x - 15, y - 15, x + 15, y + 15);
+            ink.setFilterBitmap(true);
+            c.drawBitmap(emblems[gate], null, bounds, ink);
+            return;
+        }
+        // Fallback for non-retail gates and discs without the retail texture sheet.
         c.save();
         c.translate(x, y);
         ink.setStyle(Paint.Style.FILL);
@@ -69,6 +90,7 @@ final class Atlas extends CompanionPage {
             int steps = Math.round((250 - x) / 96);
             back = Math.max(0, Math.min(journey.route.size() - 1, back + steps));
         } else {
+            if (emblems[0] == null) loadEmblems();
             showJournal = true;
             page = 0;
         }
@@ -107,21 +129,23 @@ final class Atlas extends CompanionPage {
             if (room.powers != 0) rows.add(new String[]{place, names(room.powers, POWERS)});
             if (room.energy != 0) rows.add(new String[]{place, count(room.energy, "energy upgrade")});
         }
-        text(c, "Health pieces", 117, 46, 14, GOLD, TITLE);
-        text(c, "Glyphs", 362, 46, 14, GOLD, TITLE);
+        final float column = 500f / 3;
+        text(c, "Health pieces", column / 2, 46, 13, GOLD, TITLE);
+        text(c, "Glyphs", 250, 46, 13, GOLD, TITLE);
+        text(c, "Energy upgrades", 250 + column, 46, 13, GOLD, TITLE);
         c.save();
-        c.translate(117, 76);
-        c.scale(1.12f, 1.12f);
+        c.translate(column / 2, 76);
         c.translate(-76, -156);
         status.drawFragments(c, journey.fragments);
         c.restore();
-        for (int i = 0; i < 6; ++i) wheel.drawCollected(c, i, 262 + i * 40, 76);
+        for (int i = 0; i < 6; ++i) wheel.drawCollected(c, i, 250 + (i - 2.5f) * 25, 76);
+        status.drawUpgrades(c, upgrades, 250 + column);
 
         divider(c, 107);
         text(c, "Warp gates", 250, 125, 14, GOLD, TITLE);
-        for (int i = 0; i < gateCount; ++i) {
-            float x = 20 + (i + .5f) * 460 / gateCount;
-            if ((activeGates & (1 << i)) != 0) drawGate(c, x, 146);
+        for (int i = 1; i < gateCount; ++i) {
+            float x = 20 + (i - .5f) * 460 / (gateCount - 1);
+            if ((activeGates & (1 << i)) != 0) drawGate(c, i, x, 146);
             else shiningDot(c, x, 146, 12);
         }
         divider(c, 168);
@@ -159,7 +183,7 @@ final class Atlas extends CompanionPage {
         text(c, "Warp gates", 250, 16, 15, PAPER, TITLE);
         text(c, "DISCOVERED GATES", 250, 30, 10, MINT, Typeface.DEFAULT_BOLD);
         int index = 0;
-        for (int i = 0; i < gateCount; ++i) {
+        for (int i = 1; i < gateCount; ++i) {
             boolean active = (activeGates & (1 << i)) != 0;
             boolean seen = false;
             for (Journey.Room room : journey.rooms.values())
@@ -213,7 +237,7 @@ final class Atlas extends CompanionPage {
         back = Math.min(back, last);
         int focus = last - back;
         Journey.Room room = journey.route.get(focus);
-        int gates = Integer.bitCount(activeGates), finds = 0;
+        int gates = Integer.bitCount(activeGates >>> 1), finds = 0;
         for (Journey.Room r : journey.rooms.values()) {
             if (r.region.equals(room.region)) finds += r.finds();
         }

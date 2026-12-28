@@ -24,6 +24,7 @@ void android_swap_window(SDL_Window *window);
 void host_player_status(const int *state, const char *room, const char *region);
 int host_glyph_request(void);
 int host_panel_spiral(const void *segments);
+void host_gate_atlas(const unsigned short *pixels);
 int host_panel_slice(const unsigned short *pixels);
 int host_panel_icons(const unsigned short *vram, const void *textures, const void *colors);
 

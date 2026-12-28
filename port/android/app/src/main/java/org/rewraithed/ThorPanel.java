@@ -35,14 +35,13 @@ final class ThorPanel extends Presentation {
     private static native long frameCount();
     private static native String readPlayer(int[] state);
     static native void selectGlyph(int index);
-    private final int[] player = new int[35];
+    private final int[] player = new int[36];
     private SoulStatus status;
     private final Journey journey;
     private GlyphWheel wheel;
     private Atlas atlas;
     private LinearLayout game, video;
     private Button toggle;
-    private TextView realm;
     private ReaverView reaver;
     private RelicFrame root;
     private int lastBlade = -2;
@@ -74,13 +73,8 @@ final class ThorPanel extends Presentation {
         metrics.setTextSize(11);
         metrics.setText("THOR");
         LinearLayout header = new LinearLayout(getContext());
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        realm = new TextView(getContext());
-        realm.setTypeface(Typeface.SERIF, Typeface.BOLD);
-        realm.setTextSize(16);
-        realm.setPadding(inset, 0, 0, 0);
+        header.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         reaver = new ReaverView(getContext());
-        header.addView(realm, new LinearLayout.LayoutParams(0, -2, 1));
 
         header.addView(metrics, new LinearLayout.LayoutParams(0, -2, 1));
         toggle = new Button(getContext());
@@ -133,18 +127,12 @@ final class ThorPanel extends Presentation {
         output.setVisibility(logs ? View.VISIBLE : View.GONE);
         video.setVisibility(logs ? View.VISIBLE : View.GONE);
         metrics.setVisibility(logs ? View.VISIBLE : View.GONE);
-        realm.setVisibility(logs ? View.GONE : View.VISIBLE);
-        reaver.setVisibility(logs ? View.GONE : View.VISIBLE);
     }
 
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
             int previous = player[0];
             String location = readPlayer(player);
-            if (previous != player[0] || lastBlade == -2) {
-                realm.setText(player[0] == 2 ? "Spectral Realm" : player[0] == 1 ? "Material Realm" : "Rewraithed");
-                realm.setTextColor(player[0] == 1 ? 0xffffb16e : 0xff78eed1);
-            }
             int blade = player[7];
             if (lastBlade != blade || previous != player[0]) {
                 lastBlade = blade;
@@ -156,7 +144,7 @@ final class ThorPanel extends Presentation {
                 reaver.combat(player);
                 if (status.isShown()) status.update(player);
                 wheel.update(player);
-                atlas.gates(player[33], player[34]);
+                atlas.collectibles(player[33], player[34], player[35]);
             }
             ui.postDelayed(this, logVisible || player[0] == 0 ? 100 : 33);
         }

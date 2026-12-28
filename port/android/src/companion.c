@@ -1,5 +1,7 @@
 /* WebAssembly side of the Thor companion. Only the game thread touches game objects. */
 #include "common.h"
+#include "game_folders.h"
+#include "proto_disc.h"
 #include "Game/GLYPH.h"
 #include "Game/FX.h"
 #include "Game/INSTANCE.h"
@@ -17,7 +19,7 @@ extern int host_panel_icons(const unsigned short *vram, const void *textures, co
 extern unsigned short vram[];
 
 /* Same layout as the array read by ThorPanel. Costs occupy words 13-19. */
-static int state[35];
+static int state[36];
 
 /* Journal identity follows the save contents, including when a slot is reused.
  * 21-22: fingerprint, 23: new-game/load generation, 24: save generation. */
@@ -236,6 +238,22 @@ void port_panel_glyphs(Instance *instance)
 extern long port_warp_count(void);
 extern STracker StreamTracker;
 
+static void capture_gate_atlas(void)
+{
+    extern void host_gate_atlas(const unsigned short *pixels);
+    char folder[512], image[512];
+    game_folder(FOLDER_DISC, folder, sizeof(folder));
+    if (!proto_disc_image_in(folder, image, sizeof(image))) return;
+    ProtoBigFile *disc = proto_bigfile_open(image);
+    if (!disc) return;
+    long size = 0;
+    unsigned char *crm = proto_bigfile_read(disc, "\\kain2\\area\\under\\bin\\under3.crm", &size);
+    if (crm && size == 36 + 512 * 256 * 2)
+        host_gate_atlas((const unsigned short *)(crm + 36));
+    free(crm);
+    proto_bigfile_close(disc);
+}
+
 /* Retail Level.streamUnitID in WarpRoomArray order. WARPGATE_IsItActive
  * reads puzzle 1, variable 0. Check loaded rooms too, since changes there
  * may not yet be serialized. Learn the two optional mod IDs when loaded. */
@@ -243,6 +261,19 @@ static void panel_gates(void)
 {
     static int ids[16] = {-9232, 15047, 7004, 1001, 3410, -4741, -4737,
         6454, 390, 21425, 1871, 7032, -26875, -23379};
+    static int attempted;
+    if (!attempted)
+    {
+        attempted = 1;
+        capture_gate_atlas();
+    }
+    /* Retail eaggotu intro IDs. Mana capacity also increases when learning
+     * spells, so use the same persistent pickup bits as INSTANCE_PlainDeath. */
+    static const int upgrades[] = {4202, 5211, 2218, 2334, 2598};
+    state[35] = 0;
+    for (int i = 0; i < 5; ++i)
+        if (SAVE_IsUniqueIDDeadDead(upgrades[i])) state[35] |= 1 << i;
+
     int count = port_warp_count();
     int active = 0;
     for (int i = 0; i < 16; ++i)

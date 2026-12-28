@@ -43,8 +43,8 @@ final class ReaverView extends View {
         form = id;
         boolean known = id >= 0 && id < BLADES.length;
         tint = known ? TINTS[id] : 0xffbeaa83;
-        label = "Reaver   \u00b7   " + (id < 0 ? "Locked" : known ? BLADES[id] : "Form " + id);
-        setContentDescription(label);
+        label = id < 0 ? "" : "Reaver   \u00b7   " + (known ? BLADES[id] : "Form " + id);
+        setContentDescription(form < 0 ? null : label);
         invalidate();
     }
 
@@ -86,6 +86,10 @@ final class ReaverView extends View {
         invalidate();
     }
 
+    private boolean hasCombat() {
+        return !enemy.isEmpty() || (!weapon.isEmpty() && combatState[5] == 0);
+    }
+
     private void drawCombat(Canvas c) {
         ink.setStyle(Paint.Style.FILL);
         ink.setTextSize(11);
@@ -121,7 +125,6 @@ final class ReaverView extends View {
     }
 
     @Override protected void onDraw(Canvas c) {
-        if (form == -2) return;
         float scale = Math.min(getWidth() / 500f, getHeight() / 73f);
         c.save();
         c.translate((getWidth() - 500 * scale) / 2, (getHeight() - 73 * scale) / 2);
@@ -129,7 +132,12 @@ final class ReaverView extends View {
         ink.setStrokeWidth(.8f);
         ink.setColor(0xff967649);
         c.drawLine(4, 2, 496, 2, ink);
-        if (!enemy.isEmpty() || (!weapon.isEmpty() && combatState[5] == 0)) {
+        // Keep the panel in the layout while waiting for player data.
+        if (form == -2) {
+            c.restore();
+            return;
+        }
+        if (form == -1 || hasCombat()) {
             drawCombat(c);
         } else {
             for (int side = 0; side < 2; ++side) {
@@ -142,6 +150,10 @@ final class ReaverView extends View {
                 c.drawRect(119, 29, 125, 35, ink);
                 c.restore();
             }
+        }
+        if (form < 0) {
+            c.restore();
+            return;
         }
         c.translate(144, 7);
         boolean active = form > 0;
@@ -209,7 +221,7 @@ final class ReaverView extends View {
                 }
             }
         }
-        ink.setColor(form < 0 ? 0xff826e50 : 0xffdab375);
+        ink.setColor(0xffdab375);
         ink.setStrokeWidth(4);
         c.drawLine(7, 19, 39, 19, ink);
         ink.setStyle(Paint.Style.FILL);

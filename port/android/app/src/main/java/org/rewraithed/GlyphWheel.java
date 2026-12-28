@@ -135,10 +135,10 @@ final class GlyphWheel extends CompanionPage {
 
     void drawCollected(Canvas c, int slot, float x, float y) {
         if (!unlocked(slot) || icons[slot] == null) {
-            shiningDot(c, x, y, 13);
+            shiningDot(c, x, y, 11);
             return;
         }
-        bounds.set(x - 18, y - 18, x + 18, y + 18);
+        bounds.set(x - 12, y - 12, x + 12, y + 12);
         c.drawBitmap(icons[slot], null, bounds, ink);
     }
 

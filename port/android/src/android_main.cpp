@@ -28,7 +28,7 @@ static std::string folder;     /* of the settings */
 static std::atomic<jlong> frames{0};
 
 static std::mutex playerLock;
-static jint playerStatus[35];
+static jint playerStatus[36];
 static std::string location;
 static std::atomic<int> glyphRequest{0};
 
@@ -36,6 +36,60 @@ static std::atomic<int> glyphRequest{0};
  * and decoded icons, never references into the game or its drawing pool. */
 static jint spiral[64 * 17];
 static jint icons[8 * 48 * 48];
+// Retail gate rooms share under3's 512x256 CRM. These are the four
+// terrain UV origins in display order, with the PSX palette for each.
+// Negative U encodes a horizontally mirrored tile.
+struct GateTile { int u, v, clut; };
+static const GateTile gateTiles[14][4] = {
+    {{0,0,12602},{64,0,12602},{0,64,12602},{64,64,12602}},
+    {{512,64,13093},{512,0,13157},{448,192,12965},{448,128,13029}},
+    {{1600,0,14843},{1600,64,14779},{1280,0,14843},{1344,128,14907}},
+    {{-640,64,13477},{-640,0,13114},{-576,192,13157},{-576,128,12709}},
+    {{512,128,13285},{-512,128,13285},{512,192,13221},{-512,192,13221}},
+    {{-192,64,13050},{-256,0,13114},{-192,192,12922},{-192,128,12986}},
+    {{128,128,12794},{-128,128,12794},{128,192,12730},{-128,192,12730}},
+    {{768,0,13114},{768,64,13797},{704,128,13733},{704,192,13669}},
+    {{576,0,13413},{-576,0,13413},{576,64,13349},{-576,64,13349}},
+    {{640,128,13605},{640,192,13541},{704,0,13114},{704,64,13477}},
+    {{448,0,12901},{-448,0,12901},{448,64,12837},{-448,64,12837}},
+    {{-1152,64,12645},{-1152,0,13114},{-1152,192,12773},{-1152,128,12709}},
+    {{320,67,12581},{-320,67,12581},{320,131,12517},{-320,131,12517}},
+    {{320,0,4261},{256,64,4197},{256,128,4133},{256,192,13178}}
+};
+static jint emblems[14 * 128 * 128];
+static bool gatesReady;
+
+void host_gate_atlas(const unsigned short *pixels)
+{
+    std::lock_guard<std::mutex> guard(playerLock);
+    for (int gate = 0; gate < 14; ++gate)
+    for (int y = 0; y < 128; ++y)
+    for (int x = 0; x < 128; ++x)
+    {
+        const GateTile &tile = gateTiles[gate][(y / 64) * 2 + x / 64];
+        int u = abs(tile.u) + (tile.u < 0 ? 63 - x % 64 : x % 64);
+        int word = pixels[(tile.v + y % 64) * 512 + u / 4];
+        int index = (word >> (4 * (u % 4))) & 15;
+        int clut = (tile.clut >> 6) * 512 + (tile.clut & 63) * 16 - 512;
+        int rgb = pixels[clut + index];
+        // The game lights these reliefs against stone. Brighten for the small display.
+        int gain = gate == 0 ? 22 : 12;
+        auto channel = [gain](int c) { return std::min(255, (c & 31) * gain); };
+        emblems[(gate * 128 + y) * 128 + x] = (rgb & 32767) ?
+            0xff000000u | (channel(rgb) << 16) | (channel(rgb >> 5) << 8) | channel(rgb >> 10) : 0;
+    }
+    gatesReady = true;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_org_rewraithed_Atlas_readEmblems(JNIEnv *env, jclass, jintArray result)
+{
+    std::lock_guard<std::mutex> guard(playerLock);
+    if (!gatesReady) return JNI_FALSE;
+    env->SetIntArrayRegion(result, 0, 14 * 128 * 128, emblems);
+    return JNI_TRUE;
+}
+
 static bool iconsReady;
 static jint slice[96 * 96];
 static bool sliceReady;
@@ -155,7 +209,7 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_org_rewraithed_ThorPanel_readPlayer(JNIEnv *env, jclass, jintArray result)
 {
     std::lock_guard<std::mutex> guard(playerLock);
-    env->SetIntArrayRegion(result, 0, 35, playerStatus);
+    env->SetIntArrayRegion(result, 0, 36, playerStatus);
     return env->NewStringUTF(location.c_str());
 }
 

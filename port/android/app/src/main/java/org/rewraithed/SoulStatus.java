@@ -194,6 +194,26 @@ final class SoulStatus extends View {
         label(c, energy, 424, 151, 22, IVORY, title);
     }
 
+    void drawUpgrades(Canvas c, int mask, float center) {
+        for (int i = 0; i < 5; ++i) {
+            boolean found = (mask & (1 << i)) != 0;
+            float x = center + (i - 2) * 28;
+            pen.setStyle(Paint.Style.FILL);
+            pen.setColor(0xff111422);
+            c.drawCircle(x, 76, 12, pen);
+            if (mana != null) {
+                pen.setAlpha(found ? 255 : 60);
+                bounds.set(x - 11, 65, x + 11, 87);
+                c.drawBitmap(mana, null, bounds, pen);
+            }
+            pen.setStyle(Paint.Style.STROKE);
+            pen.setStrokeWidth(1);
+            pen.setColor(found ? GLYPH : DIM);
+            c.drawCircle(x, 76, 12, pen);
+        }
+        pen.setStyle(Paint.Style.FILL);
+    }
+
     void drawFragments(Canvas c, int fragments) {
         for (int pie = 0; pie < 3; pie++) {
             c.save();
