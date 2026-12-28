@@ -1,0 +1,20 @@
+/* Force-included ahead of port/macos/src/host.cpp (cmake/Android.cmake): the calls of the game that
+ * Android answers in another way. */
+#ifndef REWRAITHED_ANDROID_HOST_H
+#define REWRAITHED_ANDROID_HOST_H
+
+#include <SDL.h>
+#include "PsyX/common/glad.h"
+
+/* android_main.cpp has SDL's main */
+#undef main
+#define main host_main
+int host_main(int argc, char **argv);
+
+/* android_gl.cpp: OpenGL ES 3 in place of OpenGL 3.3 */
+int android_load_gl(void);
+int android_gl_attribute(SDL_GLattr attribute, int value);
+#define gladLoadGL android_load_gl
+#define SDL_GL_SetAttribute android_gl_attribute
+
+#endif

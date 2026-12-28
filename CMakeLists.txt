@@ -29,6 +29,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     include(cmake/MacOS.cmake)
     return()
 endif()
+# Nor do newer Android devices (tools/build_android.py).
+if(ANDROID)
+    include(cmake/Android.cmake)
+    return()
+endif()
 
 # The decompiled game stores pointers in 32-bit fields and links GPU primitives
 # through 24-bit addresses, so the port is 32-bit only for now.

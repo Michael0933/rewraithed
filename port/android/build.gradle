@@ -1,0 +1,8 @@
+plugins {
+    id 'com.android.application' version '8.5.2' apply false
+}
+
+// Nothing is written next to the sources (tools/build_android.py)
+allprojects {
+    layout.buildDirectory = file("${rootProject.property('work')}/gradle/${project.name}")
+}

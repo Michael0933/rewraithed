@@ -3,7 +3,10 @@
 set(LINUX_DIR "${PORT_DIR}/linux")
 set(MACOS_DIR "${PORT_DIR}/macos")
 set(CMAKE_EXECUTABLE_SUFFIX .wasm)
-set(CMAKE_C_COMPILER_LAUNCHER "${MACOS_DIR}/compile.sh")
+if(NOT WASM_C_LAUNCHER)     # Android.cmake has its own
+    set(WASM_C_LAUNCHER "${MACOS_DIR}/compile.sh")
+endif()
+set(CMAKE_C_COMPILER_LAUNCHER "${WASM_C_LAUNCHER}")
 # for the decompiled code, as in cmake/Linux.cmake
 set(CMAKE_C_STANDARD 11)
 add_compile_options(-fwrapv -fno-strict-aliasing $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>)
