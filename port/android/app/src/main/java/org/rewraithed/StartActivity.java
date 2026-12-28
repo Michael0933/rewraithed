@@ -38,10 +38,19 @@ public class StartActivity extends Activity {
     }
 
     private void play() {
+        if (getIntent().hasExtra("args")) {
+            launch(false);
+            return;
+        }
+        setContentView(new ControlMenu(this, this::launch));
+    }
+
+    private void launch(boolean uncut) {
         Intent game = new Intent(this, MainActivity.class);
         if (getIntent().getExtras() != null) {
             game.putExtras(getIntent().getExtras());
         }
+        if (uncut) game.putExtra("args", "-uncut");
         startActivity(game);
         finish();
     }

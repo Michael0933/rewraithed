@@ -86,6 +86,10 @@ public class MainActivity extends SDLActivity implements DisplayManager.DisplayL
         nativeSetenv("APPDIR", "/system/bin");
         nativeSetenv("APPIMAGE", files.getAbsolutePath() + "/Rewraithed");
         nativeSetenv("HOME", files.getAbsolutePath());
+        nativeSetenv("REWRAITHED_CONTROLS", Integer.toString(ControlMenu.options(this)));
+        PadBindings bindings = ControlMenu.bindings(this);
+        for (int action = 0; action < PadBindings.ACTION.length; ++action)
+            nativeSetenv("REWRAITHED_BIND_" + action, Integer.toString(bindings.get(action)));
     }
 
     /** Options for the game: adb shell am start -n org.rewraithed/.MainActivity --es args "-area city2" */

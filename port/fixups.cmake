@@ -1866,6 +1866,16 @@ game_fixup(Game/COLLIDE.c
     REPLACE "                        cameraStreamID = (WarpRoomArray[number].streamUnit != NULL) ? WarpRoomArray[number].streamUnit->StreamUnitID : 0;\n")
 
 if(REWRAITHED_ANDROID_GAME AND GAME_VERSION STREQUAL "RETAIL")
+    # Stay inside the game's existing follow-camera and aiming checks.
+    game_fixup(Game/CAMERA.c
+        FIND "            if (((controlCommand[0] & 0x400)) && (lookmode == 0))"
+        REPLACE "            extern void port_android_orbit(Camera *);\n            if (!lookmode && !(controlCommand[0] & 0xC00)) port_android_orbit(camera);\n            if (((controlCommand[0] & 0x400)) && (lookmode == 0))")
+    game_fixup(Game/CAMERA.c
+        FIND "    cameraPlayerRotX = (((camera->targetFocusRotation.x + camera->tilt + camera->extraXRot) & 0xFFF));"
+        REPLACE "    extern int port_android_pitch(Camera *);\n    cameraPlayerRotX = (camera->targetFocusRotation.x + camera->tilt + camera->extraXRot + port_android_pitch(camera)) & 0xFFF;")
+    game_fixup(Game/RAZIEL/RAZIEL.c
+        FIND "        port_mouse_look(rotx, rotz);"
+        REPLACE "        extern void port_android_aim(short *, short *);\n        port_android_aim(rotx, rotz);\n        port_mouse_look(rotx, rotz);")
     # Identify the serialized save before restore mutates it. No card format changes.
     game_fixup(Game/SAVEINFO.c
         FIND "    buffer = savedInfoTracker.MemoryCardBuffer;"
@@ -1905,7 +1915,7 @@ if(REWRAITHED_ANDROID_GAME AND GAME_VERSION STREQUAL "RETAIL")
         endif()
         game_fixup(Game/RAZIEL/${source}.c
             FIND "StateSwitchStateCharacterData(In, ${handler}, 0);"
-            REPLACE "extern int port_panel_ready(Instance *, int);\n                int spell = Ptr->Data < 0 && Ptr->Data >= -7 ? -Ptr->Data : 0;\n                if (spell && !port_panel_ready(Raziel.GlyphSystem, spell)) break;\n                StateSwitchStateCharacterData(In, ${handler}, -spell);")
+            REPLACE "extern int port_panel_ready(Instance *, int);\n                int spell = Ptr->Data < 0 && Ptr->Data >= -8 ? -Ptr->Data : 0;\n                if (spell && !port_panel_ready(Raziel.GlyphSystem, spell)) break;\n                StateSwitchStateCharacterData(In, ${handler}, -spell);")
     endforeach()
     game_fixup(Game/RAZIEL/RAZIEL.c
         FIND "                if (Ptr->Data == 0)\n                {\n                    INSTANCE_Post(Raziel.GlyphSystem, 0x80000010, (intptr_t)In->CharacterInstance);"

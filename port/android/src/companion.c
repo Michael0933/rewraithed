@@ -2,6 +2,7 @@
 #include "common.h"
 #include "game_folders.h"
 #include "proto_disc.h"
+#include "uncut_spirit.h"
 #include "Game/GLYPH.h"
 #include "Game/FX.h"
 #include "Game/INSTANCE.h"
@@ -18,7 +19,7 @@ extern int host_glyph_request(void);
 extern int host_panel_icons(const unsigned short *vram, const void *textures, const void *colors);
 extern unsigned short vram[];
 
-/* Same layout as the array read by ThorPanel. Costs occupy words 13-19. */
+/* Same layout as the array read by ThorPanel. Costs occupy words 13-20. A positive Spirit cost enables the eighth slot. */
 static int state[36];
 
 /* Journal identity follows the save contents, including when a slot is reused.
@@ -114,7 +115,7 @@ void port_panel_accept(int slot)
 int port_panel_ready(Instance *instance, int slot)
 {
     if (!instance || !instance->extraData || !instance->object || !instance->object->data ||
-        slot < 1 || slot > 7 || gameTrackerX.gameMode == 6 || port_panel_fx_busy() ||
+        slot < 1 || slot > port_uncut_glyphs() || gameTrackerX.gameMode == 6 || port_panel_fx_busy() ||
         STREAM_IsMorphInProgress()) return 0;
     Instance *hero = instance->parent;
     const Player *p = port_ra_raziel();
@@ -128,14 +129,14 @@ int port_panel_ready(Instance *instance, int slot)
         !INSTANCE_Query(hero, queryPlayerInPuppetShow) &&
         (INSTANCE_Query(hero, queryRazielAbilities) & bit) &&
         (INSTANCE_Query(hero, queryGlyphStatus) & bit) &&
-        (int)INSTANCE_Query(hero, 32) >= tune->glyph_costs[slot - 1];
+        (int)INSTANCE_Query(hero, 32) >= (slot == 8 ? PORT_SPIRIT_COST : tune->glyph_costs[slot - 1]);
 }
 
 static void port_panel_cast(Instance *instance, int slot)
 {
     GlyphData *wheel = instance->extraData;
     wheel->selectedGlyph = slot;
-    wheel->target_glyph_rotation = wheel->glyph_rotation = (slot - 1) * 585;
+    wheel->target_glyph_rotation = wheel->glyph_rotation = port_uncut_glyph_rotation(slot);
     _GlyphSwitchProcess(instance, _GlyphGenericProcess);
 }
 
@@ -204,17 +205,19 @@ void port_panel_glyphs(Instance *instance)
     }
     for (int i = 0; i < 7; ++i)
         state[13 + i] = tune->glyph_costs[i];
+    int count = port_uncut_glyphs();
+    if (count == 8) state[20] = PORT_SPIRIT_COST;
     /* Query 19 dereferences the player level. During transfers it can be absent.
      * Publish availability even with the menu closed for the spiral shortcut. */
     if (gameTrackerX.gameMode == 6 || !STREAM_GetLevelWithID(instance->parent->currentStreamUnitID))
         return;
-    state[12] = (INSTANCE_Query(instance->parent, queryGlyphStatus) >> 18) & 127;
+    state[12] = (INSTANCE_Query(instance->parent, queryGlyphStatus) >> 18) & ((1 << count) - 1);
     if (accepted)
     {
         port_panel_cast(instance, accepted);
         return;
     }
-    if (request < 0 && request >= -7 && port_panel_ready(instance, -request))
+    if (request < 0 && request >= -count && port_panel_ready(instance, -request))
     {
         if (open) port_panel_cast(instance, -request);
         else touch_slot = -request;
@@ -223,13 +226,14 @@ void port_panel_glyphs(Instance *instance)
     if (!open) return;
 
     /* Swipes still steer the physical ring when it is open. */
-    if (request >= 1 && request <= 7 &&
+    if (request >= 1 && request <= count &&
         (INSTANCE_Query(instance->parent, queryRazielAbilities) & (1u << (17 + request))))
     {
-        int steps = (request - wheel->selectedGlyph + 7) % 7;
-        wheel->glyph_movement = steps <= 3 ? 1 : -1;
+        int target = port_uncut_glyph_rotation(request);
+        int distance = (target - port_uncut_glyph_rotation(wheel->selectedGlyph)) & 4095;
+        wheel->glyph_movement = distance <= 2048 ? 1 : -1;
         wheel->selectedGlyph = request;
-        wheel->target_glyph_rotation = (request - 1) * 585;
+        wheel->target_glyph_rotation = target;
     }
     state[11] = wheel->selectedGlyph;
 
@@ -318,7 +322,7 @@ void port_panel_publish(void)
     state[3] = p->GlyphManaBalls;
     state[4] = p->GlyphManaMax;
     state[5] = p->HealthBalls;
-    state[6] = (p->Abilities >> 18) & 63;
+    state[6] = (p->Abilities >> 18) & (state[20] ? 0xbf : 0x3f);
     /* -1 locked, 0 dormant, positive IDs follow ReaverTuneData. */
     state[7] = -1;
     if (plane && (p->Abilities & 8))

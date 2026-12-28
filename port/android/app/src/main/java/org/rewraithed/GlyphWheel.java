@@ -9,20 +9,28 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 
-/** The seven slots follow GLYPH.c's numbering. Shift occupies the seventh slot. */
+/** Indices follow GLYPH.c. Uncut inserts Spirit before Shift in display order. */
 final class GlyphWheel extends CompanionPage {
-    static final String[] NAMES = {"Force", "Stone", "Sound", "Water", "Fire", "Sunlight", "Shift"};
-    private final float[] x = new float[7], y = new float[7];
-    private final int[] costs = new int[7];
+    static final String[] NAMES = {"Force", "Stone", "Sound", "Water", "Fire", "Sunlight", "Shift", "Spirit"};
+    private final float[] x = new float[8], y = new float[8];
+    private final int[] costs = new int[8];
     private int owned, usable, energy, selected, focused = 6;
 
     private static native boolean readIcons(int[] pixels);
-    private final int[] pixels = new int[8 * 48 * 48];
-    private final Bitmap[] icons = new Bitmap[7];
+    private final int[] pixels = new int[9 * 48 * 48];
+    private final Bitmap[] icons = new Bitmap[8];
     private final RectF bounds = new RectF();
-    private final float[] radius = new float[7];
+    private final float[] radius = new float[8];
     private final ValueAnimator swing = new ValueAnimator();
     private float rotation = 6;
+    private int slots = 7;
+
+    // Swap the final two entries in either direction, matching port_uncut_slot_glyph.
+    int ringIndex(int index) {
+        return slots == 8 && index >= 6 ? 13 - index : index;
+    }
+
+    int collectibleCount() { return slots - 1; }
 
     private final SoulStatus status;
     GlyphWheel(Context context, SoulStatus status) {
@@ -43,12 +51,12 @@ final class GlyphWheel extends CompanionPage {
     private void focus(int slot, int direction) {
         if (focused == slot) return;
         focused = slot;
-        float delta = slot - rotation;
-        while (delta > 3.5f) delta -= 7;
-        while (delta < -3.5f) delta += 7;
+        float delta = ringIndex(slot) - rotation;
+        while (delta > slots / 2f) delta -= slots;
+        while (delta < -slots / 2f) delta += slots;
         // Preserve the swipe direction even if the nearest owned slot is over half a turn away.
-        if (direction > 0 && delta > 0) delta -= 7;
-        if (direction < 0 && delta < 0) delta += 7;
+        if (direction > 0 && delta > 0) delta -= slots;
+        if (direction < 0 && delta < 0) delta += slots;
         swing.cancel();
         swing.setFloatValues(rotation, rotation + delta);
         swing.setDuration(190 + (long)(Math.abs(delta) * 55));
@@ -62,12 +70,20 @@ final class GlyphWheel extends CompanionPage {
 
     void update(int[] state) {
         if (icons[0] == null && state[0] != 0 && readIcons(pixels)) {
-            for (int i = 0; i < 7; ++i)
-                icons[i] = Bitmap.createBitmap(pixels, i * 48 * 48, 48, 48, 48, Bitmap.Config.ARGB_8888);
+            for (int i = 0; i < icons.length; ++i)
+                icons[i] = Bitmap.createBitmap(pixels, (i == 7 ? 8 : i) * 48 * 48, 48, 48, 48, Bitmap.Config.ARGB_8888);
             status.setManaIcon(Bitmap.createBitmap(pixels, 7 * 48 * 48, 48, 48, 48, Bitmap.Config.ARGB_8888));
             invalidate();
         }
-        int mask = state[0] == 0 ? 0 : (state[8] >>> 18) & 127;
+        int count = state[20] > 0 ? 8 : 7;
+        if (count != slots) {
+            swing.cancel();
+            slots = count;
+            if (focused >= slots) focused = 6;
+            rotation = ringIndex(focused);
+            invalidate();
+        }
+        int mask = state[0] == 0 ? 0 : (state[8] >>> 18) & ((1 << slots) - 1);
         if (selected == state[11] && energy == state[3] && owned == mask && usable == state[12]) {
             int i = 0;
             while (i < costs.length && costs[i] == state[13 + i]) ++i;
@@ -76,7 +92,7 @@ final class GlyphWheel extends CompanionPage {
         if (mask != owned && (mask & (1 << focused)) == 0) {
             swing.cancel();
             focused = (mask & 64) != 0 || mask == 0 ? 6 : Integer.numberOfTrailingZeros(mask);
-            rotation = focused;
+            rotation = ringIndex(focused);
         }
         if (state[11] != 0 && selected != state[11] && (mask & (1 << (state[11] - 1))) != 0)
             focus(state[11] - 1);
@@ -84,7 +100,7 @@ final class GlyphWheel extends CompanionPage {
         energy = state[3];
         owned = mask;
         usable = state[12];
-        System.arraycopy(state, 13, costs, 0, 7);
+        System.arraycopy(state, 13, costs, 0, costs.length);
         invalidate();
     }
 
@@ -97,8 +113,8 @@ final class GlyphWheel extends CompanionPage {
 
     @Override void swipe(int direction) {
         if (Integer.bitCount(owned) < 2) return;
-        for (int step = 1; step < 7; ++step) {
-            int slot = (focused - step * direction + 7) % 7;
+        for (int step = 1; step < slots; ++step) {
+            int slot = ringIndex((ringIndex(focused) - step * direction + slots) % slots);
             if (unlocked(slot)) {
                 choose(slot, direction);
                 return;
@@ -114,7 +130,7 @@ final class GlyphWheel extends CompanionPage {
         }
         int nearest = -1;
         double best = 30;
-        for (int i = 0; i < 7; i++) {
+        for (int i = 0; i < slots; i++) {
             double distance = Math.hypot(x[i] - px, y[i] - py);
             if (distance < best) {
                 best = distance;
@@ -138,7 +154,8 @@ final class GlyphWheel extends CompanionPage {
             shiningDot(c, x, y, 11);
             return;
         }
-        bounds.set(x - 12, y - 12, x + 12, y + 12);
+        float r = slots == 8 ? 10 : 12;
+        bounds.set(x - r, y - r, x + r, y + r);
         c.drawBitmap(icons[slot], null, bounds, ink);
     }
 
@@ -148,15 +165,15 @@ final class GlyphWheel extends CompanionPage {
         ink.setColor(LINE);
         c.drawOval(175, 31, 325, 149, ink);
         c.drawOval(180, 35, 320, 145, ink);
-        for (int i = 0; i < 7; i++) {
-            double angle = (i - rotation) * 2 * Math.PI / 7;
+        for (int i = 0; i < slots; i++) {
+            double angle = (ringIndex(i) - rotation) * 2 * Math.PI / slots;
             float depth = (float)Math.cos(angle);
-            // As in GlyphDrawMenu, the next numbered glyph is to the left.
+            // As in GlyphDrawMenu, the next slot is to the left.
             x[i] = 250 - (float)Math.sin(angle) * 75;
             y[i] = 90 + depth * 59;
             radius[i] = 21 + 5 * depth;
         }
-        for (int i = 0; i < 7; i++) {
+        for (int i = 0; i < slots; i++) {
             float r = radius[i];
             if (!unlocked(i)) {
                 shiningDot(c, x[i], y[i], r * .67f);

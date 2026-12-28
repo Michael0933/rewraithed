@@ -32,10 +32,24 @@ static jint playerStatus[36];
 static std::string location;
 static std::atomic<int> glyphRequest{0};
 
+int host_controller_binding(int action)
+{
+    const char *button = getenv(("REWRAITHED_BIND_" + std::to_string(action)).c_str());
+    return button ? std::atoi(button) : -1;
+}
+
+int host_control_options()
+{
+    const char *options = getenv("REWRAITHED_CONTROLS");
+    int value = options ? std::atoi(options) : 0;
+    std::printf("[rewraithed] controller options %d\n", value);
+    return value;
+}
+
 /* The PSX HUD is built on the game thread. Copy only its finished primitives
  * and decoded icons, never references into the game or its drawing pool. */
 static jint spiral[64 * 17];
-static jint icons[8 * 48 * 48];
+static jint icons[9 * 48 * 48];
 // Retail gate rooms share under3's 512x256 CRM. These are the four
 // terrain UV origins in display order, with the PSX palette for each.
 // Negative U encodes a horizontally mirrored tile.
@@ -139,9 +153,11 @@ int host_panel_icons(const unsigned short *vram, const void *textures, const voi
     const auto *tint = static_cast<const unsigned char *>(colors);
     // FX_MakeMannaIcon uses texture 7 with a constant blue tint.
     static const unsigned char mana[] = {40,40,150,0, 40,40,150,0, 40,40,150,0, 40,40,150,0};
-    for (int i = 0; i < 8; ++i)
+    // Spirit uses the same cell as mana, with FX_MakeGlyphIcon's green tint.
+    static const unsigned char spirit[] = {47,133,45,0, 47,133,45,0, 23,233,63,0, 23,233,63,0};
+    for (int i = 0; i < 9; ++i)
     {
-        const auto *tex = static_cast<const unsigned char *>(textures) + 16 * i;
+        const auto *tex = static_cast<const unsigned char *>(textures) + 16 * std::min(i, 7);
         int clut = tex[2] | (tex[3] << 8), page = tex[6] | (tex[7] << 8);
         int depth = (page >> 7) & 3;
         if (depth == 3) return 0;
@@ -161,7 +177,7 @@ int host_panel_icons(const unsigned short *vram, const void *textures, const voi
                 int rgb = 0;
                 for (int k = 0; k < 3; ++k)
                 {
-                    const auto *c = (i == 7 ? mana : tint + i * 16) + k;
+                    const auto *c = (i == 8 ? spirit : i == 7 ? mana : tint + i * 16) + k;
                     int light = ((c[0] * (47 - x) + c[4] * x) * (47 - y) +
                                  (c[8] * (47 - x) + c[12] * x) * y) / (47 * 47);
                     rgb = (rgb << 8) | std::min(255, ((pixel >> (5 * k)) & 31) * light / 16);
@@ -182,7 +198,7 @@ Java_org_rewraithed_GlyphWheel_readIcons(JNIEnv *env, jclass, jintArray result)
 {
     std::lock_guard<std::mutex> guard(playerLock);
     if (!iconsReady) return JNI_FALSE;
-    env->SetIntArrayRegion(result, 0, 8 * 48 * 48, icons);
+    env->SetIntArrayRegion(result, 0, 9 * 48 * 48, icons);
     return JNI_TRUE;
 }
 

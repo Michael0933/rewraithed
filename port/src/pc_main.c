@@ -247,7 +247,15 @@ static void port_apply_keys(void)
 
         for (i = 0; i < BIND_COUNT; i++)
         {
-            *gc[i] = PsyX_LookupGameControllerMapping(port_settings.joy[i], *gc[i]);
+            const char *button = port_settings.joy[i];
+#ifdef PORT_ANDROID_CONTROLS
+            extern int host_controller_binding(int action);
+            int choice = host_controller_binding(i);
+            if (choice >= 0 && choice < JOY_BUTTON_COUNT)
+                button = port_joy_button_names[choice];
+            printf("[rewraithed] %s = %s\n", port_bind_names[i], button);
+#endif
+            *gc[i] = PsyX_LookupGameControllerMapping(button, *gc[i]);
         }
 
         g_port_joystick = port_settings.joystick;

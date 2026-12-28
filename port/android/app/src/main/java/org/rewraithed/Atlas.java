@@ -138,7 +138,9 @@ final class Atlas extends CompanionPage {
         c.translate(-76, -156);
         status.drawFragments(c, journey.fragments);
         c.restore();
-        for (int i = 0; i < 6; ++i) wheel.drawCollected(c, i, 250 + (i - 2.5f) * 25, 76);
+        int glyphs = wheel.collectibleCount();
+        for (int i = 0; i < glyphs; ++i)
+            wheel.drawCollected(c, wheel.ringIndex(i), 250 + (i - (glyphs - 1) / 2f) * 150 / glyphs, 76);
         status.drawUpgrades(c, upgrades, 250 + column);
 
         divider(c, 107);
