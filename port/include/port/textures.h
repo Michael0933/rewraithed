@@ -14,6 +14,10 @@
 #define PORT_PAGE_SHEET         0x1000
 #define PORT_PAGE_NUMBER        0x1F
 
+/* the CLUT of a polygon that is all of its own colour, but for the holes of its texture:
+ * the fog under a distant one (hasm_terrain.c) */
+#define PORT_CLUT_FLAT          0x3FFF
+
 #define PORT_SHEET_SLOT         32      /* after those a page has room for */
 #define PORT_SHEET_TILE         256     /* what a polygon's coordinates reach */
 #define PORT_SHEET_COLUMNS      4

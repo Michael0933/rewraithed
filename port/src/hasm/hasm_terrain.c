@@ -8,6 +8,7 @@
 #include "Game/FONT.h"
 #include "Game/GAMELOOP.h"
 #include "port/terrain_light.h"
+#include "port/textures.h"
 #include "hasm_math.h"
 #include "hasm_polygon.h"
 
@@ -150,7 +151,7 @@ static void draw_fog(Drawing *d, int depth, const unsigned int uv[3], int hasHol
         color[0] |= 0x34000000;
         set_textured(prim, color, uv);
         prim[6] &= ~(TPAGE_BLENDING << 16);
-        ((unsigned short *)prim)[7] = SpecialFogClut;
+        ((unsigned short *)prim)[7] = ((prim[6] >> 16) & PORT_PAGE_OUTSIDE) ? PORT_CLUT_FLAT : SpecialFogClut;
         hasm_add_polygon(&d->out, depth, 9);
     }
 }

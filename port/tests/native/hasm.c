@@ -1111,6 +1111,7 @@ static void test_terrain(void)
         for (j = 0; j < 16; j++)
         {
             textures[j].attr = (random_bits() & 0x100) ? 0x100 : random_bits();
+            textures[j].tpage &= 0x7FFF;        /* the port's mark of a texture outside video memory */
         }
 
         /* the light is near a vertex */

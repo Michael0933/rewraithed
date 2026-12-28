@@ -846,9 +846,10 @@ psycross_fixup(gpu/PsyX_GPU.cpp
 # RGBA textures: a texel with no alpha is not drawn (the Dreamcast textures'
 # cut-out parts, like the PSX's black texels). With a CLUT (mist.c), the alpha
 # is how solid it is. A mod's terrain is in tiles of one texture (port/textures.h).
+# There the last CLUT is for the polygon's own colour, but for the texture's holes.
 psycross_fixup(render/PsyX_render.cpp
     FIND    "\t\"\t\tvec2 tc = v_texcoord.xy * texelSize + texelSize * 0.5;\\n\"\\\n\t\"\t\tvec4 color = texture2D(s_texture, tc);\\n\"\\\n"
-    REPLACE "\t\"\t\tvec2 tc = (v_texcoord.xy + floor(v_page_clut.xy + 0.5)) * texelSize + texelSize * 0.5;\\n\"\\\n\t\"\t\tvec4 color = texture2D(s_texture, tc);\\n\"\\\n\t\"\t\tif (color.a < 0.5 && v_page_clut.z < 0.01) discard;\\n\"\\\n")
+    REPLACE "\t\"\t\tvec2 tc = (v_texcoord.xy + floor(v_page_clut.xy + 0.5)) * texelSize + texelSize * 0.5;\\n\"\\\n\t\"\t\tvec4 color = texture2D(s_texture, tc);\\n\"\\\n\t\"\t\tif (color.a < 0.5 && (v_page_clut.z < 0.01 || v_page_clut.z > 0.98)) discard;\\n\"\\\n\t\"\t\tif (v_page_clut.z > 0.98) color = vec4(0.5, 0.5, 0.5, 1.0);\\n\"\\\n")
 # Font glyphs are never filtered. They are POLY_FT4s cut from the font page
 # and drawn among the 3D polygons, so with Filtering set to Bilinear they
 # were filtered too, and the filter reads texels past each glyph's edge

@@ -406,6 +406,25 @@ static void test_sheet(void)
         CHECK(at(100, 40) == (tile * 2 | ((100 >> 3) * 2 << 5) | ((40 >> 3) * 2 << 10)));
     }
 
+    /* another in its place, with a hole: the fog under it is flat, but for the hole */
+    for (int x = 0; x < 64; x++)
+    {
+        memset(sheet[40][x], 0, 4);
+    }
+
+    PsyX_PortSetExtTexture(PORT_SHEET_SLOT, &sheet[0][0][0], PORT_SHEET_WIDTH, PORT_SHEET_TILE * 2);
+
+    for (int clut = 0; clut <= PORT_CLUT_FLAT; clut += PORT_CLUT_FLAT)
+    {
+        const Word page = PORT_PAGE_OUTSIDE | PORT_PAGE_SHEET | (2 << 7);
+
+        reset();
+        DRAW(0x2C000000 | rgb(128, 64, 8), xy(0, 0), (Word)clut << 16, xy(200, 0), 200 | (page << 16), xy(0, 200), 200 << 8,
+            xy(200, 200), 200 | (200 << 8));
+        CHECK(at(30, 40) == 0);
+        CHECK(at(100, 40) == ((clut != 0) ? (16 | (8 << 5) | (1 << 10)) : (0 | ((100 >> 4) << 5) | (((40 * 8) >> 7) >> 3 << 10))));
+    }
+
     CHECK((port_page_place((short)(0x8000 | (2 << 7) | 25)) == 0) && (port_page_slot(0x8000 | (2 << 7) | 25) == 25));
     CHECK((port_page_place(0x401F) == 0x1F));
 }

@@ -13,7 +13,7 @@ import polygons
 LEAN, RISE = 46.0, 18.0     # the most it moves sideways and up or down, in map units
 GROWS = 170.0               # how far from the floor it moves that much
 DOOR_GROWS = 110.0          # and from a doorway
-STAND_WIDTH, STAND_HIGH = 48, 230       # floors: this wide, and not on the roofs
+STAND_WIDTH = 48            # floors: this wide
 
 
 def _distance(p, points, normal):
@@ -51,13 +51,13 @@ class Fixed:
 
 
 class Shape:
-    def __init__(self, level, not_drawn, doorways):
-        """`doorways`: their four corners, in the map."""
+    def __init__(self, level, not_drawn, stand_high, doorways):
+        """`stand_high`: higher ones are roofs. `doorways`: their four corners, in the map."""
         floors = []
         for f in level.faces:
             if f.normal[2] < 0.7 or f.texture.name.lower() in not_drawn:
                 continue
-            if max(p[2] for p in f.points) > STAND_HIGH or min(
+            if max(p[2] for p in f.points) > stand_high or min(
                     max(p[k] for p in f.points) - min(p[k] for p in f.points) for k in (0, 1)) < STAND_WIDTH:
                 continue
             floors.append((f.points, f.normal))
