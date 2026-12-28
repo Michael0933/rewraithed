@@ -72,14 +72,15 @@ if(TARGET rewraithed-jly14)
             G2EmulationInstanceQueryPassedFrame G2EmulationInstanceSwitchAnimationAlpha
             G2EmulationInstanceSetAnimSpeed G2EmulationInstanceQueryAnimation G2EmulationInstanceQueryFrame)
     game_regression(turel_bolt uncut/game/turel_bolt.c "uncut_turel;uncut_force;uncut_reaver;uncut_ramp;COLLIDE;PHYSOBS;PHYSICS;REAVER;MATH3D;STATE" RETAIL HASM PARTIAL
-        WRAP G2EmulationInstanceQueryPassedFrame G2EmulationInstanceSetAnimation G2EmulationInstanceSetMode)
+        WRAP G2EmulationInstanceQueryPassedFrame G2EmulationInstanceQueryAnimation G2EmulationInstanceSetAnimation
+            G2EmulationInstanceSetMode)
     game_regression(force_projectile uncut/game/force_projectile.c "uncut_glyphs;uncut_force;uncut_reaver;PHYSOBS;REAVER;EVENT;FX;MATH3D;MONMSG;STATE;roninbss" RETAIL
         PARTIAL)
     game_regression(force_throw uncut/game/force_throw.c "uncut_glyphs;uncut_force;PHYSOBS;MONAPI;MONMSG;MONTABLE;MONLIB;MONSTER;PHYSICS;MATH3D;STATE;VM" RETAIL
         HASM PARTIAL WRAP G2EmulationInstancePlayAnimation G2EmulationInstanceSwitchAnimationAlpha G2EmulationInstanceSetAnimSpeed)
     game_regression(turel_evade uncut/game/turel_evade.c
-        "uncut_turel;uncut_turel_route;MONAPI;MONLIB;MONSTER;MATH3D;PHYSICS;STATE;ANIMG2;INSTNCG2;POOLMMG2;QUATVM;TIMERG2;VM" RETAIL
-        HASM PARTIAL)
+        "uncut_turel;uncut_turel_route;MONAPI;MONTABLE;MONLIB;MONSTER;MATH3D;PHYSICS;STATE;ANIMG2;INSTNCG2;POOLMMG2;QUATVM;TIMERG2;VM" RETAIL
+        HASM PARTIAL WRAP MON_DefaultInit MonsterProcess port_psx_rand)
     game_regression(turel_route uncut/game/turel_route.c "uncut_turel_route;MATH3D" RETAIL)
     game_regression(spirit_glyph uncut/game/spirit_glyph.c
         "uncut_spirit;uncut_glyphs;uncut_imbue;uncut_reaver;uncut_force;GLYPH;FX;COLLIDE;MONLIB;MONSTER;HUMAN;SOUL;ANIMG2;ANMG2ILF;MATH3D;STATE;POOLMMG2;aluka"

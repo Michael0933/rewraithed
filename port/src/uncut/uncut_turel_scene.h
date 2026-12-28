@@ -36,6 +36,8 @@
 #define UNCUT_TUREL_NIGHTA5     "\\kain2\\area\\nighta\\bin\\nighta5.drm"
 #define UNCUT_TUREL_NIGHTA5_SNF "\\kain2\\area\\nighta\\bin\\nighta5.snf"
 #define UNCUT_TUREL_NIGHTA5_SMF "\\kain2\\area\\nighta\\bin\\nighta5.smf"
+/* The wraiths and the portal of its spectral realm come from Zephon's room */
+#define UNCUT_TUREL_CATHY55     "\\kain2\\area\\cathy\\bin\\cathy55.drm"
 #define UNCUT_TUREL_MRLOCK6_SNF "\\kain2\\area\\mrlock\\bin\\mrlock6.snf"
 #define UNCUT_TUREL_MRLOCK6_SMF "\\kain2\\area\\mrlock\\bin\\mrlock6.smf"
 

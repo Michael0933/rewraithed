@@ -3,10 +3,14 @@
  *
  * The arena (mrlock6) and two of the Lost Levels' rooms beside it get the
  * Turelim music. Turel's object gets the sounds and the evade weights of the
- * disc's Turelim. The arena is a boss's room for the music: his theme (uncut_boss_music.c),
- * and the fight's music after the scene that brings him in (event -2). It also gets
- * markers for his ways (uncut_turel_route.c), and water that looks like water
- * (uncut_turel_water.c).
+ * disc's Turelim. The arena is a boss's room for the music: his theme (uncut_boss_music.c).
+ * The scene that brings him in (event -2) ends with the fight's music and with a
+ * camera that shows him. The arena also gets markers for his ways
+ * (uncut_turel_route.c), and water that looks like water (uncut_turel_water.c).
+ *
+ * The Lost Levels' arena has nothing in the spectral realm. A Raziel who falls
+ * there gets no health and no way back. So it gets the two wraiths and the portal of
+ * Zephon's room (cathy55), from the player's disc.
  *
  * The Lost Levels' flood waits for a debug key, so nothing ends the fight there.
  * Here the fourth broken pillar starts the end (event 8). The ceiling breaks
@@ -253,16 +257,46 @@ static short *with_words(Drm *d, long code, int at, const short *more, int count
     return out;
 }
 
-/* GAME .SETMUSICMODIFIER 13 before the scene's PLAYER .STARTCONTROL: 1, or
- * 0 for a scene that is not as expected */
-static int intro_music(Drm *d)
+/* `more` before the statement at `at` of the script `code`: 1, or 0 */
+static int put_words(Drm *d, long code, int at, const short *more, int count)
 {
+    int n;
+    short *w = with_words(d, code, at, more, count, &n);
+
+    if (w == NULL)
+    {
+        return 0;
+    }
+
+    set_words(d, code, w, n);
+    free(w);
+
+    return !d->bad;
+}
+
+/* The camera of the fight, from behind Raziel on the ledge to Turel in the pit.
+ * It is over Raziel, or the ledge hides the pit. Zephon's scene ends in the same way. */
+#define FIGHT_DISTANCE  2400
+#define FIGHT_TILT      30      /* degrees down */
+#define FIGHT_ROTATION  72      /* Raziel's own, as marker#3 has it */
+
+/* The end of the scene: GAME .SETMUSICMODIFIER 13 before PLAYER .STARTCONTROL,
+ * and the fight's camera after GAME .CAMERA .RESTOREMODE. 1, or 0 for a scene that
+ * is not as expected. */
+static int intro_end(Drm *d)
+{
+    static const short restore[] = { CAMERA(ATTR_RESTOREMODE), END };
+    static const short view[] =
+    {
+        CAMERA(ATTR_DISTANCE), NUM(FIGHT_DISTANCE), SET, CAMERA(ATTR_TILT), NUM(FIGHT_TILT), SET,
+        CAMERA(ATTR_ROTATION), NUM(FIGHT_ROTATION), SET
+    };
     static const short control[] = { PLAYER, ATTR(ATTR_STARTCONTROL) };
     static const short modifier[] = { GAME, ATTR(ATTR_SETMUSICMODIFIER) };
     static const short fight[] = { GAME, ATTR(ATTR_SETMUSICMODIFIER), NUM(13), SET };
     long ev = find_event(d, INTRO_END), code;
     short *w;
-    int n, at;
+    int n, at, back;
 
     if (ev == 0)
     {
@@ -276,7 +310,8 @@ static int intro_music(Drm *d)
         return 0;
     }
 
-    at = find_statement(w, n, 0, control, COUNT(control));
+    back = find_statement(w, n, 0, restore, COUNT(restore));
+    at = (back >= 0) ? find_statement(w, n, back, control, COUNT(control)) : -1;
 
     if ((at >= 0) && (find_statement(w, n, 0, modifier, COUNT(modifier)) >= 0))
     {
@@ -285,13 +320,35 @@ static int intro_music(Drm *d)
 
     free(w);
 
-    if ((at < 0) || ((w = with_words(d, code, at, fight, COUNT(fight), &n)) == NULL))
+    /* the later place first */
+    return (at >= 0) && put_words(d, code, at, fight, COUNT(fight)) && put_words(d, code, back + COUNT(restore), view, COUNT(view));
+}
+
+/* What Zephon's room has in the spectral realm. The wraiths come back 60 and 45
+ * seconds after their death (their own data). They wait in the pit, and the portal is on
+ * the ledge, where Turel never comes. */
+#define WRAITH_ID       6645    /* the first of two: they can die, so a save must know them */
+#define PORTAL_ID       6693
+
+static int spectral_realm(Drm *d, Drm *zephon)
+{
+    static const ObjectCopy object[] =
+    {
+        { "vwraith", 1, 0, WRAITH_ID, { -6000, 19500, -2 } }, { "vwraith", 2, 0, WRAITH_ID + 1, { -5600, 22700, -2 } },
+        { "portal", 1, 0, PORTAL_ID, { -10100, 19950, 1277 } }
+    };
+
+    add_object_name(d, "vwraith");
+    add_object_name(d, "portal");
+
+    if (!copy_objects(d, zephon, object, COUNT(object), NULL))
     {
         return 0;
     }
 
-    set_words(d, code, w, n);
-    free(w);
+    /* flag 0x8 lets an object wait for a script, as Zephon's scene has it */
+    p32(d, intro_of(d, WRAITH_ID) + 0x2C, 0);
+    p32(d, intro_of(d, WRAITH_ID + 1) + 0x2C, 0);
 
     return !d->bad;
 }
@@ -970,25 +1027,27 @@ int uncut_turel_scene(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
     static const char *const bankTo[] = { UNCUT_TUREL_SNF, UNCUT_TUREL_SMF };
     /* the three rooms of the Lost Levels and Turel's object. Then the disc's
      * files: the Turelim's bank and object, and a unit with its bank for each
-     * donor. */
-    enum { ARENA, BELOW, OBJECT = 3, TURELIM, TURELIM_OBJECT = TURELIM + COUNT(bankTo), DONOR, FILES = DONOR + DONORS * 3 };
+     * donor. The last one is Zephon's room. */
+    enum { ARENA, BELOW, OBJECT = 3, TURELIM, TURELIM_OBJECT = TURELIM + COUNT(bankTo), DONOR, ZEPHON = DONOR + DONORS * 3, FILES };
     static const char *const path[FILES] =
     {
         UNCUT_TUREL_MRLOCK6, UNCUT_TUREL_MRLOCK13, UNCUT_TUREL_MRLOCK11, UNCUT_TUREL_MORBOSS,
         UNCUT_TUREL_TURELIM_SNF, UNCUT_TUREL_TURELIM_SMF, UNCUT_TUREL_TURELIM,
         UNCUT_TUREL_NIGHTA4, UNCUT_TUREL_NIGHTA4_SNF, UNCUT_TUREL_NIGHTA4_SMF,
         UNCUT_TUREL_SKINNR1, UNCUT_TUREL_SKINNR1_SNF, UNCUT_TUREL_SKINNR1_SMF,
-        UNCUT_TUREL_NIGHTA5, UNCUT_TUREL_NIGHTA5_SNF, UNCUT_TUREL_NIGHTA5_SMF
+        UNCUT_TUREL_NIGHTA5, UNCUT_TUREL_NIGHTA5_SNF, UNCUT_TUREL_NIGHTA5_SMF,
+        UNCUT_TUREL_CATHY55
     };
     unsigned char *in[FILES], *out[TURELIM];
     long size[FILES], outSize[TURELIM];
-    Drm d[TURELIM], turelim;
+    Drm d[TURELIM], turelim, zephon;
     Donor donor[DONORS];
     Bank bank = { NULL, NULL, 0, 0 };
     int ok = 1, i;
 
     memset(d, 0, sizeof(d));
     memset(&turelim, 0, sizeof(turelim));
+    memset(&zephon, 0, sizeof(zephon));
     memset(donor, 0, sizeof(donor));
     memset(in, 0, sizeof(in));
     memset(out, 0, sizeof(out));
@@ -1001,7 +1060,7 @@ int uncut_turel_scene(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
 
         if (ok && (i < OBJECT))
         {
-            ok = level_load(&d[i], in[i], size[i]) && (g32(&d[i], L_MUSIC) == 0) && ((i != ARENA) || intro_music(&d[i]));
+            ok = level_load(&d[i], in[i], size[i]) && (g32(&d[i], L_MUSIC) == 0) && ((i != ARENA) || intro_end(&d[i]));
         }
 
         if (ok && (i < OBJECT))
@@ -1020,7 +1079,12 @@ int uncut_turel_scene(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
             ok = drm_load(&turelim, in[i], size[i]);
         }
 
-        if (ok && (i >= DONOR) && ((i - DONOR) % 3 == 0))
+        if (ok && (i == ZEPHON))
+        {
+            ok = level_load(&zephon, in[i], size[i]);
+        }
+
+        if (ok && (i >= DONOR) && (i < ZEPHON) && ((i - DONOR) % 3 == 0))
         {
             ok = level_load(&donor[(i - DONOR) / 3].level, in[i], size[i]);
         }
@@ -1072,6 +1136,16 @@ int uncut_turel_scene(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
         }
     }
 
+    if (ok)
+    {
+        ok = spectral_realm(&d[ARENA], &zephon);
+
+        if (!ok)
+        {
+            snprintf(report, reportSize, "the wraiths or the portal of cathy55 aren't as expected");
+        }
+    }
+
     for (i = 0; (i < TURELIM) && ok; i++)
     {
         ok = ((out[i] = drm_save(&d[i], &outSize[i])) != NULL);
@@ -1096,7 +1170,7 @@ int uncut_turel_scene(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
 
         add(ctx, UNCUT_TUREL_MRLOCK6_SNF, bank.snf, bank.snfSize);
         add(ctx, UNCUT_TUREL_MRLOCK6_SMF, bank.smf, bank.smfSize);
-        snprintf(report, reportSize, "the Turelim music in mrlock6, mrlock13 and mrlock11, the fight's music after his scene, the Turelim's sounds for Turel, his ways through mrlock6, the fight's end in mrlock6 with its water and sounds");
+        snprintf(report, reportSize, "the Turelim music in mrlock6, mrlock13 and mrlock11, the music and the camera after his scene, two wraiths and a portal, the Turelim's sounds for Turel, his ways through mrlock6, the fight's end in mrlock6 with its water and sounds");
     }
 
     for (i = 0; i < TURELIM; i++)
@@ -1106,6 +1180,7 @@ int uncut_turel_scene(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
     }
 
     drm_free(&turelim);
+    drm_free(&zephon);
 
     for (i = 0; i < DONORS; i++)
     {

@@ -235,6 +235,11 @@ static void finish(Image *im)
         {
             pointer(im, at, (long)get32(im->body + at));
         }
+        at = list + i * (long)sizeof(Intro) + offsetof(Intro, data);
+        if (get32(im->body + at) != 0)
+        {
+            pointer(im, at, (long)get32(im->body + at));
+        }
     }
     put32(im->body + offsetof(Level, numIntros), (unsigned long)im->introCount);
     pointer(im, offsetof(Level, introList), list);

@@ -2,14 +2,20 @@
  * -uncut: Turel's fight in the Lost Levels' Smokestack (mrlock6).
  *
  * Turel strikes, fires a projectile, screams, evades and laughs. No hit hurts
- * him. A Soul Reaver that charges when his projectile arrives takes it in. For
- * one use it can then throw him or break a pillar, and a thrown Turel breaks
- * the pillar that he hits. The fourth broken pillar starts the flood that
- * drowns him (uncut_turel_scene.c).
+ * him. He fires back at a Raziel who aims at him, or dodges the bolt. A bolt
+ * that meets his projectile bursts it. Near Raziel the burst stays in the air
+ * for a short time. When he touches it, it gives him full health, and the Soul
+ * Reaver takes it in. For one use the Reaver can then throw Turel or break a
+ * pillar, and a thrown Turel breaks the pillar that he hits. The fourth broken
+ * pillar starts the flood that drowns him (uncut_turel_scene.c).
  *
  * The retail game has no code for his object, morboss. His states are those of
  * the February 4, 1999 prototype's module, with deadlines in place of its frame
- * counts. The rest repairs his data, which is not finished there.
+ * counts. The rest repairs his data, which is not finished there. Three rules
+ * are this port's own. He fires at a Raziel on his level. He answers an aim and
+ * a bolt. Only a burst near Raziel heals him and charges the Reaver, and an aim
+ * alone does not stop the projectile. A Raziel who lost the Reaver to a hit has
+ * the plain force, and its bolt bursts the projectile too.
  *
  * Called from MonsterTranslateAnim (MONAPI.c), and from SoulReaverCollide and
  * CollideReaverProjectile (REAVER.c) (fixups).
@@ -52,6 +58,8 @@ extern FXTracker *gFXT;
 FX_MATRIX *FX_GetMatrix(FXTracker *fxTracker);
 void FX_ShatterProcess(FX_PRIM *fxPrim, FXTracker *fxTracker);
 
+void GainHealth(int data);              /* HEALTH.c, with no prototype */
+
 int port_has_flag(const char *name);  /* pc_main.c */
 int port_game_ticks(long *accumulator);     /* gpu_hooks.c */
 
@@ -69,6 +77,12 @@ int port_game_ticks(long *accumulator);     /* gpu_hooks.c */
 #define SHOT_DAMAGE         30          /* the data: 16 */
 #define SCREAM_DAMAGE       8           /* nothing evades it (his data: about 5) */
 #define PULL_TIME           (10 * 2048) /* 10 frames at 60 a second, in GameTracker.timeMult */
+#define CLASH_NEAR          700         /* to Raziel's hips: a burst so near stays in the air */
+#define REMNANT_MS          1500
+#define REMNANT_HEIGHT      350         /* over Raziel's feet: he cannot touch a higher one */
+#define REMNANT_RISE        24          /* units in 1/30 s */
+#define REMNANT_REACH       212         /* its sphere and those of his body */
+#define FULL_HEALTH         (20 * 4096) /* 4 health units, the most that he can lack */
 #define PUSH                260         /* the root motion of Raziel's clip 125, the light hit */
 #define PUSH_MS             300         /* the length of his clip 56, the heavy hit */
 #define PUSH_ROOM           200         /* his body and one step of the push */
@@ -86,6 +100,12 @@ int port_game_ticks(long *accumulator);     /* gpu_hooks.c */
 #define DOWN_A_STEP         300         /* and the shared 100: more than a step */
 #define MARKER_RANGE        300         /* he is at a marker */
 #define FIRE_CHANCE         50          /* morlock's fireChance */
+#define SHOT_MS             3000        /* between two shots (his data: 3,960) */
+#define SHOT_NEAR           1000        /* on his level: nearer, and it bursts beside Raziel at once */
+#define LOOKS_AT            682         /* 60 degrees, as in MON_ShouldIEvade: one of the two sees the other */
+#define DODGE_NEAR          1700        /* a bolt from nearer hits him before he is out of its way */
+#define DODGE_CHANCE        90
+#define DODGE_SHOT_CHANCE   50          /* the shot after a dodge */
 #define AIR_HEIGHT          300         /* over the floor: more than this is in the air */
 #define ROUTE_MS            200         /* between two looks for his way */
 #define ROUTE_TURN          512         /* 45 degrees: more, and he turns on the spot */
@@ -138,6 +158,11 @@ int port_game_ticks(long *accumulator);     /* gpu_hooks.c */
 #define TUREL_RECOVER       8           /* from a throw to the end of his roar: no flinch */
 #define TUREL_DEAD          16          /* the last part of his death */
 #define TUREL_CRIED         32          /* his death cry played */
+#define TUREL_DODGE         64          /* his evade is a dodge of a bolt */
+#define TUREL_AIMED_AT      128         /* Raziel aimed at him in the last frame */
+
+/* mv->mvFlags */
+#define EVADES              0x40000000
 
 /* The pictures of the arena's falling water (terrain group CHUTE) and of its
  * surface, at the top of video memory. Each repeats after FLOW_ROWS rows. The
@@ -175,6 +200,7 @@ typedef struct TurelVars_
     unsigned long pushTime;
     int pushLeft;
     Normal push;
+    long boltID;        /* the last bolt that he saw */
 } TurelVars;
 
 typedef struct TurelTune_
@@ -410,6 +436,93 @@ static void start_push(Instance *instance, CollideInfo *collideInfo)
     }
 }
 
+/* the Soul Reaver in Raziel's hand, when it is on */
+static Instance *held_reaver(void)
+{
+    Instance *held;
+
+    held = razGetHeldWeapon();
+
+    if ((held != NULL) && (INSTANCE_Query(held, 1) == 0x20000) && (((ReaverData *)held->extraData)->ReaverOn != 0))
+    {
+        return held;
+    }
+
+    return NULL;
+}
+
+/* The Reaver has its spectral type from the start of a shift, and MorphType is
+ * the new realm's only at its end. */
+static int in_material_realm(void)
+{
+    return (gameTrackerX.gameData.asmData.MorphType == 0) && (gameTrackerX.gameData.asmData.MorphTime == 1000);
+}
+
+/* from Raziel's hips, where Turel aims */
+static int from_raziel(Instance *missile)
+{
+    MATRIX *hips;
+
+    hips = &gameTrackerX.playerInstance->matrix[1];
+
+    return MATH3D_LengthXYZ(missile->position.x - hips->t[0], missile->position.y - hips->t[1], missile->position.z - hips->t[2]);
+}
+
+/* The burst clip repeats, and its end does not remove the projectile. work2 is
+ * the time limit, as in MISSILE_Process. */
+static void leave_remnant(Instance *instance)
+{
+    ((PhysObData *)instance->extraData)->Mode &= ~0x80000;
+
+    G2EmulationInstanceSetMode(instance, 0, 2);
+
+    instance->work2 = MON_GetTime(instance) + REMNANT_MS;
+}
+
+/* It goes to the height of Raziel's body, also when he drops from a step */
+static void process_remnant(Instance *instance)
+{
+    Instance *reaver;
+    int up;
+    int step;
+
+    up = gameTrackerX.playerInstance->position.z + REMNANT_HEIGHT - instance->position.z;
+
+    step = (REMNANT_RISE * gameTrackerX.timeMult) / 4096;
+
+    if (abs(up) > step)
+    {
+        up = (up > 0) ? step : -step;
+    }
+
+    instance->position.z += up;
+
+    if ((in_material_realm() == 0) || ((unsigned)instance->work2 < MON_GetTime(instance)))
+    {
+        /* the clip plays to its end, which removes it */
+        ((PhysObData *)instance->extraData)->Mode |= 0x80000;
+
+        G2EmulationInstanceSetMode(instance, 0, 1);
+
+        return;
+    }
+
+    if (from_raziel(instance) > REMNANT_REACH)
+    {
+        return;
+    }
+
+    /* with full health the Reaver is on again */
+    GainHealth(FULL_HEALTH);
+
+    reaver = held_reaver();
+
+    if (reaver != NULL)
+    {
+        port_uncut_absorb(instance, PULL_TIME, reaver, 0);
+    }
+}
+
 static void missile_process(Instance *instance, GameTracker *gameTracker)
 {
     PhysObData *Data;
@@ -418,6 +531,12 @@ static void missile_process(Instance *instance, GameTracker *gameTracker)
 
     Data = (PhysObData *)instance->extraData;
 
+    /* it does not fly, no Reaver draws it in, and its clip does not end */
+    if (!(Data->Mode & (0x10 | 0x4000 | 0x80000)))
+    {
+        process_remnant(instance);
+    }
+
     /* read before the step: the last one removes the missile */
     Force = Data->Force;
 
@@ -425,7 +544,7 @@ static void missile_process(Instance *instance, GameTracker *gameTracker)
 
     ProcessPhysicalObject(instance, gameTracker);
 
-    if ((last != 0) && (INSTANCE_Query(Force, 1) == 0x20000))
+    if ((last != 0) && (INSTANCE_Query(Force, 1) == 0x20000) && (in_material_realm() != 0))
     {
         INSTANCE_Post(Force, 0x800103, REAVER_CHARGED);
     }
@@ -440,33 +559,57 @@ static void fly_back(Instance *instance, int part)
     instance->position.z -= ((instance->position.z - instance->oldPos.z) * part) / 256;
 }
 
+/* The newest projectile of `parent` in the air */
+static Instance *find_in_flight(Instance *parent)
+{
+    Instance *instance;
+
+    for (instance = gameTrackerX.instanceList->first; instance != NULL; instance = instance->next)
+    {
+        if ((instance->parent == parent) && (CheckPhysObFamily(instance, 7) != 0) && (in_flight(instance) != 0))
+        {
+            return instance;
+        }
+    }
+
+    return NULL;
+}
+
+/* The Reaver, when Raziel let go of the aim and nothing can touch his bolt yet:
+ * it starts some frames after the key, and the collision needs its matrix of the
+ * frame before. */
+static Instance *let_go(void)
+{
+    Instance *raziel;
+    Instance *reaver;
+    Instance *bolt;
+
+    raziel = gameTrackerX.playerInstance;
+
+    reaver = held_reaver();
+
+    if ((reaver != NULL) && (G2EmulationInstanceQueryAnimation(raziel, 1) == ((RazielData *)raziel->data)->throwList[5]->throwAnim))
+    {
+        bolt = find_in_flight(raziel);
+
+        if ((((ReaverData *)reaver->extraData)->ReaverChargeTime != 0) || ((bolt != NULL) && (bolt->oldMatrix == NULL)))
+        {
+            return reaver;
+        }
+    }
+
+    return NULL;
+}
+
 /* His projectile and Raziel's bolt can pass each other in one frame at 30
  * frames a second. The collision sees only the end of the frame, so both go
  * back to where they were nearest, and the collision finds them there. */
-static void meet_bolt(void)
+static void meet_bolt(Instance *missile, Instance *bolt)
 {
-    Instance *instance;
-    Instance *missile;
-    Instance *bolt;
     Position gap;
     Position step;
     int length;
     int passed;
-
-    missile = NULL;
-    bolt = NULL;
-
-    for (instance = gameTrackerX.instanceList->first; instance != NULL; instance = instance->next)
-    {
-        if ((instance->processFunc == missile_process) && (in_flight(instance) != 0))
-        {
-            missile = instance;
-        }
-        else if ((instance->collideFunc == CollideReaverProjectile) && (in_flight(instance) != 0))
-        {
-            bolt = instance;
-        }
-    }
 
     if ((missile == NULL) || (bolt == NULL))
     {
@@ -774,6 +917,85 @@ static void flow_water(Instance *instance, TurelVars *vars)
     vars->flowTime = now;
 }
 
+/* How far he looks past a place. MON_FacingOffset does not wrap at heading 0,
+ * which is along the pit. */
+static int turned_from(Instance *instance, Position *place)
+{
+    return abs(AngleDiff(instance->rotation.z, MATH3D_AngleFromPosToPos(&instance->position, place)));
+}
+
+/* A plain bolt can make Turel dodge: one roll for each. A charged one never
+ * does, or nothing could beat him. */
+static void dodge_bolt(Instance *instance, Instance *bolt)
+{
+    MonsterVars *mv;
+    TurelVars *vars;
+    Instance *raziel;
+
+    mv = (MonsterVars *)instance->extraData;
+
+    vars = turel_vars(instance);
+
+    if ((bolt == NULL) || (bolt->instanceID == vars->boltID))
+    {
+        return;
+    }
+
+    vars->boltID = bolt->instanceID;
+
+    raziel = mv->enemy->instance;
+
+    if ((turned_from(raziel, &instance->position) <= LOOKS_AT) && (turned_from(instance, &raziel->position) <= LOOKS_AT) && (is_charged_bolt(bolt) == 0) &&
+        (mv->enemy->distance >= DODGE_NEAR) && (!(mv->mvFlags & (EVADES | 0x4))) &&
+        ((instance->currentMainState == MONSTER_STATE_PURSUE) || (instance->currentMainState == MONSTER_STATE_COMBAT)) && ((rand() % 100) < DODGE_CHANCE))
+    {
+        /* the evade of MON_Combat, which starts it only near Raziel */
+        MON_SwitchStateDoEntry(instance, MONSTER_STATE_COMBAT);
+
+        MON_PlayAnim(instance, MON_ChooseEvadeMove(instance), 1);
+
+        mv->mvFlags |= EVADES | 0x20000;
+
+        mv->auxFlags |= TUREL_DODGE;
+    }
+}
+
+/* What Raziel does with his bolts. In the frame in which he starts to aim at
+ * Turel, the number that decides on a shot, a strike and an evade is new. */
+static void answer_raziel(Instance *instance, Instance *bolt)
+{
+    MonsterVars *mv;
+    Instance *raziel;
+
+    mv = (MonsterVars *)instance->extraData;
+
+    /* a hit, a throw or a script ended the evade */
+    if ((!(mv->mvFlags & EVADES)) || ((mv->mvFlags & 0x4)))
+    {
+        mv->auxFlags &= ~TUREL_DODGE;
+    }
+
+    if (mv->enemy == NULL)
+    {
+        return;
+    }
+
+    raziel = mv->enemy->instance;
+
+    if ((turned_from(raziel, &instance->position) > LOOKS_AT) || (!(INSTANCE_Query(raziel, queryMode) & 0x20000)))
+    {
+        mv->auxFlags &= ~TUREL_AIMED_AT;
+    }
+    else if (!(mv->auxFlags & TUREL_AIMED_AT))
+    {
+        mv->auxFlags |= TUREL_AIMED_AT;
+
+        mv->chance = rand() % 100;
+    }
+
+    dodge_bolt(instance, bolt);
+}
+
 /* A push that is fast at first and then slower, as MON_SetUpKnockBack gives a
  * monster. Not into a wall. */
 static void push_raziel(Instance *instance, TurelVars *vars)
@@ -820,9 +1042,14 @@ static void MORBOSS_Process(Instance *instance, GameTracker *gameTracker)
 {
     MonsterVars *mv;
     TurelVars *vars;
+    Instance *bolt;
 
     /* both are newer than Turel, so they moved before him in this frame */
-    meet_bolt();
+    bolt = find_in_flight(gameTrackerX.playerInstance);
+
+    meet_bolt(find_in_flight(instance), bolt);
+
+    answer_raziel(instance, bolt);
 
     MonsterProcess(instance, gameTracker);
 
@@ -851,28 +1078,30 @@ static void missile_collide(Instance *instance, GameTracker *gameTracker)
     Instance *reaver;
     PhysObWeaponAttributes *weapon;
     long damage;
+    int bolt;
 
-    collideInfo = (CollideInfo *)instance->collideInfo;
-
-    reaver = razGetHeldWeapon();
-
-    /* It touches the two spheres of his body in one frame. The second time it
-     * is in the pull, and GetPhysObCollisionType would still do the damage. */
-    if ((on_raziel(collideInfo) != 0) && (reaver != NULL) && (INSTANCE_Query(reaver, 1) == 0x20000) &&
-        (((ReaverData *)reaver->extraData)->ReaverChargeTime != 0))
+    /* It can touch the two spheres of Raziel's body, or his bolt and his body, in one
+     * frame. After the first GetPhysObCollisionType would still do the damage. */
+    if (in_flight(instance) == 0)
     {
-        if (in_flight(instance) != 0)
-        {
-            port_uncut_absorb(instance, PULL_TIME, reaver, 0);
-        }
-
         return;
     }
 
-    /* Raziel's bolt bursts in its own collide function. Only one with Turel's
-     * projectile in it stops this one. */
-    if ((collideInfo->type1 == 1) && (CheckPhysObFamily((Instance *)collideInfo->inst1, 7) != 0) && (is_charged_bolt((Instance *)collideInfo->inst1) == 0))
+    collideInfo = (CollideInfo *)instance->collideInfo;
+
+    bolt = (collideInfo->type1 == 1) && (CheckPhysObFamily((Instance *)collideInfo->inst1, 7) != 0);
+
+    /* only Raziel's projectiles stop this one */
+    if ((bolt != 0) && (((Instance *)collideInfo->inst1)->parent != gameTrackerX.playerInstance))
     {
+        return;
+    }
+
+    reaver = (on_raziel(collideInfo) != 0) ? let_go() : NULL;
+
+    if (reaver != NULL)
+    {
+        port_uncut_absorb(instance, PULL_TIME, reaver, 0);
         return;
     }
 
@@ -894,6 +1123,11 @@ static void missile_collide(Instance *instance, GameTracker *gameTracker)
     CollidePhysicalObject(instance, gameTracker);
 
     weapon->Damage = damage;
+
+    if ((bolt != 0) && (from_raziel(instance) <= CLASH_NEAR))
+    {
+        leave_remnant(instance);
+    }
 }
 
 static void MORBOSS_Collide(Instance *instance, GameTracker *gameTracker)
@@ -947,7 +1181,7 @@ static void MORBOSS_Init(Instance *instance)
     memset(vars, 0, sizeof(*vars));
 
     vars->screamTime = MON_GetTime(instance) + (tune->screamFrames * FRAME_MS);
-    vars->fireTime = MON_GetTime(instance) + (tune->fireFrames * FRAME_MS);
+    vars->fireTime = MON_GetTime(instance) + SHOT_MS;
 
     mv->guardRange = 0;
 
@@ -1052,6 +1286,13 @@ static void MORBOSS_Message(Instance *instance, unsigned long message, unsigned 
     case 0x1000000:
     case 0x100001F:
     case 0x1000021:
+        /* a plain bolt sends both of these, the plain force the second. They do not stop his shot */
+        if ((instance->currentMainState == MONSTER_STATE_PROJECTILE) && (!(mv->auxFlags & TUREL_SCREAM)) &&
+            ((message == 0x1000021) || ((message == 0x1000000) && (((evMonsterHitData *)data)->power == 0))))
+        {
+            return;
+        }
+
         /* his health is gone in one hit of the Reaver or of a constrict */
         laughs = (message != 0x1000000) || (((evMonsterHitData *)data)->power >= mv->maxHitPoints);
 
@@ -1184,6 +1425,16 @@ static void MORBOSS_Idle(Instance *instance)
     MON_DefaultQueueHandler(instance);
 }
 
+/* Raziel is so far in front of him that a shot can fly, and nothing is between them */
+static int in_shot_range(Instance *instance)
+{
+    MonsterIR *enemy;
+
+    enemy = ((MonsterVars *)instance->extraData)->enemy;
+
+    return (enemy != NULL) && (enemy->distance >= SHOT_NEAR) && (abs(enemy->relativePosition.x) <= -enemy->relativePosition.y) && (shot_is_clear(instance) != 0);
+}
+
 /* MON_Pursue with his own way in place of the shared planner's. Returns 0
  * when he has none. */
 static int chase(Instance *instance)
@@ -1252,7 +1503,7 @@ static int chase(Instance *instance)
 
         MON_TurnToPosition(instance, target, mv->subAttr->speedPivotTurn);
     }
-    else if (abs(AngleDiff(instance->rotation.z, MATH3D_AngleFromPosToPos(&instance->position, &vars->next))) > ROUTE_TURN)
+    else if (turned_from(instance, &vars->next) > ROUTE_TURN)
     {
         MON_PlayCombatIdle(instance, 2);
 
@@ -1279,6 +1530,7 @@ static void MORBOSS_Pursue(Instance *instance)
     TurelVars *vars;
     int movesTooMuch;
     int inAir;
+    int outOfReach;
 
     mv = (MonsterVars *)instance->extraData;
 
@@ -1294,9 +1546,11 @@ static void MORBOSS_Pursue(Instance *instance)
 
         mv->mvFlags &= ~0x20;
 
-        if ((can_fire(instance) != 0) && ((inAir != 0) || (vars->way == TUREL_WAY_NEAR) || (on_his_level(instance) == 0)))
+        outOfReach = (inAir != 0) || (vars->way == TUREL_WAY_NEAR) || (on_his_level(instance) == 0);
+
+        if ((can_fire(instance) != 0) && ((outOfReach != 0) || (in_shot_range(instance) != 0)))
         {
-            if ((movesTooMuch != 0) && (inAir == 0))
+            if ((outOfReach != 0) && (movesTooMuch != 0) && (inAir == 0))
             {
                 mv->auxFlags |= TUREL_SCREAM;
 
@@ -1340,20 +1594,22 @@ static void MORBOSS_ProjectileEntry(Instance *instance)
 
     tune = turel_tune(instance);
 
-    vars->fireTime = MON_GetTime(instance) + (tune->fireFrames * FRAME_MS);
-
     if (!(mv->auxFlags & TUREL_SCREAM))
     {
+        vars->fireTime = MON_GetTime(instance) + SHOT_MS;
+
         MON_ProjectileEntry(instance);
     }
     else
     {
+        vars->fireTime = MON_GetTime(instance) + (tune->fireFrames * FRAME_MS);
+
         MON_PlayAnimFromList(instance, turel_missile(instance)->animList, 0, 1);
 
         say(VOICE_SCREAM);
-
-        vars->screamTime = MON_GetTime(instance) + (tune->screamFrames * FRAME_MS);
     }
+
+    vars->screamTime = MON_GetTime(instance) + (tune->screamFrames * FRAME_MS);
 }
 
 static void MORBOSS_Projectile(Instance *instance)
@@ -1524,6 +1780,7 @@ static void MORBOSS_Combat(Instance *instance)
     Position from;
     Position to;
     int slide;
+    int clipEnds;
     short range;
     short heading;
     int i;
@@ -1532,12 +1789,29 @@ static void MORBOSS_Combat(Instance *instance)
 
     combat = mv->subAttr->combatAttributes;
 
-    mv->auxFlags &= ~TUREL_RECOVER;
+    /* a hit can end a scream, and then his next shot is not one */
+    mv->auxFlags &= ~(TUREL_RECOVER | TUREL_SCREAM);
 
     range = combat->combatRange;
 
+    clipEnds = (instance->flags2 & 0x12) != 0;
+
+    /* the end of a dodge */
+    if (((mv->auxFlags & TUREL_DODGE)) && (clipEnds != 0))
+    {
+        mv->auxFlags &= ~TUREL_DODGE;
+
+        if (((rand() % 100) < DODGE_SHOT_CHANCE) && (shot_is_clear(instance) != 0))
+        {
+            MON_SwitchState(instance, MONSTER_STATE_PROJECTILE);
+
+            MON_DefaultQueueHandler(instance);
+            return;
+        }
+    }
+
     /* an evade takes him out of his range, and MON_Combat ends it there */
-    if (((mv->mvFlags & 0x40000000)) && (!(instance->flags2 & 0x12)))
+    if (((mv->mvFlags & EVADES)) && (clipEnds == 0))
     {
         combat->combatRange = 0x7FFF;
     }
@@ -1560,7 +1834,7 @@ static void MORBOSS_Combat(Instance *instance)
 
     combat->combatRange = range;
 
-    if (!(mv->mvFlags & 0x40000000))
+    if (!(mv->mvFlags & EVADES))
     {
         return;
     }
@@ -1573,6 +1847,12 @@ static void MORBOSS_Combat(Instance *instance)
     slide = (EVADE_SLIDE * (EVADE_END - G2EmulationInstanceQueryFrame(instance, 0))) / (EVADE_END - EVADE_START);
 
     heading = instance->rotation.z;
+
+    /* out of the way of a bolt, also when he does not look straight at Raziel yet */
+    if (((mv->auxFlags & TUREL_DODGE)) && (mv->enemy != NULL))
+    {
+        instance->rotation.z = MATH3D_AngleFromPosToPos(&instance->position, &mv->enemy->instance->position);
+    }
 
     /* to his left or right, as MON_ChooseCombatMove turns for a jump */
     instance->rotation.z += (MON_AnimPlaying(instance, MONSTER_ANIM_EVADELEFT) != 0) ? 1024 : -1024;

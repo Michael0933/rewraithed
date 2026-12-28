@@ -9,6 +9,7 @@
  * without the senses, which need a level.
  */
 #include <assert.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -28,7 +29,12 @@ enum
     KEYS = 24, FIRST_KEY = 3, BLEND = 3,    /* his side jumps, and their rows */
     FULL = 4096, FAST = 8192,
     FPS_60 = 2048,                          /* GameTracker.timeMult */
-    RUNS = 0x1, ATTACKS = 0x800,            /* MonsterIR.mirConditions */
+    RUNS = 0x1, NEAR = 0x8, ATTACKS = 0x800,    /* MonsterIR.mirConditions */
+    DODGE = 0x40,                           /* MonsterVars.auxFlags */
+    BOLT_SPEED = 344,                       /* units in 1/30 s */
+    TOUCH = 236 + 105,                      /* his body and the bolt */
+    DODGE_LEAST = 1700, DODGE_TURN = 682,
+    PIVOT = 64,                             /* his turn in 1/30 s */
     EVADES = 0x40000000,
     RANGE = 700,                            /* his combat range */
     LONGEST = 80
@@ -64,7 +70,7 @@ static MonsterAttackAttributes strike;
 static MonsterCombatAttributes combat;
 static MonsterSubAttributes sub;
 static MonsterSubAttributes *subs[1] = {&sub};
-static short tune;     /* the evade reads none of it */
+static short tune[14];     /* only the shot after a dodge reads it */
 static MonsterAttributes attributes;
 static Object object;
 static Instance boss, raziel;
@@ -97,9 +103,56 @@ Level *STREAM_GetLevelWithID(long id)
 
 void COLLIDE_PointAndWorld(PCollideInfo *pcollideInfo, Level *at)
 {
-    assert((at == &level) && (pcollideInfo->collideType == 1));
+    assert(at == &level);
+
+    /* the line of a shot, which is not in this test */
+    if (pcollideInfo->collideType == 3)
+    {
+        pcollideInfo->type = 3;
+        return;
+    }
+
+    assert(pcollideInfo->collideType == 1);
     pcollideInfo->type = ((wall != 0) && (pcollideInfo->newPoint->vz < 320) &&
         ((pcollideInfo->oldPoint->vx < wall) != (pcollideInfo->newPoint->vx < wall))) ? 3 : 0;
+}
+
+uintptr_t INSTANCE_Query(Instance *instance, int query)
+{
+    assert((instance == &raziel) && (query == queryMode));
+    return 0;
+}
+
+/* his init and his process are his own, without the game's part */
+void __wrap_MON_DefaultInit(Instance *instance)
+{
+    assert(instance == &boss);
+}
+
+void RAZIEL_SetInteractiveMusic(int modifier, int action)
+{
+    (void)modifier; (void)action;
+}
+
+void __wrap_MonsterProcess(Instance *instance, GameTracker *gameTracker)
+{
+    assert((instance == &boss) && (gameTracker == &gameTrackerX));
+    boss.flags2 &= ~0x12;
+    G2EmulationInstancePlayAnimation(&boss);
+    combatState(&boss);
+}
+
+/* the only projectile here is Raziel's bolt. The test does the touch. */
+int CheckPhysObFamily(Instance *instance, unsigned short family)
+{
+    assert(family == 7);
+    return instance->parent == &raziel;
+}
+
+/* the best number for each roll of the dodge */
+int __wrap_port_psx_rand(void)
+{
+    return 0;
 }
 
 /* no message comes to him */
@@ -123,6 +176,7 @@ static void setup(int side)
     MonsterStateChoice *choice;
     int i;
 
+    gameTrackerX.playerInstance = NULL;
     clip.keylist = (G2AnimKeylist){.sectionCount = 1, .s0TailTime = 100, .keyCount = KEYS, .timePerKey = 100};
 
     for (i = 0; i < CLIPS; i++)
@@ -143,7 +197,7 @@ static void setup(int side)
     combat = (MonsterCombatAttributes){.combatRange = RANGE, .preferredCombatRange = 500, .enemyAttackRange = 700,
                                        .evadeProbability = {[0] = 100, [5] = 100, [11] = 100}};
     sub = (MonsterSubAttributes){.animList = roles, .combatAttributes = &combat, .numSections = 1};
-    attributes = (MonsterAttributes){.whatAmI = 0x10402, .tunData = &tune, .numSubAttributes = 1, .subAttributesList = subs, .attackAttributesList = &strike, .animList = rows};
+    attributes = (MonsterAttributes){.whatAmI = 0x10402, .tunData = tune, .numSubAttributes = 1, .subAttributesList = subs, .attackAttributesList = &strike, .animList = rows};
     object = (Object){.oflags = 0x8000000, .numAnims = CLIPS, .animList = clips, .modelList = models, .data = &attributes};
     port_uncut_turel_bind(&object);
     assert(object.relocModule != NULL);
@@ -342,8 +396,92 @@ static void test_frame_rates(void)
     }
 }
 
+/* A bolt that starts `away` from him at the place where he is. He sees it in
+ * the frame of its first step, `turned` away from Raziel, and goes to `side`.
+ * His process function finds the bolt. Returns 1 when it does not touch him. */
+static int dodges(int rate, int away, int turned, int side)
+{
+    static Terrain terrain;
+    static PhysObData boltData = {.Mode = 0x10};
+    static InstanceList list;
+    static Instance shot = {.extraData = &boltData, .parent = &raziel, .instanceID = 7};
+    Position before;
+    int bolt, step, i;
+
+    setup(side);
+    gameTrackerX.timeMult = rate;
+    gameTrackerX.instanceList = &list;
+    gameTrackerX.playerInstance = &raziel;
+    list.first = &shot;
+    level.terrain = &terrain;
+    ((MonsterFunctionTable *)object.relocModule)->initFunc(&boss);
+    boss.currentMainState = MONSTER_STATE_PURSUE;
+    /* he also dodges a bolt from nearer here, so the test can find the least way */
+    enemy.distance = (away < DODGE_LEAST) ? DODGE_LEAST : away;
+    raziel.position.y = -away;
+    raziel.rotation.z = facing;
+    boss.rotation.z = turned;
+    sub.speedPivotTurn = PIVOT;
+
+    for (bolt = -away; bolt < away; bolt += step)
+    {
+        step = (BOLT_SPEED * rate) / FULL;
+        before = boss.position;
+        boss.processFunc(&boss, &gameTrackerX);
+        assert((bolt > -away) || (mv.auxFlags & DODGE));
+
+        /* the collision looks at the whole way of a frame */
+        for (i = 0; i <= 16; i++)
+        {
+            int x = before.x + (((boss.position.x - before.x) * i) / 16);
+            int y = before.y + (((boss.position.y - before.y) * i) / 16) - (bolt + ((step * i) / 16));
+
+            if ((x * x) + (y * y) < TOUCH * TOUCH)
+            {
+                return 0;
+            }
+        }
+
+        if (!(mv.mvFlags & EVADES))
+        {
+            break;
+        }
+    }
+
+    return 1;
+}
+
+/* The dodge is this evade, from far out of his combat range. It is fast
+ * enough for a bolt from DODGE_LEAST on, also when he looks DODGE_TURN past
+ * Raziel at its start. */
+static void test_dodge(void)
+{
+    static const int rates[] = {FPS_60 / 2, FPS_60, FPS_60 * 2}, turns[] = {0, DODGE_TURN, -DODGE_TURN};
+    int i, k, side, away, least;
+
+    for (i = 0; i < 3; i++)
+    {
+        for (k = 0, least = 0; k < 3; k++)
+        {
+            for (side = -1; side <= 1; side += 2)
+            {
+                for (away = 4000; (away > 0) && (dodges(rates[i], away, turns[k], side) != 0); away -= 20)
+                {
+                }
+
+                least = (away + 20 > least) ? away + 20 : least;
+            }
+
+            printf("timeMult %d turned %d: he clears a bolt from %d on\n", rates[i], turns[k], least);
+        }
+
+        assert(least <= DODGE_LEAST);
+    }
+}
+
 int main(void)
 {
+    test_dodge();
     test_chained_evades();
     test_one_evade(1);
     test_one_evade(-1);

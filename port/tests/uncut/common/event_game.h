@@ -447,6 +447,19 @@ __attribute((weak)) void CAMERA_Adjust_distance(Camera *camera, long dist)
     note("camera distance %ld", dist);
 }
 
+/* in degrees, as a script has them: the game turns them round */
+void CAMERA_Adjust_tilt(Camera *camera, long tilt)
+{
+    CHECK(camera == &theCamera);
+    note("camera tilt %ld", 360 - (tilt * 360 + 4095) / 4096);
+}
+
+void CAMERA_Adjust_rotation(Camera *camera, long rotation)
+{
+    CHECK(camera == &theCamera);
+    note("camera rotation %ld", 360 - (rotation * 360 + 4095) / 4096);
+}
+
 __attribute((weak)) void CAMERA_SetInstanceFocus(Camera *camera, Instance *instance)
 {
     (void)camera;
@@ -611,8 +624,6 @@ UNUSED_VALUE(MATRIX *RotMatrixZYX(SVECTOR *r, MATRIX *m))
 UNUSED(void G2Quat_Slerp_VM(long ratio, G2Quat *quatA, G2Quat *quatB, G2Quat *quatOut, int spin))
 UNUSED(void G2Quat_ToEuler(G2Quat *quat, G2EulerAngles *euler, int order))
 UNUSED(void CAMERA_Adjust_roll(long roll_degrees, int frames))
-UNUSED(void CAMERA_Adjust_rotation(Camera *camera, long rotation))
-UNUSED(void CAMERA_Adjust_tilt(Camera *camera, long tilt))
 UNUSED(void CINE_PlayIngame(int number))
 UNUSED(void COLLIDE_HandleSignal(Instance *instance, Signal *signal, long numSignals, int dontForceDoSignal))
 UNUSED(void COLLIDE_UpdateAllTransforms(Instance *instance, SVECTOR *offset))

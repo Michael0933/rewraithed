@@ -48,7 +48,7 @@ enum
     LAUGH_ODDS = 8, LEVEL_HEIGHT = 600, SHOT_RADIUS = 200, SHOT_FROM = 600, SHOT_TO = 300,
     LAUGH_FRAMES = 60, BLIND_FRAMES = 40, SCREAM_SPEED = 5, SCREAM_FRAMES = 120, SCREAM_POWER = 1200,
     SCREAM_FRAME = 10, THROW_SPEED = 50, THROW_RISE = 100, HOP_RISE = 40, FIRE_FRAMES = 100,
-    MISSILE_FRAME = 19, PIVOT = 64, UNIT = 12, FRAME_MS = 33,
+    MISSILE_FRAME = 19, PIVOT = 64, UNIT = 12, FRAME_MS = 33, SHOT_MS = 3000,
     /* MATH3D_LengthXY gives 5 for a step of 6 along one axis, and 6 for 7 */
     SLOW_STEP = 6, FAST_STEP = 7,
     ROUTE_MS = 200, COMBAT_RANGE = 700, MAX_HEALTH = 12288,
@@ -77,7 +77,11 @@ typedef struct
     unsigned long pushTime;
     int pushLeft;
     Normal push;
+    long boltID;
 } Vars;
+
+/* MonsterVars.mvFlags and .auxFlags, and Raziel's mode while he aims */
+enum { EVADES = 0x40000000, JUMPS = 0x20000, DODGE = 0x40, AIMED = 0x80, AIMS = 0x20000 };
 
 static short tune[] =
 {
@@ -104,10 +108,14 @@ static Vars *vars;
 static CollideInfo hit;
 static HSphere sphere0, sphere1;
 static ReaverData reaverData;
-static InstanceList instances;     /* none: turel_bolt.c has the projectiles in the air */
+static InstanceList instances;     /* turel_bolt.c has the projectiles that meet */
 static PhysObData boltData, missileData;
 static PhysObWeaponAttributes weapon;
 static MATRIX matrices[2];
+static int throwClip;       /* the clip of Raziel's arms */
+static ThrowItem throwItem = {.throwAnim = 72};
+static ThrowItem *throwList[6] = {[5] = &throwItem};
+static RazielData razielData = {.throwList = throwList};
 static Model model = {.numVertices = 3};
 static Model *modelList[1] = {&model};
 static CVECTOR colours[4];
@@ -130,6 +138,8 @@ static unsigned long now;
 static int passedFrame, playing, blocked, noMissile, clip, key, ticks;
 /* his way, what the shared code answers him, and Raziel's height over the floor */
 static int hasWay, rolls, edge, stateFlags, height, pushRooms;
+/* Raziel's mode, and the range that the shared combat sees */
+static int mode, rangeSeen;
 static Position way;
 static unsigned long gains, answer;
 static int matrixCount, matrixLimit, primCount, primLimit, dice, talking;
@@ -248,7 +258,20 @@ void MON_Combat(Instance *instance)
 {
     assert(instance == &boss);
     note("MON_Combat;");
+    rangeSeen = combat.combatRange;
     mv.mvFlags |= gains;
+}
+
+int MON_ChooseEvadeMove(Instance *instance)
+{
+    assert(instance == &boss);
+    return MONSTER_ANIM_EVADERIGHT;
+}
+
+static uintptr_t target_query(Instance *instance, unsigned long query)
+{
+    assert(instance == &target);
+    return (query == queryMode) ? mode : 0;
 }
 
 long MON_AnimCallback(G2Anim *anim, int sectionID, G2AnimCallbackMsg message, long messageDataA, long messageDataB, void *data)
@@ -333,6 +356,12 @@ void __wrap_G2EmulationInstanceSetAnimSpeed(Instance *instance, int CurrentSecti
 
 int __wrap_G2EmulationInstanceQueryAnimation(Instance *instance, int CurrentSection)
 {
+    if (instance == &raziel)
+    {
+        assert(CurrentSection == 1);
+        return throwClip;
+    }
+
     assert((instance == &boss) && (CurrentSection == 0));
     return clip;
 }
@@ -644,8 +673,14 @@ PhysObWeaponAttributes *PhysObGetWeapon(Instance *instance)
 /* these cases have no projectile that touches his: turel_bolt.c has them */
 int CheckPhysObFamily(Instance *instance, unsigned short family)
 {
-    assert((instance == hit.inst1) && (hit.type1 == 1) && (family == 7));
-    return 0;
+    assert(family == 7);
+    return (instance == &bolt) || (instance == &missile);
+}
+
+void GainHealth(int data)
+{
+    (void)data;
+    assert(!"called");
 }
 
 Instance *razGetHeldWeapon()
@@ -774,9 +809,9 @@ static void setup(void)
 
     combat = (MonsterCombatAttributes){.missileAttack = 0, .combatRange = COMBAT_RANGE};
     sub = (MonsterSubAttributes){.combatAttributes = &combat, .speedPivotTurn = PIVOT, .speedRunTurn = 48, .numSections = 2, .downOnGroundOffset = 7};
-    target = (Instance){.position = {0, 0, LEVEL_HEIGHT + 1}};
+    target = (Instance){.position = {0, 0, LEVEL_HEIGHT + 1}, .queryFunc = target_query};
     raziel = (Instance){.position = {-500, 0, 900}};
-    enemy = (MonsterIR){.instance = &target, .distance = 3000};
+    enemy = (MonsterIR){.instance = &target, .distance = 3000, .relativePosition = {0, 3000, 0}};     /* behind him: setup_on_level has him in front */
     mv = (MonsterVars){.subAttr = &sub, .enemy = &enemy, .guardRange = 500, .anim = &row, .maxHitPoints = MAX_HEALTH};
     intro = (Intro){0};
     hit = (CollideInfo){.type0 = 1, .type1 = 3, .bspID = 2, .prim0 = &sphere0, .prim1 = &sphere1, .inst1 = &boss};
@@ -790,7 +825,7 @@ static void setup(void)
     memset(&boltData, 0, sizeof(boltData));
     ((int *)&boltData)[1] = 11;
     bolt = (Instance){.extraData = &boltData, .collideInfo = &hit, .position = {10, 200, 0}, .oldPos = {10, 100, 50}, .matrix = matrices, .oldMatrix = matrices, .currentStreamUnitID = UNIT};
-    memset(&missileData, 0, sizeof(missileData));
+    missileData = (PhysObData){.Mode = 0x1010};
     missile = (Instance){.extraData = &missileData, .collideInfo = &hit, .parent = &boss};
     weapon = (PhysObWeaponAttributes){.LeftHandSphere = 1, .RightHandSphere = 2, .ThrowSphere = 3};
 
@@ -828,6 +863,7 @@ static void setup(void)
     gameTrackerX.timeMult = 4096;
     gameTrackerX.playerInstance = &raziel;
     gameTrackerX.instanceList = &instances;
+    instances.first = NULL;
     theCamera.mode = 0;
     passedFrame = -1;
     playing = 1;
@@ -838,6 +874,7 @@ static void setup(void)
     stateFlags = 0;
     height = 0;
     noMissile = 0;
+    mode = 0;
     clip = 0;
     key = 0;
     ticks = 1;
@@ -1077,7 +1114,7 @@ static void test_init(void)
     expect("MON_DefaultInit;malloc %d %d;music %d 1;", (int)sizeof(Vars), MEMORY_TYPE_MORBOSSDATA, SOUND_MODIFIER_BOSS_LOADED);
     vars = (Vars *)mv.extraVars;
     assert((boss.collideFunc != NULL) && (boss.processFunc != NULL) && (vars != NULL));
-    assert((vars->screamTime == 2000 + SCREAM_FRAMES * FRAME_MS) && (vars->fireTime == 2000 + FIRE_FRAMES * FRAME_MS));
+    assert((vars->screamTime == 2000 + SCREAM_FRAMES * FRAME_MS) && (vars->fireTime == 2000 + SHOT_MS));
     assert((mv.guardRange == 0) && (mv.age == 3) && (mv.soulJuice == 0));
 
     ((void (*)(Instance *))MONTABLE_GetCleanUpFunc(&boss))(&boss);
@@ -1208,6 +1245,313 @@ static void test_pursue(void)
     run(MONSTER_STATE_PURSUE);
     expect("MON_Pursue;");
     assert((mv.mvFlags == 0x24) && (mv.behaviorState == 7) && (vars->lastSeen.x == 0));
+}
+
+/* Raziel on his level, `away` in front of him, when he may fire again */
+static void setup_on_level(int away)
+{
+    setup();
+    target.position = vars->lastSeen = (Position){0, -away, 0};
+    enemy.distance = away;
+    enemy.relativePosition = (SVector){0, -away, 0};
+    now = vars->fireTime;
+}
+
+#define SHOT_LINES "line 800 500;line 400 100;"
+
+/* He fires at a Raziel on his own level too: 1,000 away or more, in front of him, and with nothing between them */
+static void test_level_shot(void)
+{
+    static const struct { int away, x, y, blocked, wait; const char *lines; int fires; } cases[] =
+    {
+        {1000, 0, -1000, 0, 0, SHOT_LINES, 1}, {999, 0, -999, 0, 0, "", 0},
+        {3000, 0, -3000, 1, 0, "line 800 500;", 0}, {3000, 0, -3000, 2, 0, SHOT_LINES, 0},
+        {3000, 0, 3000, 0, 0, "", 0}, {3000, 2000, -2000, 0, 0, SHOT_LINES, 1}, {3000, -2000, -2000, 0, 0, SHOT_LINES, 1},
+        {3000, 2001, -2000, 0, 0, "", 0}, {3000, -2001, -2000, 0, 0, "", 0},
+        {3000, 0, -3000, 0, 1, "", 0}
+    };
+
+    for (int i = 0; i < COUNT(cases); i++)
+    {
+        setup_on_level(cases[i].away);
+        enemy.relativePosition.x = cases[i].x;
+        enemy.relativePosition.y = cases[i].y;
+        blocked = cases[i].blocked;
+        vars->fireTime += cases[i].wait;
+        run(MONSTER_STATE_PURSUE);
+        expect("%sroute;MON_Pursue;", cases[i].lines);
+        assert(mv.mvFlags == (cases[i].fires ? 0x20 : 0));
+    }
+
+    /* a Raziel who keeps moving there gets the shot, and no scream */
+    setup_on_level(3000);
+    now = vars->screamTime;
+    target.position.x += FAST_STEP;
+    run(MONSTER_STATE_PURSUE);
+    expect("%sroute;MON_Pursue;", SHOT_LINES);
+    assert((mv.mvFlags == 0x20) && (mv.auxFlags == 0));
+
+    mv.enemy = NULL;
+    run(MONSTER_STATE_PURSUE);
+    expect("MON_Pursue;");
+    assert(mv.mvFlags == 0);
+}
+
+static void process(void)
+{
+    boss.processFunc(&boss, &gameTrackerX);
+}
+
+/* Raziel is `away` along y and looks `past` him, by the angle `past`. In the pit that is heading 0 or 2048. */
+static void raziel_looks(int away, int past)
+{
+    target.position = (Position){0, away, 0};
+    target.rotation.z = ((away < 0) ? 2048 : 0) + past;
+}
+
+/* The number that decides on a shot is new in the frame in which Raziel starts to aim at him */
+static void test_aim(void)
+{
+    static const struct { int mode, past, rolls; } cases[] =
+    {
+        {AIMS, 0, 1}, {AIMS | 0x40000, 0, 1}, {AIMS, 682, 1}, {AIMS, -682, 1}, {AIMS, 683, 0}, {AIMS, -683, 0}, {0x40000, 0, 0},
+        /* the game's own turn can leave a heading of a circle more */
+        {AIMS, 4096, 1}
+    };
+
+    for (int i = 0; i < COUNT(cases) * 2; i++)
+    {
+        setup();
+        mv.chance = 99;
+        dice = 142;
+        mode = cases[i / 2].mode;
+        raziel_looks((i & 1) ? 1000 : -1000, cases[i / 2].past);
+        process();
+        assert(mv.chance == (cases[i / 2].rolls ? 42 : 99));
+    }
+
+    /* one roll for each aim */
+    setup();
+    raziel_looks(-1000, 0);
+    mode = AIMS;
+    process();
+    mv.chance = 99;
+    process();
+    assert(mv.chance == 99);
+    mode = 0;
+    process();
+    mode = AIMS;
+    dice = 7;
+    process();
+    assert(mv.chance == 7);
+
+    /* it does not shorten the wait */
+    assert(vars->fireTime == 1000 + SHOT_MS);
+
+    mv.enemy = NULL;
+    process();
+}
+
+/* a plain bolt of Raziel in the air, as Turel sees it for the first time */
+static void setup_bolt(void)
+{
+    setup();
+    ((int *)&boltData)[1] = 4;
+    boltData.Mode = 0x10;
+    bolt.parent = &raziel;
+    bolt.instanceID = 5;
+    instances.first = &bolt;
+    enemy.distance = 1700;
+    raziel_looks(-1700, 0);
+    boss.currentMainState = MONSTER_STATE_PURSUE;
+    dice = 89;
+}
+
+static int dodges(void)
+{
+    process();
+
+    if ((mv.auxFlags & DODGE))
+    {
+        /* the game's evade starts */
+        expect("enter %d;anim %d 1;monster;", MONSTER_STATE_COMBAT, MONSTER_ANIM_EVADERIGHT);
+        assert(mv.mvFlags == (EVADES | JUMPS));
+        return 1;
+    }
+
+    expect("monster;");
+    return 0;
+}
+
+static void test_bolt_comes(void)
+{
+    static const int states[][2] =
+    {
+        {MONSTER_STATE_PURSUE, 1}, {MONSTER_STATE_COMBAT, 1}, {MONSTER_STATE_IDLE, 0}, {MONSTER_STATE_ATTACK, 0}, {MONSTER_STATE_PROJECTILE, 0},
+        {MONSTER_STATE_STUNNED, 0}, {MONSTER_STATE_HIT, 0}, {MONSTER_STATE_THROWN, 0}, {MONSTER_STATE_LANDONFEET, 0}, {MONSTER_STATE_GENERALDEATH, 0}
+    };
+
+    for (int i = 0; i < COUNT(states); i++)
+    {
+        setup_bolt();
+        boss.currentMainState = states[i][0];
+        assert(dodges() == states[i][1]);
+    }
+
+    /* one roll of 90 for each bolt */
+    setup_bolt();
+    dice = 90;
+    assert(dodges() == 0);
+    dice = 0;
+    assert(dodges() == 0);
+    bolt.instanceID = 6;
+    dice = 89;
+    assert(dodges() == 1);
+
+    /* from too near he has no time */
+    setup_bolt();
+    enemy.distance = 1699;
+    assert(dodges() == 0);
+    enemy.distance = 1700;
+    assert(dodges() == 0);
+
+    /* never a charged bolt: that is how he is beaten */
+    setup_bolt();
+    ((int *)&boltData)[1] = 11;
+    assert(dodges() == 0);
+
+    /* he must see it */
+    for (int turned = -683; turned <= 683; turned++)
+    {
+        setup_bolt();
+        boss.rotation.z = turned & 0xFFF;
+        assert(dodges() == (abs(turned) <= 682));
+    }
+
+    /* a bolt that bursts, one that Raziel does not fire at him, and one that comes in an evade or in a scene */
+    setup_bolt();
+    boltData.Mode = 0x80000;
+    assert(dodges() == 0);
+    setup_bolt();
+    target.rotation.z += 683;
+    assert(dodges() == 0);
+    setup_bolt();
+    mv.mvFlags = EVADES;
+    assert(dodges() == 0);
+    setup_bolt();
+    mv.mvFlags = 0x4;
+    assert(dodges() == 0);
+    setup_bolt();
+    mv.enemy = NULL;
+    assert(dodges() == 0);
+}
+
+/* After the dodge he can fire one time, without the wait */
+static void test_dodge(void)
+{
+    setup_on_level(3000);
+    vars->fireTime = now + 1;
+    mv.auxFlags = DODGE;
+    key = 3;
+    evadesLeft = 0;
+    mv.mvFlags = EVADES | JUMPS;
+    process();
+    run(MONSTER_STATE_COMBAT);
+    seen[0] = 0;
+    assert((rangeSeen == 0x7FFF) && (combat.combatRange == COMBAT_RANGE) && (mv.auxFlags == DODGE));
+
+    /* he slides out of the way of the bolt. An evade with no bolt goes to his own side. */
+    boss.rotation.z = 300;
+    run(MONSTER_STATE_COMBAT);
+    assert((strstr(seen, "slide -1024 at 88;") != NULL) && (boss.rotation.z == 300));
+    seen[0] = 0;
+    mv.auxFlags = 0;
+    run(MONSTER_STATE_COMBAT);
+    assert(strstr(seen, "slide -724 at 88;") != NULL);
+    seen[0] = 0;
+    mv.auxFlags = DODGE;
+
+    /* the clip ends */
+    boss.flags2 = 0x10;
+    dice = 49;
+    run(MONSTER_STATE_COMBAT);
+    expect("%sswitch %d;MON_DefaultQueueHandler;", SHOT_LINES, MONSTER_STATE_PROJECTILE);
+    assert(mv.auxFlags == 0);
+
+    /* that was the one shot */
+    dice = 0;
+    mv.mvFlags = 0;
+    run(MONSTER_STATE_COMBAT);
+    expect("MON_Combat;");
+    assert(rangeSeen == COMBAT_RANGE);
+
+    /* the roll fails, a pillar is between them, or the evade was no dodge */
+    static const struct { int dodge, dice, blocked; } none[] = {{DODGE, 50, 0}, {DODGE, 49, 1}, {0, 0, 0}};
+
+    for (int i = 0; i < COUNT(none); i++)
+    {
+        setup_on_level(3000);
+        mv.auxFlags = none[i].dodge;
+        mv.mvFlags = EVADES;
+        boss.flags2 = 0x10;
+        dice = none[i].dice;
+        blocked = none[i].blocked;
+        run(MONSTER_STATE_COMBAT);
+        assert((strstr(seen, "MON_Combat;") != NULL) && (strstr(seen, "switch") == NULL) && (mv.auxFlags == 0));
+    }
+
+    /* a hit ends the evade, or a script holds him: no shot is left for later */
+    for (int i = 0; i < 2; i++)
+    {
+        setup_on_level(3000);
+        mv.auxFlags = DODGE;
+        mv.mvFlags = (i == 0) ? 0 : (EVADES | 0x4);
+        process();
+        assert(mv.auxFlags == 0);
+    }
+}
+
+/* A plain bolt sends two messages. In the shot none of them stops him, and the rest does. */
+static void test_shot_goes_on(void)
+{
+    evMonsterHitData *blow;
+
+    for (int state = MONSTER_STATE_PURSUE; state != -1; state = (state == MONSTER_STATE_PURSUE) ? MONSTER_STATE_PROJECTILE : -1)
+    {
+        int shot = state == MONSTER_STATE_PROJECTILE;
+
+        setup();
+        boss.currentMainState = state;
+        boss.messageFunc(&boss, 0x1000021, SetMonsterHitData(&raziel, &target, 4096, 0, 0));
+        shot ? expect("") : expect("enter %d;", MONSTER_STATE_STUNNED);
+        assert((vars->hitTime == 0) == shot);
+
+        setup();
+        boss.currentMainState = state;
+        boss.messageFunc(&boss, 0x1000000, SetMonsterHitData(&raziel, &target, 0, 0, 0));
+        shot ? expect("") : expect("forward hit raziel target 0;");
+        assert((vars->hitTime == 0) == shot);
+    }
+
+    /* the scream */
+    setup();
+    boss.currentMainState = MONSTER_STATE_PROJECTILE;
+    mv.auxFlags = 1;
+    boss.messageFunc(&boss, 0x1000021, SetMonsterHitData(&raziel, &target, 4096, 0, 0));
+    expect("enter %d;", MONSTER_STATE_STUNNED);
+
+    /* a claw, the blade and a charged bolt */
+    setup();
+    boss.currentMainState = MONSTER_STATE_PROJECTILE;
+    blow = (evMonsterHitData *)SetMonsterHitData(&raziel, &target, 77, 0, 0);
+    boss.messageFunc(&boss, 0x1000000, (intptr_t)blow);
+    expect("forward hit raziel target 0;");
+    now = vars->hitTime;
+    boss.messageFunc(&boss, 0x100001F, SetMonsterHitData(&raziel, &target, 4096, 0, 0));
+    expect("enter %d;", MONSTER_STATE_STUNNED);
+    boss.currentMainState = MONSTER_STATE_PROJECTILE;
+    boss.messageFunc(&boss, 0x100001E, (intptr_t)&bolt);
+    expect("enter %d;", MONSTER_STATE_THROWN);
 }
 
 /* He walks his way himself. Rotation 0 looks along -y. */
@@ -1464,7 +1808,8 @@ static void test_projectile(void)
     now = 5000;
     enter(MONSTER_STATE_PROJECTILE);
     expect("MON_ProjectileEntry;");
-    assert((vars->fireTime == 5000 + FIRE_FRAMES * FRAME_MS) && (vars->screamTime == 1000 + SCREAM_FRAMES * FRAME_MS));
+    /* a scream waits its whole time after a shot too */
+    assert((vars->fireTime == 5000 + SHOT_MS) && (vars->screamTime == 5000 + SCREAM_FRAMES * FRAME_MS));
 
     passedFrame = SCREAM_FRAME;
     run(MONSTER_STATE_PROJECTILE);
@@ -1563,7 +1908,7 @@ static void test_combat(void)
     expect("MON_CombatEntry;");
 
     /* An evade: the side jump at two times its speed, in each frame. His
-     * recovery from a throw ends here. */
+     * recovery from a throw ends here, and a scream that a hit stopped. */
     mv.auxFlags = 0xF;
     gains = 0x40000000;
     boss.rotation.z = 100;
@@ -1574,7 +1919,7 @@ static void test_combat(void)
     run(MONSTER_STATE_COMBAT);
     /* and he slides to his left, with his heading and his rest as before */
     expect("MON_Combat;speed 0: 8192;speed 1: 8192;slide 1124 at 350;room 300 1 2;slide 1124 at 88;move 1 2 3 accl 0 0 0 time 5000;");
-    assert(mv.auxFlags == 0x7);
+    assert(mv.auxFlags == 0x6);
     assert((boss.rotation.z == 100) && (boss.xVel == 0) && (boss.yVel == 0) && (boss.zVel == 0));
 
     /* to his right, and slower with each key: none is left at the clip's end */
@@ -2228,14 +2573,19 @@ static void contact(void)
     seen[0] = 0;
     boss.instanceID = 1;
     held = &blade;
+    throwClip = 72;
+    raziel.data = &razielData;
+    gameTrackerX.gameData.asmData.MorphTime = 1000;
+    raziel.matrix = matrices;
     reaverData.ReaverChargeTime = 1;
+    reaverData.ReaverOn = 1;
     missileData = (PhysObData){.Mode = 0x1010, .LinkNode = 7, .Step = 7};
     missile.xVel = missile.yVel = missile.zVel = 100;
 }
 
-/* The Reaver takes the projectile only on Raziel's body and only when it
- * charges in his hand. turel_bolt.c has the length of the pull, the hit and
- * the burst. */
+/* The Reaver takes the projectile only on Raziel's body, and only when he let go
+ * of the aim and his bolt is not there yet. turel_bolt.c has the length of the
+ * pull, the hit and the burst. */
 static void test_missile(void)
 {
     contact();
@@ -2250,35 +2600,55 @@ static void test_missile(void)
     expect("");
     assert(missileData.Step == 3);
 
-    /* A hit: an empty hand, another weapon, another sphere of the two, another
-     * instance and terrain. The first two are on his body, so they push him too. */
-    for (int i = 0; i < 6; i++)
+    /* A hit: an empty hand, another weapon, a Reaver that is off, an aim, a bolt
+     * that left, another sphere of the two, another instance and terrain. The first
+     * five are on his body, so they push him too. */
+    for (int i = 0; i < 9; i++)
     {
         contact();
         held = (i == 0) ? NULL : &blade;
         blade.queryFunc = (i == 1) ? NULL : SoulReaverQuery;
-        sphere0.id = (i == 2) ? 8 : 9;
-        sphere1.id = (i == 3) ? 9 : 8;
-        hit.inst1 = (i == 4) ? &target : &raziel;
-        hit.type1 = (i == 5) ? 3 : 1;
+        reaverData.ReaverOn = (i != 2);
+        throwClip = (i == 3) ? 71 : 72;
+        reaverData.ReaverChargeTime = (i != 4);
+        sphere0.id = (i == 5) ? 8 : 9;
+        sphere1.id = (i == 6) ? 9 : 8;
+        hit.inst1 = (i == 7) ? &target : &raziel;
+        hit.type1 = (i == 8) ? 3 : 1;
         missile.collideFunc(&missile, &gameTrackerX);
         expect("hits with %d;", 30 * 256);
         assert(missileData.Mode == 0x1010);
-        push_frame(100, (i < 2) ? -389 : -300, (i < 2) ? -518 : -400);
+        push_frame(100, (i < 5) ? -389 : -300, (i < 5) ? -518 : -400);
     }
 
     /* its last step makes the Reaver type 9 */
     contact();
-    missileData = (PhysObData){.Force = &blade, .Steps = 10, .Step = 8};
+    missileData = (PhysObData){.Mode = 0x24000, .Force = &blade, .Steps = 10, .Step = 8};
     missile.processFunc(&missile, &gameTrackerX);
     expect("process;");
 
-    missileData = (PhysObData){.Force = &blade, .Steps = 10, .Step = 9};
+    missileData = (PhysObData){.Mode = 0x24000, .Force = &blade, .Steps = 10, .Step = 9};
     missile.processFunc(&missile, &gameTrackerX);
     expect("process;post blade 800103 9;");
 
+    /* not in the spectral realm */
+    contact();
+    missileData = (PhysObData){.Mode = 0x24000, .Force = &blade, .Steps = 10, .Step = 9};
+    gameTrackerX.gameData.asmData.MorphType = 1;
+    missile.processFunc(&missile, &gameTrackerX);
+    expect("process;");
+    gameTrackerX.gameData.asmData.MorphType = 0;
+
+    /* nor on the way there */
+    contact();
+    missileData = (PhysObData){.Mode = 0x24000, .Force = &blade, .Steps = 10, .Step = 9};
+    gameTrackerX.gameData.asmData.MorphTime = 999;
+    missile.processFunc(&missile, &gameTrackerX);
+    expect("process;");
+    gameTrackerX.gameData.asmData.MorphTime = 1000;
+
     /* only a Reaver */
-    missileData = (PhysObData){.Force = &raziel, .Steps = 10, .Step = 9};
+    missileData = (PhysObData){.Mode = 0x24000, .Force = &raziel, .Steps = 10, .Step = 9};
     raziel.queryFunc = NULL;
     missile.processFunc(&missile, &gameTrackerX);
     expect("process;");
@@ -2402,6 +2772,11 @@ int main(void)
     test_init();
     test_water();
     test_pursue();
+    test_level_shot();
+    test_aim();
+    test_bolt_comes();
+    test_dodge();
+    test_shot_goes_on();
     test_chase();
     test_idle();
     test_projectile();

@@ -19,10 +19,10 @@
 
 /* --- level images --- */
 
-/* the game loads the first three. The others are only files of the builder. The last two are Turel's object and the Turelim's */
-enum { ARENA_INDEX, BELOW_INDEX, WAY_OUT_INDEX, UNIT_COUNT, DUMAH_INDEX = UNIT_COUNT, ROCK_INDEX, RUSH_INDEX, OBJECT_INDEX, TURELIM_INDEX, IMAGE_COUNT };
+/* the game loads the first three. The others are only files of the builder. Then come Turel's object, the Turelim's and Zephon's room */
+enum { ARENA_INDEX, BELOW_INDEX, WAY_OUT_INDEX, UNIT_COUNT, DUMAH_INDEX = UNIT_COUNT, ROCK_INDEX, RUSH_INDEX, OBJECT_INDEX, TURELIM_INDEX, ZEPHON_INDEX, IMAGE_COUNT };
 
-/* the files the builder reads: the first eight are the images of the same index */
+/* the files the builder reads: the first ones are the images of the same index */
 enum
 {
     TURELIM_SNF_FILE = IMAGE_COUNT, TURELIM_SMF_FILE, DUMAH_SNF_FILE, DUMAH_SMF_FILE, ROCK_SNF_FILE, ROCK_SMF_FILE,
@@ -33,7 +33,7 @@ enum
 enum { OBJECT_OUT = UNIT_COUNT, TUREL_SNF_OUT, TUREL_SMF_OUT, ARENA_SNF_OUT, ARENA_SMF_OUT, OUT_COUNT };
 
 static Image images[IMAGE_COUNT];
-static const char *const unit_name[IMAGE_COUNT] = { "mrlock6", "mrlock13", "mrlock11", "nighta4", "skinnr1", "nighta5", "morboss", "morlock" };
+static const char *const unit_name[IMAGE_COUNT] = { "mrlock6", "mrlock13", "mrlock11", "nighta4", "skinnr1", "nighta5", "morboss", "morlock", "cathy55" };
 static int missing_file = -1;
 static int cut_file = -1;       /* a unit that the reader gives with no pointer table */
 
@@ -74,7 +74,7 @@ enum
     /* the builder's */
     OPEN_ID = 6484, DROWN_ID, LINE_CAMERA_ID, LINE_TARGET_ID, HOLE_CAMERA_ID, HOLE_TARGET_ID, FALL_CAMERA_ID, FALL_TARGET_ID,
     DEATH_CAMERA_ID, DEATH_TARGET_ID, ORBIT_CAMERA_ID, ORBIT_TARGET_ID, DASH_CAMERA_ID, DASH_TARGET_ID, WIDE_CAMERA_ID, HIGH_CAMERA_ID,
-    SOUL_ID, BLAST_ID = SOUL_ID + 4, FLASH_ID, POSE_ID, SOUND_ID, RUSH_SOUND_ID, ROCK_SOUND_ID, TURN_ID, NEAR_CAMERA_ID,
+    SOUL_ID, BLAST_ID = SOUL_ID + 4, FLASH_ID, POSE_ID, SOUND_ID, RUSH_SOUND_ID, ROCK_SOUND_ID, TURN_ID, NEAR_CAMERA_ID, WRAITH_ID = 6645, PORTAL_ID = 6693,
 };
 
 /* the terrain groups of mrlock6, by ID */
@@ -99,7 +99,7 @@ static const short ledge_place[3] = { -9699, 19192, 1273 };
 /* what a variant of mrlock6 lacks */
 enum
 {
-    AS_THE_DISC, NO_INTRO_END, NO_CONTROL, HAS_MODIFIER, FLOOD_OTHER_CAMERA, FLOOD_TWO_ACTIONS,
+    AS_THE_DISC, NO_INTRO_END, NO_CONTROL, NO_RESTORE, HAS_MODIFIER, FLOOD_OTHER_CAMERA, FLOOD_TWO_ACTIONS,
     GATE_A_NO_KEY, GATE_B_NO_KEY, RESET_NO_CAMERA, RESET_NO_LEVEL
 };
 
@@ -212,11 +212,12 @@ static long load_signal(Image *im, long field, int number)
  * Event 6 is the flood. */
 static void make_arena(int lack)
 {
-    static const short intro_end[] = { DO, TIMER(30), PLAYER, ATTR(ATTR_STARTCONTROL), END, TIMER(5), DONE };
-    static const short no_control[] = { DO, TIMER(30), PLAYER, ATTR(ATTR_STOPCONTROL), END, TIMER(5), DONE };
+    static const short intro_end[] = { DO, TIMER(30), CAMERA(ATTR_RESTOREMODE), END, PLAYER, ATTR(ATTR_STARTCONTROL), END, TIMER(5), DONE };
+    static const short no_control[] = { DO, TIMER(30), CAMERA(ATTR_RESTOREMODE), END, PLAYER, ATTR(ATTR_STOPCONTROL), END, TIMER(5), DONE };
+    static const short no_restore[] = { DO, TIMER(30), PLAYER, ATTR(ATTR_STARTCONTROL), END, TIMER(5), DONE };
     static const short has_modifier[] =
     {
-        DO, GAME, ATTR(ATTR_SETMUSICMODIFIER), NUM(4), SET, PLAYER, ATTR(ATTR_STARTCONTROL), END, DONE
+        DO, CAMERA(ATTR_RESTOREMODE), END, GAME, ATTR(ATTR_SETMUSICMODIFIER), NUM(4), SET, PLAYER, ATTR(ATTR_STARTCONTROL), END, DONE
     };
     static const short crossed[] = { IF, OBJ(0), ATTR(ATTR_CROSSED), END, ENDIF };
     static const short hide[] =
@@ -272,6 +273,11 @@ static void make_arena(int lack)
     {
         w = no_control;
         n = COUNT(no_control);
+    }
+    if (lack == NO_RESTORE)
+    {
+        w = no_restore;
+        n = COUNT(no_restore);
     }
     if (lack == HAS_MODIFIER)
     {
@@ -550,6 +556,29 @@ static void make_donor(int index, const unsigned char *data, long size)
     finish(im);
 }
 
+/* cathy55: its wraiths wait for a script (0x8), and their data tells when they come back */
+static void make_zephon(int portal)
+{
+    Image *im = &images[ZEPHON_INDEX];
+    INICommand *command;
+
+    level(im, unit_name[ZEPHON_INDEX], 1);
+    for (int i = 0; i < 2; i++)
+    {
+        long data = reserve(im, 2 * sizeof(INICommand) + 4);
+
+        intro(im, "vwraith", 2 - i, 50 + i, 100, 200, 300);
+        put32(im->body + im->intros[i] + offsetof(Intro, flags), 0x8);
+        put32(im->body + im->intros[i] + offsetof(Intro, data), (unsigned long)data);
+        command = (INICommand *)(im->body + data);
+        command->command = 9;
+        command->numParameters = 1;
+        command->parameter[0] = 33 + i;
+    }
+    intro(im, "portal", portal, 52, 400, 500, 600);
+    finish(im);
+}
+
 enum { SHARED_RECORD = 16 + 24 + 8 + 24 + 12, SHARED_RECORD_SIZE = 24 + 4, DUMAH_RECORD = 16 + 24 + 8, DUMAH_RECORD_SIZE = 24 + 12 };
 
 static void make_images(void)
@@ -561,6 +590,7 @@ static void make_images(void)
     make_donor(RUSH_INDEX, rush_data, sizeof(rush_data));
     make_object(14);
     make_turelim();
+    make_zephon(1);
     memset(sounds, 0, sizeof(sounds));
     snf(&sounds[TURELIM_SNF_FILE - SNF_FILE], 75, 41, 0);
     smf(&sounds[TURELIM_SMF_FILE - SNF_FILE], 75, 4, 0x11);
@@ -584,7 +614,7 @@ static void make_images(void)
 static const char *const read_paths[FILE_COUNT] =
 {
     UNCUT_TUREL_MRLOCK6, UNCUT_TUREL_MRLOCK13, UNCUT_TUREL_MRLOCK11, UNCUT_TUREL_NIGHTA4,
-    UNCUT_TUREL_SKINNR1, UNCUT_TUREL_NIGHTA5, UNCUT_TUREL_MORBOSS, UNCUT_TUREL_TURELIM, UNCUT_TUREL_TURELIM_SNF, UNCUT_TUREL_TURELIM_SMF,
+    UNCUT_TUREL_SKINNR1, UNCUT_TUREL_NIGHTA5, UNCUT_TUREL_MORBOSS, UNCUT_TUREL_TURELIM, UNCUT_TUREL_CATHY55, UNCUT_TUREL_TURELIM_SNF, UNCUT_TUREL_TURELIM_SMF,
     UNCUT_TUREL_NIGHTA4_SNF, UNCUT_TUREL_NIGHTA4_SMF, UNCUT_TUREL_SKINNR1_SNF, UNCUT_TUREL_SKINNR1_SMF, UNCUT_TUREL_NIGHTA5_SNF, UNCUT_TUREL_NIGHTA5_SMF
 };
 static const char *const made_paths[OUT_COUNT] =
@@ -745,7 +775,7 @@ static void check_build(void)
     scenario = "the eight files";
     make_images();
     CHECK(build(report, sizeof(report)) == 1 && added == OUT_COUNT);
-    CHECK(strcmp(report, "the Turelim music in mrlock6, mrlock13 and mrlock11, the fight's music after his scene, "
+    CHECK(strcmp(report, "the Turelim music in mrlock6, mrlock13 and mrlock11, the music and the camera after his scene, two wraiths and a portal, "
                          "the Turelim's sounds for Turel, his ways through mrlock6, the fight's end in mrlock6 with its water and sounds") == 0);
     for (int i = 0; i < 2; i++)
     {
@@ -880,15 +910,37 @@ static void check_ways(void)
     CHECK(levels[BELOW_INDEX]->NumberOfPlanMarkers == 0);
 }
 
-/* Turel's scene ends with the fight's music statement before Raziel gets control */
-static void check_intro_music(void)
+/* The arena's spectral realm: two wraiths that need no script and keep their own
+ * time to come back, and a portal */
+static void check_spectral_realm(void)
 {
-    build_and_start("the music after Turel's scene", NULL);
-    /* the script's count has the seven words of the statement */
-    CHECK(find_event(ARENA_INDEX, -2)->actionList[0]->sizeOfPcodeStream == 17 + 7);
+    static const struct { int num; short x, y, z; } wraith[] = { { 1, -6000, 19500, -2 }, { 2, -5600, 22700, -2 } };
+    Intro *in;
+
+    build_and_start("the spectral realm", NULL);
+    for (int i = 0; i < 2; i++)
+    {
+        in = find_intro(ARENA_INDEX, WRAITH_ID + i);
+        CHECK(in != NULL && strcmp(in->name, "vwraith") == 0 && in->intronum == wraith[i].num && (in->flags & ~0x4000) == 0);
+        CHECK(in->position.x == wraith[i].x && in->position.y == wraith[i].y && in->position.z == wraith[i].z + unit_z);
+        CHECK(((INICommand *)in->data)->command == 9 && ((INICommand *)in->data)->parameter[0] == 34 - i);
+    }
+    in = find_intro(ARENA_INDEX, PORTAL_ID);
+    CHECK(in != NULL && strcmp(in->name, "portal") == 0 && in->intronum == 1);
+    CHECK(in->position.x == -10100 && in->position.y == 19950 && in->position.z == 1277 + unit_z);
+}
+
+/* Turel's scene ends with a camera that looks down over Raziel, and with the fight's music. Then Raziel gets control */
+static void check_intro_end(void)
+{
+    build_and_start("the end of Turel's scene", NULL);
     find_event(ARENA_INDEX, -2)->processingPuppetShow = 1;      /* as a CALL */
     run(40);
     expect("wait 29\n"
+           "camera restore\n"
+           "camera distance 2400\n"
+           "camera tilt 30\n"
+           "camera rotation 72\n"
            "music 13\n"
            "post raziel 4000e 0\n");
 }
@@ -952,7 +1004,7 @@ static void check_intros(void)
     char *names;
 
     build_and_start("the new intros", NULL);
-    CHECK(levels[ARENA_INDEX]->numIntros == images[ARENA_INDEX].introCount + 25);
+    CHECK(levels[ARENA_INDEX]->numIntros == images[ARENA_INDEX].introCount + 25 + 3);
     CHECK(levels[ARENA_INDEX]->terrain->numIntros == levels[ARENA_INDEX]->numIntros);
     CHECK(levels[ARENA_INDEX]->terrain->introList == levels[ARENA_INDEX]->introList);
 
@@ -1000,7 +1052,8 @@ static void check_intros(void)
 
     names = levels[ARENA_INDEX]->objectNameList;
     CHECK(strcmp(names, "raziel") == 0 && strcmp(names + 16, "walsoul") == 0 && strcmp(names + 32, "comblst") == 0 &&
-          strcmp(names + 48, "boshost") == 0 && (unsigned char)names[64] == 255);
+          strcmp(names + 48, "boshost") == 0 && strcmp(names + 64, "vwraith") == 0 && strcmp(names + 80, "portal") == 0 &&
+          (unsigned char)names[96] == 255);
 }
 
 /* mrlock6 gets three sound markers: nighta4's at the ledge, and the first
@@ -1348,6 +1401,8 @@ static const Refusal refusals[] =
     { "the Turelim has one kind", few_turelim_kinds, 1, OBJECT_REFUSAL },
     { "Turel's scene has another number", other_arena, NO_INTRO_END, ARENA_REFUSAL },
     { "Turel's scene does not give control", other_arena, NO_CONTROL, ARENA_REFUSAL },
+    { "Turel's scene does not give the camera back", other_arena, NO_RESTORE, ARENA_REFUSAL },
+    { "Zephon's room has no portal 1", make_zephon, 2, "the wraiths or the portal of cathy55 aren't as expected" },
     { "Turel's scene sets a music", other_arena, HAS_MODIFIER, ARENA_REFUSAL },
     { "event 6 has another camera for the ceiling", other_arena, FLOOD_OTHER_CAMERA, REFUSAL },
     { "event 6 does not move the water", lacking_flood, WATER_STATEMENT, REFUSAL },
@@ -1399,7 +1454,8 @@ int main(void)
     check_clip_sounds();
     check_evade();
     check_ways();
-    check_intro_music();
+    check_intro_end();
+    check_spectral_realm();
     check_intros();
     check_sounds();
     check_water();

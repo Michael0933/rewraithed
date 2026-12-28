@@ -27,10 +27,12 @@
 
 enum
 {
-    FLIES = 0x10, BURST = 0x80000,                      /* PhysObData.Mode */
+    FLIES = 0x10, PULLED = 0x4000, BURST = 0x80000,     /* PhysObData.Mode */
     FORCE = 1, SHOT = 3, BOLT = 4, CHARGED = 11,        /* evObjectBirthProjectileData.joint */
     SHOT_SPEED = 100, BOLT_SPEED = 343,                 /* units in 1/30 s */
-    SHOT_HEIGHT = 482, BODY_HEIGHT = 250,               /* he fires at Raziel's hips */
+    SHOT_HEIGHT = 482, BODY_HEIGHT = 250,               /* he fires at Raziel's hips. Raziel's feet are at 0 */
+    THROW_CLIP = 72, OTHER_CLIP = 3,                    /* Raziel's clips. The first is of an aim that he let go */
+    NEAR = 700, REST_MS = 1500, REST_HEIGHT = 350, REACH = 212,
     BOLT_START = 28, BOLT_HEIGHT = 340,
     BLADE_START = 432, BLADE_HEIGHT = 376,              /* the blade of an aiming Raziel */
     LEAST = 700, MOST = 2600,                           /* the way of his projectile to Raziel */
@@ -48,12 +50,13 @@ typedef struct
     MATRIX matrices[2][4];
     HPrim prims[2];
     HModel collision;
+    int up;             /* its matrices are so much over its place */
 } Body;
 
 /* what came of one shot */
 typedef struct
 {
-    int end;            /* the frame of its burst or of its absorption */
+    int end;            /* the frame of its burst, or in which the pull starts */
     int hits;
     int damage;
     int pull;           /* frames of its way into the blade */
@@ -64,9 +67,11 @@ typedef struct
     int flies;          /* Raziel's bolt still flies */
     int burst;          /* or it burst */
     int late;           /* it is so far behind its own way */
+    int distance;       /* from its burst to Raziel's hips */
+    int stays;          /* the burst stays in the air */
 } Shot;
 
-static Body turel, raziel, reaver, shot, bolt, oldBolt;
+static Body turel, raziel, reaver, sword, shot, bolt, oldBolt;
 static ReaverData reaverData;
 static HSphere weaponSphere = {.id = 9, .radius = 105, .radiusSquared = 105 * 105};
 static HSphere bodySpheres[2] = {{.id = 8, .radius = 107, .radiusSquared = 107 * 107}, {.id = 8, .position = {0, 0, 90}, .radius = 108, .radiusSquared = 108 * 108}};
@@ -94,6 +99,17 @@ static InstanceList list;
 ObjectAccess objectAccess[20];     /* 19 is the projectiles' object */
 static void (*fire)(Instance *instance);
 static int rise;            /* Turel is so much higher than on Raziel's floor */
+static int early;           /* Raziel lets go so many frames before his bolt starts */
+static int clipMode;        /* of the shot: 1 plays to its end, 2 repeats */
+static int razielClip;
+static int now;             /* ms */
+static Instance *held;      /* the weapon in Raziel's hand */
+static Body *owner = &raziel;       /* of the bolt */
+static int heals;
+static int reaverOn = 1;
+static ThrowItem aim = {.throwAnim = THROW_CLIP};
+static ThrowItem *throws[6] = {[5] = &aim};
+static RazielData razielData = {.throwList = throws};
 static Shot seen;
 
 char monVersion[] = "fixture";
@@ -127,7 +143,36 @@ Level *STREAM_GetLevelWithID(long id)
 
 Instance *razGetHeldWeapon()
 {
-    return &reaver.instance;
+    return held;
+}
+
+/* Full health gives him the Reaver again, but not when he holds a thing */
+void GainHealth(int data)
+{
+    assert((data * 20000) / 4096 == 400000);
+    heals++;
+
+    if (held != &sword.instance)
+    {
+        held = &reaver.instance;
+        reaverData.ReaverOn = 1;
+    }
+}
+
+int __wrap_G2EmulationInstanceQueryAnimation(Instance *instance, int CurrentSection)
+{
+    assert((instance == &raziel.instance) && (CurrentSection == 1));
+    return razielClip;
+}
+
+void __wrap_G2EmulationInstanceSetMode(Instance *instance, int CurrentSection, int Mode)
+{
+    (void)CurrentSection;
+
+    if (instance == &shot.instance)
+    {
+        clipMode = Mode;
+    }
 }
 
 Instance *MISSILE_FireAtInstance(Instance *instance, MonsterMissile *missiledef, Instance *target)
@@ -205,12 +250,11 @@ NOTHING(INSTANCE_LinkToParent, Instance *instance, Instance *parent, int node)
 NOTHING(MON_DefaultInit, Instance *instance)
 NOTHING(MonsterProcess, Instance *instance, GameTracker *gameTracker)
 NOTHING(__wrap_G2EmulationInstanceSetAnimation, Instance *instance, int CurrentSection, int NewAnim, int NewFrame, int Frames)
-NOTHING(__wrap_G2EmulationInstanceSetMode, Instance *instance, int CurrentSection, int Mode)
 
 unsigned long MON_GetTime(Instance *instance)
 {
     (void)instance;
-    return 0;
+    return now;
 }
 
 /* `ahead` of Raziel to Turel and `side` of that line, which is on no axis */
@@ -261,7 +305,7 @@ static void build(Body *body)
 
     for (i = 0; i < 4; i++)
     {
-        matrix[i] = (MATRIX){.m = {{4096, 0, 0}, {0, 4096, 0}, {0, 0, 4096}}, .t = {body->instance.position.x, body->instance.position.y, body->instance.position.z}};
+        matrix[i] = (MATRIX){.m = {{4096, 0, 0}, {0, 4096, 0}, {0, 0, 4096}}, .t = {body->instance.position.x, body->instance.position.y, body->instance.position.z + body->up}};
     }
 
     body->instance.oldMatrix = body->instance.matrix;
@@ -317,10 +361,17 @@ static void link_all(void)
     list.group[7].next = &raziel.instance.node;
 }
 
-/* One shot from `way` units before Raziel. He aims until the frame `aim`. Then
- * he lets go, and his own bolt `look` starts, `side` units off the line. With 0
- * he has none. */
-static Shot run(int rate, int way, int aim, int look, int side)
+static int from_hips(void)
+{
+    Position *at = &shot.instance.position, *to = &raziel.instance.position;
+
+    return MATH3D_LengthXYZ(at->x - to->x, at->y - to->y, at->z - to->z - BODY_HEIGHT);
+}
+
+/* One shot from `way` units before Raziel. His own bolt `look` starts in the
+ * frame `start`, `side` units off the line. With 0 he has none. He lets go of the
+ * aim `early` frames before. */
+static Shot run(int rate, int way, int start, int look, int side)
 {
     int frame, wasShot, wasBolt;
 
@@ -328,9 +379,14 @@ static Shot run(int rate, int way, int aim, int look, int side)
     gameTrackerX.timeMult = rate;
     gameTrackerX.instanceList = &list;
     gameTrackerX.gameData.asmData.MorphTime = 1000;
+    gameTrackerX.gameData.asmData.MorphType = 0;
+    clipMode = now = heals = 0;
+    held = &reaver.instance;
 
     place(&turel, &morboss, way, 0, 0);
-    place(&raziel, &player, 0, 0, BODY_HEIGHT);
+    place(&raziel, &player, 0, 0, 0);
+    raziel.up = BODY_HEIGHT;
+    raziel.instance.data = &razielData;
     place(&reaver, &player, BLADE_START, 0, BLADE_HEIGHT);
     place(&shot, &force, way, 0, SHOT_HEIGHT + rise);
     place(&bolt, NULL, 0, 0, 0);
@@ -344,7 +400,7 @@ static Shot run(int rate, int way, int aim, int look, int side)
     add_spheres(&raziel, bodySpheres, 2, 1);
     build(&reaver);
 
-    reaverData = (ReaverData){.CurrentReaver = 2, .ReaverOn = 1, .ReaverChargeTime = 61440};
+    reaverData = (ReaverData){.CurrentReaver = 2, .ReaverOn = reaverOn, .ReaverChargeTime = 61440};
     reaver.instance.extraData = &reaverData;
     reaver.instance.queryFunc = SoulReaverQuery;
 
@@ -355,12 +411,16 @@ static Shot run(int rate, int way, int aim, int look, int side)
     ((MonsterFunctionTable *)morboss.relocModule)->initFunc(&turel.instance);
 
     throw(&shot, &turel, SHOT, -SHOT_SPEED, ((BODY_HEIGHT - SHOT_HEIGHT - rise) * SHOT_SPEED) / way);
+    shot.instance.work2 = 5000;     /* MISSILE_Fire */
     mv.enemy = &enemy;
     mv.auxFlags = 0;
     fire(&turel.instance);
 
     for (frame = 0; frame < 240; frame++)
     {
+        now = (frame * rate * 33) / 4096;
+        razielClip = (frame >= start - early) ? THROW_CLIP : OTHER_CLIP;
+
         if (frame > 0)
         {
             process(&bolt);
@@ -368,7 +428,7 @@ static Shot run(int rate, int way, int aim, int look, int side)
             process(&turel);
         }
 
-        if (frame == aim)
+        if (frame == start)
         {
             reaverData.ReaverChargeTime = 0;
 
@@ -376,6 +436,7 @@ static Shot run(int rate, int way, int aim, int look, int side)
             {
                 place(&bolt, &force, BOLT_START, side, BOLT_HEIGHT);
                 throw(&bolt, &raziel, look, BOLT_SPEED, (rise * BOLT_SPEED) / way);
+                bolt.instance.parent = &owner->instance;
 
                 if (look != FORCE)
                 {
@@ -398,6 +459,9 @@ static Shot run(int rate, int way, int aim, int look, int side)
             build(&bolt);
         }
 
+        /* a waiting burst's rules are not for a shot in the air */
+        assert((!(shot.data.Mode & FLIES)) || (!(shot.data.Mode & BURST)));
+
         link_all();
 
         wasShot = shot.data.Mode & FLIES;
@@ -409,130 +473,348 @@ static Shot run(int rate, int way, int aim, int look, int side)
         {
             seen.end = frame;
             seen.from = from_blade();
-            seen.clash = (wasBolt != 0) && ((shot.data.Mode & BURST) != 0) && ((bolt.data.Mode & BURST) != 0);
+            seen.distance = from_hips();
+            seen.clash = (wasBolt != 0) && (!(shot.data.Mode & PULLED)) && ((bolt.data.Mode & BURST) != 0);
         }
 
-        if ((shot.data.Mode & BURST))
+        if (!(shot.data.Mode & (FLIES | PULLED)))
         {
             break;
         }
     }
 
+    seen.stays = !(shot.data.Mode & (FLIES | PULLED | BURST));
     seen.flies = (bolt.data.Mode & FLIES) != 0;
     seen.burst = (bolt.data.Mode & BURST) != 0;
-    seen.late = ((BOLT_START * 3) / 5) + ((frame - aim) * ((bolt.instance.xVel * rate) / 4096)) - bolt.instance.position.x;
+    seen.late = ((BOLT_START * 3) / 5) + ((frame - start) * ((bolt.instance.xVel * rate) / 4096)) - bolt.instance.position.x;
 
     return seen;
 }
 
-/* He aims until it touches him: the Reaver takes it, in the same time at each rate */
-static void test_absorbed(int rate)
+/* It touches him while he aims, or in the frame in which he starts to let go
+ * too late, or when he has no bolt: a hit, and no charge */
+static void test_hit(int rate)
 {
     Shot result;
-    int way;
+    int contact, way, start;
 
     for (way = LEAST; way <= MOST; way += 7)
     {
         result = run(rate, way, NEVER, 0, 0);
-
-        assert((result.hits == 0) && (result.charges == 1));
+        assert((result.hits == 1) && (result.damage == 30 * 256) && (result.charges == 0) && (result.stays == 0));
 
         /* at the contact, not before: the spheres reach 212 */
         assert(abs((way * 4096) / (SHOT_SPEED * rate) - result.end) * rate * SHOT_SPEED <= 4096 * 260);
-
-        /* 1/6 s, or 10 of the 1/60 s, to one step before the blade */
-        assert(abs((result.pull * rate) - (10 * 2048)) < rate);
-        assert(abs((result.left * result.pull) - result.from) <= 2 * result.pull + result.from / 8);
     }
-}
-
-/* He lets go before it comes, or in the frame of the contact, and has no bolt */
-static void test_hit(int rate)
-{
-    Shot result;
-    int contact, way, aim;
 
     for (way = LEAST; way <= MOST; way += 95)
     {
         contact = run(rate, way, NEVER, 0, 0).end;
 
-        for (aim = 0; aim <= contact; aim++)
+        for (start = 0; start <= contact + 1; start++)
         {
-            result = run(rate, way, aim, 0, 0);
+            result = run(rate, way, start, 0, 0);
             assert((result.hits == 1) && (result.damage == 30 * 256) && (result.charges == 0) && (result.end == contact));
         }
 
-        /* after the contact it is the Reaver's */
-        result = run(rate, way, contact + 1, 0, 0);
-        assert((result.hits == 0) && (result.charges == 1));
+        early = 2;
+        result = run(rate, way, contact + 3, BOLT, 0);
+        assert((result.hits == 1) && (result.charges == 0) && (result.end == contact));
+
+        /* in time, but the Reaver is off */
+        reaverOn = 0;
+        result = run(rate, way, contact + 1, BOLT, 0);
+        assert((result.hits == 1) && (result.charges == 0) && (result.end == contact));
+        reaverOn = 1;
+        early = 0;
     }
 }
 
+/* He let go in time, but his bolt starts in the frame of the contact or later:
+ * the Reaver takes the shot, in the same time at each rate. His bolt flies on. */
+static void test_grace(int rate)
+{
+    Shot result;
+    int contact, way, late;
+
+    early = 2;
+
+    for (way = LEAST; way <= MOST; way += 7)
+    {
+        contact = run(rate, way, NEVER, 0, 0).end;
+
+        for (late = 0; late <= early; late++)
+        {
+            result = run(rate, way, contact + late, BOLT, 0);
+
+            assert((result.hits == 0) && (result.charges == 1) && (result.end == contact));
+
+            /* 1/6 s, or 10 of the 1/60 s, to one step before the blade */
+            assert(abs((result.pull * rate) - (10 * 2048)) < rate);
+            assert(abs((result.left * result.pull) - result.from) <= 2 * result.pull + result.from / 8);
+
+            assert((late == 0) || ((result.flies != 0) && (result.late == 0)));
+        }
+    }
+
+    early = 0;
+}
+
 /* He fires in each frame of the flight, also with the two lines apart. `first`
- * is the least way. A charged bolt bursts with the shot. The shot flies on
- * through each other one, which bursts alone. */
+ * is the least way. Each bolt of his bursts with the shot, also the plain force,
+ * and only near him the burst stays. The shot flies on through another's bolt. */
 static void test_clash(int rate, int first, int look)
 {
     static const int sides[] = {0, 75, -75, 170, -170};
     Shot result;
-    int contact, way, aim, i;
+    int contact, way, start, i;
+    int stay = 0, end = 0;
 
-    for (way = first; way <= MOST; way += ((look == CHARGED) && (rise == 0)) ? 37 : 171)
+    for (way = first; way <= MOST; way += (rise == 0) ? 37 : 171)
     {
         contact = run(rate, way, NEVER, 0, 0).end;
 
-        for (aim = 0; aim < contact; aim++)
+        for (start = 0; start < contact; start++)
         {
             /* 170 is the most that two flat lines can be apart, and a steep one is apart in height too */
             for (i = 0; i < ((rise == 0) ? 5 : 3); i++)
             {
-                result = run(rate, way, aim, look, sides[i]);
+                result = run(rate, way, start, look, sides[i]);
                 assert(result.charges == 0);
 
-                if (look == CHARGED)
+                if (owner == &raziel)
                 {
                     assert((result.clash != 0) && (result.hits == 0));
+                    assert(result.stays == (result.distance <= NEAR));
+                    assert(clipMode == ((result.stays != 0) ? 2 : 1));
+                    stay += result.stays;
+                    end += !result.stays;
                     continue;
                 }
 
                 assert((result.hits == 1) && (result.damage == 30 * 256));
                 assert((result.end >= contact) && (result.end <= contact + 1));
 
-                /* nothing stops the plain force bolt where it passes the shot in one frame */
-                assert((result.burst != 0) || ((look == FORCE) && (rate > 1024)));
+                /* nothing stops the other bolt where it passes the shot in one frame */
+                assert((result.burst != 0) || (rate > 1024));
             }
         }
     }
+
+    assert((owner != &raziel) || ((stay > 0) && (end > 0)));
 }
 
-/* He fires while the Reaver draws it in: his bolt flies on through it */
-static void test_fires_in_the_pull(int rate)
+/* what comes of a burst that stays. Raziel is at a place with the burst's
+ * `away` units before him, and does one thing after `at` ms. */
+typedef struct
 {
-    Shot result;
-    int contact, way;
+    int end;            /* ms to the end of its time, or to the pull */
+    int taken;
+    int z;              /* its height then, over the floor */
+    int pull;           /* ms of its way into the blade */
+    int charges;
+    int heals;
+} Rest;
 
-    for (way = LEAST; way <= MOST; way += 95)
+enum { WAITS, COMES, DROPS, SHIFTS, SHIFTS_IN_THE_PULL, LOSES_THE_REAVER, HOLDS_ANOTHER, REAVER_OFF, FIRES };
+
+static Rest rest(int rate, int height, int away, int at, int what)
+{
+    Rest result = {.end = NEVER};
+    int start, i, begin, from;
+
+    for (start = 0; run(rate, 1500, start, BOLT, 0).stays == 0; start++)
     {
-        contact = run(rate, way, NEVER, 0, 0).end;
-        result = run(rate, way, contact + 1, BOLT, 0);
-
-        assert((result.charges == 1) && (result.hits == 0) && (result.flies != 0) && (result.late == 0));
+        assert(start < 240);
     }
+
+    begin = now;
+    shot.instance.position = shot.instance.oldPos = (Position){(away * 3) / 5, (away * 4) / 5, height};
+
+    for (i = 1; i < (3000 * 4096) / (33 * rate); i++)
+    {
+        now = begin + ((i * rate * 33) / 4096);
+        from = shot.instance.position.z;
+
+        if ((now - begin >= at) && (at >= 0))
+        {
+            at = -1;
+
+            switch (what)
+            {
+            case COMES:
+                raziel.instance.position.x = shot.instance.position.x;
+                raziel.instance.position.y = shot.instance.position.y;
+                build(&raziel);
+                break;
+            case DROPS:
+                raziel.instance.position.z = -320;
+                build(&raziel);
+                break;
+            case SHIFTS:
+                /* the game changes MorphType at the end of the shift */
+                gameTrackerX.gameData.asmData.MorphTime = 0;
+                break;
+            case LOSES_THE_REAVER:
+                held = NULL;
+                break;
+            case HOLDS_ANOTHER:
+                sword.instance.extraData = &reaverData;
+                held = &sword.instance;
+                break;
+            case REAVER_OFF:
+                reaverData.ReaverOn = 0;
+                break;
+            case FIRES:
+                place(&bolt, &force, BOLT_START, 0, height);
+                throw(&bolt, &raziel, BOLT, BOLT_SPEED, 0);
+                bolt.instance.collideFunc = CollideReaverProjectile;
+                break;
+            }
+        }
+
+        process(&bolt);
+        process(&shot);
+
+        if ((result.end == NEVER) && ((shot.data.Mode & (PULLED | BURST))))
+        {
+            result.end = now - begin;
+            result.taken = (shot.data.Mode & PULLED) != 0;
+            result.z = from;
+            assert(clipMode == ((result.taken != 0) ? 2 : 1));
+
+            if (what == SHIFTS_IN_THE_PULL)
+            {
+                gameTrackerX.gameData.asmData.MorphTime = 0;
+            }
+        }
+
+        assert((result.end != NEVER) || (abs(shot.instance.position.z - from) <= ((24 * rate) / 4096)));
+
+        if ((shot.instance.flags & 0x20))
+        {
+            result.pull = now - begin - result.end;
+            break;
+        }
+
+        build(&shot);
+
+        if (what == FIRES)
+        {
+            build(&bolt);
+        }
+
+        link_all();
+        COLLIDE_InstanceList(&list);
+    }
+
+    result.charges = seen.charges;
+    result.heals = heals;
+    assert(seen.hits == 0);
+
+    return result;
+}
+
+/* A burst that ends, of a clash far from him or of a hit: nothing to take, also where he stands */
+static void test_nothing_left(int rate)
+{
+    int i, frame;
+
+    for (i = 0; i < 2; i++)
+    {
+        run(rate, MOST, (i == 0) ? 0 : NEVER, BOLT, 0);
+        assert((seen.clash == (i == 0)) && (seen.stays == 0));
+
+        shot.instance.position = (Position){0, 0, BODY_HEIGHT};
+
+        for (frame = 0; frame < 30; frame++)
+        {
+            process(&shot);
+            assert((shot.data.Mode & BURST) && (!(shot.data.Mode & PULLED)));
+        }
+
+        assert(seen.charges == 0);
+    }
+}
+
+static void test_rest(int rate)
+{
+    static const int hurt[] = {LOSES_THE_REAVER, REAVER_OFF};
+    int frame = (33 * rate) / 4096 + 1;
+    Rest result;
+    int i;
+
+    /* he does not come: it waits, and ends. From below and from above it goes to his chest */
+    for (i = 147; i <= 552; i += 405)
+    {
+        result = rest(rate, i, 600, 0, WAITS);
+        assert((result.taken == 0) && (result.charges == 0) && (abs(result.end - REST_MS) <= frame) && (result.z == REST_HEIGHT) && (result.heals == 0));
+    }
+
+    /* he comes: one charge, whenever it is in the time */
+    for (i = 0; i < REST_MS - frame; i += 100)
+    {
+        result = rest(rate, REST_HEIGHT, 600, i, COMES);
+        assert((result.taken == 1) && (result.charges == 1) && (abs(result.end - i) <= 2 * frame));
+        assert(abs(result.pull - 165) <= 2 * frame);
+    }
+
+    result = rest(rate, REST_HEIGHT, 600, REST_MS + 2 * frame, COMES);
+    assert((result.taken == 0) && (result.charges == 0));
+
+    /* at 552 it is out of his reach. Then it comes down to him */
+    result = rest(rate, 552, 0, 0, COMES);
+    assert((result.charges == 1) && (result.end > 100) && (result.end < 200) && (result.z > 460));
+
+    /* he drops from a step, and it goes after him */
+    result = rest(rate, REST_HEIGHT, 600, 300, DROPS);
+    assert((result.taken == 0) && (result.z == REST_HEIGHT - 320));
+
+    /* the reach. The burst is at the end of its way, 100 over his hips */
+    for (i = 150; i < 230; i++)
+    {
+        result = rest(rate, REST_HEIGHT, i, 0, WAITS);
+        shot.instance.position = (Position){(i * 3) / 5, (i * 4) / 5, REST_HEIGHT};
+        raziel.instance.position = (Position){0, 0, 0};
+        assert(result.taken == (from_hips() <= REACH));
+        assert(result.charges == result.taken);
+    }
+
+    /* a hit took the Reaver: the burst heals him, and the Reaver is back for the charge */
+    for (i = 0; i < 2; i++)
+    {
+        result = rest(rate, REST_HEIGHT, 0, 0, hurt[i]);
+        assert((result.heals == 1) && (result.taken == 1) && (result.charges == 1) && (result.end <= 2 * frame));
+    }
+
+    /* with another weapon in his hand it heals him and charges nothing, and it still ends */
+    result = rest(rate, REST_HEIGHT, 0, 0, HOLDS_ANOTHER);
+    assert((result.heals > 0) && (result.taken == 0) && (result.charges == 0) && (abs(result.end - REST_MS) <= frame));
+
+    /* the spectral realm: it ends at once, and a pull charges nothing */
+    result = rest(rate, REST_HEIGHT, 0, 0, SHIFTS);
+    assert((result.heals == 0) && (result.taken == 0) && (result.end <= 2 * frame));
+    result = rest(rate, REST_HEIGHT, 0, 0, SHIFTS_IN_THE_PULL);
+    assert((result.taken == 1) && (result.charges == 0) && ((shot.instance.flags & 0x20)));
+
+    /* his next bolt flies through it */
+    result = rest(rate, REST_HEIGHT, 600, 100, FIRES);
+    assert((result.taken == 0) && (abs(result.end - REST_MS) <= frame) && ((bolt.data.Mode & FLIES)));
 }
 
 /* Two lines that are farther apart than the two spheres reach */
 static void test_miss(int rate)
 {
     Shot result;
-    int contact, way, aim;
+    int contact, way, start;
 
     for (way = LEAST; way <= MOST; way += 95)
     {
         contact = run(rate, way, NEVER, 0, 0).end;
 
-        for (aim = 0; aim < contact; aim++)
+        for (start = 0; start < contact; start++)
         {
-            result = run(rate, way, aim, CHARGED, 300);
+            result = run(rate, way, start, CHARGED, 300);
             assert((result.clash == 0) && (result.flies != 0) && (result.hits == 1) && (result.damage == 30 * 256));
             assert((result.end >= contact) && (result.end <= contact + 1));
         }
@@ -586,12 +868,16 @@ int main(void)
 
     for (i = 0; i < 4; i++)
     {
-        test_absorbed(rates[i]);
         test_hit(rates[i]);
+        test_grace(rates[i]);
         test_clash(rates[i], LEAST, CHARGED);
         test_clash(rates[i], LEAST, BOLT);
         test_clash(rates[i], LEAST, FORCE);
-        test_fires_in_the_pull(rates[i]);
+        owner = &sword;
+        test_clash(rates[i], LEAST, FORCE);
+        owner = &raziel;
+        test_rest(rates[i]);
+        test_nothing_left(rates[i]);
         test_miss(rates[i]);
 
         /* he is on another level: the shot and the bolt are steep */
