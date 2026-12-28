@@ -4,6 +4,8 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -15,7 +17,13 @@ abstract class CompanionPage extends View {
     final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float scale, left, top, startX, startY;
 
-    private final int designHeight;
+    private int designHeight;
+
+    void resizePage(int height) {
+        designHeight = height;
+        onSizeChanged(getWidth(), getHeight(), getWidth(), getHeight());
+        requestLayout();
+    }
 
     CompanionPage(Context context, int designHeight) {
         super(context);
@@ -60,6 +68,24 @@ abstract class CompanionPage extends View {
     @Override public boolean performClick() {
         super.performClick();
         return true;
+    }
+
+    private final Paint gleam = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RadialGradient light = new RadialGradient(0, 0, 1,
+            new int[]{0xffffffff, 0xffc7fff2, 0x953cdbcb, 0x00034c50},
+            new float[]{0, .13f, .34f, 1}, Shader.TileMode.CLAMP);
+
+    void shiningDot(Canvas c, float x, float y, float radius) {
+        c.save();
+        c.translate(x, y);
+        c.scale(radius, radius);
+        gleam.setShader(light);
+        c.drawCircle(0, 0, 1, gleam);
+        gleam.setShader(null);
+        gleam.setColor(0xccf8fff8);
+        c.drawOval(-.052f, -.55f, .052f, .55f, gleam);
+        c.drawOval(-.39f, -.045f, .39f, .045f, gleam);
+        c.restore();
     }
 
     void text(Canvas c, String label, float x, float y, int size, int color, Typeface face) {

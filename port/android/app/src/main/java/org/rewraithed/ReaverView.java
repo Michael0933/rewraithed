@@ -48,12 +48,102 @@ final class ReaverView extends View {
         invalidate();
     }
 
+    private final int[] combatState = new int[8];
+    private String enemy = "", weapon = "", action = "";
+
+    private static String objectName(int low, int high) {
+        StringBuilder name = new StringBuilder();
+        long bytes = (low & 0xffffffffL) | ((long)high << 32);
+        for (int i = 0; i < 8; ++i, bytes >>>= 8) {
+            char ch = (char)(bytes & 255);
+            if (ch == 0) break;
+            if (Character.isLetterOrDigit(ch))
+                name.append(i == 0 ? Character.toUpperCase(ch) : Character.toLowerCase(ch));
+        }
+        switch (name.toString()) {
+            case "Wallcr": return "Zephonim";
+            case "Lstaff": return "Staff";
+            default: return name.toString();
+        }
+    }
+
+    void combat(int[] player) {
+        int i = 0;
+        while (i < combatState.length && player[25 + i] == combatState[i]) ++i;
+        if (i == combatState.length) return;
+        System.arraycopy(player, 25, combatState, 0, combatState.length);
+        enemy = objectName(player[25], player[26]);
+        weapon = player[30] != 0 ? "Soul Reaver" : objectName(player[27], player[28]);
+        switch (player[29]) {
+            case 0x1000002: action = "Grab"; break;
+            case 0x100000a: action = "Impale"; break;
+            case 0x1000018: action = "Ignite"; break;
+            case 0x1000023: action = "Reaver strike"; break;
+            case 0x800010: action = player[30] == 1 ? "Projectile" : "Throw"; break;
+            case 0x80000: action = "Force"; break;
+            default: action = "";
+        }
+        invalidate();
+    }
+
+    private void drawCombat(Canvas c) {
+        ink.setStyle(Paint.Style.FILL);
+        ink.setTextSize(11);
+        ink.setColor(0xffd5b67b);
+        c.drawText("WEAPON", 68, 29, ink);
+        ink.setColor(0xfff1e8cb);
+        ink.setTextSize(15);
+        c.drawText(weapon.isEmpty() ? "Claws" : weapon, 68, 49, ink);
+        if (!enemy.isEmpty()) {
+            int max = combatState[7];
+            c.drawText(enemy, 432, max > 0 ? 21 : 30, ink);
+            if (max > 0) {
+                float hp = Math.max(0, Math.min(1, (float)combatState[6] / max));
+                ink.setColor(0xffb7905b);
+                c.drawRoundRect(378, 26, 486, 34, 4, 4, ink);
+                ink.setColor(0xff250e12);
+                c.drawRoundRect(379, 27, 485, 33, 3, 3, ink);
+                ink.setColor(0xffcc4141);
+                c.drawRoundRect(380, 28, 380 + 104 * hp, 32, 2, 2, ink);
+                ink.setColor(0xffff9280);
+                c.drawRect(380, 28, 380 + 104 * hp, 29, ink);
+            }
+            if (!action.isEmpty()) {
+                ink.setColor(0xffd5b67b);
+                ink.setTextSize(10);
+                c.drawText("HOLD ATTACK", 432, 48, ink);
+                ink.setColor(0xfff1e8cb);
+                ink.setTextSize(14);
+                c.drawText(action, 432, 64, ink);
+            }
+        }
+        ink.setTextSize(13);
+    }
+
     @Override protected void onDraw(Canvas c) {
         if (form == -2) return;
-        float scale = Math.min(getWidth() / 212f, getHeight() / 60f);
+        float scale = Math.min(getWidth() / 500f, getHeight() / 73f);
         c.save();
-        c.translate((getWidth() - 212 * scale) / 2, (getHeight() - 60 * scale) / 2);
+        c.translate((getWidth() - 500 * scale) / 2, (getHeight() - 73 * scale) / 2);
         c.scale(scale, scale);
+        ink.setStrokeWidth(.8f);
+        ink.setColor(0xff967649);
+        c.drawLine(4, 2, 496, 2, ink);
+        if (!enemy.isEmpty() || (!weapon.isEmpty() && combatState[5] == 0)) {
+            drawCombat(c);
+        } else {
+            for (int side = 0; side < 2; ++side) {
+                c.save();
+                if (side == 1) c.scale(-1, 1, 250, 0);
+                c.drawLine(22, 32, 122, 32, ink);
+                c.drawLine(58, 35, 122, 32, ink);
+                c.rotate(45, 122, 32);
+                ink.setStyle(Paint.Style.FILL);
+                c.drawRect(119, 29, 125, 35, ink);
+                c.restore();
+            }
+        }
+        c.translate(144, 7);
         boolean active = form > 0;
         double phase = SystemClock.uptimeMillis() % 2400 * Math.PI / 1200;
         ink.setStyle(Paint.Style.STROKE);

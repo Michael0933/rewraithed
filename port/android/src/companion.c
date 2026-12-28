@@ -4,6 +4,7 @@
 #include "Game/FX.h"
 #include "Game/INSTANCE.h"
 #include "Game/STREAM.h"
+#include "Game/SAVEINFO.h"
 #include "Game/OBTABLE.h"
 
 extern MainTracker mainTrackerX;
@@ -16,7 +17,25 @@ extern int host_panel_icons(const unsigned short *vram, const void *textures, co
 extern unsigned short vram[];
 
 /* Same layout as the array read by ThorPanel. Costs occupy words 13-19. */
-static int state[21];
+static int state[35];
+
+/* Journal identity follows the save contents, including when a slot is reused.
+ * 21-22: fingerprint, 23: new-game/load generation, 24: save generation. */
+void port_panel_save(const void *data, int bytes, int event)
+{
+    const unsigned char *src = data;
+    unsigned long long id = 0;
+    if (src && bytes > 0 && bytes <= SAVE_DATABYTES - 384)
+    {
+        id = 14695981039346656037ULL;
+        for (int i = 0; i < bytes; ++i)
+            id = (id ^ src[i]) * 1099511628211ULL;
+    }
+    state[21] = (int)id;
+    state[22] = (int)(id >> 32);
+    ++state[event == 2 ? 24 : 23];
+}
+
 static int have_icons;
 extern int host_panel_slice(const unsigned short *pixels);
 
@@ -74,11 +93,102 @@ static void capture_slice(void)
     if (visible) ready = host_panel_slice(pixels);
 }
 
+extern int port_panel_fx_busy(void);
+extern void _GlyphSwitchProcess(Instance *, void (*)());
+extern Instance *razGetHeldWeapon(void);
+extern int StateHandlerDecodeHold(int *, int *);
+extern void StateHandlerGlyphs(CharacterState *, int, intptr_t);
+static int touch_slot, accepted_slot;
+
+/* Queue the spell until all three character sections have entered the state.
+ * Switching sections purges their old event queues. */
+void port_panel_accept(int slot)
+{
+    accepted_slot = slot;
+}
+
+/* Check again after any movement transition. Use the same restrictions as
+ * _GlyphSelectProcess without entering its presentation or slowing time. */
+int port_panel_ready(Instance *instance, int slot)
+{
+    if (!instance || !instance->extraData || !instance->object || !instance->object->data ||
+        slot < 1 || slot > 7 || gameTrackerX.gameMode == 6 || port_panel_fx_busy() ||
+        STREAM_IsMorphInProgress()) return 0;
+    Instance *hero = instance->parent;
+    const Player *p = port_ra_raziel();
+    GlyphData *wheel = instance->extraData;
+    GlyphTuneData *tune = instance->object->data;
+    unsigned bit = 1u << (17 + slot);
+    return hero && hero == gameTrackerX.playerInstance &&
+        /* Generic remains installed after the spell animation has finished. */
+        (wheel->process == _GlyphSelectProcess || p->State.SectionList[0].Process != StateHandlerGlyphs) &&
+        STREAM_GetLevelWithID(hero->currentStreamUnitID) &&
+        !INSTANCE_Query(hero, queryPlayerInPuppetShow) &&
+        (INSTANCE_Query(hero, queryRazielAbilities) & bit) &&
+        (INSTANCE_Query(hero, queryGlyphStatus) & bit) &&
+        (int)INSTANCE_Query(hero, 32) >= tune->glyph_costs[slot - 1];
+}
+
+static void port_panel_cast(Instance *instance, int slot)
+{
+    GlyphData *wheel = instance->extraData;
+    wheel->selectedGlyph = slot;
+    wheel->target_glyph_rotation = wheel->glyph_rotation = (slot - 1) * 585;
+    _GlyphSwitchProcess(instance, _GlyphGenericProcess);
+}
+
+static void panel_name(int word, const Instance *instance)
+{
+    const char *name = instance && instance->object ? instance->object->name : NULL;
+    if (name) memcpy(&state[word], name, 8);
+}
+
+/* Inside the normal input poll the engagement list is live. Copy only fixed
+ * width object names, never the game pointers. DecodeHold is read-only. */
+int port_panel_input(void)
+{
+    const Player *p = port_ra_raziel();
+    unsigned mask = p->Senses.EngagedMask;
+    int slot = touch_slot;
+    touch_slot = 0;
+    memset(&state[25], 0, 8 * sizeof(int));
+    if (gameTrackerX.gameMode == 6 || !gameTrackerX.playerInstance) return 0;
+    Instance *weapon = razGetHeldWeapon();
+    if (weapon == p->soulReaver && weapon)
+        state[30] = 1;
+    else if (weapon)
+        panel_name(27, weapon);
+    if ((mask & 0x340) && p->Senses.EngagedList)
+    {
+        int index = (mask & 0x200) ? 9 : (mask & 0x100) ? 8 : 6;
+        Instance *target = p->Senses.EngagedList[index].instance;
+        if (target)
+        {
+            panel_name(25, target);
+            /* Same MonsterAttributes signature checked by MON_DefaultInit. */
+            const MonsterAttributes *attributes = target->data;
+            if (target != gameTrackerX.playerInstance && attributes &&
+                attributes->magicnum == 0xACE00065 && target->extraData)
+            {
+                const MonsterVars *mv = target->extraData;
+                state[31] = mv->hitPoints;
+                state[32] = mv->maxHitPoints;
+            }
+            int message = 0, data = 0;
+            if (StateHandlerDecodeHold(&message, &data) && (data || message == 0x800010 || message == 0x80000))
+                state[29] = message;
+        }
+    }
+    return slot && port_panel_ready(p->GlyphSystem, slot) ? slot : 0;
+}
+
 void port_panel_glyphs(Instance *instance)
 {
     GlyphData *wheel = instance->extraData;
     const GlyphTuneData *tune = instance->object->data;
     int request = host_glyph_request();
+    int accepted = accepted_slot;
+    accepted_slot = touch_slot = 0;
     int open = wheel->glyph_open && wheel->process == _GlyphSelectProcess;
     state[11] = state[12] = state[20] = 0;
     if (!tune || !instance->parent || instance->parent != gameTrackerX.playerInstance)
@@ -97,10 +207,20 @@ void port_panel_glyphs(Instance *instance)
     if (gameTrackerX.gameMode == 6 || !STREAM_GetLevelWithID(instance->parent->currentStreamUnitID))
         return;
     state[12] = (INSTANCE_Query(instance->parent, queryGlyphStatus) >> 18) & 127;
-    if (!open)
+    if (accepted)
+    {
+        port_panel_cast(instance, accepted);
         return;
+    }
+    if (request < 0 && request >= -7 && port_panel_ready(instance, -request))
+    {
+        if (open) port_panel_cast(instance, -request);
+        else touch_slot = -request;
+        return;
+    }
+    if (!open) return;
 
-    /* Positive requests select. Negative requests confirm only the settled selection. */
+    /* Swipes still steer the physical ring when it is open. */
     if (request >= 1 && request <= 7 &&
         (INSTANCE_Query(instance->parent, queryRazielAbilities) & (1u << (17 + request))))
     {
@@ -110,9 +230,41 @@ void port_panel_glyphs(Instance *instance)
         wheel->target_glyph_rotation = (request - 1) * 585;
     }
     state[11] = wheel->selectedGlyph;
-    state[20] = wheel->glyph_time == 4096 && wheel->glyph_rotation == wheel->target_glyph_rotation;
-    if (request < 0 && request == -state[11] && state[20])
-        INSTANCE_Post(instance, 0x80000000, 0);
+
+}
+
+extern long port_warp_count(void);
+extern STracker StreamTracker;
+
+/* Retail Level.streamUnitID in WarpRoomArray order. WARPGATE_IsItActive
+ * reads puzzle 1, variable 0. Check loaded rooms too, since changes there
+ * may not yet be serialized. Learn the two optional mod IDs when loaded. */
+static void panel_gates(void)
+{
+    static int ids[16] = {-9232, 15047, 7004, 1001, 3410, -4741, -4737,
+        6454, 390, 21425, 1871, 7032, -26875, -23379};
+    int count = port_warp_count();
+    int active = 0;
+    for (int i = 0; i < 16; ++i)
+    {
+        StreamUnit *unit = &StreamTracker.StreamList[i];
+        if (unit->used != 2 || !(unit->flags & 1)) continue;
+        int gate = WARPGATE_GetWarpRoomIndex(unit->baseAreaName);
+        if (gate < 0 || gate >= count) continue;
+        ids[gate] = unit->StreamUnitID;
+        if (unit->flags & 8) active |= 1 << gate;
+    }
+    for (int i = 0; i < count; ++i)
+    {
+        if (!ids[i] || (active & (1 << i))) continue;
+        SavedBasic *e = SAVE_GetSavedEvent(ids[i], 1);
+        if (!e) continue;
+        int unlocked = e->savedID == SAVED_ID_EVENT ? ((SavedEvent *)e)->eventVariables[0]
+            : ((SavedEventSmallVars *)e)->eventVariables[0];
+        if (unlocked == 1) active |= 1 << i;
+    }
+    state[33] = count;
+    state[34] = (gameTrackerX.streamFlags & 0x400000) ? (1 << count) - 1 : active;
 }
 
 void port_panel_publish(void)
@@ -122,6 +274,12 @@ void port_panel_publish(void)
     StreamUnit *unit = plane ? STREAM_GetStreamUnitWithID(gameTrackerX.StreamUnitID) : NULL;
     const char *room = unit ? unit->baseAreaName : "";
     const char *region = port_region_of(room);
+    static int nextGatePoll;
+    if (unit && (!state[0] || state[9] != unit->StreamUnitID || --nextGatePoll <= 0))
+    {
+        panel_gates();
+        nextGatePoll = 30;
+    }
     state[0] = plane;
     /* Match FX_Health_Spiral. The bottom 100000 belong to the Spectral realm. */
     state[1] = p->HitPoints - (plane == 1 ? 100000 : 0);
@@ -143,6 +301,8 @@ void port_panel_publish(void)
     if (!plane)
     {
         for (int i = 11; i < 21; ++i) state[i] = 0;
+        accepted_slot = touch_slot = 0;
+        memset(&state[25], 0, 8 * sizeof(int));
         host_glyph_request();
     }
     host_player_status(state, room, region ? region : "Nosgoth");

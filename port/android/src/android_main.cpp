@@ -28,7 +28,7 @@ static std::string folder;     /* of the settings */
 static std::atomic<jlong> frames{0};
 
 static std::mutex playerLock;
-static jint playerStatus[21];
+static jint playerStatus[35];
 static std::string location;
 static std::atomic<int> glyphRequest{0};
 
@@ -155,7 +155,7 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_org_rewraithed_ThorPanel_readPlayer(JNIEnv *env, jclass, jintArray result)
 {
     std::lock_guard<std::mutex> guard(playerLock);
-    env->SetIntArrayRegion(result, 0, 21, playerStatus);
+    env->SetIntArrayRegion(result, 0, 35, playerStatus);
     return env->NewStringUTF(location.c_str());
 }
 

@@ -2,44 +2,176 @@ package org.rewraithed;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.view.View;
 import android.graphics.Typeface;
+import java.util.ArrayList;
 
 /** A schematic route, with actual room transitions in the order they were observed. */
 final class Atlas extends CompanionPage {
     private static final String[] POWERS = {"Phase", "Climb", "Force", "Reaver", "Swim", "Constrict"};
     private final Journey journey;
     private int back;
-    private boolean showGates;
+    private boolean showGates, showJournal;
+    private final AbilityIcons icons = new AbilityIcons();
+    private int page, pages;
+    private static final int ROWS = 3;
+    // Same order as port_warp_rooms, including the two optional Lost Levels.
+    private static final String[] GATES = {"under3", "clfpil3", "huba8", "out10", "city6",
+            "cathy58", "cathy62", "stone15", "add6", "aluka43", "fill3", "hubb4",
+            "oracle1", "chrono17", "undrct23", "retreat9"};
 
-    Atlas(Context context, Journey journey) {
-        super(context, 170);
+    private final View gauges;
+    private final SoulStatus status;
+
+    private final GlyphWheel wheel;
+    private int gateCount = 14, activeGates;
+
+    void gates(int count, int mask) {
+        if (count < 1 || (gateCount == count && activeGates == mask)) return;
+        gateCount = count;
+        activeGates = mask;
+        invalidate();
+    }
+
+    private void drawGate(Canvas c, float x, float y) {
+        c.save();
+        c.translate(x, y);
+        ink.setStyle(Paint.Style.FILL);
+        ink.setColor(0xff10403d);
+        c.drawOval(-8, -11, 8, 11, ink);
+        ink.setStyle(Paint.Style.STROKE);
+        ink.setStrokeWidth(1.4f);
+        ink.setColor(GOLD);
+        c.drawArc(-10, -13, 10, 13, 135, 270, false, ink);
+        c.drawLine(-10, 10, 10, 10, ink);
+        c.drawLine(-12, 13, 12, 13, ink);
+        ink.setColor(MINT);
+        c.drawArc(-6, -9, 6, 8, 55, 294, false, ink);
+        c.drawArc(-3, -6, 3, 5, 230, 290, false, ink);
+        c.restore();
+    }
+
+    Atlas(Context context, Journey journey, View gauges, SoulStatus status, GlyphWheel wheel) {
+        super(context, 116);
+        this.gauges = gauges;
+        this.status = status;
+        this.wheel = wheel;
         this.journey = journey;
     }
 
     @Override void tap(float x, float y) {
         if (journey.route.isEmpty()) return;
-        if (showGates || (y < 38 && x > 385)) showGates = !showGates;
+        if (showJournal) showJournal = false;
+        else if (showGates || (y < 38 && x > 385)) showGates = !showGates;
         else if (y < 38) back = 0;
-        else if (y < 93) {
+        else if (y < 84) {
             int steps = Math.round((250 - x) / 96);
             back = Math.max(0, Math.min(journey.route.size() - 1, back + steps));
+        } else {
+            showJournal = true;
+            page = 0;
         }
+        boolean expanded = showGates || showJournal;
+        gauges.setVisibility(expanded ? GONE : VISIBLE);
+        int height = expanded ? 326 : 116;
+        ((android.widget.LinearLayout.LayoutParams)getLayoutParams()).weight = height;
+        resizePage(height);
         invalidate();
+    }
+
+    @Override void swipe(int direction) {
+        if (!showJournal) return;
+        page = Math.max(0, Math.min(pages - 1, page + direction));
+        invalidate();
+    }
+
+    private static String names(int bits, String[] labels) {
+        StringBuilder found = new StringBuilder();
+        for (int i = 0; i < labels.length; ++i) {
+            if ((bits & (1 << i)) == 0) continue;
+            if (found.length() != 0) found.append(", ");
+            found.append(labels[i]);
+        }
+        return found.toString();
+    }
+
+    private void drawJournal(Canvas c) {
+        text(c, "Collectibles", 250, 23, 17, PAPER, TITLE);
+        ArrayList<String[]> rows = new ArrayList<>();
+        for (Journey.Room room : journey.rooms.values()) {
+            if (room.finds() == 0) continue;
+            String place = room.region + "  \u00b7  " + room.name;
+            if (room.fragments != 0) rows.add(new String[]{place, count(room.fragments, "health fragment")});
+            if (room.glyphs != 0) rows.add(new String[]{place, "Glyph   " + names(room.glyphs, GlyphWheel.NAMES)});
+            if (room.powers != 0) rows.add(new String[]{place, names(room.powers, POWERS)});
+            if (room.energy != 0) rows.add(new String[]{place, count(room.energy, "energy upgrade")});
+        }
+        text(c, "Health pieces", 117, 46, 14, GOLD, TITLE);
+        text(c, "Glyphs", 362, 46, 14, GOLD, TITLE);
+        c.save();
+        c.translate(117, 76);
+        c.scale(1.12f, 1.12f);
+        c.translate(-76, -156);
+        status.drawFragments(c, journey.fragments);
+        c.restore();
+        for (int i = 0; i < 6; ++i) wheel.drawCollected(c, i, 262 + i * 40, 76);
+
+        divider(c, 107);
+        text(c, "Warp gates", 250, 125, 14, GOLD, TITLE);
+        for (int i = 0; i < gateCount; ++i) {
+            float x = 20 + (i + .5f) * 460 / gateCount;
+            if ((activeGates & (1 << i)) != 0) drawGate(c, x, 146);
+            else shiningDot(c, x, 146, 12);
+        }
+        divider(c, 168);
+        line(c, 244, 182, 244, 292, LINE);
+        text(c, "Abilities", 370, 187, 14, GOLD, TITLE);
+        for (int i = 0; i < POWERS.length; ++i) {
+            int x = 287 + (i % 3) * 83, y = 211 + (i / 3) * 52;
+            boolean unlocked = (journey.abilities & (1 << i)) != 0;
+            icons.draw(c, i, x, y, unlocked);
+            text(c, POWERS[i], x, y + 28, 12, unlocked ? MINT : MUTED, TITLE);
+        }
+        text(c, "Discoveries", 120, 187, 14, GOLD, TITLE);
+        pages = Math.max(1, (rows.size() + ROWS - 1) / ROWS);
+        page = Math.min(page, pages - 1);
+        if (rows.isEmpty()) {
+            text(c, "No finds recorded yet", 120, 232, 14, PAPER, TITLE);
+            text(c, "Explore to reveal locations", 120, 254, 12, MUTED, Typeface.DEFAULT);
+        }
+        for (int i = 0; i < ROWS && page * ROWS + i < rows.size(); ++i) {
+            String[] row = rows.get(page * ROWS + i);
+            ink.setTextSize(12);
+            ink.setTypeface(TITLE);
+            float longest = Math.max(ink.measureText(row[0]), ink.measureText(row[1]));
+            if (longest > 220) ink.setTextSize(12 * 220 / longest);
+            ink.setColor(PAPER);
+            c.drawText(row[0], 120, 206 + i * 36, ink);
+            ink.setColor(MINT);
+            c.drawText(row[1], 120, 220 + i * 36, ink);
+        }
+        String hint = pages > 1 ? "Swipe   " + (page + 1) + " / " + pages + "     \u00b7     " : "";
+        text(c, hint + "Tap to return to the route", 250, 316, 12, GOLD, TITLE);
     }
 
     private void drawGates(Canvas c) {
         text(c, "Warp gates", 250, 16, 15, PAPER, TITLE);
-        text(c, "VISITED THIS SESSION", 250, 30, 10, MINT, Typeface.DEFAULT_BOLD);
+        text(c, "DISCOVERED GATES", 250, 30, 10, MINT, Typeface.DEFAULT_BOLD);
         int index = 0;
-        for (Journey.Room room : journey.rooms.values()) {
-            if (room.gate == 0) continue;
-            int x = index < 7 ? 129 : 371;
-            text(c, room.name + (room.gate == 2 ? "   ·   Active" : "   ·   Seen"),
-                    x, 47 + 16 * (index % 7), 12, room.gate == 2 ? GOLD : MUTED, Typeface.MONOSPACE);
+        for (int i = 0; i < gateCount; ++i) {
+            boolean active = (activeGates & (1 << i)) != 0;
+            boolean seen = false;
+            for (Journey.Room room : journey.rooms.values())
+                if (room.name.equalsIgnoreCase(GATES[i])) seen = true;
+            if (!active && !seen) continue;
+            int x = index < 8 ? 129 : 371;
+            text(c, GATES[i] + (active ? "   \u00b7   Active" : "   \u00b7   Seen"),
+                    x, 47 + 16 * (index % 8), 12, active ? GOLD : MUTED, Typeface.MONOSPACE);
             index++;
         }
         if (index == 0) text(c, "No warp rooms visited yet", 250, 92, 15, MUTED, Typeface.DEFAULT);
-        text(c, "Tap to return to the route", 250, 165, 11, MINT, Typeface.DEFAULT);
+        text(c, "Tap to return to the route", 250, 190, 11, MINT, Typeface.DEFAULT);
     }
 
     private static String count(int n, String noun) {
@@ -66,18 +198,24 @@ final class Atlas extends CompanionPage {
             text(c, "Waiting for a room", 250, 90, 16, MUTED, TITLE);
             return;
         }
+        if (showJournal) {
+            drawJournal(c);
+            return;
+        }
         if (showGates) {
+            c.save();
+            c.translate(0, 68);
             drawGates(c);
+            c.restore();
             return;
         }
         int last = journey.route.size() - 1;
         back = Math.min(back, last);
         int focus = last - back;
         Journey.Room room = journey.route.get(focus);
-        int gates = 0, finds = 0;
+        int gates = Integer.bitCount(activeGates), finds = 0;
         for (Journey.Room r : journey.rooms.values()) {
-            if (r.gate != 0) gates++;
-            if (r.region.equals(room.region)) finds += r.fragments + Integer.bitCount(r.glyphs);
+            if (r.region.equals(room.region)) finds += r.finds();
         }
         text(c, room.region, 250, 23, 19, PAPER, TITLE);
         text(c, back == 0 ? "CURRENT ROOM" : "TAP TO RETURN", 250, 37, 10, MINT, Typeface.DEFAULT_BOLD);
@@ -103,23 +241,12 @@ final class Atlas extends CompanionPage {
                 ink.setStrokeWidth(1);
                 c.drawCircle(x, 58, 13, ink);
             }
-            text(c, r.name, x, 85, r.name.length() > 10 ? 10 : 13, tone, TITLE);
+            text(c, r.name, x, 82, r.name.length() > 10 ? 10 : 12, tone, TITLE);
         }
-        String gate = room.gate == 2 ? "Active gate" : room.gate == 1 ? "Warp gate" : "Exploration";
-        text(c, gate + "    ·    " + count(finds, "regional pickup") + "    ·    "
-                + count(room.fragments, "fragment") + " here", 250, 106, 12, PAPER, Typeface.DEFAULT);
-        divider(c, 117);
-        text(c, "ABILITIES    " + Integer.bitCount(journey.abilities & 63) + " / 6",
-                250, 133, 11, GOLD, Typeface.DEFAULT_BOLD);
-        for (int i = 0; i < POWERS.length; ++i) {
-            int x = 45 + i * 82;
-            boolean unlocked = (journey.abilities & (1 << i)) != 0;
-            text(c, POWERS[i], x, 156, 13, unlocked ? MINT : MUTED, TITLE);
-            ink.setColor(unlocked ? MINT : LINE);
-            ink.setStyle(android.graphics.Paint.Style.STROKE);
-            ink.setStrokeWidth(.7f);
-            c.drawRoundRect(x - 37, 141, x + 37, 163, 9, 9, ink);
-            c.drawCircle(x, 163, 2, ink);
-        }
+        text(c, "Collectibles  \u203a", 72, 101, 14, GOLD, TITLE);
+        text(c, count(finds, "regional find"), 250, 101, 12, PAPER, Typeface.DEFAULT);
+        text(c, room.finds() + " here", 436, 101, 12, MUTED, TITLE);
+        divider(c, 110);
+
     }
 }

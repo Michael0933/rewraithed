@@ -35,7 +35,7 @@ final class ThorPanel extends Presentation {
     private static native long frameCount();
     private static native String readPlayer(int[] state);
     static native void selectGlyph(int index);
-    private final int[] player = new int[21];
+    private final int[] player = new int[35];
     private SoulStatus status;
     private final Journey journey;
     private GlyphWheel wheel;
@@ -56,6 +56,7 @@ final class ThorPanel extends Presentation {
     ThorPanel(Context context, Display display, Journey journey) {
         super(context, display);
         this.journey = journey;
+        journey.attach(context);
         folder = context.getExternalFilesDir(null);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
     }
@@ -77,9 +78,10 @@ final class ThorPanel extends Presentation {
         realm = new TextView(getContext());
         realm.setTypeface(Typeface.SERIF, Typeface.BOLD);
         realm.setTextSize(16);
+        realm.setPadding(inset, 0, 0, 0);
         reaver = new ReaverView(getContext());
         header.addView(realm, new LinearLayout.LayoutParams(0, -2, 1));
-        header.addView(reaver, new LinearLayout.LayoutParams(0, inset * 6, 1.4f));
+
         header.addView(metrics, new LinearLayout.LayoutParams(0, -2, 1));
         toggle = new Button(getContext());
         toggle.setTextSize(12);
@@ -101,11 +103,12 @@ final class ThorPanel extends Presentation {
         FrameLayout gauges = new FrameLayout(getContext());
         status = new SoulStatus(getContext());
         wheel = new GlyphWheel(getContext(), status);
-        atlas = new Atlas(getContext(), journey);
+        atlas = new Atlas(getContext(), journey, gauges, status, wheel);
         gauges.addView(status);
         gauges.addView(wheel);
-        game.addView(atlas, new LinearLayout.LayoutParams(-1, 0, 170));
+        game.addView(atlas, new LinearLayout.LayoutParams(-1, 0, 116));
         game.addView(gauges, new LinearLayout.LayoutParams(-1, 0, 210));
+        game.addView(reaver, new LinearLayout.LayoutParams(-1, 0, 73));
         root.addView(game, new LinearLayout.LayoutParams(-1, 0, 1));
         output = new TextView(getContext());
         output.setTypeface(Typeface.MONOSPACE);
@@ -125,7 +128,6 @@ final class ThorPanel extends Presentation {
 
     private void showLogs(boolean logs) {
         logVisible = logs;
-        if (logs) wheel.cancelCast();
         toggle.setText(logs ? "Game" : "Logs");
         game.setVisibility(logs ? View.GONE : View.VISIBLE);
         output.setVisibility(logs ? View.VISIBLE : View.GONE);
@@ -151,8 +153,10 @@ final class ThorPanel extends Presentation {
             }
             if (journey.record(player, location)) atlas.invalidate();
             if (!logVisible) {
-                status.update(player);
+                reaver.combat(player);
+                if (status.isShown()) status.update(player);
                 wheel.update(player);
+                atlas.gates(player[33], player[34]);
             }
             ui.postDelayed(this, logVisible || player[0] == 0 ? 100 : 33);
         }
@@ -193,7 +197,6 @@ final class ThorPanel extends Presentation {
 
     @Override
     protected void onStop() {
-        wheel.cancelCast();
         ui.removeCallbacks(refresh);
         sampler.shutdownNow();
         super.onStop();
