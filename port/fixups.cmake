@@ -1554,6 +1554,19 @@ game_fixup(Game/GAMELOOP.c
     FIND    "                if (gameTracker->gameData.asmData.MorphTime < 1000)\n                {\n                    MORPH_Continue();\n                }\n"
     REPLACE "                {\n                    extern int port_game_ticks(long *accumulator);\n                    static long morphTicks;\n                    int ticks = (gameTracker->gameData.asmData.MorphTime < 1000) ? port_game_ticks(&morphTicks) : 0;\n\n                    if (gameTracker->gameData.asmData.MorphTime >= 1000)\n                    {\n                        morphTicks = 0;\n                    }\n\n                    while ((ticks-- > 0) && (gameTracker->gameData.asmData.MorphTime < 1000))\n                    {\n                        MORPH_Continue();\n                    }\n                }\n")
 
+# ... and so did the sounds of objects and of a room's markers: SOUND.c counts
+# frames, and a burned enemy screamed two times. The ticks are not in SOUND.c:
+# a death calls it two times in a row, to start its sound at once.
+game_fixup(Game/GAMELOOP.c
+    FIND    "            for (d = 0; d < 16; d++)\n            {\n"
+    REPLACE "            extern int port_game_ticks(long *accumulator);\n            static long markerTicks;\n            int steps = port_game_ticks(&markerTicks);\n\n            while (steps-- > 0)\n            for (d = 0; d < 16; d++)\n            {\n")
+game_fixup(Game/INSTANCE.c
+    FIND    "        Instance *instance;\n"
+    REPLACE "        extern int port_game_ticks(long *accumulator);\n        static long soundTicks;\n        int ticks = port_game_ticks(&soundTicks);\n        int i;\n        Instance *instance;\n")
+game_fixup(Game/INSTANCE.c
+    FIND    "                SOUND_ProcessInstanceSounds("
+    REPLACE "                for (i = 0; i < ticks; i++)\n                    SOUND_ProcessInstanceSounds(")
+
 # NULL read: walking into a warp gate whose destination is not loaded yet
 # read that destination's unit (WarpRoomArray[].streamUnit) before checking
 # it. On PSX that reads zeros and the check below returns; it is checked
