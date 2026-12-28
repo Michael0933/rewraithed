@@ -119,8 +119,8 @@ if(TARGET rewraithed-jly14)
     game_regression(warp_gates game/warp_gates.c "warpgate_hooks;STREAM" PARTIAL)
     game_regression(reaver game/reaver.c "REAVER;FX" HASM PARTIAL)
     game_regression(reaver_hold game/reaver_hold.c "" PARTIAL)     # includes ATTACK.c
-    game_regression(reaver_hits game/reaver_hits.c "uncut_imbue;uncut_reaver;uncut_spirit;uncut_force;REAVER;MONMSG;MONSTER;MONLIB;STATE;aluka" PARTIAL
-        WRAP MonsterMessage MON_PlayAnim MON_AnimPlaying MON_SetUpKnockBack)
+    game_regression(reaver_hits game/reaver_hits.c "uncut_glyphs;uncut_imbue;uncut_reaver;uncut_spirit;uncut_force;REAVER;MONMSG;MONSTER;MONLIB;MATH3D;STATE;aluka" PARTIAL
+        WRAP MonsterMessage MON_PlayAnim MON_PlayAnimFromList MON_AnimPlaying MON_SetUpKnockBack)
     game_regression(path_camera game/path_camera.c "CAMERA;SPLINE;MATH3D;VM" HASM PARTIAL)
     game_regression(room_change game/room_change.c "load_hooks;GAMELOOP;STRMLOAD" PARTIAL WRAP SDL_GetTicks)
     game_regression(saved_room game/saved_room.c "canyon_doors;uncut_imbue;uncut_saves;INSTANCE;SCRIPT;SPLINE;SAVEINFO;MATH3D" HASM PARTIAL)
@@ -145,7 +145,7 @@ if(TARGET rewraithed-jly14)
     game_regression(achievements game/achievements.c "achievements;cutscene_hooks;GAMELOOP;STREAM" RETAIL PARTIAL
         WRAP SDL_GetTicks GAMELOOP_DisplayFrame_psx PreloadAllConnectedUnits STREAM_LoadMainVram)
     target_link_libraries(test_achievements_retail PRIVATE rcheevos)
-    game_regression(achievement_list game/achievement_list.c "achievement_list;replace_file;uncut_reaver;SAVEINFO;EVENT;MONMSG;MONSTER;MONLIB;SLUAGH;STATE" RETAIL
+    game_regression(achievement_list game/achievement_list.c "achievement_list;replace_file;uncut_glyphs;uncut_reaver;SAVEINFO;EVENT;MONMSG;MONSTER;MONLIB;SLUAGH;STATE" RETAIL
         HASM PARTIAL WRAP MON_PlayAnim MON_SetUpKnockBack)
     game_regression(achievement_menu game/achievement_menu.c "achievement_list;achievement_menu;replace_file;FONT;MENU;MENUDEFS;MENUUTIL" RETAIL PARTIAL)
     game_regression(debug_menu game/debug_menu.c "DEBUG" PARTIAL)

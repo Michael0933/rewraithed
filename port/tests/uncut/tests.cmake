@@ -61,7 +61,7 @@ if(TARGET rewraithed-jly14)
 
     # all builders with the player's own files (REWRAITHED_TEST_FILES), or skipped
     game_regression(disc uncut/disc/disc.c
-        "achievement_pictures;uncut_boss_music;uncut_force_altar;uncut_fire_forge;uncut_sunlight_forge;uncut_huba16;uncut_ids;uncut_kain2;uncut_lair_light;uncut_lair_retreat;uncut_lost_music;uncut_monster_clip;uncut_morlock_caves;uncut_morlock_water;uncut_oracle_route;uncut_pillars_story;uncut_pillars_way;uncut_priestess_scene;uncut_priestess_story;uncut_priestess_object;uncut_ramp_clips;uncut_reaver_icons;uncut_retreat_door;uncut_routes;uncut_smokestack;uncut_sound_bell;uncut_sound_forge;uncut_sound_way;uncut_spirit_cast;uncut_spirit_forge;uncut_stone_forge;uncut_sunlight_way;uncut_turel_scene;uncut_turel_water;uncut_undercity;uncut_undercity_rooms;uncut_undercity_water;${room_modules};proto_convert;proto_disc;LOAD3D;RESOLVE;STREAM;warpgate_hooks" RETAIL PARTIAL
+        "achievement_pictures;uncut_boss_music;uncut_force_altar;uncut_fire_forge;uncut_sunlight_forge;uncut_glyphs;uncut_huba16;uncut_ids;uncut_kain2;uncut_lair_light;uncut_lair_retreat;uncut_lost_music;uncut_monster_clip;uncut_morlock_caves;uncut_morlock_water;uncut_oracle_route;uncut_pillars_story;uncut_pillars_way;uncut_priestess_scene;uncut_priestess_story;uncut_priestess_object;uncut_ramp_clips;uncut_reaver_icons;uncut_retreat_door;uncut_routes;uncut_smokestack;uncut_sound_bell;uncut_sound_forge;uncut_sound_way;uncut_spirit_cast;uncut_spirit_forge;uncut_stone_forge;uncut_sunlight_way;uncut_turel_scene;uncut_turel_water;uncut_undercity;uncut_undercity_rooms;uncut_undercity_water;${room_modules};proto_convert;proto_disc;LOAD3D;RESOLVE;STREAM;warpgate_hooks" RETAIL PARTIAL
         WRAP lost_levels_folder)
     set_tests_properties(disc_retail PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
 
@@ -72,29 +72,30 @@ if(TARGET rewraithed-jly14)
             G2EmulationInstanceSetAnimSpeed G2EmulationInstanceQueryAnimation G2EmulationInstanceQueryFrame)
     game_regression(turel_bolt uncut/game/turel_bolt.c "uncut_turel;uncut_force;uncut_reaver;uncut_ramp;COLLIDE;PHYSOBS;PHYSICS;REAVER;MATH3D;STATE" RETAIL HASM PARTIAL
         WRAP G2EmulationInstanceQueryPassedFrame G2EmulationInstanceSetAnimation G2EmulationInstanceSetMode)
-    game_regression(force_projectile uncut/game/force_projectile.c "uncut_force;uncut_reaver;PHYSOBS;REAVER;EVENT;FX;MATH3D;MONMSG;STATE;roninbss" RETAIL
+    game_regression(force_projectile uncut/game/force_projectile.c "uncut_glyphs;uncut_force;uncut_reaver;PHYSOBS;REAVER;EVENT;FX;MATH3D;MONMSG;STATE;roninbss" RETAIL
         PARTIAL)
-    game_regression(force_throw uncut/game/force_throw.c "uncut_force;PHYSOBS;MONAPI;MONMSG;MONTABLE;MONLIB;MONSTER;PHYSICS;MATH3D;STATE;VM" RETAIL
+    game_regression(force_throw uncut/game/force_throw.c "uncut_glyphs;uncut_force;PHYSOBS;MONAPI;MONMSG;MONTABLE;MONLIB;MONSTER;PHYSICS;MATH3D;STATE;VM" RETAIL
         HASM PARTIAL WRAP G2EmulationInstancePlayAnimation G2EmulationInstanceSwitchAnimationAlpha G2EmulationInstanceSetAnimSpeed)
     game_regression(turel_evade uncut/game/turel_evade.c
         "uncut_turel;uncut_turel_route;MONAPI;MONLIB;MONSTER;MATH3D;PHYSICS;STATE;ANIMG2;INSTNCG2;POOLMMG2;QUATVM;TIMERG2;VM" RETAIL
         HASM PARTIAL)
     game_regression(turel_route uncut/game/turel_route.c "uncut_turel_route;MATH3D" RETAIL)
     game_regression(spirit_glyph uncut/game/spirit_glyph.c
-        "uncut_spirit;uncut_imbue;uncut_reaver;uncut_force;GLYPH;FX;COLLIDE;MONLIB;MONSTER;HUMAN;SOUL;ANIMG2;ANMG2ILF;MATH3D;STATE;POOLMMG2;aluka"
+        "uncut_spirit;uncut_glyphs;uncut_imbue;uncut_reaver;uncut_force;GLYPH;FX;COLLIDE;MONLIB;MONSTER;HUMAN;SOUL;ANIMG2;ANMG2ILF;MATH3D;STATE;POOLMMG2;aluka"
         WRAP _FX_BuildSplinters MON_MonsterGlow FX_DoInstanceTwoSegmentGlow)
     game_regression(ramp uncut/game/ramp.c "uncut_ramp;PHYSOBS;PHYSICS;COLLIDE;MATH3D;STATE" RETAIL HASM PARTIAL
         WRAP G2EmulationInstancePlayAnimation PHYSICS_CheckLineInWorldMask)
-    game_regression(spirit_pickup uncut/game/spirit_pickup.c "uncut_spirit;RAZIEL;STATE" RETAIL HASM PARTIAL)
+    game_regression(glyphs_release uncut/game/glyphs_release.c "uncut_glyphs;uncut_image" RETAIL)
+    game_regression(spirit_pickup uncut/game/spirit_pickup.c "uncut_spirit;uncut_glyphs;uncut_image;RAZIEL;STATE" RETAIL HASM PARTIAL)
     game_regression(forge_voices uncut/game/forge_voices.c "uncut_content" RETAIL PARTIAL)
-    game_regression(priestess uncut/game/priestess.c "uncut_priestess;uncut_force;HUMAN;MATH3D;MONAPI;MONLIB;MONMSG;MONSTER;MONTABLE;STATE;VM" RETAIL HASM PARTIAL
+    game_regression(priestess uncut/game/priestess.c "uncut_glyphs;uncut_priestess;uncut_force;HUMAN;MATH3D;MONAPI;MONLIB;MONMSG;MONSTER;MONTABLE;STATE;VM" RETAIL HASM PARTIAL
         WRAP G2EmulationInstanceSwitchAnimationAlpha G2EmulationInstanceSetAnimSpeed G2EmulationInstancePlayAnimation
             G2EmulationInstanceQueryPassedFrame)
     game_regression(possession uncut/game/possession.c "uncut_possession;uncut_possession_bolt;uncut_force;uncut_ramp;EVENT;MATH3D;PHYSOBS;VM" RETAIL HASM PARTIAL)
     game_regression(possession_health uncut/game/possession_health.c "uncut_possession_bolt" RETAIL PARTIAL)
     game_regression(daylight uncut/game/daylight.c
         "uncut_daylight;GAMELOOP;STREAM;MONLIB;RAZIEL;RAZLIB;SOUND;AADLIB;music_change;SAVEINFO;VM;warpgate_hooks" HASM PARTIAL)
-    game_regression(reaver_element uncut/game/reaver_element.c "uncut_content;uncut_imbue;uncut_reaver;uncut_spirit;STATE;MATH3D" RETAIL PARTIAL      # includes RAZIEL.c
+    game_regression(reaver_element uncut/game/reaver_element.c "uncut_content;uncut_glyphs;uncut_imbue;uncut_reaver;uncut_spirit;STATE;MATH3D" RETAIL PARTIAL      # includes RAZIEL.c
         WRAP StateSwitchStateData)
     game_regression(imbue_ray uncut/game/imbue_ray.c "uncut_imbue" RETAIL)
 endif()

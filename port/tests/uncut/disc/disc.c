@@ -21,6 +21,7 @@
 #include "uncut_ramp_clips.h"
 #include "uncut_reaver_icons.h"
 #include "uncut_routes.h"
+#include "uncut_glyphs.h"
 #include "uncut_spirit_cast.h"
 #include "uncut_turel_scene.h"
 #include "../../common/achievement_rows.h"
@@ -30,6 +31,7 @@
 #include "Game/LOAD3D.h"
 #include "Game/OBTABLE.h"
 #include "Game/STREAM.h"
+#include "Overlays/aluka/aluka.h"
 
 #include <malloc.h>
 #include <math.h>
@@ -860,6 +862,69 @@ static Prop *find_prop(const char *name)
     return prop;
 }
 
+/* Raziel can cast each glyph as soon as he has it, and a loaded save gets the energy of the disc's pickups. */
+static void test_glyphs(void)
+{
+    static const char *const pickups[] = { "gforce", "gstone", "gsound", "gwater", "gfire", "gsnlght" };
+    const GlyphTuneData *tune = (GlyphTuneData *)((Object *)find_prop("glphicon")->file)->data;
+    int i, all = 0;
+
+    scenario = "the glyphs' costs and pickups";
+    CHECK(port_uncut_glyph_pickups(read_disc, NULL));
+
+    for (i = 0; i < COUNT(pickups); i++)
+    {
+        const PhysObCollectibleProperties *pickup = (const PhysObCollectibleProperties *)((Object *)find_prop(pickups[i])->file)->data;
+        unsigned long ability = (pickup->collectValue & 0xFF) << 17;
+        int energy = port_uncut_glyph_energy(ability, pickup->collectValue >> 8);
+
+        CHECK((pickup->collectClass == 3) && (ability == 1UL << (18 + i)));
+        CHECK(energy == port_uncut_glyph_energy_max(ability, 0));
+        CHECK((tune->glyph_costs[i] > 0) && (energy >= port_uncut_glyph_cost(tune->glyph_costs, i + 1)));
+        CHECK((tune->glyph_range[i] > 0) && (port_uncut_glyph_range(tune->glyph_range, i + 1) > 0));
+        all += energy;
+    }
+
+    all += port_uncut_glyph_energy(1UL << 25, 0);       /* the Spirit Glyph */
+    CHECK((all <= 52) && (all == port_uncut_glyph_energy_max(~0UL, 0)));       /* the game's limit */
+}
+
+/* The clip of a vampire that the Sunlight Glyph blinds comes from its own object, for each age. An empty role makes the
+ * game read the row before its table (MON_PlayAnimFromList). */
+static void test_blind_clips(void)
+{
+    static const char *const vampires[] = { "skinner", "ronin", "wallcr", "morlock", "aluka" };
+    int i, age, section;
+
+    scenario = "the clip of a blind vampire";
+
+    for (i = 0; i < COUNT(vampires); i++)
+    {
+        const Object *object = (const Object *)find_prop(vampires[i])->file;
+        const MonsterAttributes *vampire = (const MonsterAttributes *)object->data;
+        int in_water = _stricmp(vampires[i], "aluka") == 0;
+
+        CHECK(vampire->numSubAttributes >= 2);
+
+        for (age = 0; age < vampire->numSubAttributes + in_water; age++)
+        {
+            int swims = age == vampire->numSubAttributes;
+            const MonsterSubAttributes *sub = vampire->subAttributesList[swims ? 0 : age];
+            int row = swims ? vampire->auxAnimList[ALUKA_ANIM_SWIMAGONY] : sub->animList[MONSTER_ANIM_BLIND];
+
+            CHECK((row >= 0) && (row < vampire->numAnims));
+
+            for (section = 0; section < sub->numSections; section++)
+            {
+                int clip = vampire->animList[row].index[section];
+
+                CHECK((clip < object->numAnims) && (clip >= ((section == 0) ? 0 : -1)));       /* -1: that of the first section */
+                CHECK((clip == -1) || (object->animList[clip]->timePerKey * object->animList[clip]->keyCount > 0));
+            }
+        }
+    }
+}
+
 /* the block of a room before any builder */
 static const unsigned short *old_block(Room *room)
 {
@@ -1415,6 +1480,8 @@ int main(void)
     free(file);
 
     test_pictures();
+    test_glyphs();
+    test_blind_clips();
     test_builders();
     test_files();
     scenario = "retail";

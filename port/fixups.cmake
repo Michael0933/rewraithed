@@ -978,19 +978,26 @@ game_fixup(Game/FX.c
     REPLACE "field->end_fade - (512 * port_uncut_field_ticks());")
 
 # -uncut: the Spirit Glyph (port/src/uncut/uncut_spirit.c), glyph 8 of an eight
-# glyph menu. Its slot is between the Sunlight and plane shift glyphs. The
-# menu takes each slot's glyph from port_uncut_slot_glyph.
+# glyph menu. The menu takes each slot's glyph from port_uncut_slot_glyph.
 game_fixup(Game/GLYPH.c
     FIND    "static short fx_going = 0;\n"
-    REPLACE "static short fx_going = 0;\n\n#include \"uncut_spirit.h\"\n")
+    REPLACE "static short fx_going = 0;\n\n#include \"uncut_glyphs.h\"\n#include \"uncut_spirit.h\"\n")
 
 game_fixup(Game/GLYPH.c
     FIND    "    abilities = INSTANCE_Query(gameTrackerX.playerInstance, queryRazielAbilities) | debugRazielFlags3;\n\n    return (1 << (glyph + 17)) & abilities;\n"
     REPLACE "    if (glyph == 8)\n    {\n        return port_uncut_spirit_ability();\n    }\n\n    abilities = INSTANCE_Query(gameTrackerX.playerInstance, queryRazielAbilities) | debugRazielFlags3;\n\n    return (1 << (glyph + 17)) & abilities;\n")
 
+# What a glyph costs, how far it reaches, and the energy that its pickup brings (port/src/uncut/uncut_glyphs.c).
+# A loaded save has at least the energy of its glyphs.
 game_fixup(Game/GLYPH.c
     FIND    "    return glyphtunedata->glyph_costs[glyphNum - 1];\n"
-    REPLACE "    if (glyphNum == 8)\n    {\n        return PORT_SPIRIT_COST;\n    }\n\n    return glyphtunedata->glyph_costs[glyphNum - 1];\n")
+    REPLACE "    return port_uncut_glyph_cost(glyphtunedata->glyph_costs, glyphNum);\n")
+game_fixup(Game/RAZIEL/SENSES.c
+    FIND    "                        Raziel.GlyphManaMax += (collectibleProp->collectValue & 0xFF00) >> 8;\n"
+    REPLACE "                        extern int port_uncut_glyph_energy(unsigned long ability, int energy);\n\n                        Raziel.GlyphManaMax += port_uncut_glyph_energy(ability_bit, (collectibleProp->collectValue & 0xFF00) >> 8);\n")
+game_fixup(Game/RAZIEL/RAZIEL.c
+    FIND    "        Raziel.GlyphManaMax = data->manaMax;\n"
+    REPLACE "        extern int port_uncut_glyph_energy_max(unsigned long abilities, int most);\n\n        Raziel.GlyphManaMax = port_uncut_glyph_energy_max(data->abilities, data->manaMax);\n")
 
 # The menu draws the glyph of each slot. "n + 1)" is the glyph number in
 # four places of the loop. FX_MakeGlyphIcon draws the Spirit Glyph as glyph
@@ -1022,7 +1029,7 @@ game_fixup(Game/GLYPH.c
     FIND    "    case 7:\n        message = 0x80007;\n        break;\n    }\n"
     REPLACE "    case 7:\n        message = 0x80007;\n        break;\n    case 8:\n        message = 0x80008;\n        break;\n    }\n")
 
-# The Spirit Glyph's ring (April's Glyph_DoSpell): green, from 10752 away,
+# The Spirit Glyph's ring (April's Glyph_DoSpell): green, from its range away,
 # it closes in on Raziel and ends when it reaches him. It posts 0x80008 to
 # the monsters and humans it strikes or passes (port_uncut_spirit_broadcast).
 game_fixup(Game/GLYPH.c
@@ -1035,13 +1042,13 @@ game_fixup(Game/GLYPH.c
 
 game_fixup(Game/GLYPH.c
     FIND    "    case 7:\n        break;\n    }\n\n    if (fx_going != 0)\n    {\n"
-    REPLACE "    case 7:\n        break;\n    case 8:\n    {\n        Position position = gameTrackerX.playerInstance->position;\n        SVector center = {position.x, position.y, position.z, 0};\n\n        blast_range = PORT_SPIRIT_RADIUS;\n        fx_blastring = FX_DoBlastRing(NULL, &center, &mat, -1, PORT_SPIRIT_RADIUS, PORT_SPIRIT_RADIUS, 7168, 80, 160, 0, 0, 0, 512, 1024, PORT_SPIRIT_COLOR, 0, 0, -99, 0);\n\n        if (fx_blastring != NULL)\n        {\n            port_uncut_spirit_begin();\n            fx_going = 8;\n            fx_radius_old = fx_blastring->radius + 4096;\n        }\n\n        break;\n    }\n    }\n\n    if ((fx_going != 0) && (glyphnum != 8))\n    {\n")
+    REPLACE "    case 7:\n        break;\n    case 8:\n    {\n        Position position = gameTrackerX.playerInstance->position;\n        SVector center = {position.x, position.y, position.z, 0};\n\n        fx_blastring = FX_DoBlastRing(NULL, &center, &mat, -1, blast_range, blast_range, blast_range * 2 / 3, 80, 160, 0, 0, 0, 512, 1024, PORT_SPIRIT_COLOR, 0, 0, -99, 0);\n\n        if (fx_blastring != NULL)\n        {\n            port_uncut_spirit_begin();\n            fx_going = 8;\n            fx_radius_old = fx_blastring->radius + 4096;\n        }\n\n        break;\n    }\n    }\n\n    if ((fx_going != 0) && (glyphnum != 8))\n    {\n")
 
 # The ring stays where Raziel cast it. Its radius comes from material time
 # (port_uncut_spirit_radius), and it ends when the radius reaches 0.
 game_fixup(Game/GLYPH.c
     FIND    "    color_change_radius = glyphtunedata->glyph_range[glyphnum - 1];"
-    REPLACE "    color_change_radius = (glyphnum == 8) ? 0 : glyphtunedata->glyph_range[glyphnum - 1];")
+    REPLACE "    color_change_radius = port_uncut_glyph_range(glyphtunedata->glyph_range, glyphnum);")
 
 game_fixup(Game/GLYPH.c
     FIND    "    range = blast_range >> 12;"
@@ -1400,6 +1407,24 @@ game_fixup(Game/MONSTER/MONSTER.c
 game_fixup(Game/MONSTER/MONMSG.c
     FIND    "            MONTABLE_DamageEffectFunc(instance, (intptr_t)&data);\n\n            MON_SwitchState(instance, MONSTER_STATE_STUNNED);\n"
     REPLACE "            MONTABLE_DamageEffectFunc(instance, (intptr_t)&data);\n\n            extern int port_uncut_sound_glyph(Instance *instance);\n\n            MON_SwitchState(instance, port_uncut_sound_glyph(instance) ? MONSTER_STATE_GENERALDEATH : MONSTER_STATE_STUNNED);\n")
+
+# The Sunlight Glyph only blinds, as April's did to young vampires.
+# port_uncut_sunlight gives the enemy's next state, or 0 for none.
+game_fixup(Game/MONSTER/MONMSG.c
+    FIND    "            MON_SwitchState(instance, MONSTER_STATE_GENERALDEATH);\n\n            MON_MonsterGlow(instance, 0xFFFFFF, 70, 10, 20);\n"
+    REPLACE "            extern int port_uncut_sunlight(const Instance *instance, long message);\n            int state = port_uncut_sunlight(instance, id);\n\n            if (state == 0)\n            {\n                break;\n            }\n\n            MON_SwitchState(instance, state);\n\n            MON_MonsterGlow(instance, 0xFFFFFF, 70, 10, 20);\n")
+
+# The game stuns an enemy without health again when it lands. With
+# port_uncut_lands_blind a blind one that fell gets the same.
+game_fixup(Game/MONSTER/MONSTER.c
+    FIND    "                    if (mv->hitPoints == 0 && mv->damageType != 0)\n"
+    REPLACE "                    extern int port_uncut_lands_blind(const MonsterVars *mv);\n\n                    if ((mv->hitPoints == 0 && mv->damageType != 0) || port_uncut_lands_blind(mv))\n")
+
+# In water the Aluka has a clip of its own for this stun, but the state waits for
+# the usual clip only. So the stun was over after one frame.
+game_fixup(Overlays/aluka/aluka.c
+    FIND    "        vars->swim_anim = ALUKA_ANIM_SWIMAGONY;\n"
+    REPLACE "        extern int port_has_flag(const char *name);\n\n        vars->swim_anim = port_has_flag(\"-uncut\") ? ALUKA_ANIM_SWIMSTUN : ALUKA_ANIM_SWIMAGONY;\n")
 
 # The body of an enemy that the Water Reaver killed stays dead on dry land
 # (port_uncut_water_kill). When its soul revives it, the steam ends.

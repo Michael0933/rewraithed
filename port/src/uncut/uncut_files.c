@@ -15,6 +15,7 @@
 #include "uncut_boss_music.h"
 #include "uncut_files.h"
 #include "uncut_forges.h"
+#include "uncut_glyphs.h"
 #include "uncut_huba16.h"
 #include "uncut_kain2.h"
 #include "uncut_lair_retreat.h"
@@ -397,5 +398,11 @@ void port_uncut_files_last(void)
         make_spirit_icon();
         start_boss_music();
         start_april_objects();
+
+        /* a loaded save asks what the disc's pickups of the glyphs bring (uncut_glyphs.c) */
+        if (!port_uncut_glyph_pickups(port_mod_read_disc, NULL))
+        {
+            printf("[rewraithed] -uncut: no energy from the disc's glyphs for an old save\n");
+        }
     }
 }

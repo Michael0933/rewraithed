@@ -60,11 +60,11 @@ _Static_assert(sizeof(void *) == 4, "game instance ABI must be 32-bit");
 
 /* The fixture clock counts animation units, 3 per millisecond of material
  * time. Raziel's cast animation (the Sound Glyph's keylist 179) triggers the
- * ring at 3840 and ends at 6000. The ring closes from 10752 as the other
+ * ring at 3840 and ends at 6000. The ring closes from 6400 as the other
  * glyphs' rings move: 256 units per 30 Hz tick, 0.5 slower each tick. It
- * reaches the center 1462 ms after the trigger. Souls arrive two ticks (67 ms) later,
- * after April's cast animation (keylist 117: 2868 units after its trigger)
- * ends. Two more ticks end the cast. */
+ * reaches the center 854 ms after the trigger. Souls arrive two ticks (67 ms) later,
+ * and two more ticks end the cast. April's cast animation (keylist 117) ends between
+ * them, 2868 units after its trigger. */
 enum
 {
     TARGETS = 7,
@@ -72,13 +72,15 @@ enum
     FIRST_SOUL = 8192,
     TRIGGER = 3840,
     ANIMATION_DONE = 6000,
-    RING_MS = 1462,
+    RING_MS = 854,
+    RANGE = 6400,
+    OUTER = 6660,       /* MATH3D_veclen2 of this distance is RANGE */
     APRIL_REST = 8668 - 5800,
     RING_CLOSE = TRIGGER + 3 * RING_MS,
     ARRIVAL = TRIGGER + 3 * (RING_MS + 67),
     SPIRIT_DONE = TRIGGER + 3 * (RING_MS + 134),
 };
-_Static_assert(RING_MS + 67 > APRIL_REST / 3, "the souls arrive after April's cast ends");
+_Static_assert((RING_MS + 67 < APRIL_REST / 3) && (APRIL_REST / 3 < RING_MS + 134), "Raziel is in his cast when the souls arrive");
 
 typedef struct
 {
@@ -369,9 +371,11 @@ static void advance(int clock, int delta)
 
 /* Fixture world and device boundaries. Engine modules own the ring, linked
  * birth, death entry, soul state, and health calculation. */
+static int retail;              /* without -uncut */
+
 int port_has_flag(const char *name)
 {
-    return strcmp(name, "-uncut") == 0;
+    return !retail && (strcmp(name, "-uncut") == 0);
 }
 
 static Target *body_target(const Instance *body)
@@ -419,8 +423,8 @@ void INSTANCE_Post(Instance *instance, int message, intptr_t data)
         }
         else
         {
-            /* the cast's cost: the Spirit Glyph's 12, the fixture's others 0 */
-            CHECK(message == 0x40008 && data == ((glyph_data.selectedGlyph == 8) ? 12 : 0));
+            /* the cast's cost: the Spirit Glyph's 16, the fixture's others 0 */
+            CHECK(message == 0x40008 && data == ((glyph_data.selectedGlyph == 8) ? 16 : 0));
         }
         return;
     }
@@ -619,7 +623,7 @@ static void begin(void)
     CHECK(trigger_calls == 0);
     advance(TRIGGER, 4096);
     CHECK(trigger_calls == 1 && fx_blastring != NULL);
-    CHECK(fx_blastring->radius == PORT_SPIRIT_RADIUS * 4096);
+    CHECK((fx_blastring->radius == RANGE * 4096) && (fx_blastring->endRadius == RANGE * 4096));
 }
 
 static void check_simulation(const char *name, const int *steps, size_t count, int *hit_times)
@@ -637,12 +641,12 @@ static void check_simulation(const char *name, const int *steps, size_t count, i
     long health = 100000;
 
     reset(name);
-    outer = target(0, 2, 4096, 11188, 0);    /* veclen2 is 10752 */
-    outside = target(1, 2, 4096, 11190, 0);
-    far = target(2, 2, 2048, 9500, 3000);
+    outer = target(0, 2, 4096, OUTER, 0);
+    outside = target(1, 2, 4096, OUTER + 2, 0);
+    far = target(2, 2, 2048, 5700, 3000);
     human = target(3, 8, 20000, 4000, 250);
     center = target(4, 2, 4096, 0, 0);
-    high = target(5, 2, 4096, 4000, 9500);
+    high = target(5, 2, 4096, 4000, RANGE * 7 / 8 + 1);
     spectral = target(6, 2, 4096, 4000, 0);
     spectral->body.flags2 |= 0x8000000;
 
@@ -760,13 +764,12 @@ static void check_pause_and_late_impact(void)
     CHECK(t->soul.position.x == 0 && t->seen.absorbed == 1 && Raziel.HitPoints == 120000);
 }
 
-/* The other glyphs' ring profile: 10752 - 256n + n(n - 1)/4 after n 30 Hz
+/* The other glyphs' ring profile: 6400 - 256n + n(n - 1)/4 after n 30 Hz
  * ticks. Every third tick falls on a whole 100 ms, so the radius must match
- * exactly there. It closes 1462 ms after the trigger, 0.5 s after April's
- * cast animation ends. */
+ * exactly there. */
 static void check_ring_speed(void)
 {
-    static const int ticks[] = {0, 3, 30, 42};
+    static const int ticks[] = {0, 3, 15, 24};
     unsigned long start;
     size_t i;
 
@@ -778,10 +781,10 @@ static void check_ring_speed(void)
     {
         int n = ticks[i];
         gameTrackerX.currentMaterialTime = start + n * 100 / 3;
-        CHECK(port_uncut_spirit_radius() == (4 * 10752 - 4 * 256 * n + n * (n - 1)) * 1024);
+        CHECK(port_uncut_spirit_radius() == (4 * RANGE - 4 * 256 * n + n * (n - 1)) * 1024);
     }
     /* each tick moves it 256 units at first, 0.5 less each tick after */
-    for (int n = 0; n < 42; n += 3)
+    for (int n = 0; n < 24; n += 3)
     {
         int now_radius, next_radius;
         gameTrackerX.currentMaterialTime = start + n * 100 / 3;
@@ -801,46 +804,50 @@ static void check_ring_speed(void)
 }
 
 /* The other glyphs' rings are Retail's (Glyph_DoSpell, Retail and July
- * tune data). The test checks their start radius, speed, slowing, color and
- * range, tick by tick as FX_ContinueBlastRing plays them. */
+ * code). -uncut changes only the range of four. `disc` has ranges of the test's own.
+ * The test checks their start radius, speed, slowing, color and range, tick by tick as
+ * FX_ContinueBlastRing plays them. */
 static void check_other_glyph_rings(void)
 {
     static const struct
     {
         int glyph;
-        short range;
         int radius;
         int vel;
         long color;
-        int ticks;
+        struct { short range; int ticks; } disc, uncut;
     } rings[] = {
-        {1, 5120, 1, 2097152, 0xC0C0C0, 11},  /* Force */
-        {2, 6400, 640, 1310720, 0xA0A0A0, 19},  /* Stone */
-        {3, 5120, 1, 1048576, 0xFFFFFF, 21},  /* Sound */
-        {4, 6400, 1, 1048576, 0xFF0000, 26},  /* Water */
-        {5, 5120, 1, 1048576, 0x0000FF, 21},  /* Fire */
-        {6, 9600, 1, 1048576, 0xFFFFFF, 39},  /* Sunlight */
+        {1, 1, 2097152, 0xC0C0C0, {4100, 9}, {6400, 13}},  /* Force */
+        {2, 640, 1310720, 0xA0A0A0, {4300, 12}, {4300, 12}},  /* Stone */
+        {3, 1, 1048576, 0xFFFFFF, {4500, 18}, {9600, 39}},  /* Sound */
+        {4, 1, 1048576, 0xFF0000, {4700, 19}, {9600, 39}},  /* Water */
+        {5, 1, 1048576, 0x0000FF, {4900, 20}, {4900, 20}},  /* Fire */
+        {6, 1, 1048576, 0xFFFFFF, {7100, 29}, {5120, 21}},  /* Sunlight */
     };
 
-    for (size_t i = 0; i < sizeof(rings) / sizeof(rings[0]); i++)
+    for (size_t c = 0; c < 2 * sizeof(rings) / sizeof(rings[0]); c++)
     {
+        size_t i = c / 2;
+        int range = (c & 1) ? rings[i].uncut.range : rings[i].disc.range;
         FXBlastringEffect *ring;
         long long radius, vel;
         int n;
 
         reset("other glyphs' rings are Retail's");
-        glyph_tune.glyph_range[rings[i].glyph - 1] = rings[i].range;
+        retail = !(c & 1);
+        glyph_tune.glyph_range[rings[i].glyph - 1] = rings[i].disc.range;
         Glyph_DoSpell(&glyph, rings[i].glyph);
         ring = fx_blastring;
         CHECK(ring != NULL && ring->lifeTime == -99 && ring->startColor == rings[i].color);
         CHECK(ring->radius == rings[i].radius * 4096 && ring->vel == rings[i].vel && ring->accl == -2048);
-        CHECK(ring->endRadius == rings[i].range * 4096);
+        CHECK(ring->endRadius == range * 4096);
         for (radius = ring->radius, vel = ring->vel, n = 0; radius <= ring->endRadius; n++)
         {
             radius += vel;
             vel += ring->accl;
         }
-        CHECK(n == rings[i].ticks);
+        CHECK(n == ((c & 1) ? rings[i].uncut.ticks : rings[i].disc.ticks));
+        retail = 0;
         Glyph_EndFX();
         FX_ContinueBlastRing(ring, NULL);
     }
@@ -850,11 +857,11 @@ static void check_moving_crossing(void)
 {
     reset("moving past the ring");
     Target *moves_out = target(0, 2, 4096, 4000, 0);
-    Target *stays_out = target(1, 2, 4096, 11300, 0);
+    Target *stays_out = target(1, 2, 4096, OUTER + 200, 0);
     begin();
     advance(TRIGGER + 100, 4096);
-    moves_out->pose[0].t[0] = 11000;  /* veclen2 10571: past the 10241 ring */
-    stays_out->pose[0].t[0] = 11500;
+    moves_out->pose[0].t[0] = 6500;  /* veclen2 6247: past the 5889 ring */
+    stays_out->pose[0].t[0] = OUTER + 400;
     advance(TRIGGER + 200, 4096);
     CHECK(moves_out->seen.posts == 2 && stays_out->seen.posts == 0);
     advance(TRIGGER + 300, 4096);
@@ -1420,56 +1427,6 @@ static void check_cast_steps(void)
     CHECK(switch_calls == 3 && switched[0] == &sound_pose && switched[2] == &sound_pose);
 }
 
-/* At the ring trigger, the rest of the cast keylist slows so that it ends as
- * the souls arrive. April's last 2868 units take 1529 ms, at 2561 of 4096.
- * Raziel keeps moving, and the next step (keylist 37) gets its own speed.
- * At 30 FPS and 60 FPS, the keylist ends in the frame the souls arrive. */
-static void check_cast_slowdown(void)
-{
-    VAnim end_pose = {.anim0 = 37, .anim1 = 37, .anim2 = 37, .mode = 1};
-    SAnim end = {.anim = &end_pose, .mode = 1, .speedAdjust = 4096};
-    static const struct
-    {
-        const char *name;
-        int step;
-    } casts[] = {
-        {"April's cast slows after the trigger, 30 FPS", 100},
-        {"April's cast slows after the trigger, 60 FPS", 50},
-    };
-
-    for (size_t c = 0; c < sizeof(casts) / sizeof(casts[0]); c++)
-    {
-        G2AnimKeylist *k = &april_keylist;
-        G2AnimSection *section = &player.anim.section[0];
-        int duration = (k->keyCount - 1) * k->timePerKey + k->s0TailTime;
-        int clock;
-
-        reset(casts[c].name);
-        player.anim.sectionCount = 1;
-        port_uncut_spirit_cast(&player, &sound, &end);
-        section->keylistID = 230;
-        section->keylist = k;
-        for (clock = casts[c].step; trigger_calls == 0; clock += casts[c].step)
-        {
-            G2AnimSection_AdvanceOverInterval(section, (short)casts[c].step);
-        }
-        CHECK(clock - casts[c].step >= 5800 && clock - 2 * casts[c].step < 5800);
-        gameTrackerX.currentMaterialTime = (unsigned long)(clock - casts[c].step) / 3;
-        _GlyphGenericProcess(&glyph, 0, 0);
-        CHECK(fx_blastring != NULL);
-        CHECK(section->speedAdjustment == (duration - section->elapsedTime) * 4096 / (3 * (RING_MS + 67)));
-        CHECK(section->speedAdjustment == 2561);
-
-        /* the rest takes the souls' time, at game time from the trigger */
-        for (now = 0; done_calls == 0; now += casts[c].step)
-        {
-            G2AnimSection_AdvanceOverInterval(section, (short)casts[c].step);
-        }
-        CHECK(now >= 3 * (RING_MS + 67) && now - casts[c].step < 3 * (RING_MS + 67) + casts[c].step);
-        CHECK(section->elapsedTime == duration - 1);
-    }
-}
-
 /* The ring's first sweep strikes every monster and human inside it: the
  * green flash and the death state at once, and no soul yet. As the ring
  * closes, it draws out the soul of each one it passes. A strike again, or a
@@ -1477,10 +1434,10 @@ static void check_cast_slowdown(void)
 static void check_strike_then_extract(void)
 {
     reset("the ring strikes at its start and extracts as it passes");
-    Target *far = target(0, 2, 4096, 9000, 0);
+    Target *far = target(0, 2, 4096, 5300, 0);
     Target *near = target(1, 2, 4096, 1000, 0);
-    Target *outside = target(2, 2, 4096, 11300, 0);
-    Target *burnt = target(3, 2, 4096, 5000, 0);
+    Target *outside = target(2, 2, 4096, OUTER + 200, 0);
+    Target *burnt = target(3, 2, 4096, 3000, 0);
     long strike;
 
     begin();
@@ -1671,16 +1628,16 @@ static void check_scream(void)
     }
 }
 
-/* The menu's slots put the Spirit Glyph between the Sunlight (6) and plane
- * shift (7) glyphs. The test checks the step left and right with its wrap,
- * and July's seven slots with the Spirit Glyph off. Raziel knows it once he
+/* The menu's slots have the order in which Raziel can get the glyphs: Sunlight, Stone,
+ * Water, Fire, Force, Sound, Spirit, and then the plane shift. The test checks the step left and right with its
+ * wrap, and July's seven slots without -uncut and with the Spirit Glyph off. Raziel knows it once he
  * has it from its altar, and no number of other glyphs gives it. Until then its
  * slot shows the dot of an unknown glyph. */
 static void check_menu_and_unlock(void)
 {
-    static const int order[8] = {1, 2, 3, 4, 5, 6, 8, 7};
+    static const int order[8] = {6, 2, 4, 5, 1, 3, 8, 7};
 
-    reset("the Spirit Glyph's slot is between Sunlight and plane shift");
+    reset("the menu has the order of the pickups");
     CHECK(port_uncut_glyphs() == 8 && port_uncut_glyph_step() == 512);
     for (int slot = 0; slot < 8; slot++)
     {
@@ -1691,19 +1648,49 @@ static void check_menu_and_unlock(void)
         CHECK(port_uncut_glyph_turn(order[slot], 1) == left && port_uncut_glyph_turn(order[slot], -1) == right);
     }
 
-    reset("July's seven slots with the Spirit Glyph off");
-    switch_off();
-    CHECK(port_uncut_glyphs() == 7 && port_uncut_glyph_step() == 585);
-    for (int glyph = 1; glyph <= 7; glyph++)
+    for (int off = 0; off < 2; off++)
     {
-        CHECK(port_uncut_slot_glyph(glyph - 1) == glyph && port_uncut_glyph_rotation(glyph) == (glyph - 1) * 585);
-        CHECK(port_uncut_glyph_turn(glyph, 1) == glyph % 7 + 1);
+        reset(off ? "July's seven slots with the Spirit Glyph off" : "the seven slots without -uncut");
+        retail = !off;
+        if (off)
+        {
+            switch_off();
+        }
+        CHECK(port_uncut_glyphs() == 7 && port_uncut_glyph_step() == 585);
+        for (int glyph = 1; glyph <= 7; glyph++)
+        {
+            CHECK(port_uncut_slot_glyph(glyph - 1) == glyph && port_uncut_glyph_rotation(glyph) == (glyph - 1) * 585);
+            CHECK(port_uncut_glyph_turn(glyph, 1) == glyph % 7 + 1 && port_uncut_glyph_turn(glyph, -1) == (glyph + 5) % 7 + 1);
+        }
+        CHECK(port_uncut_spirit_ability() == 0);
+        retail = 0;
     }
 
     reset("the Spirit Glyph is known by itself");
     CHECK(port_uncut_spirit_ability() == (1 << 25));
     abilities = debugRazielFlags3 = 0x1FC0000;      /* glyphs 1 to 7, and their cheat codes */
     CHECK(port_uncut_spirit_ability() == 0 && port_uncut_slot_glyph(6) == 8);
+}
+
+int _GlyphCost(GlyphTuneData *glyphtunedata, int glyphNum);    /* GLYPH.c, in no header */
+
+/* `disc` stands for the disc's costs. -uncut has its own for four glyphs. */
+static void check_costs(void)
+{
+    static const struct { int disc, uncut; } costs[8] = {{21, 21}, {22, 22}, {23, 10}, {24, 4}, {25, 25}, {26, 1}, {0, 0}, {0, 16}};
+
+    reset("the costs");
+    for (int i = 0; i < 8; i++)
+    {
+        glyph_tune.glyph_costs[i] = costs[i].disc;
+    }
+    for (int i = 0; i < 8; i++)
+    {
+        CHECK(_GlyphCost(&glyph_tune, i + 1) == costs[i].uncut);
+        retail = 1;
+        CHECK(_GlyphCost(&glyph_tune, i + 1) == costs[i].disc);
+        retail = 0;
+    }
 }
 
 /* A swimming Aluka (mvFlags 0x400) has its own death state
@@ -1782,8 +1769,8 @@ static void check_swimming_aluka(void)
 static void check_long_step(void)
 {
     reset("large step spans several ring crossings");
-    Target *a = target(0, 2, 4096, 8800, 0);
-    Target *b = target(1, 2, 4096, 7300, 0);
+    Target *a = target(0, 2, 4096, 5200, 0);
+    Target *b = target(1, 2, 4096, 4300, 0);
     begin();
     /* 18 ticks in one step, past the FX catch-up limit: the ring passes
      * both targets (veclen2 8457 and 7015) and closes to 6221. */
@@ -1860,7 +1847,6 @@ int main(void)
     check_ring_speed();
     check_other_glyph_rings();
     check_cast_steps();
-    check_cast_slowdown();
     check_strike_then_extract();
     check_moving_crossing();
     check_dead_body_and_health_cap();
@@ -1874,6 +1860,7 @@ int main(void)
     check_scream();
     check_swimming_aluka();
     check_menu_and_unlock();
+    check_costs();
     check_fire_and_sunlight_deaths();
     check_long_step();
     check_save_and_debug_gate();

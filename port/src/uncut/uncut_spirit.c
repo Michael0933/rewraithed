@@ -1,10 +1,10 @@
 /*
- * -uncut: the Spirit Glyph of the April 14, 1999 prototype, between the
- * Sunlight and plane shift glyphs of the menu.
+ * -uncut: the Spirit Glyph of the April 14, 1999 prototype, and the order of the
+ * glyph menu.
  *
  * Raziel gets it at the altar beyond the snow canyon (uncut_morlock_caves.c), as
- * in the February 16, 1999 prototype. It costs 12. Its green ring starts 10752
- * units away and closes in on him. The first sweep strikes each monster and human
+ * in the February 16, 1999 prototype. Its green ring starts 6400 units away
+ * and closes in on him. The first sweep strikes each monster and human
  * inside it. A victim flashes green, writhes and screams, then falls at the first
  * AGONY loop point, as in the February 4, 1999 prototype. When the ring passes a
  * victim, its soul flies to Raziel. The soul of a victim of the Spirit Reaver
@@ -42,23 +42,6 @@ int port_has_flag(const char *name);  /* pc_main.c */
 
 #define SPIRIT_GLYPH    8
 
-static int uncut = -1;
-
-static int uncut_flag(void)
-{
-    if (uncut < 0)
-    {
-        uncut = port_has_flag("-uncut");
-
-        if (uncut)
-        {
-            printf("[rewraithed] -uncut: the Spirit Glyph (glyph menu, between the Sunlight and plane shift glyphs)\n");
-        }
-    }
-
-    return uncut;
-}
-
 /* April's cast, added to raziel.drm by uncut_spirit_cast.c */
 #define SPIRIT_CAST_KEYLIST 230
 
@@ -66,25 +49,30 @@ static int spirit_enabled(void)
 {
     static int told;
     Instance *player = gameTrackerX.playerInstance;
+    int has_cast;
 
-    if (!uncut_flag() || player == NULL || player->object == NULL)
+    if (!port_has_flag("-uncut") || player == NULL || player->object == NULL)
     {
         return 0;
     }
 
-    if (player->object->numAnims <= SPIRIT_CAST_KEYLIST)
+    has_cast = player->object->numAnims > SPIRIT_CAST_KEYLIST;
+
+    if (!told)
     {
-        if (!told)
+        told = 1;
+
+        if (has_cast)
         {
-            told = 1;
-            printf("[rewraithed] -uncut: the Spirit Glyph is off: Raziel's object has no keylist %d\n",
-                   SPIRIT_CAST_KEYLIST);
+            printf("[rewraithed] -uncut: the Spirit Glyph (glyph menu, after the Sound Glyph)\n");
         }
-
-        return 0;
+        else
+        {
+            printf("[rewraithed] -uncut: the Spirit Glyph is off: Raziel's object has no keylist %d\n", SPIRIT_CAST_KEYLIST);
+        }
     }
 
-    return 1;
+    return has_cast;
 }
 
 /* glyphs in the menu, and the turn from one to the next */
@@ -98,9 +86,10 @@ int port_uncut_glyph_step(void)
     return spirit_enabled() ? (4096 / SPIRIT_GLYPH) : 585;
 }
 
-/* The glyph of each menu slot, from right to left. Only the slots change:
- * the glyphs keep July's numbers, bits, costs and messages. */
-static const signed char spirit_menu[SPIRIT_GLYPH] = {1, 2, 3, 4, 5, 6, SPIRIT_GLYPH, 7};
+/* The glyph of each menu slot, from right to left, in the order in which Raziel can
+ * get them: Sunlight, Stone, Water, Fire, Force, Sound, Spirit. Then the plane
+ * shift. Only the slots change: the glyphs keep July's numbers, bits and messages. */
+static const signed char spirit_menu[SPIRIT_GLYPH] = {6, 2, 4, 5, 1, 3, SPIRIT_GLYPH, 7};
 
 int port_uncut_slot_glyph(int slot)
 {
@@ -153,7 +142,7 @@ enum
 {
     SPIRIT_RING_SPEED = 256,
     SPIRIT_RING_SLOWING_HALVES = 1,
-    SPIRIT_RING_TIME = 1462,
+    SPIRIT_RING_TIME = 854,     /* from PORT_SPIRIT_RADIUS to 0 (port_uncut_spirit_radius) */
     SPIRIT_SOUL_TIME = SPIRIT_RING_TIME + 67,
     SPIRIT_END_TIME = SPIRIT_RING_TIME + 134,
     SPIRIT_SUCTION_SEGMENT = 15,
@@ -199,8 +188,6 @@ static int spirit_time(void)
     return (int)elapsed;
 }
 
-static void spirit_slow_cast(Instance *player);
-
 /* A new cast ends the last one. */
 void port_uncut_spirit_begin(void)
 {
@@ -220,11 +207,10 @@ void port_uncut_spirit_begin(void)
     cast.player_id = player->instanceID;
     cast.start = gameTrackerX.currentMaterialTime;
     cast.feedback = 0;
-    spirit_slow_cast(player);
 }
 
 /* The other glyphs' ring speed (FX_ContinueBlastRing): 256 units per 30 Hz
- * tick, 0.5 less each tick. After n ticks the radius is 10752 - 256n +
+ * tick, 0.5 less each tick. After n ticks the radius is 6400 - 256n +
  * n(n - 1)/4. Material time gives it, so the frame rate does not change it.
  * -1: no live cast. */
 int port_uncut_spirit_radius(void)
@@ -668,35 +654,12 @@ int port_uncut_spirit_soul(Instance *instance)
 static VAnim cast_pose;
 static SAnim cast_step;
 
-/* At the ring trigger, slow the rest of the cast keylist so that it ends as
- * the souls arrive. Raziel holds his cast for the ring, as each Retail
- * glyph does. The next step sets its own speed. */
-static void spirit_slow_cast(Instance *player)
-{
-    G2AnimSection *section = &player->anim.section[0];
-    int rest;
-    int speed;
-
-    if (cast_pose.anim0 == 0 || section->keylist == NULL || section->keylistID != cast_pose.anim0)
-    {
-        return;
-    }
-
-    rest = G2AnimKeylist_GetDuration(section->keylist) - section->elapsedTime;
-    speed = rest * 4096 / (SPIRIT_SOUL_TIME * 3);
-    if (rest > 0 && speed < section->speedAdjustment)
-    {
-        G2Anim_SetSpeedAdjustment(&player->anim, speed);
-    }
-}
-
 SAnim *port_uncut_spirit_cast(Instance *player, SAnim *sound, SAnim *sunlight)
 {
     SAnim *first = sound;
     SAnim *end = sunlight;
     int i;
 
-    cast_pose.anim0 = 0;
     if (spirit_enabled() && player == gameTrackerX.playerInstance && sound != NULL && sound->anim != NULL &&
         end != NULL)
     {
