@@ -59,6 +59,9 @@ if(BUILD_TESTING)
 endif()
 
 function(inner_targets)
+    if(REWRAITHED_ANDROID_GAME)
+        set_source_files_properties("${PORT_DIR}/src/debug_player.c" PROPERTIES COMPILE_DEFINITIONS PORT_ANDROID_PANEL)
+    endif()
     # Media Foundation and WASAPI, then glad.c, which inside_gl.c replaces
     set_source_files_properties("${PORT_DIR}/src/native/mpeg2_decoder.c" "${PORT_DIR}/src/native/wasapi_exclusive.cpp"
         "${PSYCROSS_DIR}/src/render/glad.c" PROPERTIES HEADER_FILE_ONLY TRUE)

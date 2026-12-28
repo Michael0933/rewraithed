@@ -17,4 +17,11 @@ int android_gl_attribute(SDL_GLattr attribute, int value);
 #define gladLoadGL android_load_gl
 #define SDL_GL_SetAttribute android_gl_attribute
 
+/* Count completed swaps for the secondary display. */
+void android_swap_window(SDL_Window *window);
+#define SDL_GL_SwapWindow android_swap_window
+
+void host_player_status(int plane, int health, int maximum, int mana,
+                        int capacity, int fragments, int glyphs, int elapsed);
+
 #endif

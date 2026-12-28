@@ -5,6 +5,7 @@
 #include <SDL_main.h>
 
 #include <android/log.h>
+#include <jni.h>
 
 #include <dlfcn.h>
 #include <unwind.h>
@@ -14,6 +15,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <pthread.h>
 #include <string>
 #include <unistd.h>
@@ -21,6 +23,38 @@
 int host_main(int argc, char **argv);
 
 static std::string folder;     /* of the settings */
+
+static std::atomic<jlong> frames{0};
+
+static std::mutex playerLock;
+static jint playerStatus[8];
+
+void host_player_status(int plane, int health, int maximum, int mana,
+                        int capacity, int fragments, int glyphs, int elapsed)
+{
+    const jint state[] = {plane, health, maximum, mana, capacity, fragments, glyphs, elapsed};
+    std::lock_guard<std::mutex> guard(playerLock);
+    memcpy(playerStatus, state, sizeof(playerStatus));
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_org_rewraithed_ThorPanel_readPlayer(JNIEnv *env, jclass, jintArray result)
+{
+    std::lock_guard<std::mutex> guard(playerLock);
+    env->SetIntArrayRegion(result, 0, 8, playerStatus);
+}
+
+void android_swap_window(SDL_Window *window)
+{
+    SDL_GL_SwapWindow(window);
+    frames.fetch_add(1, std::memory_order_relaxed);
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_org_rewraithed_ThorPanel_frameCount(JNIEnv *, jclass)
+{
+    return frames.load(std::memory_order_relaxed);
+}
 
 /* The output goes to logcat and output.txt, until the game sends it to rewraithed.log. */
 static void *read_output(void *arg)
