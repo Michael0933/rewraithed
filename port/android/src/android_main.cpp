@@ -6,6 +6,11 @@
 
 #include <android/log.h>
 
+#include <dlfcn.h>
+#include <unwind.h>
+
+#include <atomic>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -15,16 +20,24 @@
 
 int host_main(int argc, char **argv);
 
-/* The output goes to logcat, until the game sends it to rewraithed.log. */
+static std::string folder;     /* of the settings */
+
+/* The output goes to logcat and output.txt, until the game sends it to rewraithed.log. */
 static void *read_output(void *arg)
 {
     FILE *lines = fdopen((int)(intptr_t)arg, "r");
+    FILE *copy = fopen((folder + "/output.txt").c_str(), "w");
     char line[1024];
 
     while (lines != nullptr && fgets(line, sizeof(line), lines) != nullptr)
     {
         line[strcspn(line, "\n")] = 0;
         __android_log_write(ANDROID_LOG_INFO, "rewraithed", line);
+        if (copy != nullptr)
+        {
+            fprintf(copy, "%s\n", line);
+            fflush(copy);
+        }
     }
     return nullptr;
 }
@@ -48,21 +61,87 @@ static void output_to_logcat(void)
     }
 }
 
+/* --- crash report: crash.txt, which StartActivity.java shows at the next start --- */
+static struct sigaction before[NSIG];
+
+static _Unwind_Reason_Code report_frame(struct _Unwind_Context *context, void *arg)
+{
+    FILE *out = (FILE *)arg;
+    const uintptr_t pc = _Unwind_GetIP(context);
+    Dl_info info = {};
+
+    if (pc != 0)
+    {
+        dladdr((void *)pc, &info);
+        fprintf(out, "  %s +0x%zx %s\n", info.dli_fname ? info.dli_fname : "?", (size_t)(pc - (uintptr_t)info.dli_fbase),
+            info.dli_sname ? info.dli_sname : "");
+    }
+    return _URC_NO_REASON;
+}
+
+/* The process ends here in any case, so calls that are unsafe in a handler can only lose the report. */
+static void report_crash(int number, siginfo_t *info, void *context)
+{
+    static std::atomic_flag reported = ATOMIC_FLAG_INIT;
+    char line[1024];
+
+    if (!reported.test_and_set())
+    {
+        usleep(200000);     /* read_output writes the last lines */
+        FILE *out = fopen((folder + "/crash.txt").c_str(), "w");
+        FILE *output = fopen((folder + "/output.txt").c_str(), "r");
+
+        if (out != nullptr)
+        {
+            fprintf(out, "Rewraithed stopped: signal %d (%s), code %d, address %p\n", number, strsignal(number),
+                info->si_code, info->si_addr);
+            fflush(out);
+            _Unwind_Backtrace(report_frame, out);
+            fputs("\nOutput:\n", out);
+            while (output != nullptr && fgets(line, sizeof(line), output) != nullptr)
+            {
+                fputs(line, out);
+            }
+            fclose(out);
+        }
+    }
+    /* then Android's own report, in logcat */
+    sigaction(number, &before[number], nullptr);
+    if (info->si_code <= 0 || number == SIGABRT)
+    {
+        raise(number);
+    }
+    (void)context;
+}
+
+static void report_crashes(void)
+{
+    struct sigaction action = {};
+
+    action.sa_sigaction = report_crash;
+    action.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    for (int number : {SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE, SIGSYS, SIGTRAP})
+    {
+        sigaction(number, &action, &before[number]);
+    }
+}
+
 extern "C" int main(int argc, char **argv)
 {
     const char *image = getenv("APPIMAGE");
 
-    output_to_logcat();
     if (image != nullptr)
     {
-        std::string folder(image);
-
+        folder = image;
         folder.erase(folder.rfind('/'));
-        if (chdir(folder.c_str()) != 0)
-        {
-            fprintf(stderr, "[rewraithed] cannot open %s\n", folder.c_str());
-        }
     }
+    output_to_logcat();
+    report_crashes();
+    if (chdir(folder.c_str()) != 0)
+    {
+        fprintf(stderr, "[rewraithed] cannot open %s\n", folder.c_str());
+    }
+    fprintf(stderr, "[rewraithed] start in %s\n", folder.c_str());
     host_main(argc, argv);
     /* Android keeps the process, and the game cannot start twice in one. */
     fflush(nullptr);

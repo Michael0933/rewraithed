@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Builds the Android app: build-android/rewraithed.apk (arm64, debug-signed).
 
-  build_android.py [--config Release] [--install] [-D NAME=VALUE ...]
+  build_android.py [--abi x86_64] [--config Release] [--install] [-D NAME=VALUE ...]
 
 Needs CMake 3.24, Ninja, Python, the Android SDK with an NDK, JDK 17 or later and Gradle 8.7 or later.
 The SDK comes from ANDROID_HOME, Java from JAVA_HOME; both default to Android Studio's.
 The app has no game data. Its disc goes to Android/data/org.rewraithed/files/disc on the device.
+--abi x86_64 is for the emulator on a PC, in build-android-x86_64.
 -D goes to CMake, for example -D FETCHCONTENT_SOURCE_DIR_OPENAL=<folder> without that download.
 """
 import argparse
@@ -51,11 +52,12 @@ def largest_image(ico):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--config', default='Release', choices=['Debug', 'Release', 'RelWithDebInfo'])
-    parser.add_argument('--build', type=Path, default=ROOT / 'build-android')
+    parser.add_argument('--abi', default='arm64-v8a', choices=['arm64-v8a', 'x86_64'])
+    parser.add_argument('--build', type=Path)
     parser.add_argument('--install', action='store_true', help='install on the connected device')
     parser.add_argument('-D', dest='defines', action='append', default=[], metavar='NAME=VALUE')
     args = parser.parse_args()
-    build = args.build.resolve()
+    build = (args.build or ROOT / ('build-android' if args.abi == 'arm64-v8a' else f'build-android-{args.abi}')).resolve()
 
     local = Path(os.environ.get('LOCALAPPDATA', ''))
     sdk = first('Android SDK (ANDROID_HOME)', [os.environ.get('ANDROID_HOME'), local / 'Android/Sdk' if WINDOWS
@@ -70,11 +72,11 @@ def main():
 
     run('cmake', '-G', 'Ninja', '-S', ROOT, '-B', build, f'-DCMAKE_BUILD_TYPE={args.config}',
         f'-DCMAKE_TOOLCHAIN_FILE={(ndk / "build/cmake/android.toolchain.cmake").as_posix()}',
-        '-DANDROID_ABI=arm64-v8a', '-DANDROID_PLATFORM=android-29', '-DANDROID_STL=c++_static',
+        f'-DANDROID_ABI={args.abi}', '-DANDROID_PLATFORM=android-29', '-DANDROID_STL=c++_static',
         *(f'-D{define}' for define in args.defines))
     run('cmake', '--build', build, '--target', 'main')
 
-    libraries = build / 'jniLibs/arm64-v8a'
+    libraries = build / 'jniLibs' / args.abi
     libraries.mkdir(parents=True, exist_ok=True)
     shutil.copy2(build / 'libmain.so', libraries)
     icons = build / 'res/mipmap-xxxhdpi'

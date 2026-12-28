@@ -3,8 +3,8 @@
 # 32-bit WebAssembly, w2c2 converts that to C, and this file compiles the C for ARM, into the
 # libmain.so that SDL's activity loads. port/macos/src/host.cpp is the host here too, with the
 # differences in port/android/src. tools/build_android.py starts this and makes the APK.
-if(NOT ANDROID_ABI STREQUAL "arm64-v8a")
-    message(FATAL_ERROR "The Android build is for arm64-v8a only.")
+if(NOT ANDROID_ABI MATCHES "^(arm64-v8a|x86_64)$")     # x86_64 for the emulator
+    message(FATAL_ERROR "The Android build is for arm64-v8a, or x86_64 to test in the emulator.")
 endif()
 set(PORT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/port")
 set(MACOS_DIR "${PORT_DIR}/macos")

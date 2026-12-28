@@ -1,12 +1,31 @@
 package org.rewraithed;
 
 import java.io.File;
+import java.io.PrintWriter;
+
+import android.os.Bundle;
 
 import org.libsdl.app.SDLActivity;
 
 /** The game's window. The settings, the saves and the disc folder are in the app's own folder of the
  *  shared storage: Android/data/org.rewraithed/files. */
 public class MainActivity extends SDLActivity {
+    /** An error in Java. android_main.cpp reports those of the game. */
+    @Override
+    protected void onCreate(Bundle state) {
+        Thread.UncaughtExceptionHandler system = Thread.getDefaultUncaughtExceptionHandler();
+        File report = new File(getExternalFilesDir(null), StartActivity.REPORT);
+
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+            try (PrintWriter out = new PrintWriter(report)) {
+                error.printStackTrace(out);
+            } catch (Exception ignored) {
+            }
+            system.uncaughtException(thread, error);
+        });
+        super.onCreate(state);
+    }
+
     @Override
     protected String[] getLibraries() {
         return new String[] { "main" };
