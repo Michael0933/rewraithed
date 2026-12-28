@@ -3,6 +3,8 @@ package org.rewraithed;
 import android.content.Context;
 import android.graphics.BlendMode;
 import android.graphics.Canvas;
+import android.graphics.Bitmap;
+import android.graphics.RectF;
 import android.graphics.Paint;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
@@ -12,14 +14,31 @@ import android.view.View;
 
 /** Lower-screen gauges. All coordinates are in a 500 by 210 design space. */
 final class SoulStatus extends View {
-    private static final int IVORY = 0xfff1e8cb, GOLD = 0xffd5b67b, DIM = 0xff426263;
+    private static final int IVORY = 0xfff1e8cb, DIM = 0xff426263;
     private static final int SPECTRAL = 0xff78eed1, MATERIAL = 0xffffb16e, GLYPH = 0xffaeacff;
+    private final RadialGradient sparkle = new RadialGradient(0, 0, 1, 0xffc5bfff, 0x001d18d8, Shader.TileMode.CLAMP);
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int[] state = new int[7];
     private final Typeface title = Typeface.create("serif", Typeface.BOLD);
-    private final RadialGradient halo = new RadialGradient(0, 0, 93, 0xff183538, 0xff081517, Shader.TileMode.CLAMP);
+    private final RadialGradient halo = new RadialGradient(0, 0, 63, 0xff493b98, 0x00081517, Shader.TileMode.CLAMP);
     private String fragments = "", glyphs = "", energy = "", health = "";
     private float life, magic;
+    private boolean shiftReady;
+    private long blockedUntil;
+
+    void showBlockedShift() {
+        blockedUntil = android.os.SystemClock.uptimeMillis() + 1500;
+        invalidate();
+    }
+    private static native boolean readSlice(int[] pixels);
+    private final int[] pixels = new int[96 * 96];
+    private final RectF bounds = new RectF();
+    private Bitmap slice, mana;
+
+    void setManaIcon(Bitmap icon) {
+        mana = icon;
+        invalidate();
+    }
     private static native void readSpiral(int[] words);
     // Each of the 64 POLY_2G4s holds a tag and two gouraud-shaded quads.
     private final int[] spiral = new int[64 * 17];
@@ -28,10 +47,11 @@ final class SoulStatus extends View {
     private static final int[] TRIANGLES = {0, 1, 2, 2, 1, 3};
     private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RadialGradient aura = new RadialGradient(76, 78, 70,
-            0xff194d41, 0xff081517, Shader.TileMode.CLAMP);
+            0xff194d41, 0x00081517, Shader.TileMode.CLAMP);
 
     SoulStatus(Context context) {
         super(context);
+        pen.setFilterBitmap(true);
         pen.setTextAlign(Paint.Align.CENTER);
         // The game adds a green glowing circle over a full Spectral or any Material spiral.
         glow.setBlendMode(BlendMode.PLUS);
@@ -39,11 +59,14 @@ final class SoulStatus extends View {
     }
 
     void update(int[] values) {
+        shiftReady = (values[12] & 64) != 0;
         // Realm, health, max health, mana, max mana, fragments, glyph mask.
         int i = 0;
         while (i < state.length && state[i] == values[i]) ++i;
         if (values[0] != 0) {
             readSpiral(spiral);
+            if (slice == null && readSlice(pixels))
+                slice = Bitmap.createBitmap(pixels, 96, 96, Bitmap.Config.ARGB_8888);
             if (i == state.length) {
                 invalidate();
                 return;
@@ -85,6 +108,9 @@ final class SoulStatus extends View {
 
     private void drawHealth(Canvas c, int realm) {
         pen.setStyle(Paint.Style.FILL);
+        c.save();
+        c.translate(0, -13);
+        c.scale(.9f, .9f, 76, 78);
         pen.setShader(aura);
         c.drawCircle(76, 78, 70, pen);
         pen.setShader(null);
@@ -109,42 +135,83 @@ final class SoulStatus extends View {
                     null, 0, colors, 0, null, 0, 0, pen);
             if (state[0] == 1 || life == 1f) c.drawCircle(76, 78, 70, glow);
         }
-        label(c, "HEALTH   " + health, 76, 142, 13,
-                state[0] != 0 && life <= .25f ? 0xffff8866 : realm, Typeface.DEFAULT_BOLD);
+        c.restore();
+        long now = android.os.SystemClock.uptimeMillis();
+        boolean critical = state[0] == 1 && life <= .25f;
+        int tone = critical ? 0xffff7053 : realm;
+        if (shiftReady || critical) {
+            pen.setStyle(Paint.Style.STROKE);
+            pen.setStrokeWidth(1.3f);
+            pen.setColor(tone);
+            pen.setAlpha(147 + (int)(95 * Math.sin(now * (critical ? .009 : .004))));
+            for (int i = 0; i < 4; ++i)
+                c.drawArc(14, 14, 138, 106, i * 90 + 8, 74, false, pen);
+        }
+        String caption = shiftReady ? "Tap to shift" : now < blockedUntil ? "Shift unavailable" : "Health";
+        label(c, caption + "   " + health, 76, 125, 13, tone, title);
     }
 
-    private void dial(Canvas c, int x, String name, String value, float fill, int color) {
+    private void drawEnergy(Canvas c) {
         c.save();
-        c.translate(x, 88);
-        c.scale(.78f, .78f);
+        c.translate(424, 61);
         pen.setStyle(Paint.Style.FILL);
         pen.setShader(halo);
-        c.drawCircle(0, 0, 93, pen);
+        c.drawCircle(0, 0, 63, pen);
         pen.setShader(null);
-        pen.setStyle(Paint.Style.STROKE);
-        pen.setColor(DIM);
-        pen.setStrokeWidth(1);
-        c.drawArc(-83, -83, 83, 83, 130, 280, false, pen);
-        c.drawCircle(0, 0, 64, pen);
-        c.save();
-        c.rotate(130);
-        for (int i = 0; i <= 40; ++i) {
-            pen.setColor(i % 5 == 0 ? GOLD : DIM);
-            c.drawLine(81, 0, i % 5 == 0 ? 88 : 84, 0, pen);
-            c.rotate(7);
+        if (mana != null) {
+            bounds.set(-45, -45, 45, 45);
+            pen.setBlendMode(BlendMode.PLUS);
+            pen.setAlpha(145 + (int)(110 * magic));
+            c.drawBitmap(mana, null, bounds, pen);
+            pen.setAlpha(255);
+            pen.setBlendMode(null);
+        }
+        // Five little lights orbit the mana texture as in FX_MakeMannaIcon.
+        double phase = android.os.SystemClock.uptimeMillis() % 9000 * Math.PI / 4500;
+        for (int i = 0; i < 5; i++) {
+            double a = phase + i * 2 * Math.PI / 5;
+            float x = 43 * (float)Math.cos(a), y = 31 * (float)Math.sin(a) - .32f * x;
+            float r = 2 + magic * (2 + (float)Math.sin(4 * a));
+            c.save();
+            c.translate(x, y);
+            c.scale(r, r);
+            pen.setBlendMode(BlendMode.PLUS);
+            pen.setShader(sparkle);
+            c.save();
+            c.scale(2.6f, 2.6f);
+            c.drawCircle(0, 0, 1, pen);
+            c.restore();
+            pen.setShader(null);
+            pen.setColor(IVORY);
+            c.drawOval(-.18f, -2.6f, .18f, 2.6f, pen);
+            c.drawOval(-1.3f, -.16f, 1.3f, .16f, pen);
+            pen.setBlendMode(null);
+            c.restore();
         }
         c.restore();
-        pen.setStrokeWidth(8);
-        pen.setColor(0xff243f44);
-        c.drawArc(-73, -73, 73, 73, 130, 280, false, pen);
-        pen.setColor(color);
-        c.drawArc(-73, -73, 73, 73, 130, 280 * fill, false, pen);
-        double angle = Math.toRadians(130 + 280 * fill);
-        diamond(c, (float)Math.cos(angle) * 73, (float)Math.sin(angle) * 73, 4, IVORY, true);
-        label(c, value, 0, 4, 29, IVORY, title);
-        label(c, name, 0, 27, 14, color, Typeface.DEFAULT_BOLD);
-        diamond(c, 0, -37, 5, color, fill > 0);
-        c.restore();
+        label(c, "Glyph energy", 424, 125, 13, GLYPH, title);
+        label(c, energy, 424, 151, 22, IVORY, title);
+    }
+
+    private void drawFragments(Canvas c, int realm) {
+        for (int pie = 0; pie < 3; pie++) {
+            c.save();
+            c.translate(30 + pie * 46, 156);
+            bounds.set(-21, -21, 21, 21);
+            for (int i = 0; i < 5; ++i) {
+                boolean found = pie * 5 + i < state[5];
+                if (slice != null) {
+                    pen.setAlpha(found ? 255 : 85);
+                    c.drawBitmap(slice, null, bounds, pen);
+                    pen.setAlpha(255);
+                } else {
+                    pen.setColor(found ? realm : DIM);
+                    c.drawArc(bounds, -88, 68, true, pen);
+                }
+                c.rotate(-72);
+            }
+            c.restore();
+        }
     }
 
     @Override protected void onDraw(Canvas c) {
@@ -155,17 +222,14 @@ final class SoulStatus extends View {
         c.scale(scale, scale);
         int realm = state[0] == 1 ? MATERIAL : SPECTRAL;
         drawHealth(c, realm);
-        dial(c, 424, "GLYPH ENERGY", energy, magic, GLYPH);
-        for (int i = 0; i < 15; ++i) {
-            boolean found = i < state[5];
-            diamond(c, 8 + i * 9 + i / 5 * 5, 162, 2.45f, found ? realm : DIM, found);
-        }
+        drawEnergy(c);
+        drawFragments(c, realm);
         for (int i = 0; i < 6; ++i) {
             boolean found = (state[6] & (1 << i)) != 0;
-            diamond(c, 369 + i * 22, 162, 4, found ? GLYPH : DIM, found);
+            diamond(c, 369 + i * 22, 168, 4, found ? GLYPH : DIM, found);
         }
-        label(c, fragments, 76, 187, 12, IVORY, Typeface.DEFAULT);
-        label(c, glyphs, 424, 187, 12, IVORY, Typeface.DEFAULT);
+        label(c, fragments, 76, 196, 12, IVORY, Typeface.DEFAULT);
+        label(c, glyphs, 424, 196, 12, IVORY, Typeface.DEFAULT);
         c.restore();
     }
 }

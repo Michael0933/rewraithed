@@ -9,8 +9,8 @@ import android.view.View;
 
 /** Match SoulStatus's 500 unit wide canvas for drawing and touch targets. */
 abstract class CompanionPage extends View {
-    static final int PAPER = 0xfff1e8cb, GOLD = 0xffd5b67b, MUTED = 0xff85a09e;
-    static final int MINT = 0xff78eed1, LILAC = 0xffb5b4ff, LINE = 0xff355357, DARK = 0xff10292b;
+    static final int PAPER = 0xfff1e8cb, GOLD = 0xffd5b67b, MUTED = 0xffb3ac94;
+    static final int MINT = 0xff78eed1, LILAC = 0xffb5b4ff, LINE = 0xff90734a, DARK = 0xff101513;
     static final Typeface TITLE = Typeface.create("serif", Typeface.BOLD);
     final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float scale, left, top, startX, startY;

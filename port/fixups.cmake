@@ -1866,10 +1866,14 @@ game_fixup(Game/COLLIDE.c
     REPLACE "                        cameraStreamID = (WarpRoomArray[number].streamUnit != NULL) ? WarpRoomArray[number].streamUnit->StreamUnitID : 0;\n")
 
 if(REWRAITHED_ANDROID_GAME AND GAME_VERSION STREQUAL "RETAIL")
-    # Mirror the finished spiral before the drawing pool is reused.
+    # Keep the spiral simulation running. Restore the ordering table before
+    # submitting its polygons and glow if the lower screen is drawing it.
+    game_fixup(Game/FX.c
+        FIND "    poly = (POLY_2G4 *)primPool->nextPrim;"
+        REPLACE "    unsigned long *panelPrevious = ot[1];\n    poly = (POLY_2G4 *)primPool->nextPrim;")
     game_fixup(Game/FX.c
         FIND "        drtpage = (DR_TPAGE *)poly;"
-        REPLACE "        extern void host_panel_spiral(const void *segments);\n        host_panel_spiral(poly - 64);\n        drtpage = (DR_TPAGE *)poly;")
+        REPLACE "        extern int host_panel_spiral(const void *segments);\n        if (host_panel_spiral(poly - 64)) {\n            ot[1] = panelPrevious;\n            return;\n        }\n        drtpage = (DR_TPAGE *)poly;")
     # Read the wheel while the game owns a live glyph instance.
     game_fixup(Game/GLYPH.c
         FIND "    data->process(instance, 0, 0);\n\n    instance->oldPos"

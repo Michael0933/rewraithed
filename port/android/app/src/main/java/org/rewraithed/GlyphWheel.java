@@ -2,6 +2,9 @@ package org.rewraithed;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.os.SystemClock;
+import android.view.KeyEvent;
+import org.libsdl.app.SDLActivity;
 import android.graphics.Bitmap;
 import android.graphics.RectF;
 import android.view.animation.DecelerateInterpolator;
@@ -17,15 +20,22 @@ final class GlyphWheel extends CompanionPage {
     private int owned, usable, energy, selected, focused = 6;
 
     private static native boolean readIcons(int[] pixels);
-    private final int[] pixels = new int[7 * 48 * 48];
+    private final int[] pixels = new int[8 * 48 * 48];
     private final Bitmap[] icons = new Bitmap[7];
     private final RectF bounds = new RectF();
     private final float[] radius = new float[7];
     private final ValueAnimator swing = new ValueAnimator();
     private float rotation = 6;
 
-    GlyphWheel(Context context) {
+    private final SoulStatus status;
+    private int pending;
+    private int previousSlot;
+    private boolean targetSelected;
+    private long deadline;
+
+    GlyphWheel(Context context, SoulStatus status) {
         super(context, 210);
+        this.status = status;
         ink.setFilterBitmap(true);
         swing.setInterpolator(new DecelerateInterpolator(1.5f));
         swing.addUpdateListener(animation -> {
@@ -54,15 +64,17 @@ final class GlyphWheel extends CompanionPage {
         if (icons[0] == null && state[0] != 0 && readIcons(pixels)) {
             for (int i = 0; i < 7; ++i)
                 icons[i] = Bitmap.createBitmap(pixels, i * 48 * 48, 48, 48, 48, Bitmap.Config.ARGB_8888);
+            status.setManaIcon(Bitmap.createBitmap(pixels, 7 * 48 * 48, 48, 48, 48, Bitmap.Config.ARGB_8888));
             invalidate();
         }
-        int mask = (state[8] >>> 18) & 127;
+        updateCast(state);
+        int mask = state[0] == 0 ? 0 : (state[8] >>> 18) & 127;
         if (selected == state[11] && energy == state[3] && owned == mask && usable == state[12]) {
             int i = 0;
             while (i < costs.length && costs[i] == state[13 + i]) ++i;
             if (i == costs.length) return;
         }
-        if (state[11] != 0 && selected != state[11]) focus(state[11] - 1);
+        if (pending == 0 && state[11] != 0 && selected != state[11]) focus(state[11] - 1);
         selected = state[11];
         energy = state[3];
         owned = mask;
@@ -78,7 +90,42 @@ final class GlyphWheel extends CompanionPage {
         if (selected != 0 && unlocked(slot)) ThorPanel.selectGlyph(slot + 1);
     }
 
+    void cancelCast() {
+        pending = 0;
+        previousSlot = 0;
+        targetSelected = false;
+        invalidate();
+    }
+
+    private void updateCast(int[] state) {
+        if (pending == 0) return;
+        int current = state[11];
+        if (state[0] == 0 || SystemClock.uptimeMillis() > deadline ||
+                (current == 0 && (previousSlot != 0 || targetSelected))) {
+            cancelCast();
+            return;
+        }
+        if (current == 0) return;
+        if (current != pending) {
+            // At 30 fps we may read the same frame again before the game handles selection.
+            if (targetSelected || (previousSlot != 0 && current != previousSlot)) {
+                cancelCast();
+            } else if (previousSlot == 0) {
+                previousSlot = current;
+                ThorPanel.selectGlyph(pending);
+            }
+            return;
+        }
+        targetSelected = true;
+        if (state[20] == 0) return;
+        // Never send a generic confirm key. It could jump if the menu closed.
+        if ((state[12] & (1 << (pending - 1))) != 0 && state[3] >= state[12 + pending])
+            ThorPanel.selectGlyph(-pending);
+        cancelCast();
+    }
+
     @Override void swipe(int direction) {
+        cancelCast();
         for (int step = 1; step <= 7; ++step) {
             int slot = (focused - step * direction + 7) % 7;
             if (selected == 0 || unlocked(slot)) {
@@ -89,6 +136,11 @@ final class GlyphWheel extends CompanionPage {
     }
 
     @Override void tap(float px, float py) {
+        if (Math.hypot(px - 76, py - 64) <= 57) {
+            if (pending == 0 && (usable & 64) != 0) cast(6);
+            else if (pending == 0) status.showBlockedShift();
+            return;
+        }
         int nearest = -1;
         double best = 30;
         for (int i = 0; i < 7; i++) {
@@ -98,7 +150,21 @@ final class GlyphWheel extends CompanionPage {
                 nearest = i;
             }
         }
-        if (nearest >= 0) choose(nearest);
+        if (nearest < 0 && Math.hypot(px - 250, py - 90) < 33) nearest = focused;
+        if (nearest < 0 || pending != 0) return;
+        cast(nearest);
+    }
+
+    private void cast(int nearest) {
+        focus(nearest);
+        if (!unlocked(nearest) || energy < costs[nearest]) return;
+        pending = nearest + 1;
+        targetSelected = selected == pending;
+        deadline = SystemClock.uptimeMillis() + 2000;
+        if (selected == 0) {
+            SDLActivity.onNativeKeyDown(KeyEvent.KEYCODE_TAB);
+            postDelayed(() -> SDLActivity.onNativeKeyUp(KeyEvent.KEYCODE_TAB), 100);
+        }
     }
 
     @Override void drawPage(Canvas c) {
@@ -118,6 +184,13 @@ final class GlyphWheel extends CompanionPage {
         for (int i = 0; i < 7; i++) {
             boolean known = unlocked(i);
             float r = radius[i];
+            ink.setStyle(Paint.Style.FILL);
+            ink.setColor(0xff120d09);
+            c.drawCircle(x[i], y[i], r + 3, ink);
+            ink.setStyle(Paint.Style.STROKE);
+            ink.setStrokeWidth(1.6f);
+            ink.setColor(i == focused ? GOLD : LINE);
+            c.drawArc(x[i]-r-2, y[i]-r-2, x[i]+r+2, y[i]+r+2, 145, 190, false, ink);
             ink.setStyle(Paint.Style.FILL);
             ink.setColor(i == focused ? 0xff244039 : DARK);
             c.drawCircle(x[i], y[i], r, ink);
@@ -139,9 +212,9 @@ final class GlyphWheel extends CompanionPage {
         String price = !known ? "Locked" : costs[focused] == 0 ? "Free" : costs[focused] + " energy";
         text(c, NAMES[focused], 250, 85, 16, PAPER, TITLE);
         text(c, price, 250, 103, 11, known ? LILAC : MUTED, Typeface.DEFAULT);
-        String hint = selected == 0 ? "Swipe to browse" : !known ? "Locked glyph"
-                : (usable & (1 << focused)) == 0 ? "Unavailable here"
-                : energy < costs[focused] ? "Need more energy" : "Confirm to cast";
+        String hint = pending != 0 ? "Selecting..." : !known ? "Swipe to browse"
+                : energy < costs[focused] ? "Need more energy"
+                : (usable & (1 << focused)) == 0 ? "Unavailable here" : "Tap to cast";
         text(c, hint, 250, 196, 12, GOLD, Typeface.DEFAULT_BOLD);
     }
 }

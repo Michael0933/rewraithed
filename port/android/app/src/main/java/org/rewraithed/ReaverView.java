@@ -1,0 +1,138 @@
+package org.rewraithed;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Typeface;
+import android.os.SystemClock;
+import android.view.View;
+
+/** A curved blade with a travelling vein of light, in a 212 by 60 viewport. */
+final class ReaverView extends View {
+    private static final String[] BLADES = {"Deactivated", "Spectral", "Material", "Sunlight",
+            "Water", "Stone", "Fire", "Spirit", "Sound"};
+    private static final int[] TINTS = {0xffacb9b8, 0xff78eed1, 0xff99caff, 0xffffe582,
+            0xff68daff, 0xffdfb48b, 0xffff8652, 0xffcea5ff, 0xffecc0df};
+    private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path blade = new Path(), vein = new Path(), guard = new Path();
+    private int form = -2, tint;
+    private String label;
+
+    ReaverView(Context context) {
+        super(context);
+        ink.setTextAlign(Paint.Align.CENTER);
+        ink.setTypeface(Typeface.create("serif", Typeface.BOLD));
+        ink.setTextSize(13);
+        ink.setStrokeJoin(Paint.Join.ROUND);
+        blade.moveTo(41, 12);
+        blade.cubicTo(72, -3, 83, 29, 114, 13);
+        blade.cubicTo(145, -2, 159, 27, 207, 10);
+        blade.cubicTo(167, 40, 145, 8, 118, 24);
+        blade.cubicTo(85, 43, 74, 12, 41, 26);
+        blade.close();
+        guard.moveTo(31, 18);
+        guard.quadTo(43, 16, 29, 2);
+        guard.quadTo(51, 8, 45, 19);
+        guard.quadTo(51, 30, 29, 36);
+        guard.quadTo(43, 22, 31, 20);
+        guard.close();
+    }
+
+    void setForm(int id) {
+        form = id;
+        boolean known = id >= 0 && id < BLADES.length;
+        tint = known ? TINTS[id] : 0xffbeaa83;
+        label = "Reaver   \u00b7   " + (id < 0 ? "Locked" : known ? BLADES[id] : "Form " + id);
+        setContentDescription(label);
+        invalidate();
+    }
+
+    @Override protected void onDraw(Canvas c) {
+        if (form == -2) return;
+        float scale = Math.min(getWidth() / 212f, getHeight() / 60f);
+        c.save();
+        c.translate((getWidth() - 212 * scale) / 2, (getHeight() - 60 * scale) / 2);
+        c.scale(scale, scale);
+        boolean active = form > 0;
+        double phase = SystemClock.uptimeMillis() % 2400 * Math.PI / 1200;
+        ink.setStyle(Paint.Style.STROKE);
+        ink.setColor(tint);
+        if (active) {
+            for (int i = 3; i > 0; --i) {
+                ink.setStrokeWidth(5 * i);
+                ink.setAlpha(23 + (int)(9 * Math.sin(phase)));
+                c.drawPath(blade, ink);
+            }
+        }
+        ink.setStyle(Paint.Style.FILL);
+        ink.setAlpha(active ? 155 : form == 0 ? 50 : 13);
+        c.drawPath(blade, ink);
+        ink.setStyle(Paint.Style.STROKE);
+        ink.setStrokeWidth(1);
+        ink.setAlpha(active ? 255 : 140);
+        c.drawPath(blade, ink);
+        if (active) {
+            c.save();
+            c.clipPath(blade);
+            vein.rewind();
+            for (int x = 40; x <= 208; x += 2) {
+                float y = 18 + (float)(4.6 * Math.sin((x - 76) * .072)
+                        + 2.4 * Math.sin(x * .15 - phase * 2));
+                if (x == 40) vein.moveTo(x, y);
+                else vein.lineTo(x, y);
+            }
+            ink.setStrokeWidth(2);
+            ink.setColor(0xffefffff);
+            c.drawPath(vein, ink);
+            c.restore();
+            // The alternate forms share the same blade but shed different particles.
+            for (int i = 0; i < 13; ++i) {
+                double t = (phase / (2 * Math.PI) + i * .38197) % 1;
+                float x = 46 + (float)t * 148;
+                float y = 16 + (float)(Math.sin(i * 43 + phase) * 11);
+                ink.setColor(i % 3 == 0 ? 0xffffffff : tint);
+                ink.setAlpha((int)(220 * Math.sin(t * Math.PI)));
+                switch (form) {
+                    case 3: // Sunlight
+                        c.drawLine(x, y - 3, x, y + 3, ink);
+                        c.drawLine(x - 2, y, x + 2, y, ink);
+                        break;
+                    case 4: // Water
+                        c.drawCircle(x, y, 1 + (i % 3), ink);
+                        break;
+                    case 5: // Stone
+                        c.drawRect(x - 1, y - 1, x + 1, y + 1, ink);
+                        break;
+                    case 6: // Fire
+                        c.drawLine(x, y, x + 3, y - 6, ink);
+                        break;
+                    case 7: // Spirit
+                        c.drawArc(x - 6, y - 4, x + 6, y + 4, 195, 115, false, ink);
+                        break;
+                    case 8: // Sound
+                        float amplitude = (float)Math.sin(t * Math.PI * 6) * 7;
+                        c.drawLine(x, 18 - amplitude, x, 18 + amplitude, ink);
+                        break;
+                    default:
+                        c.drawLine(x, y, x + 3, y - 1, ink);
+                }
+            }
+        }
+        ink.setColor(form < 0 ? 0xff826e50 : 0xffdab375);
+        ink.setStrokeWidth(4);
+        c.drawLine(7, 19, 39, 19, ink);
+        ink.setStyle(Paint.Style.FILL);
+        c.drawPath(guard, ink);
+        c.drawCircle(8, 19, 4, ink);
+        ink.setColor(0xff241c14);
+        ink.setStrokeWidth(1.6f);
+        for (int x = 13; x < 34; x += 4) c.drawLine(x, 17, x - 1, 21, ink);
+        c.drawCircle(41, 19, 5, ink);
+        ink.setColor(tint);
+        c.drawCircle(41, 19, 3, ink);
+        c.drawText(label, 106, 52, ink);
+        c.restore();
+        if (active) postInvalidateDelayed(40);
+    }
+}

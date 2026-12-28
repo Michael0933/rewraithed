@@ -28,26 +28,53 @@ static std::string folder;     /* of the settings */
 static std::atomic<jlong> frames{0};
 
 static std::mutex playerLock;
-static jint playerStatus[20];
+static jint playerStatus[21];
 static std::string location;
 static std::atomic<int> glyphRequest{0};
 
 /* The PSX HUD is built on the game thread. Copy only its finished primitives
  * and decoded icons, never references into the game or its drawing pool. */
 static jint spiral[64 * 17];
-static jint icons[7 * 48 * 48];
+static jint icons[8 * 48 * 48];
 static bool iconsReady;
+static jint slice[96 * 96];
+static bool sliceReady;
 
-void host_panel_spiral(const void *segments)
+int host_panel_slice(const unsigned short *pixels)
+{
+    std::lock_guard<std::mutex> guard(playerLock);
+    for (int i = 0; i < 96 * 96; ++i)
+    {
+        unsigned p = pixels[i];
+        slice[i] = p ? 0xff000000u | ((p & 31) << 19) | ((p & 992) << 6) | ((p & 31744) >> 7) : 0;
+    }
+    sliceReady = true;
+    return 1;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_org_rewraithed_SoulStatus_readSlice(JNIEnv *env, jclass, jintArray result)
+{
+    std::lock_guard<std::mutex> guard(playerLock);
+    if (!sliceReady) return JNI_FALSE;
+    env->SetIntArrayRegion(result, 0, 96 * 96, slice);
+    return JNI_TRUE;
+}
+
+// Fail open if the display disconnects, switches to logs or stops updating.
+static Uint64 lastSpiralRead;
+int host_panel_spiral(const void *segments)
 {
     std::lock_guard<std::mutex> guard(playerLock);
     memcpy(spiral, segments, sizeof(spiral));
+    return lastSpiralRead && SDL_GetTicks64() - lastSpiralRead < 250;
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_org_rewraithed_SoulStatus_readSpiral(JNIEnv *env, jclass, jintArray result)
 {
     std::lock_guard<std::mutex> guard(playerLock);
+    lastSpiralRead = SDL_GetTicks64();
     env->SetIntArrayRegion(result, 0, 64 * 17, spiral);
 }
 
@@ -56,7 +83,9 @@ Java_org_rewraithed_SoulStatus_readSpiral(JNIEnv *env, jclass, jintArray result)
 int host_panel_icons(const unsigned short *vram, const void *textures, const void *colors)
 {
     const auto *tint = static_cast<const unsigned char *>(colors);
-    for (int i = 0; i < 7; ++i)
+    // FX_MakeMannaIcon uses texture 7 with a constant blue tint.
+    static const unsigned char mana[] = {40,40,150,0, 40,40,150,0, 40,40,150,0, 40,40,150,0};
+    for (int i = 0; i < 8; ++i)
     {
         const auto *tex = static_cast<const unsigned char *>(textures) + 16 * i;
         int clut = tex[2] | (tex[3] << 8), page = tex[6] | (tex[7] << 8);
@@ -78,7 +107,7 @@ int host_panel_icons(const unsigned short *vram, const void *textures, const voi
                 int rgb = 0;
                 for (int k = 0; k < 3; ++k)
                 {
-                    const auto *c = tint + i * 16 + k;
+                    const auto *c = (i == 7 ? mana : tint + i * 16) + k;
                     int light = ((c[0] * (47 - x) + c[4] * x) * (47 - y) +
                                  (c[8] * (47 - x) + c[12] * x) * y) / (47 * 47);
                     rgb = (rgb << 8) | std::min(255, ((pixel >> (5 * k)) & 31) * light / 16);
@@ -99,7 +128,7 @@ Java_org_rewraithed_GlyphWheel_readIcons(JNIEnv *env, jclass, jintArray result)
 {
     std::lock_guard<std::mutex> guard(playerLock);
     if (!iconsReady) return JNI_FALSE;
-    env->SetIntArrayRegion(result, 0, 7 * 48 * 48, icons);
+    env->SetIntArrayRegion(result, 0, 8 * 48 * 48, icons);
     return JNI_TRUE;
 }
 
@@ -126,7 +155,7 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_org_rewraithed_ThorPanel_readPlayer(JNIEnv *env, jclass, jintArray result)
 {
     std::lock_guard<std::mutex> guard(playerLock);
-    env->SetIntArrayRegion(result, 0, 20, playerStatus);
+    env->SetIntArrayRegion(result, 0, 21, playerStatus);
     return env->NewStringUTF(location.c_str());
 }
 

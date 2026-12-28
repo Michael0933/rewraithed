@@ -35,15 +35,17 @@ final class ThorPanel extends Presentation {
     private static native long frameCount();
     private static native String readPlayer(int[] state);
     static native void selectGlyph(int index);
-    private final int[] player = new int[20];
+    private final int[] player = new int[21];
     private SoulStatus status;
     private final Journey journey;
     private GlyphWheel wheel;
     private Atlas atlas;
     private LinearLayout game, video;
     private Button toggle;
-    private TextView realm, session;
-    private int lastSecond = -1;
+    private TextView realm;
+    private ReaverView reaver;
+    private RelicFrame root;
+    private int lastBlade = -2;
     private volatile boolean logVisible;
     private final File folder;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -61,11 +63,10 @@ final class ThorPanel extends Presentation {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        LinearLayout root = new LinearLayout(getContext());
+        root = new RelicFrame(getContext());
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xff081517);
         int inset = Math.round(10 * getContext().getResources().getDisplayMetrics().density);
-        root.setPadding(inset, 0, inset, inset);
+        root.setPadding(inset * 2, inset, inset * 2, inset);
         metrics = new TextView(getContext());
         metrics.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         metrics.setTextColor(0xff89e4cd);
@@ -76,17 +77,21 @@ final class ThorPanel extends Presentation {
         realm = new TextView(getContext());
         realm.setTypeface(Typeface.SERIF, Typeface.BOLD);
         realm.setTextSize(16);
-        session = new TextView(getContext());
-        session.setTextColor(0xffd5b67b);
-        session.setTextSize(12);
-        session.setTypeface(Typeface.MONOSPACE);
+        reaver = new ReaverView(getContext());
         header.addView(realm, new LinearLayout.LayoutParams(0, -2, 1));
-        header.addView(session, new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(reaver, new LinearLayout.LayoutParams(0, inset * 6, 1.4f));
         header.addView(metrics, new LinearLayout.LayoutParams(0, -2, 1));
         toggle = new Button(getContext());
         toggle.setTextSize(12);
-        toggle.setTextColor(0xff9eead9);
-        toggle.setBackgroundTintList(ColorStateList.valueOf(0xff183c40));
+        toggle.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        toggle.setTextColor(0xffebce92);
+        android.graphics.drawable.GradientDrawable plaque = new android.graphics.drawable.GradientDrawable();
+        plaque.setColor(0xb5101717);
+        plaque.setStroke(2, 0xff9b794b);
+        toggle.setBackground(plaque);
+        toggle.setMinimumHeight(0);
+        toggle.setMinHeight(0);
+        toggle.setPadding(inset, inset / 2, inset, inset / 2);
         toggle.setOnClickListener(v -> showLogs(!logVisible));
         header.addView(toggle);
         root.addView(header);
@@ -95,7 +100,7 @@ final class ThorPanel extends Presentation {
         game.setOrientation(LinearLayout.VERTICAL);
         FrameLayout gauges = new FrameLayout(getContext());
         status = new SoulStatus(getContext());
-        wheel = new GlyphWheel(getContext());
+        wheel = new GlyphWheel(getContext(), status);
         atlas = new Atlas(getContext(), journey);
         gauges.addView(status);
         gauges.addView(wheel);
@@ -120,28 +125,29 @@ final class ThorPanel extends Presentation {
 
     private void showLogs(boolean logs) {
         logVisible = logs;
+        if (logs) wheel.cancelCast();
         toggle.setText(logs ? "Game" : "Logs");
         game.setVisibility(logs ? View.GONE : View.VISIBLE);
         output.setVisibility(logs ? View.VISIBLE : View.GONE);
         video.setVisibility(logs ? View.VISIBLE : View.GONE);
         metrics.setVisibility(logs ? View.VISIBLE : View.GONE);
         realm.setVisibility(logs ? View.GONE : View.VISIBLE);
-        session.setVisibility(logs ? View.GONE : View.VISIBLE);
+        reaver.setVisibility(logs ? View.GONE : View.VISIBLE);
     }
 
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
             int previous = player[0];
             String location = readPlayer(player);
-            int seconds = Integer.divideUnsigned(player[7], 1000);
-            if (previous != player[0] || lastSecond < 0) {
+            if (previous != player[0] || lastBlade == -2) {
                 realm.setText(player[0] == 2 ? "Spectral Realm" : player[0] == 1 ? "Material Realm" : "Rewraithed");
                 realm.setTextColor(player[0] == 1 ? 0xffffb16e : 0xff78eed1);
             }
-            if (seconds != lastSecond || previous != player[0]) {
-                lastSecond = seconds;
-                session.setText(player[0] == 0 ? "" : String.format(Locale.US, "SESSION  %02d:%02d:%02d",
-                        seconds / 3600, seconds / 60 % 60, seconds % 60));
+            int blade = player[7];
+            if (lastBlade != blade || previous != player[0]) {
+                lastBlade = blade;
+                root.setPlane(player[0]);
+                reaver.setForm(player[0] == 0 ? -2 : blade);
             }
             if (journey.record(player, location)) atlas.invalidate();
             if (!logVisible) {
@@ -187,6 +193,7 @@ final class ThorPanel extends Presentation {
 
     @Override
     protected void onStop() {
+        wheel.cancelCast();
         ui.removeCallbacks(refresh);
         sampler.shutdownNow();
         super.onStop();

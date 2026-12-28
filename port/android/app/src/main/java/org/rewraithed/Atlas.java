@@ -46,8 +46,22 @@ final class Atlas extends CompanionPage {
         return n + " " + noun + (n == 1 ? "" : "s");
     }
 
+    private void divider(Canvas c, float y) {
+        for (int side : new int[]{1, -1}) {
+            c.save();
+            c.scale(side, 1, 250, y);
+            line(c, 3, y, 186, y, LINE);
+            line(c, 167, y + 3, 208, y, GOLD);
+            line(c, 208, y, 232, y, LINE);
+            c.rotate(45, 196, y);
+            ink.setColor(GOLD);
+            c.drawRect(194, y - 2, 198, y + 2, ink);
+            c.restore();
+        }
+    }
+
     @Override void drawPage(Canvas c) {
-        line(c, 8, 1, 492, 1, LINE);
+        divider(c, 2);
         if (journey.route.isEmpty()) {
             text(c, "Waiting for a room", 250, 90, 16, MUTED, TITLE);
             return;
@@ -65,8 +79,8 @@ final class Atlas extends CompanionPage {
             if (r.gate != 0) gates++;
             if (r.region.equals(room.region)) finds += r.fragments + Integer.bitCount(r.glyphs);
         }
-        text(c, room.region, 250, 22, 18, PAPER, TITLE);
-        text(c, back == 0 ? "CURRENT ROOM" : "TAP TO RETURN", 250, 36, 10, MINT, Typeface.DEFAULT_BOLD);
+        text(c, room.region, 250, 23, 19, PAPER, TITLE);
+        text(c, back == 0 ? "CURRENT ROOM" : "TAP TO RETURN", 250, 37, 10, MINT, Typeface.DEFAULT_BOLD);
         text(c, count(journey.rooms.size(), "room"), 57, 27, 13, MUTED, Typeface.DEFAULT);
         text(c, count(gates, "gate") + "  ›", 443, 27, 14, GOLD, Typeface.DEFAULT_BOLD);
         for (int i = -2; i <= 2; i++) {
@@ -89,19 +103,23 @@ final class Atlas extends CompanionPage {
                 ink.setStrokeWidth(1);
                 c.drawCircle(x, 58, 13, ink);
             }
-            text(c, r.name, x, 85, r.name.length() > 10 ? 10 : 13, tone, Typeface.MONOSPACE);
+            text(c, r.name, x, 85, r.name.length() > 10 ? 10 : 13, tone, TITLE);
         }
-        String gate = room.gate == 2 ? "Active gate" : room.gate == 1 ? "Warp gate" : "Session";
+        String gate = room.gate == 2 ? "Active gate" : room.gate == 1 ? "Warp gate" : "Exploration";
         text(c, gate + "    ·    " + count(finds, "regional pickup") + "    ·    "
                 + count(room.fragments, "fragment") + " here", 250, 106, 12, PAPER, Typeface.DEFAULT);
-        line(c, 12, 117, 488, 117, LINE);
+        divider(c, 117);
         text(c, "ABILITIES    " + Integer.bitCount(journey.abilities & 63) + " / 6",
                 250, 133, 11, GOLD, Typeface.DEFAULT_BOLD);
         for (int i = 0; i < POWERS.length; ++i) {
             int x = 45 + i * 82;
             boolean unlocked = (journey.abilities & (1 << i)) != 0;
-            text(c, POWERS[i], x, 154, 12, unlocked ? MINT : MUTED, Typeface.DEFAULT_BOLD);
-            line(c, x - 27, 163, x + 27, 163, unlocked ? MINT : LINE);
+            text(c, POWERS[i], x, 156, 13, unlocked ? MINT : MUTED, TITLE);
+            ink.setColor(unlocked ? MINT : LINE);
+            ink.setStyle(android.graphics.Paint.Style.STROKE);
+            ink.setStrokeWidth(.7f);
+            c.drawRoundRect(x - 37, 141, x + 37, 163, 9, 9, ink);
+            c.drawCircle(x, 163, 2, ink);
         }
     }
 }
