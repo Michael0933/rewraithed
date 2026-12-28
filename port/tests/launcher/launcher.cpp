@@ -4,12 +4,16 @@
 
 extern "C"
 {
+#include "controls.h"
+#include "joystick.h"
 #include "lost_levels.h"
 #include "proto_disc.h"
 #include "update_window.h"
 #include <winhttp.h>
 }
 #include "../common/disc_image.h"
+
+#include <linux/input-event-codes.h>
 
 #include <QtWidgets>
 
@@ -279,20 +283,26 @@ static void play(const char *name, const std::function<void()> &run, Steps steps
     }
 }
 
+/* steps that get the window with this title */
+static Steps in(const char *title, const QList<std::function<bool(QWidget *)>> &steps)
+{
+    Steps all;
+    for (const auto &step : steps)
+    {
+        all << [=]
+        {
+            QWidget *w = window(title);
+            return w && step(w);
+        };
+    }
+    return all;
+}
+
 /* the update window alone, with steps that get it. Its result. */
 static int updates(const char *name, const QList<std::function<bool(QWidget *)>> &steps, bool closes = true)
 {
     int result = 0;
-    Steps all;
-    for (const auto &step : steps)
-    {
-        all << [step]
-        {
-            QWidget *w = window("Update");
-            return w && step(w);
-        };
-    }
-    play(name, [&] { result = update_dialog(owner, &settings, nullptr, 96, nullptr); }, all, closes);
+    play(name, [&] { result = update_dialog(owner, &settings, nullptr, 96, nullptr); }, in("Update", steps), closes);
     return result;
 }
 
@@ -373,6 +383,150 @@ static void states()
                               return press(button(w, "Try Again"), "Try Again");
                           },
                           shows("Stable 99.0 is out" OFFER)});
+}
+
+/* the first control to the right of a label, where the window shows both */
+template <class T> static T *beside(QWidget *in, const char *label)
+{
+    T *found = nullptr;
+    for (auto *l : in->findChildren<QLabel *>())
+    {
+        for (auto *c : in->findChildren<T *>())
+        {
+            const bool row = l->isVisible() && l->text() == label && c->isVisible() && c->y() == l->y();
+            if (row && c->x() > l->x() && (!found || c->x() < found->x()))
+            {
+                found = c;
+            }
+        }
+    }
+    return found;
+}
+
+template <class T> static int shown(QWidget *in)
+{
+    int n = 0;
+    for (auto *c : in->findChildren<T *>())
+    {
+        n += c->isVisible();
+    }
+    return n;
+}
+
+/* what a layout has for L2 and R2 */
+static bool looks(const char (*names)[24], const char *l2, const char *r2)
+{
+    return !strcmp(names[BIND_L2], l2) && !strcmp(names[BIND_R2], r2);
+}
+
+/* the Modern and the Classic layout, in the two windows with bindings */
+static void controls()
+{
+    const ControlLayout *classic = &settings.layouts[CONTROLS_CLASSIC], *modern = &settings.layouts[CONTROLS_MODERN];
+    PortSettings defaults;
+    port_settings_defaults(&defaults);
+    settings = defaults;
+    const auto keys = [](const char *name, const QList<std::function<bool(QWidget *)>> &steps)
+    {
+        play(name, [] { controls_dialog(owner, &settings, nullptr, 96); }, in("Keyboard and Mouse", steps), false);
+    };
+    const auto pad = [](const char *name, const QList<std::function<bool(QWidget *)>> &steps)
+    {
+        play(name, [] { joystick_dialog(owner, &settings, nullptr, 96); }, in("Joystick", steps), false);
+    };
+    const auto choose = [](const char *text) { return [=](QWidget *w) { return press(button(w, text), text); }; };
+
+    keys("the keys of both",
+         {[](QWidget *w)
+          {
+              check(button(w, "Left Ctrl") && button(w, "Modern")->isChecked(), "the modern keys come first");
+              return true;
+          },
+          choose("Classic"),
+          [](QWidget *w)
+          {
+              check(!button(w, "Left Ctrl") && button(w, "V") && !button(w, "Modern")->isChecked(), "Classic shows its own keys");
+              return true;
+          },
+          choose("OK")});
+    check(settings.controls == CONTROLS_CLASSIC, "OK keeps the choice");
+    check(!memcmp(modern, &defaults.layouts[CONTROLS_MODERN], sizeof(*modern)), "the modern keys stay");
+
+    keys("Cancel", {choose("Modern"), choose("Cancel")});
+    check(settings.controls == CONTROLS_CLASSIC, "Cancel changes nothing");
+
+    /* a click on the key of an action, then the new key. The window takes the key a moment later. */
+    const auto bind = [](const char *label, int code, Qt::Key name, const char *text)
+    {
+        return [=, sent = false](QWidget *w) mutable
+        {
+            if (!sent)
+            {
+                sent = press(beside<QPushButton>(w, label), label);
+                key(w, code, name);
+            }
+            return beside<QPushButton>(w, label)->text() == text;
+        };
+    };
+    settings = defaults;
+    keys("one row to look",
+         {[](QWidget *w)
+          {
+              check(!beside<QPushButton>(w, "Look Right") && !beside<QPushButton>(w, "Look Left"),
+                    "Modern has no row for each side");
+              check(shown<QPushButton>(w) == 13 * 2 + 3, "13 actions with two keys, and three buttons");
+              check(beside<QComboBox>(w, "Look Around") && !beside<QComboBox>(w, "Aim"), "the mouse's action has the same name");
+              return true;
+          },
+          bind("Look Around", KEY_L, Qt::Key_L, "L"), choose("Classic"),
+          [](QWidget *w)
+          {
+              check(beside<QPushButton>(w, "Look Right") && beside<QPushButton>(w, "Look Left"),
+                    "Classic has a row for each side");
+              check(!beside<QPushButton>(w, "Look Around") && shown<QPushButton>(w) == 14 * 2 + 3, "and not Modern's");
+              check(beside<QComboBox>(w, "Aim"), "and its name for the mouse's action");
+              return true;
+          },
+          bind("Look Left", KEY_K, Qt::Key_K, "K"), choose("OK")});
+    check(looks(modern->keys, "L", "L"), "Look Around is both buttons");
+    check(looks(classic->keys, "Q", "K"), "Look Left is one");
+
+    settings.controls = CONTROLS_MODERN;
+    keys("a key of Look Around for another action", {bind("Feed", KEY_L, Qt::Key_L, "L"), choose("OK")});
+    check(!strcmp(modern->keys[BIND_CIRCLE], "L") && looks(modern->keys, "E", "E"), "the two change places");
+    keys("no key to look", {bind("Look Around", KEY_BACKSPACE, Qt::Key_Backspace, "-"), choose("OK")});
+    check(looks(modern->keys, "", ""), "Backspace clears both");
+
+    pad("one row to look, pad",
+        {[](QWidget *w)
+         {
+             auto *box = beside<QComboBox>(w, "Look Around");
+             check(!beside<QComboBox>(w, "Look Left") && shown<QComboBox>(w) == 13, "Modern has one row to look");
+             check(box && box->currentText() == "RT / R2", "with one button");
+             if (box)
+             {
+                 box->setCurrentIndex(5);
+                 emit box->activated(5);
+             }
+             return true;
+         },
+         choose("Classic"),
+         [](QWidget *w)
+         {
+             check(beside<QComboBox>(w, "Look Right") && beside<QComboBox>(w, "Look Left"), "Classic has a row for each side");
+             check(!beside<QComboBox>(w, "Look Around") && shown<QComboBox>(w) == 14, "and not Modern's");
+             return true;
+         },
+         choose("OK")});
+    check(looks(modern->joy, "leftshoulder", "leftshoulder"), "Look Around is both buttons of the pad");
+
+    strcpy(settings.layouts[CONTROLS_CLASSIC].joy[BIND_L1], "x");
+    strcpy(settings.layouts[CONTROLS_MODERN].joy[BIND_L1], "x");
+    strcpy(settings.layouts[CONTROLS_MODERN].keys[BIND_CROSS], "J");
+    pad("the buttons of one", {choose("Modern"), choose("Defaults"), choose("OK")});
+    check(settings.controls == CONTROLS_MODERN, "the choice stays");
+    check(!strcmp(modern->joy[BIND_L1], "lefttrigger"), "Defaults is for the buttons shown");
+    check(!strcmp(classic->joy[BIND_L1], "x") && !strcmp(modern->keys[BIND_CROSS], "J"), "and for nothing else");
 }
 
 /* the kind of builds: saved at once, and only where it differs from the launcher's own */
@@ -1061,6 +1215,7 @@ int main(int argc, char **argv)
     startLauncher(app);
     check(step == 3, "closed by the test");
     file.remove();
+    controls();     /* last, as startLauncher lets the windows read the keys */
     return failures != 0;
 }
 

@@ -46,10 +46,14 @@ extern int g_cfg_bilinearFiltering;
 extern int g_port_alt_keys[BIND_COUNT];     /* port/psycross: input */
 extern int g_port_mouse[MOUSE_COUNT];
 extern int g_port_joystick;                 /* PsyX_pad.cpp (fixup) */
+extern int g_port_stick_dpad;
 extern PsyXKeyboardMapping g_cfg_keyboardMapping;
 
 /* rewraithed.ini, as edited by the launcher */
 PortSettings port_settings;
+
+/* the file that port_settings came from */
+static const char *ini_path;
 
 static int port_argc;
 
@@ -92,6 +96,12 @@ int port_has_flag(const char *name)
     }
 
     return 0;
+}
+
+/* Called from modern_controls.c, which saves the settings. */
+const char *port_ini_path(void)
+{
+    return ini_path;
 }
 
 /* Removes every `name` from the options. */
@@ -201,9 +211,11 @@ static void port_start_logging(void)
     }
 }
 
-/* Keyboard bindings from the settings (SDL scancode names). */
-static void port_apply_keys(void)
+/* Gives the bindings of the layout in use to PsyCross. modern_controls.c calls
+ * it again when the player changes the layout. */
+void port_apply_controls(void)
 {
+    const ControlLayout *layout = &port_settings.layouts[port_settings.controls];
     int *const slots[BIND_COUNT] = {
         &g_cfg_keyboardMapping.kc_dpad_up, &g_cfg_keyboardMapping.kc_dpad_down,
         &g_cfg_keyboardMapping.kc_dpad_left, &g_cfg_keyboardMapping.kc_dpad_right,
@@ -217,19 +229,13 @@ static void port_apply_keys(void)
 
     for (i = 0; i < BIND_COUNT; i++)
     {
-        SDL_Scancode code = SDL_GetScancodeFromName(port_settings.keys[i]);
-
-        if (code != SDL_SCANCODE_UNKNOWN)
-        {
-            *slots[i] = code;
-        }
-
-        g_port_alt_keys[i] = (port_settings.keys2[i][0] != '\0') ? (int)SDL_GetScancodeFromName(port_settings.keys2[i]) : 0;
+        *slots[i] = SDL_GetScancodeFromName(layout->keys[i]);
+        g_port_alt_keys[i] = SDL_GetScancodeFromName(layout->keys2[i]);
     }
 
     for (i = 0; i < MOUSE_COUNT; i++)
     {
-        g_port_mouse[i] = port_settings.mouse[i];
+        g_port_mouse[i] = layout->mouse[i];
     }
 
     /* the joystick (an SDL game controller), PsyCross's pad: the controller
@@ -247,10 +253,11 @@ static void port_apply_keys(void)
 
         for (i = 0; i < BIND_COUNT; i++)
         {
-            *gc[i] = PsyX_LookupGameControllerMapping(port_settings.joy[i], *gc[i]);
+            *gc[i] = PsyX_LookupGameControllerMapping(layout->joy[i], *gc[i]);
         }
 
         g_port_joystick = port_settings.joystick;
+        g_port_stick_dpad = (port_settings.controls == CONTROLS_CLASSIC);
     }
 }
 
@@ -263,12 +270,13 @@ int main(int argc, char **argv)
     port_argv = argv;
 
     {
-        char path[1024];
+        static char path[1024];
 
         /* -ini <file> uses another settings file (e.g. for tests) */
         port_settings_defaults(&port_settings);
         port_settings_path(path, sizeof(path));
-        port_settings_load(&port_settings, (port_arg("-ini") != NULL) ? port_arg("-ini") : path);
+        ini_path = (port_arg("-ini") != NULL) ? port_arg("-ini") : path;
+        port_settings_load(&port_settings, ini_path);
     }
 
     /* the launcher's Parameters: options as if typed after the real ones
@@ -538,7 +546,7 @@ int main(int argc, char **argv)
 
     port_setup_vsync_pacing(port_settings.vsync);
 
-    port_apply_keys();
+    port_apply_controls();
 
     /* A US console runs NTSC without being told; the game never calls
      * SetVideoMode, and PsyCross otherwise counts vblanks at the PAL rate

@@ -112,7 +112,9 @@ if(TARGET rewraithed-jly14)
         "${LINUX_DIR}/src/startup.c"
         "${PORT_DIR}/shared/game_folders.c"
         "${PORT_DIR}/shared/lost_levels.c"
+        "${PORT_DIR}/shared/mod_list.c"
         "${PORT_DIR}/shared/proto_disc.c"
+        "${PORT_DIR}/shared/settings.c"
         "${PORT_DIR}/src/native/disc_folder_win32.c"
         "${PORT_DIR}/src/native/mods_folder_win32.c"
         "${PORT_DIR}/src/native/replace_file.c"
@@ -226,6 +228,12 @@ if(TARGET rewraithed-jly14)
     endforeach()
     game_regression(music_change game/music_change.c "music_change;SOUND;AADLIB;AADSEQEV;AADSQCMD;RAZIEL" PARTIAL)
     game_regression(frame_flip game/frame_flip.c "GAMELOOP;MAIN;hasm_system" PARTIAL WRAP PutDispEnv DrawSync)
+    set(settings_sources "${PORT_DIR}/shared/settings.c" "${PORT_DIR}/shared/mod_list.c" "${PORT_DIR}/shared/game_folders.c")
+    game_regression(modern_controls game/modern_controls.c "modern_controls;input_hooks;gpu_hooks;CAMERA;GAMEPAD;MENU;MENUDEFS;MATH3D" HASM PARTIAL
+        SOURCES ${settings_sources} WRAP SDL_GetKeyboardFocus SDL_SetRelativeMouseMode SDL_GetRelativeMouseState)
+    game_regression(control_settings native/control_settings.c "" SOURCES ${settings_sources} PARTIAL
+        WRAP SDL_ShowSimpleMessageBox port_settings_path SDL_GetKeyboardState SDL_GetMouseFocus SDL_GetMouseState
+        SDL_GameControllerGetButton SDL_GameControllerGetAxis)
     game_regression(cutscene_skip game/cutscene_skip.c "cutscene_hooks")
     game_regression(achievements game/achievements.c "achievements;cutscene_hooks;GAMELOOP;STREAM" RETAIL PARTIAL
         WRAP SDL_GetTicks GAMELOOP_DisplayFrame_psx PreloadAllConnectedUnits STREAM_LoadMainVram)

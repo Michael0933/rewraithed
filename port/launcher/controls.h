@@ -1,6 +1,7 @@
 /*
  * The launcher's Keyboard and Mouse window: the key and alternate key of
- * each action, and the mouse button of each mouse action.
+ * each action, and the mouse button of each mouse action. The Modern and the
+ * Classic layout have their own.
  */
 #ifndef REWRAITHED_LAUNCHER_CONTROLS_H
 #define REWRAITHED_LAUNCHER_CONTROLS_H
@@ -10,7 +11,7 @@
 
 #include "settings.h"
 
-/* Modal; returns 1 and updates s->keys, keys2 and mouse on OK, 0 on Cancel. */
+/* Modal; returns 1 and updates s on OK, 0 on Cancel. */
 int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi);
 
 #endif

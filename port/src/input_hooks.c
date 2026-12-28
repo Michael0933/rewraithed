@@ -9,11 +9,13 @@
  *    pressing any pad button, so Raziel does not attack or feed;
  *  - while Raziel aims or looks around, moving the mouse turns his view, as
  *    the analog stick does (RAZIEL_TurnHead). The mouse is captured
- *    (relative mode, pointer hidden) until he stops.
+ *    (relative mode, pointer hidden) until he stops. In the Modern layout
+ *    (modern_controls.c) the mouse is captured during all of play.
  */
 #include <SDL.h>
 
 #include "common.h"
+#include "modern_controls.h"
 #include "settings.h"
 
 extern GameTracker gameTrackerX;
@@ -29,7 +31,7 @@ extern int g_port_menu_enter;   /* port/psycross/psyx_port.cpp */
 static int mouse_look_rest_x;
 static int mouse_look_rest_z;
 
-/* frames left before the mouse is released: 2 when RAZIEL_TurnHead ran
+/* frames left before the mouse is released: 2 when port_mouse_move ran
  * this frame, counted down at the start of each frame */
 static int mouse_look_frames;
 
@@ -47,14 +49,15 @@ void port_input_frame(void)
     {
         SDL_SetRelativeMouseMode(SDL_FALSE);
     }
+
+    port_modern_frame(!g_port_menu_enter);
 }
 
-/* RAZIEL_TurnHead, each frame of aiming or looking around: the mouse
- * movement since the last frame, added to his look rotation */
-void port_mouse_look(short *rotx, short *rotz)
+/* Captures the mouse and gives its movement since the last frame. */
+void port_mouse_move(int *dx, int *dy)
 {
-    int dx = 0;
-    int dy = 0;
+    *dx = 0;
+    *dy = 0;
 
     /* the game's window (its only one) must have the focus */
     if (SDL_GetKeyboardFocus() == NULL)
@@ -73,12 +76,28 @@ void port_mouse_look(short *rotx, short *rotz)
     }
     else
     {
-        SDL_GetRelativeMouseState(&dx, &dy);
+        SDL_GetRelativeMouseState(dx, dy);
     }
 
     mouse_look_frames = 2;
+}
 
-    /* right turns right; up looks up, or with Invert Aim Controls down, as
+/* RAZIEL_TurnHead, each frame of aiming or looking around: the mouse
+ * movement since the last frame, added to his look rotation */
+void port_mouse_look(short *rotx, short *rotz)
+{
+    int dx;
+    int dy;
+
+    if (port_settings.controls == CONTROLS_MODERN)
+    {
+        port_modern_look(rotx, rotz);
+        return;
+    }
+
+    port_mouse_move(&dx, &dy);
+
+    /* right turns right; up looks up, or with Invert Vertical down, as
      * the stick does. What is left of a unit is kept for the next frame, so
      * slow movements still turn */
     if (!port_settings.invertAim)

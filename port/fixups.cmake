@@ -408,14 +408,14 @@ game_fixup(Game/DEBUG.c
 # Joystick (launcher setting, port/src/pc_main.c): off, the controller is
 # not read. The game runs the pad in digital mode, where PsyCross gives the
 # left stick only as analog values the game does not read: past half way it
-# also presses the d-pad direction.
+# also presses the d-pad direction. The Modern layout uses the analog values.
 psycross_fixup(pad/PsyX_pad.cpp
     FIND    "void PsyX_Pad_UpdateGameControllerInput(SDL_GameController* cont, LPPADRAW pad)\n{\n"
-    REPLACE "extern \"C\" { int g_port_joystick = 1; }\n\nvoid PsyX_Pad_UpdateGameControllerInput(SDL_GameController* cont, LPPADRAW pad)\n{\n\tif (!g_port_joystick)\n\t\tcont = NULL;\n\n")
+    REPLACE "extern \"C\" { int g_port_joystick = 1; int g_port_stick_dpad = 1; }\n\nvoid PsyX_Pad_UpdateGameControllerInput(SDL_GameController* cont, LPPADRAW pad)\n{\n\tif (!g_port_joystick)\n\t\tcont = NULL;\n\n")
 
 psycross_fixup(pad/PsyX_pad.cpp
     FIND    "\trightY = GetControllerButtonState(cont, mapping.gc_axis_right_y);\n"
-    REPLACE "\trightY = GetControllerButtonState(cont, mapping.gc_axis_right_y);\n\n\tif (leftX < -16384) ret &= ~0x80;\n\tif (leftX > 16384) ret &= ~0x20;\n\tif (leftY < -16384) ret &= ~0x10;\n\tif (leftY > 16384) ret &= ~0x40;\n")
+    REPLACE "\trightY = GetControllerButtonState(cont, mapping.gc_axis_right_y);\n\n\tif (g_port_stick_dpad)\n\t{\n\t\tif (leftX < -16384) ret &= ~0x80;\n\t\tif (leftX > 16384) ret &= ~0x20;\n\t\tif (leftY < -16384) ret &= ~0x10;\n\t\tif (leftY > 16384) ret &= ~0x40;\n\t}\n")
 
 # VRAM copies (MoveImage, DR_MOVE packets): the GPU wraps coordinates and
 # never writes outside its 1024x512 VRAM; clip instead of overrunning memory.
@@ -761,6 +761,17 @@ game_fixup(Game/RAZIEL/RAZIEL.c
 game_fixup(Game/RAZIEL/RAZIEL.c
     FIND    "        *rotz -= gameTrackerX.controlData[0][3] / 3;\n"
     REPLACE "        *rotz -= gameTrackerX.controlData[0][3] / 3;\n\n        port_mouse_look(rotx, rotz);\n")
+
+# Modern controls (port/src/modern_controls.c). In CAMERA_Control, where the
+# game lets the player turn the camera, port_modern_camera turns and tilts it.
+# In options_menu, the new line "controls" opens the page port_modern_menu.
+game_fixup(Game/CAMERA.c
+    FIND    "            if (((controlCommand[0] & 0x400)) && (lookmode == 0))\n"
+    REPLACE "            {\n                extern void port_modern_camera(Camera *camera, int lookmode);\n\n                port_modern_camera(camera, lookmode);\n            }\n\n            if (((controlCommand[0] & 0x400)) && (lookmode == 0))\n")
+
+game_fixup(Game/MENU/MENUDEFS.c
+    FIND    "    menu_item(((GameTracker *)gt)->menu, do_pop_menu, 0, localstr_get(LOCALSTR_done));\n"
+    REPLACE "    {\n        extern int port_modern_menu(void *gt, int index);\n\n        menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)&port_modern_menu, \"controls\");\n    }\n\n    menu_item(((GameTracker *)gt)->menu, do_pop_menu, 0, localstr_get(LOCALSTR_done));\n")
 
 # Dreamcast models (port/src/dc_models.c): once Raziel or Kain is loaded,
 # the Dreamcast model replaces the PlayStation one. It lives outside the
