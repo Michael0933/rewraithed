@@ -7,14 +7,11 @@
 #include "common.h"
 #include "mod_folders.h"
 #include "settings.h"
+#include "port_options.h"
 
 extern int devstation;
 extern long DoMainMenu;
 extern InterfaceItem InterfaceItems[6];
-
-/* port/src/pc_main.c: value after a command-line option, or NULL */
-const char *port_arg(const char *name);
-int port_has_flag(const char *name);
 
 void ProcessArgs_psx(char *baseAreaName, GameTracker *gameTracker);
 void SAVE_Init_psx(GameTracker *gt);

@@ -3,7 +3,7 @@
 
 #include "common.h"
 
-/* -uncut: the plain and the amplified force (port/src/uncut_force.c) */
+/* -uncut: the plain and the amplified force (port/src/uncut/uncut_force.c) */
 
 #define ABILITY_AMPLIFIED_FORCE 0x100
 

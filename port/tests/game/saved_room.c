@@ -15,12 +15,14 @@
 #include "Game/INSTANCE.h"
 #include "Game/MEMPACK.h"
 #include "Game/SAVEINFO.h"
+#include "Game/SOUND.h"
 #include "Game/STREAM.h"
 #include "../common/check.h"
 
 #include <string.h>
 
 enum { OLD_ROOM = 21422, ALTAR = 1006, FAR_ROOM = -9234, UPGRADE = 2598, DRY = -32767, FLOODED = 32767 };
+enum { FIRE_FORGE = 7008, WATER_FORGE = 21429, NOT_DONE = 0, SCENE = 1, DONE = 2 };
 enum { CANYON = -10926, DOOR = 31, SHUT = 0, HALF = 14, OPEN = 36, NOT_SAVED = -1, NO_EVENTS = -1 };
 
 void SAVE_Init_psx(GameTracker *gt);
@@ -36,10 +38,15 @@ int port_has_flag(const char *name)
     return uncut && (strcmp(name, "-uncut") == 0);
 }
 
-/* the time of day does not matter here */
-void port_daylight_restore(void)
-{
-}
+/* the time of day and the sound do not matter here */
+void port_daylight_restore(void) { }
+void port_daylight_save(void) { }
+void SOUND_SetSfxVolume(int newVolume) { (void)newVolume; }
+void SOUND_SetMusicVolume(int newVolume) { (void)newVolume; }
+void SOUND_SetVoiceVolume(int newVolume) { (void)newVolume; }
+int GAMEPAD_DualShockEnabled(void) { return 0; }
+void GAMEPAD_DisableDualShock(void) { }
+void GAMELOOP_RequestLevelChange(char *name, short number, GameTracker *gameTracker) { (void)name, (void)number, (void)gameTracker; }
 
 char *MEMPACK_Malloc(unsigned long allocSize, unsigned char memType)
 {
@@ -285,8 +292,68 @@ static void test_doors(void)
     CHECK((saved != NULL) && (saved->splineKeyFrame == OPEN));
 }
 
+static void save_forge(int room, int event, int value)
+{
+    SavedEventSmallVars *saved;
+
+    if (value != NOT_SAVED)
+    {
+        saved = SAVE_GetSavedBlock(SAVED_ID_EVENT_SMALL_VARS, 0);
+        saved->areaID = (short)room;
+        saved->eventNumber = (char)event;
+        saved->eventVariables[0] = (char)value;
+    }
+}
+
+static int forge(int room, int event)
+{
+    SavedEventSmallVars *saved = (SavedEventSmallVars *)SAVE_GetSavedEvent(room, event);
+
+    return (saved != NULL) ? saved->eventVariables[0] : NOT_SAVED;
+}
+
+/* In retail aluka47 is the Fire Forge, and its scene leaves 2. With -uncut that is huba12,
+ * and aluka47 is the Water Forge. Its scene leaves 1, and starts only at 0. */
+static void test_forges(void)
+{
+    static const struct { const char *name; int uncut, aluka47, huba12, water, fire; } row[] =
+    {
+        /* one mode */
+        { "the Water Forge is done", 1, SCENE, NOT_SAVED, SCENE, NOT_SAVED }, { "both forges are done", 1, SCENE, DONE, SCENE, DONE },
+        { "no forge is done", 1, NOT_SAVED, NOT_SAVED, NOT_SAVED, NOT_SAVED }, { "only the Fire Forge", 1, NOT_SAVED, DONE, NOT_SAVED, DONE },
+        { "retail's Fire Forge", 0, DONE, NOT_SAVED, DONE, NOT_SAVED },
+        /* moved */
+        { "retail's Fire Forge was done", 1, DONE, NOT_SAVED, NOT_SAVED, DONE },
+        { "it was done, and again with -uncut", 1, DONE, DONE, NOT_SAVED, DONE },
+        { "it was done, and he was in the new one", 1, DONE, NOT_DONE, NOT_SAVED, DONE }
+    };
+    int i;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        scenario = row[i].name;
+        uncut = row[i].uncut;
+        SAVE_Init_psx(&gameTrackerX);
+        save_forge(FIRE_FORGE, 1, row[i].huba12);
+        save_forge(WATER_FORGE, 2, DONE);
+        save_forge(WATER_FORGE, 1, row[i].aluka47);
+        save_forge(ALTAR, 1, DONE);
+        SAVE_UpdateGlobalSaveTracker();
+        GlobalSave->sizeUsedInBlock = (unsigned short)((char *)SAVE_GetSavedBlock(SAVED_ID_LEVEL, 0) - (char *)GlobalSave);
+        SAVE_RestoreGame();
+
+        CHECK(forge(WATER_FORGE, 1) == row[i].water);
+        CHECK(forge(FIRE_FORGE, 1) == row[i].fire);
+        CHECK((forge(WATER_FORGE, 2) == DONE) && (forge(ALTAR, 1) == DONE));
+
+        SAVE_DeleteSavedEvent(FIRE_FORGE, 1);
+        CHECK(forge(FIRE_FORGE, 1) == NOT_SAVED);        /* there was one record */
+    }
+}
+
 int main(void)
 {
+    test_forges();
     test_objects();
     test_broken();
     test_water();

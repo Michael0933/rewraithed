@@ -3,11 +3,11 @@
 
 #include "common.h"
 
-/* -uncut: the Spirit Glyph (port/src/uncut_spirit.c) */
-#define PORT_SPIRIT_RADIUS 10752
+/* -uncut: the Spirit Glyph (port/src/uncut/uncut_spirit.c). The time of its ring depends
+ * on this range (SPIRIT_RING_TIME). */
+#define PORT_SPIRIT_RADIUS 6400
 /* April's ring colour (0x00BBGGRR), also the victims' flash */
 #define PORT_SPIRIT_COLOR 0x00FF00
-#define PORT_SPIRIT_COST 12
 /* Raziel's ability: the bit after those of the seven glyphs */
 #define ABILITY_SPIRIT_GLYPH 0x2000000
 

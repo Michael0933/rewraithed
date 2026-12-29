@@ -3,6 +3,7 @@
 #include "game_folders.h"
 #include "proto_disc.h"
 #include "uncut_spirit.h"
+#include "uncut_glyphs.h"
 #include "Game/GLYPH.h"
 #include "Game/FX.h"
 #include "Game/INSTANCE.h"
@@ -130,7 +131,7 @@ int port_panel_ready(Instance *instance, int slot)
         !INSTANCE_Query(hero, queryPlayerInPuppetShow) &&
         (INSTANCE_Query(hero, queryRazielAbilities) & bit) &&
         (INSTANCE_Query(hero, queryGlyphStatus) & bit) &&
-        (int)INSTANCE_Query(hero, 32) >= (slot == 8 ? PORT_SPIRIT_COST : tune->glyph_costs[slot - 1]);
+        (int)INSTANCE_Query(hero, 32) >= port_uncut_glyph_cost(tune->glyph_costs, slot);
 }
 
 static void port_panel_cast(Instance *instance, int slot)
@@ -204,10 +205,9 @@ void port_panel_glyphs(Instance *instance)
         _Static_assert(sizeof(TextureMT3) == 16 && sizeof(POLY_2G4) == 68, "PSX HUD layout");
         have_icons = host_panel_icons(vram, FX_GetTextureObject(instance->object, 0, 0), tune->color_array);
     }
-    for (int i = 0; i < 7; ++i)
-        state[13 + i] = tune->glyph_costs[i];
     int count = port_uncut_glyphs();
-    if (count == 8) state[20] = PORT_SPIRIT_COST;
+    for (int i = 0; i < count; ++i)
+        state[13 + i] = port_uncut_glyph_cost(tune->glyph_costs, i + 1);
     /* Query 19 dereferences the player level. During transfers it can be absent.
      * Publish availability even with the menu closed for the spiral shortcut. */
     if (gameTrackerX.gameMode == 6 || !STREAM_GetLevelWithID(instance->parent->currentStreamUnitID))

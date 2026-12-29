@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Import a Counter-Strike 1.6 map as rooms of the game: de_dust2.
+"""Import a map of Counter-Strike 1.6 or Half-Life as rooms of the game: de_dust2 or crossfire.
 
-    python tools/cs_import.py --disc <game .cue/.bin> --half-life <Half-Life folder> --out <game folder>/mods
+    python tools/cs_import.py --disc <game .cue/.bin> --half-life <Half-Life folder> --out <game folder>/mods [--map crossfire]
 
-Reads the map and its textures from the player's own Counter-Strike (nothing
-of it is in this repository) and writes a mod folder, "<out>/de_dust2", to
-turn on in the launcher's Mods window; its rooms, dust1 to dust8, are then in
-the Area list.
+Reads the map and its textures from the player's own copy (nothing of it is in
+this repository) and writes a mod folder with the map's name to turn on in the
+launcher's Mods window; its rooms, dust1 to dust8 or cross1 to cross9, are then
+in the Area list. What is particular to a map, its rooms and who is in them, is in
+tools/goldsrc/maps.
 
 What becomes what (tools/goldsrc has the parts):
 * the map is cut into rooms where it narrows (ROOMS), with a portal wherever
@@ -23,6 +24,7 @@ Each room is a unit of the disc (CONTAINER) emptied, as newunit.py in
 editor/leveldump does it, whose modules this uses.
 """
 import argparse
+import importlib
 import math
 import os
 import struct
@@ -32,11 +34,12 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [os.path.join(HERE, "goldsrc"), os.path.join(HERE, "..", "editor", "leveldump")]
+sys.path[:0] = [os.path.join(HERE, "goldsrc"), os.path.join(HERE, "goldsrc", "maps"), os.path.join(HERE, "..", "editor", "leveldump")]
 
 import atlas  # noqa: E402
 import bsp30  # noqa: E402
 import bspbuild  # noqa: E402
+import brushes  # noqa: E402
 import disc  # noqa: E402
 import edit as level_edit  # noqa: E402
 import geometry  # noqa: E402
@@ -53,54 +56,10 @@ import vrambudget  # noqa: E402
 from drm import Drm  # noqa: E402
 from level import parse_level  # noqa: E402
 
-MAP = "de_dust2"
-TITLE = "Counter-Strike: de_dust2"
 SCALE = 7               # game units in a map unit: Raziel is 510 tall, a player 72
-CENTRE = (-384, 1136, 0)    # of the map: what goes to 0, 0, 0
 FAR = 1.0e5
+M = None                # the map's own module (tools/goldsrc/maps): use_map
 
-# The rooms: name, title, and the boxes (x0, y0, x1, y1), in map units, that are its own.
-ROOMS = [
-    ("dust1", "Bombsite B", [(-FAR, 1760, -1312, FAR)]),
-    ("dust2", "Tunnels", [(-FAR, 830, -520, 1760)]),
-    ("dust3", "Outside Tunnels", [(-FAR, -FAR, -912, 830)]),
-    ("dust4", "T Start", [(-912, -FAR, FAR, 0)]),
-    ("dust5", "CT Start", [(-1312, 1760, -520, FAR), (-520, 1690, 288, FAR)]),
-    ("dust6", "Bombsite A", [(64, 1250, 514, 1690), (288, 1690, 514, FAR), (514, 1664, FAR, FAR)]),
-    ("dust7", "Long A", [(514, 400, FAR, 1664)]),
-    ("dust8", "Mid", [(-912, 0, 514, 830), (-520, 830, 64, 1690), (64, 830, 514, 1250), (514, 0, FAR, 400)]),
-]
-START = "dust4"
-
-# Who and what is in each room, sparsely: (object, x, y, height), in map units; the
-# floor nearest that height, at the nearest spot with room around it. The human
-# hunters keep the Counter-Terrorists' side and the vampires the Terrorists', apart
-# from the start. The sluagh are in the spectral realm. Vampires are only killed for
-# good with the Soul Reaver (-reaver) or fire, light...: there are no weapons. The upgrades of health and energy, healthu and eaggotu, are
-# on the red crosses of the bomb sites. eaggot (1) and eaggots (4) restore Eldritch Energy, up
-# to the most Raziel can hold: none in a new game. The game hides them until Raziel has a
-# glyph: the scene of eaggotu gives him one. The souls are in the spectral realm.
-PLACED = {
-    "dust1": [("ronin", -1600, 2850, 0), ("ronin", -1900, 2150, 0), ("sluagh", -1700, 2450, 0),
-              ("eaggot", -1950, 3050, 0), ("eaggots", -1500, 2300, 0),
-              ("portal", -1750, 2050, 0), ("healthu", -1609, 2679, 0), ("soul", -1900, 2700, 0), ("soul", -1500, 1950, 0)],
-    "dust2": [("skinner", -1100, 1150, 0), ("sluagh", -1650, 1200, 0), ("eaggots", -950, 1430, -110),
-              ("portal", -1450, 1150, 0), ("soul", -1250, 1200, 0), ("soul", -750, 1400, -110)],
-    "dust3": [("skinner", -1750, 250, 0), ("skinner", -1950, -700, 100), ("sluagh", -1500, -200, 0),
-              ("eaggot", -1450, 500, 0),
-              ("portal", -1800, -150, 0), ("soul", -1700, 50, 0), ("soul", -1600, -650, 100)],
-    "dust4": [("eaggots", 300, -650, 0),
-              ("portal", 50, -750, 0), ("soul", -100, -650, 0), ("soul", 450, -800, 0)],
-    "dust5": [("hunter", 150, 2300, -120), ("sluagh", 0, 2350, -120), ("eaggots", -300, 2350, -120),
-              ("portal", -100, 2100, -120), ("soul", 100, 2000, -120), ("soul", -400, 2150, -120)],
-    "dust6": [("hunter", 1400, 2750, 100), ("hunter", 700, 2700, 100), ("sluagh", 1450, 2250, 0),
-              ("eaggot", 1500, 2850, 100), ("eaggots", 420, 1500, 0),
-              ("portal", 1150, 2100, 0), ("eaggotu", 1153, 2408, 96), ("soul", 1300, 2100, 0), ("soul", 900, 2650, 100)],
-    "dust7": [("hunter", 1500, 1300, 0), ("sluagh", 1100, 900, 0), ("eaggots", 850, 1000, 0),
-              ("portal", 1250, 650, 0), ("soul", 1400, 850, 0), ("soul", 1200, 1450, 0)],
-    "dust8": [("ronin", -420, 1050, 0), ("sluagh", -350, 700, 0), ("eaggots", 700, 250, 0),
-              ("portal", -350, 100, 0), ("soul", -400, 400, 0), ("soul", 950, 250, 0)],
-}
 # The object: a unit of the disc to copy one from, what it loads with it, and for the
 # creatures their orders (MONLIB.c's MON_ProcessIntro): 6 their age, 1 what they do at
 # first (2: wander), 2 once they notice someone, 4 how far they wander, 9 seconds until
@@ -118,20 +77,13 @@ OBJECTS = {
     "portal": ("city9", (), None),
 }
 
-# The objects' UniqueIDs, in the order of PLACED: one that another loaded room has keeps an
-# object out of the game, and saves remember the dead by it. No level of the disc has these.
-OBJECT_IDS = [*range(1351, 1364), *range(2406, 2412), *range(2837, 2844), *range(3228, 3236), *range(4751, 4759),
-              *range(1215, 1219), *range(2923, 2927), *range(2969, 2973), *range(3635, 3639)]
-# free too: for the markers and camera paths of the upgrades' scenes, and how far each scene
-# turns (4096: a whole turn) for Raziel and the camera to have room
-SCENES = {"eaggotu": ([3026, 3027, 3028], 2048), "healthu": ([3029, 3030, 5463, 5464, 5465, 5466], 0)}
 UPGRADE_HEIGHT = 284    # over the floor, in the game's units
 FLOATS = {"soul": 40}   # over the floor, in map units
 
 CONTAINER = "city9"     # its lights, sounds and fog; its files on the disc stay as they are
 NOT_DRAWN = {"sky", "aaatrigger", "clip", "null", "origin", "hint", "skip"}
 WALK_THROUGH = {"func_illusionary"}
-NO_MODEL = {"func_buyzone", "func_bomb_target", "trigger_camera"}
+NO_MODEL = {"func_buyzone", "func_bomb_target", "func_ladder", "func_tankcontrols"}     # and the triggers
 
 TREE_SOLID, TREE_GHOST, TREE_SKY = 0, 1, 2      # which of the container's trees has what
 TREE_FLAGS = {TREE_SOLID: 0, TREE_GHOST: 2, TREE_SKY: 1}     # 1: not drawn, 2: nothing collides
@@ -139,18 +91,24 @@ SECOND_OF_QUAD = 0x2
 VERTEX_CODE = 0x34      # POLY_GT3
 TEXTURE_ATTR = 0x8000
 MOST_ENTRIES = 32767 // 12      # TFace.textoff is signed where the terrain is drawn
+TEXTURE_HAS_HOLES = 0x1
 
-HAZE = (200, 180, 140)      # fog and sky
 FOG_NEAR, FOG_FAR = 6500, 12000       # the game draws nothing past 12288
-LIGHT_STEPS, SMALLEST = (30, 40, 55, 75, 100, 255), 32      # polygons.split_by_light: the first that fits
+LIGHT_STEPS, SMALLEST = (30, 40, 55, 75, 100, 115, 130, 160, 255), 32      # polygons.split_by_light: the first that fits
+
+
+def use_map(name):
+    """Every process that builds a room does this first."""
+    global M
+    M = importlib.import_module(name)
 
 
 def to_game(p):
-    return tuple(int(round((p[k] - CENTRE[k]) * SCALE)) for k in range(3))
+    return tuple(int(round((p[k] - M.CENTRE[k]) * SCALE)) for k in range(3))
 
 
 def to_map(p):
-    return tuple(p[k] / SCALE + CENTRE[k] for k in range(3))
+    return tuple(p[k] / SCALE + M.CENTRE[k] for k in range(3))
 
 
 def shade(light):
@@ -181,7 +139,17 @@ def in_box(points, box):
                          ((0, 1, 0), box[1] - OVERLAP), ((0, -1, 0), -box[3] - OVERLAP)):
         if points and dist > -FAR:
             points = polygons.clip(points, normal, dist)
+    low, high = heights(box)
+    if points and low > -FAR:
+        points = polygons.clip(points, (0, 0, 1), low)
+    if points and high < FAR:
+        points = polygons.clip(points, (0, 0, -1), -high)
     return points
+
+
+def heights(box):
+    """(lowest, highest) of a room's box, which may have them after its sides."""
+    return tuple(box[4:6]) or (-FAR, FAR)
 
 
 def openings(level, room_a, room_b, low, high, step=8):
@@ -197,12 +165,17 @@ def openings(level, room_a, room_b, low, high, step=8):
                     u = 1 - axis
                     u0 = max(a[u], b[u], low[u])
                     u1 = min(a[2 + u], b[2 + u], high[u])
+                    top = min(high[2], heights(a)[1], heights(b)[1])
+                    if top <= max(heights(a)[0], heights(b)[0]):
+                        continue
                     cells = set()
                     for i in range(int((u1 - u0) // step)):
-                        for j in range(int((high[2] - low[2]) // step)):
+                        for j in range(int((top - low[2]) // step)):
                             p = [0, 0, low[2] + (j + 0.5) * step]
                             p[axis], p[u] = plane + 0.03, u0 + (i + 0.5) * step
-                            if level.is_open(p):
+                            q = list(p)
+                            q[axis] = plane - 0.03      # a wall may be right there
+                            if level.is_open(p) and (level.is_open(q) or not M.WALLS_ON_CUTS):
                                 cells.add((i, j))
                     while cells:
                         todo, group = [cells.pop()], []
@@ -224,6 +197,9 @@ def openings(level, room_a, room_b, low, high, step=8):
 def connect(level, rooms):
     lows = [min(p[k] for f in level.faces for p in f.points) for k in range(3)]
     highs = [max(p[k] for f in level.faces for p in f.points) for k in range(3)]
+    if hasattr(M, "FAR_LAND"):          # nobody gets to the land around
+        near = M.FAR_LAND[0]
+        lows[:2], highs = near[:2], [near[2], near[3], M.CEILING]
     for i, a in enumerate(rooms):
         for b in rooms[i + 1:]:
             for axis, plane, side, u0, z0, u1, z1 in openings(level, a, b, lows, highs):
@@ -260,7 +236,10 @@ def look_through(level, rooms):
             if not ways:
                 continue
             _, found, inside, outside = min(ways, key=lambda w: w[0])
+            beside = any(o is outside for o, _ in inside.openings)
             for n, share in found:
+                if beside and share < M.LEAST_SEEN_BESIDE:
+                    continue
                 corners, (axis, side) = inside.doors[n][3:5]
                 ni, no = (100 + len(r.sights) for r in (inside, outside))
                 inside.sights.append((ni, outside, no, corners, (axis, side)))
@@ -293,8 +272,8 @@ def empty_container(bigfile, room):
         d.pack("I", at, 0)
     for at in (0xE0, 0xE8, 0xCC):
         d.pack("i", at, 0)
-    d.pack("BBB", 0x3C, *HAZE)
-    d.pack("BBB", 0x40, HAZE[0] * 3 // 12, HAZE[1] * 6 // 12, HAZE[2] * 7 // 12)
+    d.pack("BBB", 0x3C, *M.HAZE)
+    d.pack("BBB", 0x40, M.HAZE[0] * 3 // 12, M.HAZE[1] * 6 // 12, M.HAZE[2] * 7 // 12)
     for at in (0x44, 0x48, 0x4C, 0xA4):
         d.pack("HH", at, FOG_FAR, FOG_NEAR)
     # nor the objects it loads
@@ -324,7 +303,7 @@ def corner_uv(placed, texture, patch, p, column, row):
 
 def entry_of(uvs, spot):
     (u0, v0), (u1, v1), (u2, v2) = uvs
-    return u0, v0, spot.clut, u1, v1, spot.tpage, u2, v2, TEXTURE_ATTR
+    return u0, v0, spot.clut, u1, v1, spot.tpage, u2, v2, TEXTURE_ATTR | (TEXTURE_HAS_HOLES if spot.has_holes else 0)
 
 
 def outlines(room, light_step):
@@ -386,9 +365,10 @@ def fit_room(room, placed):
         room.faces = textured(pieces, placed, corners)
         room.light_step = light_step
         room.entries = len({entry_of(uvs, spot) for _, _, _, uvs, spot in room.faces}) + 2
-        if room.entries <= MOST_ENTRIES:
+        if room.entries <= MOST_ENTRIES and len(room.faces) <= M.MOST_FACES:
             return
-    raise SystemExit("%s: %d texture entries, %d fit" % (room.name, room.entries, MOST_ENTRIES))
+    raise SystemExit("%s: %d texture entries and %d triangles; %d and %d fit" % (
+        room.name, room.entries, len(room.faces), MOST_ENTRIES, M.MOST_FACES))
 
 
 def bend(data, shape):
@@ -465,7 +445,7 @@ def build_room(bigfile, room, placed, start, shape):
     for it, number in zip(placed_intros, object_ids(room.name), strict=True):
         d.pack("i", it.offset + 0x14, number)
     data = d.to_bytes()
-    for kind, (numbers, angle) in SCENES.items():
+    for kind, (numbers, angle) in M.SCENES.items():
         if any(it.name.lower() == kind for it in placed_intros):
             d, source = Drm(data), bigfile.read_level(OBJECTS[kind][0])
             floor = next(place[2] for other, place in room.objects if other == kind)
@@ -482,16 +462,16 @@ def build_room(bigfile, room, placed, start, shape):
 
 
 def object_ids(name):
-    """The UniqueIDs of the room's objects, in the order of PLACED."""
-    first = sum(len(PLACED[other]) for other in PLACED if other < name)
-    return OBJECT_IDS[first:first + len(PLACED[name])]
+    """The UniqueIDs of the room's objects, in the order of M.PLACED."""
+    first = sum(len(M.PLACED[other]) for other in M.PLACED if other < name)
+    return M.OBJECT_IDS[first:first + len(M.PLACED[name])]
 
 
 def energy_near(room):
     """[(unit number, UniqueID)]: the energy to restore in this room and the ones beside it."""
     return [(disc.hash_unit(name), number)
             for name in [room.name] + sorted({door[1].name for door in room.doors})
-            for number, (kind, *_) in zip(object_ids(name), PLACED[name]) if kind in ("eaggot", "eaggots")]
+            for number, (kind, *_) in zip(object_ids(name), M.PLACED[name]) if kind in ("eaggot", "eaggots")]
 
 
 def give_orders(data):
@@ -511,7 +491,8 @@ def give_orders(data):
 
 def write_room(job):
     """One room, start to finish (several run at once): its files, and what to say about it."""
-    disc_path, room, placed, start, shape, root, check = job
+    map_name, disc_path, room, placed, start, shape, root, check = job
+    use_map(map_name)
     bigfile = disc.BigFile(disc_path)
     fit_room(room, placed)
     data, said = build_room(bigfile, room, placed, start, shape)
@@ -527,7 +508,7 @@ def write_room(job):
     with open(units.unit_path(room.name, "crm", root), "wb") as f:
         f.write(atlas.crm(header))
     # the upgrades hum and chime with sounds of the units they are from
-    upgrades = {kind: OBJECTS[kind][0] for kind, _ in room.objects if kind in SCENES}
+    upgrades = {kind: OBJECTS[kind][0] for kind, _ in room.objects if kind in M.SCENES}
     for end, made in zip(("snf", "smf"), sounds.with_objects(bigfile, CONTAINER, upgrades)):
         with open(units.unit_path(room.name, end, root), "wb") as f:
             f.write(made)
@@ -540,18 +521,17 @@ def flat(points):
     return not any((u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]))
 
 
-# Where Raziel starts in each room, if it is the first: a spot on the ground,
-# facing +y, as the camera does at first.
-STARTS = {
-    "dust1": (-1600, 2300), "dust2": (-1700, 1200), "dust3": (-1500, -600), "dust4": (-440, -850),
-    "dust5": (-300, 1900), "dust6": (1400, 1900), "dust7": (1500, 600), "dust8": (-440, 300),
-}
 START_TURN = 2048
 
 
 def solid_boxes(level):
-    """The crates that are not part of the world: (x0, y0, z0, x1, y1, z1)."""
-    return [level.models[int(e["model"][1:])][:6] for e in level.entities if e["classname"] == "func_breakable"]
+    """What is in the way and is not part of the world: (x0, y0, z0, x1, y1, z1)."""
+    out = []
+    for e in level.entities:
+        if e["classname"] in M.SOLID and e.get("targetname") not in M.LEFT_OUT:
+            step = M.MOVED.get(e.get("targetname"), (0, 0, 0))
+            out.append(tuple(c + step[k % 3] for k, c in enumerate(level.models[int(e["model"][1:])][:6])))
+    return out
 
 
 def clear_spot(level, boxes, x, y, height, room):
@@ -566,15 +546,15 @@ def clear_spot(level, boxes, x, y, height, room):
             px, py = x + 12 * ring * math.cos(turn), y + 12 * ring * math.sin(turn)
             if not any(b[0] + 60 < px < b[2] - 60 and b[1] + 60 < py < b[3] - 60 for b in room.boxes):
                 continue        # in a doorway, or past it
-            z = ground(level, px, py, room, height)
+            z = ground(level, px, py, room, height, False)
             if z is not None and abs(z - height) < 120 and all(
                     clear((px + dx, py + dy, z + dz)) for dx in (-40, 0, 40) for dy in (-40, 0, 40) for dz in (18, 50, 90)):
                 return px, py, z
     raise SystemExit("%s: no clear spot near %g, %g" % (room.name, x, y))
 
 
-def ground(level, x, y, room, height=None):
-    """The highest floor at (x, y), or the one nearest `height` (None if there is none)."""
+def ground(level, x, y, room, height=None, required=True):
+    """The highest floor at (x, y), or the one nearest `height`."""
     best = None
     for tree, pts, patch, _, _ in room.pieces:
         n = patch.face.normal
@@ -587,19 +567,19 @@ def ground(level, x, y, room, height=None):
             if level.is_open((x, y, z + 8)) and level.is_open((x, y, z + 80)) and (
                     best is None or (z > best if height is None else abs(z - height) < abs(best - height))):
                 best = z
-    if best is None and height is None:
+    if best is None and required:
         raise SystemExit("%s: no floor at %g, %g" % (room.name, x, y))
     return best
 
 
 def sky_picture(level, folders, path):
     """The six sides of the map's sky, one above the other, as port/src/skybox.c has them."""
-    name = level.entities[0].get("skyname", "")
+    name = level.entities[0].get("skyname") or "desert"      # the engine's own
     sides = []
     for side in ("rt", "lf", "bk", "ft", "up", "dn"):
         found = [os.path.join(folder, "gfx", "env", name + side + ".tga") for folder in folders]
         found = [p for p in found if os.path.exists(p)]
-        if not name or not found:
+        if not found:
             print("sky: %s%s.tga was not found, the fog's colour is there" % (name, side))
             return False
         with open(found[0], "rb") as f:
@@ -624,30 +604,40 @@ def main(argv=None):
     ap.add_argument("--half-life", required=True, help='the Half-Life folder ("...\\steamapps\\common\\Half-Life")')
     ap.add_argument("--out", required=True, help='the "mods" folder next to the game')
     ap.add_argument("--check", type=int, default=0, metavar="N", help="test each room's collision with N random moves")
+    ap.add_argument("--map", default="de_dust2", choices=sorted(
+        f[:-3] for f in os.listdir(os.path.join(HERE, "goldsrc", "maps")) if f.endswith(".py")))
     args = ap.parse_args(argv)
+    use_map(args.map)
     began = time.time()
 
-    folders = [os.path.join(args.half_life, f) for f in ("cstrike", "valve")]
-    level = bsp30.Map(os.path.join(folders[0], "maps", MAP + ".bsp"))
+    folders = [os.path.join(args.half_life, f) for f in M.FOLDERS]
+    level = bsp30.Map(os.path.join(args.half_life, *M.FILE.split("/")))
     lost = level.load_wads(folders)
     bigfile = disc.BigFile(args.disc)
-    rooms = [Room(*r) for r in ROOMS]
+    rooms = [Room(*r) for r in M.ROOMS]
     for room in rooms:
         units.check_new_name(bigfile, room.name)
 
     kinds = {int(e["model"][1:]): e["classname"] for e in level.entities if e.get("model", "").startswith("*")}
     drawn, sky = [], []
+    left_out = brushes.arrange(level, M)      # first: the others go by the faces' numbers
     hidden = sight.sealed(level)
     print("%d faces of sealed pockets left out" % len(hidden))
     for number, f in enumerate(level.faces):
-        if number in hidden:
+        if number in hidden or f.model in left_out:
             continue
         name, kind = f.texture.name.lower(), kinds.get(f.model, "worldspawn")
         if name == "sky" and f.model == 0:
             sky.append(polygons.Patch(f.points, [f]))
-        elif name not in NOT_DRAWN and kind not in NO_MODEL:
+        elif name not in NOT_DRAWN and kind not in NO_MODEL and not kind.startswith("trigger_"):
             drawn.append(polygons.Patch(f.points, [f]))
+    if M.SHEET_TEXELS:
+        made = atlas.repeat([p.face for p in drawn], M.SHEET_TEXELS)
+        level.textures = [made.get(t.name, t) for t in level.textures]
+        print("%d textures several times in one" % len(made))
     drawn, sky = polygons.join(drawn), polygons.join(sky, True)
+    if hasattr(M, "WALLS"):
+        sky = brushes.walls(M)
 
     used = set()
     for patch in drawn:
@@ -678,21 +668,21 @@ def main(argv=None):
     connect(level, rooms)
     look_through(level, rooms)
 
-    root = os.path.join(args.out, MAP)
-    shape = spectral.Shape(level, NOT_DRAWN, [[to_map(p) for p in door[3]] for room in rooms for door in room.doors])
+    root = os.path.join(args.out, args.map)
+    shape = spectral.Shape(level, NOT_DRAWN, M.STAND_HIGH, [[to_map(p) for p in door[3]] for room in rooms for door in room.doors])
     jobs = []
     boxes = solid_boxes(level)
     for room in rooms:
         room.objects = []
-        for kind, x, y, height in PLACED[room.name]:
-            if kind in SCENES:      # these are exactly there
+        for kind, x, y, height in M.PLACED[room.name]:
+            if kind in M.SCENES:      # these are exactly there
                 px, py, z = x, y, ground(level, x, y, room, height)
             else:
                 px, py, z = clear_spot(level, boxes, x, y, height, room)
             room.objects.append((kind, to_game((px, py, z + 2 + FLOATS.get(kind, 0)))))
-        x, y = STARTS[room.name]
-        start = to_game((x, y, ground(level, x, y, room) + 2)), START_TURN
-        jobs.append((args.disc, room, placed, start, shape, root, args.check))
+        x, y, *height = M.STARTS[room.name]
+        start = to_game((x, y, ground(level, x, y, room, *height) + 2)), START_TURN
+        jobs.append((args.map, args.disc, room, placed, start, shape, root, args.check))
     with ProcessPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
         for said in pool.map(write_room, jobs):
             print(said)
@@ -702,18 +692,19 @@ def main(argv=None):
     with open(os.path.join(root, "units.txt"), "w", newline="\n") as f:
         f.writelines("%s = %s\n" % (room.name, CONTAINER) for room in rooms)
     with open(os.path.join(root, "mod.ini"), "w", newline="\n") as f:
-        f.write("name=%s\nauthor=Valve (map by Dave Johnston), imported from your own copy\n"
-                "description=The Counter-Strike 1.6 map as eight connected rooms, in the launcher's Area list.\n" % TITLE)
+        f.write("name=%s\nauthor=%s, imported from your own copy\n"
+                "description=%s, in the launcher's Area list.\n" % (M.TITLE, M.CREDIT, M.WHAT))
+        units_name = M.ROOMS[0][0].rstrip("0123456789")
         if has_sky:
-            f.write("sky=%s, sky.tga\n" % ROOMS[0][0].rstrip("0123456789"))
-        f.write("mist=%s\n" % ROOMS[0][0].rstrip("0123456789"))
-        f.write("textures=textures.tga\n")
+            f.write("sky=%s, sky.tga\n" % units_name)
+        f.write("mist=%s\n" % units_name)
+        f.write("textures=%s, textures.tga\n" % units_name)
         # polygons this large do not sort well
-        f.write("depth=%s\n" % ROOMS[0][0].rstrip("0123456789"))
+        f.write("depth=%s\n" % units_name)
         # the usual start first
-        for room in sorted(rooms, key=lambda r: r.name != START):
-            f.write("area=%s, %s: %s\n" % (room.name, MAP, room.title))
-    vrambudget.check_files(args.disc, root, [r.name for r in rooms], None, MAP)
+        for room in sorted(rooms, key=lambda r: r.name != M.START):
+            f.write("area=%s, %s: %s\n" % (room.name, args.map, room.title))
+    vrambudget.check_files(args.disc, root, [r.name for r in rooms], None, args.map)
     print("wrote %s in %.0f s" % (root, time.time() - began))
     return 0
 

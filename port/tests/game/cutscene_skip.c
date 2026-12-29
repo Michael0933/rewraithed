@@ -21,6 +21,7 @@ STracker StreamTracker;
 static Instance raziel;
 static Uint32 now;
 static int updates, skip_all;
+static int looked_at;           /* the update that the port's achievements saw last */
 
 void GAMELOOP_Process(GameTracker *gameTracker);
 
@@ -54,6 +55,8 @@ void GAMELOOP_DisplayFrame_psx(GameTracker *gameTracker) { (void)gameTracker; }
 void port_warpgate_push_covers(void) {}
 void port_warpgate_restore_covers(void) {}
 void port_achievements_frame(void) {}
+void port_achievement_menu_before_draw(void) {}
+void port_achievement_list_frame(void) { looked_at = updates; }
 
 void putVoiceCommand(XAVoiceTracker *vt, unsigned char voiceCmd, unsigned char nextVoiceStatus, int voiceCmdParam)
 {
@@ -77,6 +80,9 @@ static int frames_shown(long unit)
         now += 33;
         GAMELOOP_Process(&gameTrackerX);
     }
+
+    /* the end of a skipped scene, before its room can go */
+    assert((frames == SCENE_UPDATES) || (looked_at == updates));
 
     GAMELOOP_Process(&gameTrackerX);    /* play goes on */
 

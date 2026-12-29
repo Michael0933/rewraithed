@@ -1,5 +1,5 @@
 /*
- * -uncut: the Undercity's blocks go over ramps, but not under a low gate (port/src/uncut_ramp.c).
+ * -uncut: the Undercity's blocks go over ramps, but not under a low gate (port/src/uncut/uncut_ramp.c).
  */
 #ifndef PORT_UNCUT_RAMP_H
 #define PORT_UNCUT_RAMP_H

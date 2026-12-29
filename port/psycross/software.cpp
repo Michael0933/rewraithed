@@ -135,6 +135,7 @@ struct Paint
     const unsigned char *rgba;      /* TEXTURE_OUTSIDE: not in VRAM (the Dreamcast models') */
     int rgbaWidth, rgbaHeight;
     bool rgbaBlends;                /* by its alpha (mist.c) */
+    bool rgbaFlat;                  /* only the texture's holes count */
 
     bool raw;           /* the texture's own colours */
     bool dither;
@@ -228,9 +229,12 @@ static inline void draw_pixel(const Paint &p, int x, int y, int r, int g, int b,
             mode = BLEND_NONE;
         }
 
-        r = (t[0] * r) >> 7;
-        g = (t[1] * g) >> 7;
-        b = (t[2] * b) >> 7;
+        if (!p.rgbaFlat)
+        {
+            r = (t[0] * r) >> 7;
+            g = (t[1] * g) >> 7;
+            b = (t[2] * b) >> 7;
+        }
     }
     else if (TEXTURE != TEXTURE_NONE)
     {
@@ -499,7 +503,8 @@ static void set_texture(Paint *p, unsigned int page, unsigned int clut)
             }
 
             p->texture = TEXTURE_OUTSIDE;
-            p->rgbaBlends = (clut != 0);
+            p->rgbaFlat = (clut == PORT_CLUT_FLAT);
+            p->rgbaBlends = (clut != 0) && !p->rgbaFlat;
             return;
         }
     }

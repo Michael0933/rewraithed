@@ -5,29 +5,21 @@
  */
 #include "common.h"
 #include "Game/CAMERA.h"
-#include "Game/COLLIDE.h"
-#include "Game/DEBUG.h"
 #include "Game/DRAW.h"
 #include "Game/EVENT.h"
-#include "Game/FX.h"
 #include "Game/G2/ANMG2ILF.h"
 #include "Game/GAMELOOP.h"
 #include "Game/GENERIC.h"
 #include "Game/INSTANCE.h"
-#include "Game/LIGHT3D.h"
 #include "Game/LOAD3D.h"
 #include "Game/MEMPACK.h"
 #include "Game/MONSTER/HUMAN.h"
-#include "Game/MONSTER/MONAPI.h"
-#include "Game/PIPE3D.h"
-#include "Game/PLAN/PLANAPI.h"
 #include "Game/RAZIEL/PUPPET.h"
 #include "Game/RAZIEL/RAZIEL.h"
 #include "Game/SAVEINFO.h"
 #include "Game/SIGNAL.h"
 #include "Game/STREAM.h"
 #include "Game/STRMLOAD.h"
-#include "Game/VM.h"
 #include "Game/VOICEXA.h"
 #include "Game/VRAM.h"
 #include "uncut_daylight.h"
@@ -37,6 +29,7 @@
 #include "rc_runtime_types.h"
 #include "settings.h"
 #include "../common/check.h"
+#include "../common/quiet_loop.h"
 
 #include <string.h>
 #include <sys/mman.h>
@@ -56,6 +49,8 @@ volatile int gameTimer;
 int gamePadControllerOut;
 
 void GAMELOOP_Process(GameTracker *gameTracker);
+void port_achievement_list_frame(void) { }      /* the port's own list */
+void port_achievement_menu_before_draw(void) { }
 void port_achievements_init(void);
 void port_achievements_frame(void);
 unsigned int port_ra_read(unsigned int address, unsigned char *buffer, unsigned int count);
@@ -223,30 +218,13 @@ int port_game_ticks(long *accumulator) { (void)accumulator; return 1; }
 int STREAM_IsCdBusy(long *numberInQueue) { (void)numberInQueue; return 0; }
 unsigned short CINE_Pad(int pad) { return ((pad == 0) && skipping) ? (unsigned short)~0x4000 : 0xFFFF; }
 
-#define NOTHING(function) function { }
-
 NOTHING(void port_warpgate_push_covers(void))
 NOTHING(void port_warpgate_restore_covers(void))
-NOTHING(void port_daylight_update(void))
 NOTHING(void port_block_first(void))
 NOTHING(void port_block_wait(void))
 NOTHING(void port_memory_retail_heap(void))
-NOTHING(void EVENT_DoProcess())
-NOTHING(void EVENT_BSPProcess(StreamUnit *unit))
-NOTHING(void EVENT_ProcessHints())
-NOTHING(void EVENT_ResetAllOneTimeVariables())
 NOTHING(void EVENT_AddSignalToReset(MultiSignal *signal))
 NOTHING(void SIGNAL_HandleSignal(Instance *instance, Signal *signal, int now))
-NOTHING(void CAMERA_CalcVVClipInfo(Camera *camera))
-NOTHING(void CAMERA_Process(Camera *camera))
-NOTHING(void COLLIDE_InstanceList(InstanceList *instanceList))
-NOTHING(void COLLIDE_InstanceListTerrain(InstanceList *instanceList))
-NOTHING(void COLLIDE_InstanceListWithSignals(InstanceList *instanceList))
-NOTHING(void DEBUG_Process(GameTracker *gameTracker))
-NOTHING(void FX_ProcessList(FXTracker *fxTracker))
-NOTHING(void OBTABLE_ClearObjectReferences())
-NOTHING(void EVENT_Init())
-NOTHING(void G2Instance_BuildTransformsForList(Instance *listHead))
 NOTHING(void __wrap_GAMELOOP_DisplayFrame_psx(GameTracker *gameTracker))
 NOTHING(void INSTANCE_AdditionalCollideFunctions(InstanceList *instanceList))
 NOTHING(void INSTANCE_CleanUpInstanceList(InstanceList *list, long reset))
@@ -255,20 +233,12 @@ NOTHING(void INSTANCE_Post(Instance *Inst, int Message, intptr_t Data))
 NOTHING(void INSTANCE_ProcessFunctions(InstanceList *instanceList))
 NOTHING(void INSTANCE_SpatialRelationships(InstanceList *instanceList))
 NOTHING(void INSTANCE_UpdateFamilyStreamUnitID(Instance *instance))
-NOTHING(void LIGHT_CalcShadowPositions(GameTracker *gameTracker))
 NOTHING(void LOAD_AbortDirectoryChange(char *name))
 NOTHING(void LOAD_AbortFileLoad(char *fileName, void *retFunc))
 NOTHING(void LOAD_ChangeDirectory(char *name))
-NOTHING(void MONAPI_ProcessGenerator())
-NOTHING(void PIPE3D_CalculateWCTransform(CameraCore *cameraCore))
-NOTHING(void PIPE3D_InvertTransform(MATRIX *target, MATRIX *source))
-NOTHING(void PLANAPI_UpdatePlanningDatabase(GameTracker *gameTracker, Instance *player))
-NOTHING(void SAVE_IntroduceBufferIntros())
 NOTHING(void STREAM_NextLoadAsNormal())
 NOTHING(void __wrap_PreloadAllConnectedUnits(StreamUnit *streamUnit, SVector *offset))
 NOTHING(void __wrap_STREAM_LoadMainVram(GameTracker *gameTracker, char *baseAreaName, StreamUnit *streamUnit))
-NOTHING(void VM_ProcessVMObjectList_S(Level *level, Camera *camera))
-NOTHING(void VM_Tick(long time))
 
 /* only their addresses matter */
 NOTHING(void StateHandlerPuppetShow(CharacterState *In, int CurrentSection, intptr_t Data))

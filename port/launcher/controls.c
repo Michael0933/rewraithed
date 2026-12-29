@@ -4,7 +4,9 @@
  * cancels, Backspace clears it, as Backspace is the debug menu's key). A key already
  * used elsewhere is swapped with it, so no two buttons share a key. Keys are
  * stored by their SDL scancode names, which the game looks up. Below, a
- * mouse button for each mouse action.
+ * mouse button for each mouse action. The first row chooses the layout,
+ * Modern or Classic. Each layout has its own bindings. Modern has one row,
+ * Look Around, for the two buttons that look left and right in Classic.
  */
 #include <stdio.h>
 #include <string.h>
@@ -29,24 +31,35 @@ static const wchar_t *const mouse_button_labels[MOUSE_BUTTON_COUNT] = {
 
 #define SLOTS (BIND_COUNT * 2)  /* keys, then alternate keys */
 
-enum { ID_KEY0 = 200, ID_MOUSE0 = 260, ID_INVERT_YES = 280, ID_INVERT_NO, ID_OK = 300, ID_CANCEL, ID_DEFAULTS };
+enum { ID_KEY0 = 200, ID_MOUSE0 = 260, ID_INVERT_YES = 280, ID_INVERT_NO, ID_MODERN, ID_CLASSIC,
+    ID_OK = 300, ID_CANCEL, ID_DEFAULTS };
 
 typedef struct
 {
     PortSettings work;
+    HWND labels[BIND_COUNT];
     HWND keyButtons[SLOTS];
+    HWND mouseLabels[MOUSE_COUNT];
     HWND mouseCombos[MOUSE_COUNT];
     HWND invertYes;
     HWND invertNo;
+    HWND modern;
+    HWND classic;
     int capture;            /* slot waiting for a key, or -1 */
     int done;               /* 1 OK, -1 cancel */
 } ControlsState;
 
 static ControlsState *cs;
 
+/* the layout in use, which the window shows */
+static ControlLayout *layout(void)
+{
+    return &cs->work.layouts[cs->work.controls];
+}
+
 static char *slot_key(int slot)
 {
-    return (slot < BIND_COUNT) ? cs->work.keys[slot] : cs->work.keys2[slot - BIND_COUNT];
+    return (slot < BIND_COUNT) ? layout()->keys[slot] : layout()->keys2[slot - BIND_COUNT];
 }
 
 /* SDL scancode name for a Win32 key message, or NULL if not bindable */
@@ -172,16 +185,29 @@ static void assign_key(int slot, const char *name)
     }
 
     snprintf(slot_key(slot), 24, "%s", name);
+
+    /* Look Around is L2 and R2 together. */
+    if ((cs->work.controls == CONTROLS_MODERN) && ((slot % BIND_COUNT) == BIND_L2))
+    {
+        snprintf(slot_key(slot + BIND_R2 - BIND_L2), 24, "%s", name);
+    }
 }
 
 static void show_mouse(int i)
 {
-    SendMessageW(cs->mouseCombos[i], CB_SETCURSEL, cs->work.mouse[i], 0);
+    SendMessageW(cs->mouseCombos[i], CB_SETCURSEL, layout()->mouse[i], 0);
 }
 
 static void show_all(void)
 {
+    int modern = (cs->work.controls == CONTROLS_MODERN);
     int i;
+
+    SetWindowTextW(cs->labels[BIND_L2], modern ? L"Look Around" : action_labels[BIND_L2]);
+    SetWindowTextW(cs->mouseLabels[MOUSE_AIM], modern ? L"Look Around" : mouse_labels[MOUSE_AIM]);
+    ShowWindow(cs->labels[BIND_R2], modern ? SW_HIDE : SW_SHOW);
+    ShowWindow(cs->keyButtons[BIND_R2], modern ? SW_HIDE : SW_SHOW);
+    ShowWindow(cs->keyButtons[BIND_COUNT + BIND_R2], modern ? SW_HIDE : SW_SHOW);
 
     for (i = 0; i < SLOTS; i++)
     {
@@ -195,6 +221,8 @@ static void show_all(void)
 
     SendMessageW(cs->invertYes, BM_SETCHECK, cs->work.invertAim ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(cs->invertNo, BM_SETCHECK, cs->work.invertAim ? BST_UNCHECKED : BST_CHECKED, 0);
+    SendMessageW(cs->modern, BM_SETCHECK, modern ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(cs->classic, BM_SETCHECK, modern ? BST_UNCHECKED : BST_CHECKED, 0);
 }
 
 static LRESULT CALLBACK controls_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
@@ -233,18 +261,24 @@ static LRESULT CALLBACK controls_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             /* swap with an action already on that button */
             for (j = 0; j < MOUSE_COUNT; j++)
             {
-                if ((j != i) && (b != MOUSE_NONE) && (cs->work.mouse[j] == b))
+                if ((j != i) && (b != MOUSE_NONE) && (layout()->mouse[j] == b))
                 {
-                    cs->work.mouse[j] = cs->work.mouse[i];
+                    layout()->mouse[j] = layout()->mouse[i];
                     show_mouse(j);
                 }
             }
 
-            cs->work.mouse[i] = b;
+            layout()->mouse[i] = b;
         }
         else if ((id == ID_INVERT_YES) || (id == ID_INVERT_NO))
         {
             cs->work.invertAim = (id == ID_INVERT_YES);
+            show_all();
+        }
+        else if ((id == ID_MODERN) || (id == ID_CLASSIC))
+        {
+            cs->work.controls = (id == ID_MODERN) ? CONTROLS_MODERN : CONTROLS_CLASSIC;
+            cs->capture = -1;
             show_all();
         }
         else if (id == ID_DEFAULTS)
@@ -252,9 +286,9 @@ static LRESULT CALLBACK controls_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             PortSettings d;
 
             port_settings_defaults(&d);
-            memcpy(cs->work.keys, d.keys, sizeof(d.keys));
-            memcpy(cs->work.keys2, d.keys2, sizeof(d.keys2));
-            memcpy(cs->work.mouse, d.mouse, sizeof(d.mouse));
+            memcpy(layout()->keys, d.layouts[cs->work.controls].keys, sizeof(layout()->keys));
+            memcpy(layout()->keys2, d.layouts[cs->work.controls].keys2, sizeof(layout()->keys2));
+            memcpy(layout()->mouse, d.layouts[cs->work.controls].mouse, sizeof(layout()->mouse));
             cs->work.invertAim = d.invertAim;
             cs->capture = -1;
             show_all();
@@ -315,7 +349,7 @@ int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     r.left = 0;
     r.top = 0;
     r.right = S(584);
-    r.bottom = S(490);
+    r.bottom = S(522);
     AdjustWindowRect(&r, WS_CAPTION | WS_SYSMENU, FALSE);
 
     {
@@ -328,14 +362,25 @@ int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
             owner, NULL, inst, NULL);
     }
 
+    {
+        HWND label = CHILD(L"STATIC", L"Layout", SS_CENTERIMAGE, 24, 8, 80, 26, 0);
+
+        state.modern = CHILD(L"BUTTON", L"Modern", BS_CHECKBOX | WS_TABSTOP, 108, 8, 84, 26, ID_MODERN);
+        state.classic = CHILD(L"BUTTON", L"Classic", BS_CHECKBOX | WS_TABSTOP, 196, 8, 84, 26, ID_CLASSIC);
+
+        SendMessageW(label, WM_SETFONT, (WPARAM)font, TRUE);
+        SendMessageW(state.modern, WM_SETFONT, (WPARAM)font, TRUE);
+        SendMessageW(state.classic, WM_SETFONT, (WPARAM)font, TRUE);
+    }
+
     /* --- keyboard: two columns of seven actions, key and alternate key --- */
     {
-        HWND c = CHILD(L"BUTTON", L"Keyboard", BS_GROUPBOX, 12, 8, 560, 322, 0);
+        HWND c = CHILD(L"BUTTON", L"Keyboard", BS_GROUPBOX, 12, 40, 560, 322, 0);
 
         SendMessageW(c, WM_SETFONT, (WPARAM)font, TRUE);
 
         c = CHILD(L"STATIC", L"Click a key, then press the key to use for it. Click it again to cancel; Backspace clears it.",
-            0, 24, 28, 536, 20, 0);
+            0, 24, 60, 536, 20, 0);
         SendMessageW(c, WM_SETFONT, (WPARAM)font, TRUE);
     }
 
@@ -344,36 +389,36 @@ int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
         int x = 24 + i * 276;
         HWND c;
 
-        c = CHILD(L"STATIC", L"Key", SS_CENTER, x + 84, 52, 84, 18, 0);
+        c = CHILD(L"STATIC", L"Key", SS_CENTER, x + 84, 84, 84, 18, 0);
         SendMessageW(c, WM_SETFONT, (WPARAM)font, TRUE);
-        c = CHILD(L"STATIC", L"Alternate", SS_CENTER, x + 172, 52, 84, 18, 0);
+        c = CHILD(L"STATIC", L"Alternate", SS_CENTER, x + 172, 84, 84, 18, 0);
         SendMessageW(c, WM_SETFONT, (WPARAM)font, TRUE);
     }
 
     for (i = 0; i < BIND_COUNT; i++)
     {
         int x = 24 + (i / 7) * 276;
-        int yy = 72 + (i % 7) * 32;
-        HWND label = CHILD(L"STATIC", action_labels[i], SS_CENTERIMAGE, x, yy, 80, 26, 0);
+        int yy = 104 + (i % 7) * 32;
 
+        state.labels[i] = CHILD(L"STATIC", action_labels[i], SS_CENTERIMAGE, x, yy, 80, 26, 0);
         state.keyButtons[i] = CHILD(L"BUTTON", L"", WS_TABSTOP | BS_PUSHBUTTON, x + 84, yy, 84, 26, ID_KEY0 + i);
         state.keyButtons[BIND_COUNT + i] = CHILD(L"BUTTON", L"", WS_TABSTOP | BS_PUSHBUTTON, x + 172, yy, 84, 26,
             ID_KEY0 + BIND_COUNT + i);
 
-        SendMessageW(label, WM_SETFONT, (WPARAM)font, TRUE);
+        SendMessageW(state.labels[i], WM_SETFONT, (WPARAM)font, TRUE);
         SendMessageW(state.keyButtons[i], WM_SETFONT, (WPARAM)font, TRUE);
         SendMessageW(state.keyButtons[BIND_COUNT + i], WM_SETFONT, (WPARAM)font, TRUE);
     }
 
     {
-        HWND c = CHILD(L"STATIC", L"In the menus, Enter also selects. Backspace opens the debug menu, when it is enabled.", 0, 24, 302, 536, 18, 0);
+        HWND c = CHILD(L"STATIC", L"In the menus, Enter also selects. Backspace opens the debug menu, when it is enabled.", 0, 24, 334, 536, 18, 0);
 
         SendMessageW(c, WM_SETFONT, (WPARAM)font, TRUE);
     }
 
     /* --- mouse --- */
     {
-        HWND c = CHILD(L"BUTTON", L"Mouse", BS_GROUPBOX, 12, 338, 560, 96, 0);
+        HWND c = CHILD(L"BUTTON", L"Mouse (in the Modern layout it also turns the camera)", BS_GROUPBOX, 12, 370, 560, 96, 0);
 
         SendMessageW(c, WM_SETFONT, (WPARAM)font, TRUE);
     }
@@ -381,10 +426,10 @@ int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     for (i = 0; i < MOUSE_COUNT; i++)
     {
         int x = 24 + (i % 2) * 276;
-        int yy = 362 + (i / 2) * 34;
-        HWND label = CHILD(L"STATIC", mouse_labels[i], SS_CENTERIMAGE, x, yy, 80, 26, 0);
+        int yy = 394 + (i / 2) * 34;
         int b;
 
+        state.mouseLabels[i] = CHILD(L"STATIC", mouse_labels[i], SS_CENTERIMAGE, x, yy, 80, 26, 0);
         state.mouseCombos[i] = CHILD(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, x + 84, yy, 172, 200,
             ID_MOUSE0 + i);
 
@@ -393,16 +438,16 @@ int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
             SendMessageW(state.mouseCombos[i], CB_ADDSTRING, 0, (LPARAM)mouse_button_labels[b]);
         }
 
-        SendMessageW(label, WM_SETFONT, (WPARAM)font, TRUE);
+        SendMessageW(state.mouseLabels[i], WM_SETFONT, (WPARAM)font, TRUE);
         SendMessageW(state.mouseCombos[i], WM_SETFONT, (WPARAM)font, TRUE);
     }
 
     /* beside Aim: which way moving the mouse up looks */
     {
-        HWND label = CHILD(L"STATIC", L"Invert Aim Controls", SS_CENTERIMAGE, 300, 396, 120, 26, 0);
+        HWND label = CHILD(L"STATIC", L"Invert Vertical", SS_CENTERIMAGE, 300, 428, 120, 26, 0);
 
-        state.invertYes = CHILD(L"BUTTON", L"Yes", BS_CHECKBOX | WS_TABSTOP, 424, 396, 56, 26, ID_INVERT_YES);
-        state.invertNo = CHILD(L"BUTTON", L"No", BS_CHECKBOX | WS_TABSTOP, 488, 396, 56, 26, ID_INVERT_NO);
+        state.invertYes = CHILD(L"BUTTON", L"Yes", BS_CHECKBOX | WS_TABSTOP, 424, 428, 56, 26, ID_INVERT_YES);
+        state.invertNo = CHILD(L"BUTTON", L"No", BS_CHECKBOX | WS_TABSTOP, 488, 428, 56, 26, ID_INVERT_NO);
 
         SendMessageW(label, WM_SETFONT, (WPARAM)font, TRUE);
         SendMessageW(state.invertYes, WM_SETFONT, (WPARAM)font, TRUE);
@@ -412,7 +457,7 @@ int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     show_all();
 
     /* --- buttons --- */
-    y = 448;
+    y = 480;
 
     {
         HWND b;
@@ -453,7 +498,7 @@ int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
             if (msg.wParam == VK_BACK)
             {
                 state.capture = -1;
-                slot_key(slot)[0] = '\0';
+                assign_key(slot, "");
                 show_key(slot);
                 continue;
             }
@@ -486,9 +531,7 @@ int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
 
     if (state.done == 1)
     {
-        memcpy(s->keys, state.work.keys, sizeof(s->keys));
-        memcpy(s->keys2, state.work.keys2, sizeof(s->keys2));
-        memcpy(s->mouse, state.work.mouse, sizeof(s->mouse));
+        *s = state.work;
         return 1;
     }
 

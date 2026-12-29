@@ -17,7 +17,7 @@
  *                            starts in the material realm there.
  *   sky=dust, sky.tga        a sky for its rooms dust1, dust2... (skybox.c)
  *   mist=dust                drifting mist in the distance there (mist.c)
- *   textures=textures.tga    its terrain's own textures (skybox.c)
+ *   textures=dust, textures.tga    its terrain's own textures (skybox.c)
  *   depth=dust               its terrain is drawn with the depth buffer (pgxp.h)
  *
  * The launcher's Mods window lists each one after the built-in mods
@@ -56,6 +56,7 @@ typedef struct
     char skyPicture[64];
     char mistUnits[16];
     char depthUnits[16];
+    char textureUnits[16];
     char texturePicture[64];
 } FolderMod;
 
