@@ -463,7 +463,7 @@ static void build_ui(HWND hwnd)
     control(hwnd, L"BUTTON", L"Keyboard and Mouse", BS_PUSHBUTTON | WS_TABSTOP, 404, y, 128, 26, ID_CONTROLS);
     control(hwnd, L"BUTTON", L"Joystick", BS_PUSHBUTTON | WS_TABSTOP, 540, y, 88, 26, ID_JOYSTICK);
     tooltip(hwnd, GetDlgItem(hwnd, ID_JOYSTICK), L"Turn the joystick (a game controller) on or off, and choose its button for each action. The left stick also moves.");
-    option_tip(hwnd, lbl, ID_CONTROLS, 0, L"Choose the minimap toggle key. Change the keys for each action, with an alternate key for each (the arrow keys also move), and the mouse buttons for attacking, telekinesis and aiming.");
+    option_tip(hwnd, lbl, ID_CONTROLS, 0, L"Choose keys to show, resize and zoom the minimap. Change the keys for each action, with an alternate key for each (the arrow keys also move), and the mouse buttons for attacking, telekinesis and aiming.");
     y += 36;
     lbl = label(hwnd, L"Achievements", 336, y, 82);
     control(hwnd, L"BUTTON", L"Log-in to RetroAchievements", BS_PUSHBUTTON | WS_TABSTOP, 422, y, 206, 26, ID_ACHIEVEMENTS);

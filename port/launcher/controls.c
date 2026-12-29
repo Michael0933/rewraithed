@@ -30,7 +30,7 @@ static const wchar_t *const mouse_button_labels[MOUSE_BUTTON_COUNT] = {
 };
 
 #define MAP_SLOT (BIND_COUNT * 2)
-#define SLOTS (MAP_SLOT + 1)
+#define SLOTS (MAP_SLOT + MAP_ACTIONS)
 
 enum { ID_KEY0 = 200, ID_MOUSE0 = 260, ID_INVERT_YES = 280, ID_INVERT_NO, ID_MODERN, ID_CLASSIC,
     ID_OK = 300, ID_CANCEL, ID_DEFAULTS };
@@ -60,7 +60,7 @@ static ControlLayout *layout(void)
 
 static char *slot_key(int slot)
 {
-    if (slot == MAP_SLOT) return cs->work.minimapKey;
+    if (slot >= MAP_SLOT) return layout()->mapKeys[slot - MAP_SLOT];
     return (slot < BIND_COUNT) ? layout()->keys[slot] : layout()->keys2[slot - BIND_COUNT];
 }
 
@@ -166,7 +166,10 @@ static void show_key(int slot)
     }
     else
     {
-        key_text(slot_key(slot), text, 64);
+        if (slot >= MAP_SLOT && !slot_key(slot)[0])
+            wcscpy(text, L"Unbound");
+        else
+            key_text(slot_key(slot), text, 64);
     }
 
     SetWindowTextW(cs->keyButtons[slot], text);
@@ -288,7 +291,7 @@ static LRESULT CALLBACK controls_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             PortSettings d;
 
             port_settings_defaults(&d);
-            strcpy(cs->work.minimapKey, d.minimapKey);
+            memcpy(layout()->mapKeys, d.layouts[cs->work.controls].mapKeys, sizeof(layout()->mapKeys));
             memcpy(layout()->keys, d.layouts[cs->work.controls].keys, sizeof(layout()->keys));
             memcpy(layout()->keys2, d.layouts[cs->work.controls].keys2, sizeof(layout()->keys2));
             memcpy(layout()->mouse, d.layouts[cs->work.controls].mouse, sizeof(layout()->mouse));
@@ -352,7 +355,7 @@ int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     r.left = 0;
     r.top = 0;
     r.right = S(584);
-    r.bottom = S(554);
+    r.bottom = S(594);
     AdjustWindowRect(&r, WS_CAPTION | WS_SYSMENU, FALSE);
 
     {
@@ -458,16 +461,23 @@ int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     }
 
     {
-        HWND label = CHILD(L"STATIC", L"Minimap", SS_CENTERIMAGE, 24, 472, 80, 26, 0);
-        state.keyButtons[MAP_SLOT] = CHILD(L"BUTTON", L"", WS_TABSTOP | BS_PUSHBUTTON, 108, 472, 84, 26, ID_KEY0 + MAP_SLOT);
-        SendMessageW(label, WM_SETFONT, (WPARAM)font, TRUE);
-        SendMessageW(state.keyButtons[MAP_SLOT], WM_SETFONT, (WPARAM)font, TRUE);
+        static const wchar_t *const names[MAP_ACTIONS] = { L"Show / hide", L"Cycle size", L"Zoom in", L"Zoom out" };
+        HWND group = CHILD(L"BUTTON", L"Minimap (enable in QoLs)", BS_GROUPBOX, 12, 472, 560, 72, 0);
+        SendMessageW(group, WM_SETFONT, (WPARAM)font, TRUE);
+        for (i = 0; i < MAP_ACTIONS; i++)
+        {
+            int x = 20 + i * 136, slot = MAP_SLOT + i;
+            HWND label = CHILD(L"STATIC", names[i], SS_CENTER, x, 490, 136, 18, 0);
+            state.keyButtons[slot] = CHILD(L"BUTTON", L"", WS_TABSTOP | BS_PUSHBUTTON, x + 12, 510, 112, 26, ID_KEY0 + slot);
+            SendMessageW(label, WM_SETFONT, (WPARAM)font, TRUE);
+            SendMessageW(state.keyButtons[slot], WM_SETFONT, (WPARAM)font, TRUE);
+        }
     }
 
     show_all();
 
     /* --- buttons --- */
-    y = 512;
+    y = 552;
 
     {
         HWND b;

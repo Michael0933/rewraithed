@@ -2,6 +2,9 @@
  * Run on the game thread only. Local coordinates survive world relocation. */
 #include "common.h"
 #include "room_map.h"
+#include "Game/SAVEINFO.h"
+#include "uncut_spirit.h"
+#include <SDL.h>
 #include <string.h>
 
 extern GameTracker gameTrackerX;
@@ -85,7 +88,68 @@ int port_map_track(StreamUnit *unit, MapPosition *pos)
     return 1;
 }
 
-const int *port_map_survey(StreamUnit *unit, int plane, int generation, int *length)
+/* Intros survive when a scripted pickup is waiting to spawn. Cache positions
+ * only, never pointers into rooms that may stream out between frames. */
+static void scan_pickups(MapPickups *items, const Level *level, const Position *origin)
+{
+    static const char *const names[] = {
+        "gforce", "gstone", "gsound", "gwater", "gfire", "gsnlght", NULL, "ispirit"
+    };
+    if (!level->introList) return;
+    for (int i = 0; i < level->numIntros; ++i)
+    {
+        const Intro *intro = &level->introList[i];
+        if (intro->UniqueID < 0) continue;
+        int type = MAP_FIRST_GLYPH;
+        unsigned ability = 0;
+        if (!SDL_strcasecmp(intro->name, "healthu")) type = MAP_HEALTH_PIECE;
+        else if (!SDL_strcasecmp(intro->name, "eaggotu")) type = MAP_ENERGY_UPGRADE;
+        else
+        {
+            for (int j = 0; j < (int)SDL_arraysize(names); ++j)
+                if (names[j] && !SDL_strcasecmp(intro->name, names[j]))
+                {
+                    type = MAP_FIRST_GLYPH + j;
+                    ability = 1u << (18+j);
+                    break;
+                }
+            if (!ability || (ability == ABILITY_SPIRIT_GLYPH && port_uncut_glyphs() != 8)) continue;
+        }
+        /* An altar can contain several instances for the same spell. */
+        int j = 0;
+        while (j < items->count && items->markers[j].id != intro->UniqueID &&
+               (!ability || items->markers[j].ability != ability)) ++j;
+        if (j < items->count) continue;
+        if (items->count == SDL_arraysize(items->markers)) return;
+        MapPickup *m = &items->markers[items->count++];
+        m->x = intro->position.x - origin->x;
+        m->y = intro->position.y - origin->y;
+        m->z = intro->position.z - origin->z;
+        m->id = intro->UniqueID;
+        m->type = type;
+        m->ability = ability;
+        m->taken = 0;
+    }
+}
+
+int port_map_refresh_pickups(MapPickups *items, unsigned abilities)
+{
+    int changed = 0;
+    for (int i = 0; i < items->count; ++i)
+    {
+        MapPickup *m = &items->markers[i];
+        int taken = m->ability ? (abilities & m->ability) != 0 : SAVE_IsUniqueIDDeadDead(m->id);
+        /* The Uncut health piece in huba16 moved from huba18. */
+        if (m->type == MAP_HEALTH_PIECE && (m->id == 4194 || m->id == 6453))
+            taken |= SAVE_IsUniqueIDDeadDead(m->id == 4194 ? 6453 : 4194);
+        changed |= taken != m->taken;
+        m->taken = taken;
+    }
+    return changed;
+}
+
+const int *port_map_survey(StreamUnit *unit, int plane, int generation, int *length,
+                           MapPickups *items)
 {
     const Terrain *terrain = unit->level->terrain;
     const Position *origin = &terrain->BSPTreeArray[0].globalOffset;
@@ -107,6 +171,11 @@ const int *port_map_survey(StreamUnit *unit, int plane, int generation, int *len
         memcpy(snapshot + at, p->tolevelname, 16);
         at += 4;
     }
+    if (items)
+    {
+        items->count = 0;
+        scan_pickups(items, unit->level, origin);
+    }
     snapshot[4] = at = survey(terrain, origin, at, 1);
     for (int i = 0; i < count; ++i)
     {
@@ -114,7 +183,11 @@ const int *port_map_survey(StreamUnit *unit, int plane, int generation, int *len
         if (!other || other == unit || !other->level || (exits[i].flags & 1)) continue;
         int j = 0;
         while (j < i && exits[j].streamID != exits[i].streamID) ++j;
-        if (j == i) at = survey(other->level->terrain, origin, at, 0);
+        if (j == i)
+        {
+            if (items) scan_pickups(items, other->level, origin);
+            at = survey(other->level->terrain, origin, at, 0);
+        }
     }
     *length = at;
     return snapshot;

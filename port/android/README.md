@@ -27,3 +27,13 @@ Tap the crossed eye to hide the controls during play. Tap anywhere once to
 bring them back. For controller-only play, turn off **Touch controls** in the
 launcher. This setting persists across launches. **Button bindings** remaps
 physical controllers independently of the touch layout.
+
+## Rewraithed DS minimap
+
+On the second screen, a red heart marks a health piece, a blue crystal marks
+an Eldritch energy upgrade and a purple star marks a glyph. The map shows
+uncollected items in the current room and loaded adjoining rooms.
+
+Tap the map, then tap a marker to see the item's name. An arrow indicates
+when the item is well above or below you. Use **Fit** to see the whole room
+and **All heights** to include other floors.

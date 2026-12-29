@@ -46,9 +46,20 @@ You can set the config parameter above to Debug instead of Release to compile an
 
 ## Windows minimap
 
-Open **QoLs** in the launcher, set **Enable minimap** to **Yes**, then click **OK**. To change the default **M** key, open **Keyboard and Mouse**, click the button beside **Minimap** and press a key.
+In the Windows launcher, open **QoLs**, set **Enable minimap** to **Yes**, then click **OK**. The map starts visible each session. Change the keyboard shortcuts for each layout under **Keyboard and Mouse**.
 
-The map starts visible each time you launch with it enabled. Press the assigned key to hide or show it for the current session. The arrow follows Raziel, north stays at the top, and diamonds mark passages. The map shows the current room and neighbours loaded by the game.
+| Action | Keyboard | Modern controller |
+| --- | --- | --- |
+| Show or hide | M | Hold LB / L1 for half a second |
+| Cycle size (1× → 1.5× → 2× → 1×) | G | Tap LB / L1 |
+| Zoom in | = | Click the right stick (R3) |
+| Zoom out | - | Click the left stick (L3) |
+
+Resizing keeps the map anchored in the lower-left corner and preserves your zoom level. If the map is hidden, the first tap restores its previous size.
+
+The controller shortcuts use the physical buttons. If you bind one to a gameplay action, that action takes priority. Classic keeps its original controller bindings.
+
+The map follows Raziel with north at the top. Gold diamonds mark passages, red hearts mark health pieces, blue crystals mark Eldritch energy upgrades and purple stars mark glyphs. A small arrow indicates a pickup above or below you. Markers disappear as you collect items. To hide them all while keeping passage markers, set **Show collectibles on minimap** to **No** in **QoLs**. The map covers the current room and its loaded neighbours.
 
 ## Linux
 

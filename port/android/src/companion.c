@@ -1,5 +1,6 @@
 /* WebAssembly side of the Thor companion. Only the game thread touches game objects. */
 #include "common.h"
+#include "panel_state.h"
 #include "game_folders.h"
 #include "proto_disc.h"
 #include "uncut_spirit.h"
@@ -21,7 +22,7 @@ extern int host_panel_icons(const unsigned short *vram, const void *textures, co
 extern unsigned short vram[];
 
 /* Same layout as the array read by ThorPanel. Costs occupy words 13-20. A positive Spirit cost enables the eighth slot. */
-static int state[41];
+static int state[PANEL_WORDS];
 extern void port_map_update(StreamUnit *unit, int *state);
 
 /* Journal identity follows the save contents, including when a slot is reused.

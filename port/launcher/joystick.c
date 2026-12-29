@@ -74,7 +74,8 @@ static void show_all(void)
     int i;
 
     SetWindowTextW(js->hint, modern ?
-        L"Choose a button for each action. The left stick moves, the right stick turns the camera." :
+        (js->work.minimap ? L"Tap LB to resize the map or hold to toggle it. L3 zooms out and R3 zooms in." :
+        L"Choose a button for each action. The left stick moves, the right stick turns the camera.") :
         L"Choose the controller button for each action. The left stick also moves.");
     SetWindowTextW(js->labels[BIND_L2], modern ? L"Look Around" : action_labels[BIND_L2]);
     ShowWindow(js->labels[BIND_R2], modern ? SW_HIDE : SW_SHOW);

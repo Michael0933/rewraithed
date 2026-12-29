@@ -42,6 +42,8 @@ enum { MOUSE_ATTACK, MOUSE_TELEKINESIS, MOUSE_AIM, MOUSE_COUNT };
 /* mouse buttons, as SDL numbers them; 0 none */
 enum { MOUSE_NONE, MOUSE_LEFT, MOUSE_MIDDLE, MOUSE_RIGHT, MOUSE_X1, MOUSE_X2, MOUSE_BUTTON_COUNT };
 
+enum { MAP_TOGGLE, MAP_EXPAND, MAP_ZOOM_IN, MAP_ZOOM_OUT, MAP_ACTIONS };
+
 /* what presses each button in one of the control layouts */
 typedef struct
 {
@@ -49,6 +51,7 @@ typedef struct
      * ("" for none) */
     char keys[BIND_COUNT][24];
     char keys2[BIND_COUNT][24];
+    char mapKeys[MAP_ACTIONS][24];
 
     /* mouse: MOUSE_* button for each MOUSE_* action */
     int mouse[MOUSE_COUNT];
@@ -122,7 +125,7 @@ typedef struct
     char parameters[256];   /* extra command-line options (-uncut, ...) */
 
     int minimap;
-    char minimapKey[24];
+    int minimapCollectibles;
 
     /* controls */
     int controls;           /* CONTROLS_*: the layout in use */

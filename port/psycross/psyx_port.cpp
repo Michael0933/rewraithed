@@ -38,6 +38,7 @@ extern unsigned short vram[VRAM_WIDTH * VRAM_HEIGHT];   /* PsyX_render.cpp: VRAM
 extern "C" {
 
 const unsigned int *port_minimap_pixels;
+float port_minimap_scale = 1.0f;
 
 /* The game's window brought to the front and given the keyboard, once it
  * is made: started from the launcher, it would otherwise open behind

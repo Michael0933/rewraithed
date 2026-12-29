@@ -35,7 +35,7 @@ final class ThorPanel extends Presentation {
     private static native long frameCount();
     private static native String readPlayer(int[] state);
     static native void selectGlyph(int index);
-    private final int[] player = new int[41];
+    private final int[] player = new int[RoomMap.PLAYER_WORDS];
     private RoomMap map;
     private TextView place;
     private SoulStatus status;
@@ -121,6 +121,9 @@ final class ThorPanel extends Presentation {
         status = new SoulStatus(getContext());
         wheel = new GlyphWheel(getContext(), status);
         status.shift = wheel::shift;
+        // Center the spiral in the space above the wheel's visible rim.
+        status.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) ->
+                v.setTranslationY((b - t) * 0.075f));
         left.addView(status, new LinearLayout.LayoutParams(-1, 0, 157));
         left.addView(wheel, new LinearLayout.LayoutParams(-1, 0, 210));
 

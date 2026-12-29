@@ -1,6 +1,7 @@
 /* Start of the game on Android. SDL's activity calls SDL_main in a thread of its own.
  * MainActivity.java gives the folder of the settings, saves and disc: APPIMAGE, as in the AppImage
  * (GetModuleFileNameA, port/linux/src/win32.c). */
+#include "panel_state.h"
 #include <SDL.h>
 #include <SDL_main.h>
 
@@ -30,7 +31,7 @@ static std::string folder;     /* of the settings */
 static std::atomic<jlong> frames{0};
 
 static std::mutex playerLock;
-static jint playerStatus[41];
+static jint playerStatus[PANEL_WORDS];
 static std::string location;
 static std::atomic<int> glyphRequest{0};
 #else

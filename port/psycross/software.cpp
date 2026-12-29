@@ -24,9 +24,9 @@
 #include <vector>
 
 #include <SDL.h>
-#include "port/minimap.h"
 
 #ifdef _WIN32
+#include "port/minimap.h"
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -1066,6 +1066,7 @@ static void compose(Color *to, int stride, int w, int h)
             memcpy(to + viewX, &wide[(size_t)at * viewW], viewW * sizeof(Color));
         }
     }
+#ifdef _WIN32
     if (!empty && port_minimap_pixels)
     {
         int size = port_minimap_size(viewW, viewH), inset = viewH / 36;
@@ -1080,6 +1081,7 @@ static void compose(Color *to, int stride, int w, int h)
             }
         }
     }
+#endif
 }
 
 /* the picture to show: the display area, if no other was given */

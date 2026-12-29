@@ -10,7 +10,9 @@ extern MainTracker mainTrackerX;
 extern GameTracker gameTrackerX;
 extern void *port_ra_raziel(void);
 
-enum { N = MAP_SIZE, R = N / 2, STEP = 48 };
+enum { N = MAP_SIZE, R = N / 2 };
+static int unitsPerPixel;
+
 typedef unsigned int Ink;
 #define RGBA(r,g,b,a) ((Ink)(r) | ((Ink)(g)<<8) | ((Ink)(b)<<16) | ((Ink)(a)<<24))
 #define DARK RGBA(6,18,22,234)
@@ -59,8 +61,8 @@ static void terrain(const int *f, const MapPosition *p, int adjacent, int walls)
     int x[3], y[3];
     for (int i = 0; i < 3; i++)
     {
-        x[i] = R + (f[i*2]-p->x)/STEP;
-        y[i] = R - (f[i*2+1]-p->y)/STEP;
+        x[i] = R + (f[i*2]-p->x) / unitsPerPixel;
+        y[i] = R - (f[i*2+1]-p->y) / unitsPerPixel;
     }
     int left = upper(0, lower(x[0], lower(x[1],x[2])));
     int right = lower(N-1, upper(x[0], upper(x[1],x[2])));
@@ -100,11 +102,57 @@ static void terrain(const int *f, const MapPosition *p, int adjacent, int walls)
     }
 }
 
+static MapPickups pickups;
+
+static void draw_pickups(const MapPosition *p)
+{
+    static const Ink colors[] = { RGBA(255,97,104,255), RGBA(100,211,255,255), RGBA(235,152,255,255) };
+    for (int i = 0; i < pickups.count; ++i)
+    {
+        const MapPickup *m = &pickups.markers[i];
+        if (m->taken) continue;
+        int dx = (m->x-p->x) / unitsPerPixel, dy = (p->y-m->y) / unitsPerPixel;
+        if (dx*dx + dy*dy > 108*108) continue;
+        int x = R+dx, y = R+dy;
+        Ink color = colors[lower(m->type, MAP_FIRST_GLYPH)];
+        dot(x,y,13,DARK);
+        if (m->type == MAP_HEALTH_PIECE)
+        {
+            dot(x,y,7,color);
+            dot(x-4,y-3,4,color);
+            dot(x+4,y-3,4,color);
+            dot(x,y-7,2,DARK);
+        }
+        else if (m->type == MAP_ENERGY_UPGRADE)
+        {
+            for (int k = -9; k <= 9; ++k)
+                dot(x,y+k,(10-abs(k))/2,color);
+            dot(x-1,y-2,2,MINT);
+        }
+        else
+        {
+            for (int k = -9; k <= 9; ++k)
+            {
+                dot(x+k,y,1,color);
+                dot(x,y+k,1,color);
+            }
+            dot(x,y,6,color);
+            dot(x,y,2,MINT);
+        }
+        if (abs(m->z-p->z) > 1200)
+        {
+            int dir = m->z > p->z ? 1 : -1;
+            for (int k = -4; k <= 4; ++k)
+                dot(x+k,y-dir*(17-abs(k)),1,GOLD);
+        }
+    }
+}
+
 static void draw_map(const int *data, int length, const MapPosition *p)
 {
     memset(depth, 255, sizeof(depth));
     for (int i = 0; i < N*N; i++)
-        image[i] = ((i%N+p->x/STEP)%32 && (i/N-p->y/STEP)%32) ?
+        image[i] = ((i%N+p->x / unitsPerPixel)%32 && (i/N-p->y / unitsPerPixel)%32) ?
             RGBA(5,16,21,166) : RGBA(32,59,61,170);
     int start = 5+7*data[3];
     for (int i = start; i < length; i += 10)
@@ -113,12 +161,14 @@ static void draw_map(const int *data, int length, const MapPosition *p)
         terrain(data+i, p, 0, 1);
     for (int i = 5; i < start; i += 7)
     {
-        int x = R+(data[i]-p->x)/STEP, y = R-(data[i+1]-p->y)/STEP;
+        int x = R+(data[i]-p->x) / unitsPerPixel, y = R-(data[i+1]-p->y) / unitsPerPixel;
         dot(x,y,10,DARK);
         dot(x,y,8,GOLD);
         dot(x,y,5,DARK);
         dot(x,y,2,MINT);
     }
+
+    if (port_settings.minimapCollectibles) draw_pickups(p);
 
     /* Antique brass rim, cardinal marks and a bright north point. */
     for (int y = -R; y < R; y++)
@@ -150,21 +200,18 @@ static void draw_map(const int *data, int length, const MapPosition *p)
 
 void port_minimap_update(void)
 {
-    static int visible = 1, held, length;
+    static int length;
     static const int *data;
     static const Terrain *previous;
     static MapPosition last;
     MapPosition pos;
     port_minimap_pixels = NULL;
     if (!port_settings.minimap) return;
-    static int key = -1;
-    if (key < 0) key = SDL_GetScancodeFromName(port_settings.minimapKey);
-    int down = key != SDL_SCANCODE_UNKNOWN && SDL_GetKeyboardState(NULL)[key];
-    if (down && !held) visible = !visible;
-    held = down;
-
-    if (!visible || mainTrackerX.mainState != 1 || gameTrackerX.gameMode != 0 ||
-        (gameTrackerX.gameFlags & 0x10) || !gameTrackerX.playerInstance)
+    int playing = mainTrackerX.mainState == 1 && gameTrackerX.gameMode == 0 &&
+        !(gameTrackerX.gameFlags & 0x10) && gameTrackerX.playerInstance;
+    int oldScale = unitsPerPixel;
+    unitsPerPixel = port_minimap_input(playing, SDL_GetTicks());
+    if (!unitsPerPixel)
     {
         data = NULL;
         return;
@@ -175,15 +222,18 @@ void port_minimap_update(void)
         data = NULL;
         return;
     }
-    int plane = ((Player *)port_ra_raziel())->CurrentPlane;
+    const Player *player = port_ra_raziel();
+    int plane = player->CurrentPlane;
     int changed = !data || previous != unit->level->terrain || data[0] != unit->StreamUnitID ||
         data[1] != plane || last.streams != pos.streams;
     if (changed)
     {
-        data = port_map_survey(unit, plane, 0, &length);
+        data = port_map_survey(unit, plane, 0, &length, port_settings.minimapCollectibles ? &pickups : NULL);
         previous = unit->level->terrain;
     }
-    if (changed || last.x != pos.x || last.y != pos.y || last.z != pos.z || last.heading != pos.heading)
+    if (port_settings.minimapCollectibles)
+        changed |= port_map_refresh_pickups(&pickups, player->Abilities);
+    if (changed || unitsPerPixel != oldScale || last.x != pos.x || last.y != pos.y || last.z != pos.z || last.heading != pos.heading)
     {
         draw_map(data, length, &pos);
         last = pos;
