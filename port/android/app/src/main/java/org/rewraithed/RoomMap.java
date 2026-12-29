@@ -25,7 +25,7 @@ final class RoomMap extends CompanionPage {
     private int room, realm, generation, streams, altitude, facing;
     private float px, py, centerX, centerY, homeX, homeY, fit, zoom;
     private float downX, downY, lastX, lastY;
-    private boolean dragging, multi, follow, slice, waiting;
+    private boolean dragging, multi, follow, slice, waiting, expanded;
     private int selected = -1;
     private final float[] trail = new float[128];
     private int trailSize, trailHead;
@@ -76,20 +76,22 @@ final class RoomMap extends CompanionPage {
         });
     }
 
-    void open() {
+    private void reset() {
         streams = 0;
         realm = 0;
         region = name = "";
         data = null;
-        follow = slice = false;
+        follow = true;
+        slice = false;
         selected = -1;
         invalidate();
     }
 
-    void update(int[] state, String location) {
+    boolean update(int[] state, String location) {
         if (state[0] == 0 || state[40] == 0) {
-            if (realm != 0) open();
-            return;
+            if (realm == 0) return false;
+            reset();
+            return true;
         }
         boolean changed = room != state[9] || realm != state[0] || generation != state[23];
         boolean request = changed || streams != state[40];
@@ -149,7 +151,9 @@ final class RoomMap extends CompanionPage {
             altitude = state[38];
             buildPaths();
         }
-        if (request || moved || rebuild) invalidate();
+        if (!request && !moved && !rebuild) return false;
+        invalidate();
+        return true;
     }
 
     private void measureRoom() {
@@ -166,10 +170,35 @@ final class RoomMap extends CompanionPage {
         homeX = (l + r) / 2;
         homeY = (t + b) / 2;
         fit = Math.min(425 / Math.max(1000, r-l), 225 / Math.max(1000, t-b));
-        if (follow) {
-            centerX = px; centerY = py;
-            zoom = Math.max(fit, Math.min(zoom, fit * 10));
-        } else frameRoom();
+        if (follow) followPlayer();
+        else frameRoom();
+    }
+
+    void setExpanded(boolean open) {
+        expanded = open;
+        followPlayer();
+    }
+
+    private void followPlayer() {
+        follow = true;
+        centerX = px;
+        centerY = py;
+        zoom = fit * (expanded ? 1.8f : 1.2f);
+        selected = -1;
+        invalidate();
+    }
+
+    // The dashboard shares the survey and trail with the expanded view.
+    void drawPreview(Canvas c, float top, float bottom) {
+        if (data == null) {
+            text(c, "Waiting for terrain", CX, (top + bottom) / 2 + 5, 14, MUTED, TITLE);
+            return;
+        }
+        c.save();
+        c.clipRect(5, top, 495, bottom);
+        c.translate(0, (top + bottom) / 2 - CY);
+        survey(c);
+        c.restore();
     }
 
     private void frameRoom() {

@@ -61,7 +61,7 @@ final class SoulStatus extends View {
     }
 
     void update(int[] values) {
-        shiftReady = (values[12] & 64) != 0;
+        shiftReady = values[0] == 2 && (values[12] & 64) != 0;
         // Realm, health, max health, mana, max mana.
         int i = 0;
         while (i < state.length && state[i] == values[i]) ++i;

@@ -13,6 +13,9 @@ import java.util.ArrayList;
 final class Atlas extends CompanionPage {
     private static final String[] POWERS = {"Phase", "Climb", "Force", "Reaver", "Swim", "Constrict"};
     private final Journey journey;
+    static final int HEIGHT = 150;
+    private final RoomMap map;
+    private boolean routeVisible;
     private final Runnable openMap;
     private int back;
     private boolean showGates, showJournal;
@@ -74,8 +77,9 @@ final class Atlas extends CompanionPage {
         c.restore();
     }
 
-    Atlas(Context context, Journey journey, View gauges, SoulStatus status, GlyphWheel wheel, Runnable openMap) {
-        super(context, 116);
+    Atlas(Context context, Journey journey, View gauges, SoulStatus status, GlyphWheel wheel, RoomMap map, Runnable openMap) {
+        super(context, HEIGHT);
+        this.map = map;
         this.openMap = openMap;
         this.gauges = gauges;
         this.status = status;
@@ -86,10 +90,13 @@ final class Atlas extends CompanionPage {
     @Override void tap(float x, float y) {
         if (journey.route.isEmpty()) return;
         if (showJournal) showJournal = false;
-        else if (showGates || (y < 38 && x > 385)) showGates = !showGates;
-        else if (y < 38 && x < 125) { openMap.run(); return; }
-        else if (y < 38) back = 0;
-        else if (y < 84) {
+        else if (showGates) showGates = false;
+        else if (!routeVisible && y >= 35) { openMap.run(); return; }
+        else if (y < 35 && x > 375) showGates = true;
+        else if (y < 35 && x >= 125) {
+            routeVisible = !routeVisible;
+            back = 0;
+        } else if (routeVisible && y >= 35 && y < 97) {
             int steps = Math.round((250 - x) / 96);
             back = Math.max(0, Math.min(journey.route.size() - 1, back + steps));
         } else {
@@ -99,7 +106,7 @@ final class Atlas extends CompanionPage {
         }
         boolean expanded = showGates || showJournal;
         gauges.setVisibility(expanded ? GONE : VISIBLE);
-        int height = expanded ? 326 : 116;
+        int height = expanded ? 326 : HEIGHT;
         ((android.widget.LinearLayout.LayoutParams)getLayoutParams()).weight = height;
         resizePage(height);
         invalidate();
@@ -181,7 +188,7 @@ final class Atlas extends CompanionPage {
             c.drawText(row[1], 120, 220 + i * 36, ink);
         }
         String hint = pages > 1 ? "Swipe   " + (page + 1) + " / " + pages + "     \u00b7     " : "";
-        text(c, hint + "Tap to return to the route", 250, 316, 12, GOLD, TITLE);
+        text(c, hint + "Tap to return", 250, 316, 12, GOLD, TITLE);
     }
 
     private void drawGates(Canvas c) {
@@ -200,7 +207,7 @@ final class Atlas extends CompanionPage {
             index++;
         }
         if (index == 0) text(c, "No warp rooms visited yet", 250, 92, 15, MUTED, Typeface.DEFAULT);
-        text(c, "Tap to return to the route", 250, 190, 11, MINT, Typeface.DEFAULT);
+        text(c, "Tap to return", 250, 190, 11, MINT, Typeface.DEFAULT);
     }
 
     private static String count(int n, String noun) {
@@ -243,14 +250,21 @@ final class Atlas extends CompanionPage {
         int focus = last - back;
         Journey.Room room = journey.route.get(focus);
         int gates = Integer.bitCount(activeGates >>> 1), finds = 0;
+        text(c, "Collectibles  \u203a", 68, 23, 14, GOLD, TITLE);
+        text(c, count(gates, "gate") + "  \u203a", 440, 23, 14, GOLD, TITLE);
+        if (!routeVisible) {
+            text(c, room.region + "  \u203a", 250, 24, 17, PAPER, TITLE);
+            map.drawPreview(c, 35, HEIGHT - 4);
+            line(c, 5, 35, 495, 35, LINE);
+            divider(c, HEIGHT - 4);
+            return;
+        }
+        text(c, "\u2039  Live map", 250, 23, 14, MINT, TITLE);
+        c.save();
+        c.translate(0, 18);
         for (Journey.Room r : journey.rooms.values()) {
             if (r.region.equals(room.region)) finds += r.finds();
         }
-        text(c, room.region, 250, 23, 19, PAPER, TITLE);
-        text(c, back == 0 ? "CURRENT ROOM" : "TAP TO RETURN", 250, 37, 10, MINT, Typeface.DEFAULT_BOLD);
-        text(c, "Map  \u203a", 57, 21, 14, GOLD, TITLE);
-        text(c, count(journey.rooms.size(), "room"), 57, 36, 11, MUTED, Typeface.DEFAULT);
-        text(c, count(gates, "gate") + "  ›", 443, 27, 14, GOLD, Typeface.DEFAULT_BOLD);
         for (int i = -2; i <= 2; i++) {
             int index = focus + i;
             float x = 250 + i * 96;
@@ -273,10 +287,11 @@ final class Atlas extends CompanionPage {
             }
             text(c, r.name, x, 82, r.name.length() > 10 ? 10 : 12, tone, TITLE);
         }
-        text(c, "Collectibles  \u203a", 72, 101, 14, GOLD, TITLE);
+        text(c, count(journey.rooms.size(), "room"), 72, 101, 12, GOLD, TITLE);
         text(c, count(finds, "regional find"), 250, 101, 12, PAPER, Typeface.DEFAULT);
         text(c, room.finds() + " here", 436, 101, 12, MUTED, TITLE);
-        divider(c, 110);
+        c.restore();
+        divider(c, HEIGHT - 4);
 
     }
 }

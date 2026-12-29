@@ -102,11 +102,11 @@ final class ThorPanel extends Presentation {
         dashboard = new LinearLayout(getContext());
         dashboard.setOrientation(LinearLayout.VERTICAL);
         map = new RoomMap(getContext(), () -> showMap(false));
-        atlas = new Atlas(getContext(), journey, gauges, status, wheel, () -> showMap(true));
+        atlas = new Atlas(getContext(), journey, gauges, status, wheel, map, () -> showMap(true));
         gauges.addView(status);
         gauges.addView(wheel);
-        dashboard.addView(atlas, new LinearLayout.LayoutParams(-1, 0, 116));
-        dashboard.addView(gauges, new LinearLayout.LayoutParams(-1, 0, 210));
+        dashboard.addView(atlas, new LinearLayout.LayoutParams(-1, 0, Atlas.HEIGHT));
+        dashboard.addView(gauges, new LinearLayout.LayoutParams(-1, 0, 326 - Atlas.HEIGHT));
         dashboard.addView(reaver, new LinearLayout.LayoutParams(-1, 0, 73));
         game.addView(dashboard, -1, -1);
         game.addView(map, -1, -1);
@@ -131,7 +131,7 @@ final class ThorPanel extends Presentation {
     private void showMap(boolean open) {
         dashboard.setVisibility(open ? View.GONE : View.VISIBLE);
         map.setVisibility(open ? View.VISIBLE : View.GONE);
-        if (open) map.open();
+        map.setExpanded(open);
     }
 
     private void showLogs(boolean logs) {
@@ -154,9 +154,9 @@ final class ThorPanel extends Presentation {
                 reaver.setForm(player[0] == 0 ? -2 : blade);
             }
             if (journey.record(player, location)) atlas.invalidate();
-            if (map.getVisibility() == View.VISIBLE && !logVisible) {
-                map.update(player, location);
-            } else if (!logVisible) {
+            if (!logVisible && map.update(player, location) && dashboard.isShown())
+                atlas.invalidate();
+            if (!logVisible && dashboard.isShown()) {
                 reaver.combat(player);
                 if (status.isShown()) status.update(player);
                 wheel.update(player);
