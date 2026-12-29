@@ -1186,6 +1186,13 @@ Instance *razGetHeldItem(void)
     return NULL;
 }
 
+int port_daylight_always(const Level *room)
+{
+    (void)room;
+
+    return 0;
+}
+
 int port_daylight_sun(void)
 {
     CHECK(!"called");

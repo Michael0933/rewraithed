@@ -1,6 +1,6 @@
 /*
  * -uncut: the ways between rooms as in the prototypes (uncut_routes.c). They lead to
- * the Oracle's Cave, the Smokestack, the Undercity, three glyphs, three forges and the Pillars.
+ * the Oracle's Cave, the Smokestack, the Undercity, three glyphs, three forges, the Pillars and Kain's Retreat.
  */
 #ifndef REWRAITHED_UNCUT_ROUTES_H
 #define REWRAITHED_UNCUT_ROUTES_H
@@ -24,6 +24,8 @@ typedef enum
     WAY_FORCE_GLYPH,
     WAY_SOUND_FORGE,
     WAY_PILLARS,                /* into the Pillars. Zephon comes before Kain */
+    WAY_RETREAT,                /* from the Smokestack up to Kain's Retreat */
+    WAY_KAIN3,                  /* the third Kain fight, in the rooms that WAY_RETREAT made */
     UNCUT_WAYS
 } UncutWay;
 
@@ -87,6 +89,8 @@ extern const Route sunlight_way_route;  /* uncut_sunlight_way.c */
 extern const Route force_altar_route;   /* uncut_force_altar.c */
 extern const Route sound_forge_route;   /* uncut_sound_forge.c */
 extern const Route pillars_way_route;   /* uncut_pillars_way.c */
+extern const Route lair_retreat_route;  /* uncut_lair_retreat.c */
+extern const Route kain3_route;         /* uncut_kain3.c */
 
 /* The files of the Undercity: a place in its list, and a bit of ImageMove.rooms for those with textures */
 enum

@@ -507,7 +507,7 @@ static short spirit_advance_axis(short from, short to, int step, int remaining)
 #define BLADE_SOUL_TIME   700
 #define BLADE_SOUL_HEIGHT 200  /* along the blade, from Raziel's hand */
 
-const Instance *port_uncut_lit_blade(void)
+Instance *port_uncut_blade(void)
 {
     Instance *held = (gameTrackerX.playerInstance != NULL) ? gameTrackerX.playerInstance->LinkChild : NULL;
 
@@ -516,7 +516,14 @@ const Instance *port_uncut_lit_blade(void)
         held = held->LinkSibling;
     }
 
-    return (held != NULL && held->matrix != NULL && in_material() && (INSTANCE_Query(held, queryReaverStatus) & 1)) ? held : NULL;
+    return held;
+}
+
+const Instance *port_uncut_lit_blade(void)
+{
+    Instance *blade = port_uncut_blade();
+
+    return (blade != NULL && blade->matrix != NULL && in_material() && (INSTANCE_Query(blade, queryReaverStatus) & 1)) ? blade : NULL;
 }
 
 int port_uncut_spirit_soul(Instance *instance)

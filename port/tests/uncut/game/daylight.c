@@ -245,6 +245,15 @@ static void check_light(void)
     load("filtuna", 0, 0);
     CHECK(is(0, 248, 248, 248) && back(60, 61, 62));
     CHECK(is(1, 0, 0, 0));
+
+    /* the arena of the third Kain fight needs its rays at night too */
+    load("retreat3", 0, 0);
+    CHECK(is(1, 248, 248, 248));
+    at(1200);
+    port_daylight_update();
+    at(0);
+    port_daylight_update();
+    CHECK(is(1, 248, 248, 248));
 }
 
 /* Material to Spectral and back at `time` */

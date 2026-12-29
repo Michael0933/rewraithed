@@ -44,7 +44,11 @@ static int voice_frames;
 static int waited;
 static int place[3];            /* the last SetPositionData */
 static const char *(*place_note)(void);     /* what a test adds to the line of a new position */
-static char trace[8192];
+#ifndef TRACE_SIZE
+#define TRACE_SIZE  8192
+#endif
+static char trace[TRACE_SIZE];
+static uintptr_t (*answer_of)(Instance *instance, int query);     /* what an object answers. NULL: nothing */
 
 /* one line of the trace, after the frames that passed since the last one */
 static void note(const char *format, ...)
@@ -540,8 +544,14 @@ intptr_t SetAnimationInstanceSwitchData(Instance *instance, int anim, int frame,
 
 intptr_t SetActionPlayHostAnimationData(Instance *instance, Instance *host, int newAnim, int newFrame, int frames, int mode)
 {
-    CHECK(instance == &raziel && frames == 0);
-    note("host animation raziel %s %d frame %d mode %d", name_of(host), newAnim, newFrame, mode);
+    char actor[32], blend[16] = "";
+
+    snprintf(actor, sizeof(actor), "%s", name_of(instance));
+    if (frames != 0)
+    {
+        snprintf(blend, sizeof(blend), " frames %d", frames);
+    }
+    note("host animation %s %s %d frame %d mode %d%s", actor, name_of(host), newAnim, newFrame, mode, blend);
     return 0;
 }
 
@@ -592,12 +602,23 @@ static int raziel_plane;        /* 1: the material realm */
 
 uintptr_t INSTANCE_Query(Instance *Inst, int Query)
 {
+    if (answer_of != NULL)
+    {
+        return answer_of(Inst, Query);
+    }
     return ((Inst == &raziel) && (Query == queryPlane)) ? raziel_plane : 0;
 }
 
-int STREAM_IsMorphInProgress(void)
+/* .MATERIAL and .SPECTRAL: Raziel does not shift now */
+__attribute((weak)) int STREAM_IsMorphInProgress(void)
 {
     return 0;
+}
+
+/* .DESTROY 0 */
+void SAVE_UndestroyInstance(Instance *instance)
+{
+    note("whole %s", name_of(instance));
 }
 
 intptr_t SetPositionData(int x, int y, int z)
@@ -646,7 +667,6 @@ UNUSED_VALUE(void *SAVE_GetSavedBlock(long saveType, long extraSize))
 UNUSED_VALUE(SavedBasic *SAVE_GetSavedEvent(long areaID, long eventNumber))
 UNUSED_VALUE(SavedBasic *SAVE_GetSavedNextEvent(long areaID, SavedBasic *curSave))
 UNUSED(void SAVE_SetDeadDeadBit(int uniqueID, long set))
-UNUSED(void SAVE_UndestroyInstance(Instance *instance))
 UNUSED_VALUE(intptr_t SetMonsterAlarmData(Instance *sender, Position *position, int type))
 UNUSED_VALUE(intptr_t SetObjectData(int x, int y, int PathNumber, Instance *Force, int node))
 UNUSED_VALUE(MultiSignal *SIGNAL_FindSignal(Level *level, long id))

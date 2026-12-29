@@ -160,6 +160,12 @@ static void daylight_terrain(Level *level)
     }
 }
 
+/* The third Kain fight needs the rays of its arena, at each hour (uncut_kain3_arena.c) */
+int port_daylight_always(const Level *level)
+{
+    return _stricmp(level->worldName, "retreat3") == 0;
+}
+
 /* Sunbeams have their full colour by day and none at night. */
 static void sunbeams(Level *level, int fade)
 {
@@ -169,7 +175,7 @@ static void sunbeams(Level *level, int fade)
     BSPLeaf *leaf;
     int from, to, i, j;
     int ratio = phases(&from, &to);
-    int sun = between(strength[from], strength[to], ratio);
+    int sun = port_daylight_always(level) ? FULL : between(strength[from], strength[to], ratio);
 
     for (tree = terrain->BSPTreeArray; tree < &terrain->BSPTreeArray[terrain->numBSPTrees]; tree++)
     {

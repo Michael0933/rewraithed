@@ -96,6 +96,9 @@ void corners_normal(int at[3][3], double n[3]);
  * negative number for that one. */
 int pack_normal(const double n[3], int c[3]);
 
+/* Face `index` gets its normal from its corners, in both realms */
+void set_normal(Drm *d, long index);
+
 /* 1 if all corners of the face are in the box */
 int face_in_box(Drm *d, long face, const short low[3], const short high[3]);
 
@@ -114,6 +117,12 @@ int drop_some(Drm *d, const short low[3], const short high[3], int (*goes)(Drm *
 
 /* The same as drop_faces for the terrain group `id` */
 int drop_group_faces(Drm *d, int id, const short low[3], const short high[3]);
+
+/* The drawn faces of the first terrain group that are in the box, and for which `goes` is not 0 (NULL: all),
+ * become the group at place `index` of the list, with that number too (COLLIDE_GetBSPTreeFlag). A
+ * place at the end of the list is a new group. With `backs` each face is seen, and met, from its other side
+ * too. How many faces, or 0 if the box has others. */
+int faces_to_group(Drm *d, int index, const short low[3], const short high[3], int (*goes)(Drm *d, long face), int backs);
 
 /* the height of a face's normal: 4096 for a floor, and 0 for a wall */
 int normal_z(Drm *d, long face);
@@ -163,6 +172,10 @@ int copy_part(Drm *d, int num, Drm *from, int there, const short at[3], const sh
  * the plane come along, as in copy_part, or all for a `look` of 0. 1, or 0 for no
  * such part. */
 int take_group(Drm *d, Drm *from, int id, const short at[3], const short look[3], const int shift[3]);
+
+/* The same for the faces of the group `id` for which `goes` is not 0. They join the group `to` of `d`, which
+ * keeps its flags. */
+int take_some(Drm *d, int to, Drm *from, int id, const int shift[3], int (*goes)(Drm *from, long face));
 
 /* The floor at `height` ends at an outline, which goes anticlockwise as seen from above and
  * has no corner that points in. Else the floor shows through what stands there, and a monster

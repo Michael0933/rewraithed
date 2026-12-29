@@ -6,7 +6,8 @@
 /* -uncut: the elements of the Soul Reaver (port/src/uncut/uncut_reaver.c) */
 enum
 {
-    REAVER_SUNLIGHT = 3,
+    REAVER_MATERIAL = 2,
+    REAVER_SUNLIGHT,
     REAVER_WATER,
     REAVER_STONE,
     REAVER_FIRE,
@@ -30,6 +31,18 @@ enum
 #define WHAT_BOSS 0x10000
 /* April's bit of Raziel's abilities. The release has no use for it */
 #define ABILITY_AMPLIFIED_REAVER 0x200
+
+/* 1 if Raziel has the amplified Reaver. It is lit at any health, has no element, and is red with a black core */
+int port_uncut_reaver_amplifies(void);
+
+/* the Reaver that a source or a script gives him: `type`, or the plain one in place of an element (RAZLIB.c) */
+int port_uncut_reaver_type(int type);
+
+/* each frame: its colours, also when he has just got the ability */
+void port_uncut_reaver_frame(void);
+
+/* A scene takes Raziel: he has his shadow and his blade, also when he hung on a wall (RAZIEL.c) */
+void port_uncut_reaver_in_scene(Instance *raziel);
 
 /* Each hit on `target` kills: the amplified Reaver, but not on a boss */
 int port_uncut_reaver_amplified(Instance *target);

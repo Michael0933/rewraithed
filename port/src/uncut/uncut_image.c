@@ -191,7 +191,7 @@ unsigned char *drm_save(Drm *d, long *outSize)
 
 void add_reloc(Drm *d, long off)
 {
-    long *grown;
+    long *grown, i;
 
     if (is_reloc(d, off))
     {
@@ -205,8 +205,14 @@ void add_reloc(Drm *d, long off)
     }
 
     d->relocs = grown;
-    d->relocs[d->count++] = off;
-    qsort(d->relocs, d->count, sizeof(long), compare_longs);
+
+    /* the list is sorted, and most new pointers are near its end */
+    for (i = d->count++; (i > 0) && (d->relocs[i - 1] > off); i--)
+    {
+        d->relocs[i] = d->relocs[i - 1];
+    }
+
+    d->relocs[i] = off;
 }
 
 void insert(Drm *d, long at, long n)
@@ -539,6 +545,15 @@ void copy_rect(unsigned short *to, int tx, int ty, const unsigned short *from, i
     }
 }
 
+/* 1 for the pointer at `off` that is the end of a list: of a terrain group's leaves, the texture entries or the signals */
+static int is_list_end(Drm *d, long off)
+{
+    long trees = ptr(d, T(d) + T_TREES);
+
+    return (off == T(d) + T_TEXEND) || (off == L_SIGNALS_END) ||
+        ((off >= trees) && (off < trees + g32(d, T(d) + T_NUMTREES) * TREE_SIZE) && ((off - trees) % TREE_SIZE == 8));
+}
+
 long grow_intros(Drm *d, int more)
 {
     long t = T(d), list = ptr(d, t + T_INTROS), count = g32(d, t + T_NUMINTROS), at, i, bytes = count * INTRO_SIZE;
@@ -556,7 +571,8 @@ long grow_intros(Drm *d, int more)
     {
         long v = g32(d, d->relocs[i]);
 
-        if ((v >= list) && (v < list + bytes))
+        /* another list can end where this one starts */
+        if ((v >= list) && (v < list + bytes) && !((v == list) && is_list_end(d, d->relocs[i])))
         {
             p32(d, d->relocs[i], v - list + at);
         }

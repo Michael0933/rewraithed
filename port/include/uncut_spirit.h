@@ -40,6 +40,9 @@ int port_uncut_spirit_body_collected(Instance *instance);
 /* the Reaver in Raziel's hand in the material realm, or NULL when its blade is not lit */
 const Instance *port_uncut_lit_blade(void);
 
+/* the Reaver, lit or not. NULL before he has it */
+Instance *port_uncut_blade(void);
+
 /* the cast (RAZIEL.c) */
 SAnim *port_uncut_spirit_cast(Instance *player, SAnim *sound, SAnim *sunlight);
 

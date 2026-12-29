@@ -1506,6 +1506,71 @@ game_fixup(Game/INSTANCE.c
     FIND    "long INSTANCE_Introduced(Intro *intro, short streamUnitID)\n"
     REPLACE "int port_uncut_boulder_returns(const Intro *intro);\n\nlong INSTANCE_Introduced(Intro *intro, short streamUnitID)\n")
 
+# -uncut: the Reaver after the third Kain fight, which is April's amplified one
+# (port_uncut_reaver_amplifies). Its blade is lit at any health, and a wound does not
+# put it out. No source and no script gives it an element (port_uncut_reaver_type).
+foreach(file RAZIEL SENSES HEALTH RAZLIB)
+    game_fixup(Game/RAZIEL/${file}.c
+        FIND    "#include \"Game/RAZIEL/${file}.h\"\n"
+        REPLACE "#include \"Game/RAZIEL/${file}.h\"\n#include \"uncut_reaver.h\"\n")
+endforeach()
+foreach(file RAZLIB HEALTH)
+    game_fixup(Game/RAZIEL/${file}.c
+        FIND    "(Raziel.HitPoints == GetMaxHealth()) || (Raziel.CurrentPlane == 2)"
+        REPLACE "(Raziel.HitPoints == GetMaxHealth()) || (Raziel.CurrentPlane == 2) || port_uncut_reaver_amplifies()")
+endforeach()
+game_fixup(Game/RAZIEL/RAZLIB.c
+    FIND    "void razReaverImbue(int reaverType)\n{\n"
+    REPLACE "void razReaverImbue(int reaverType)\n{\n    reaverType = port_uncut_reaver_type(reaverType);\n\n")
+game_fixup(Game/RAZIEL/HEALTH.c
+    FIND    "        if (Raziel.CurrentPlane == 1)\n        {\n            razReaverOff();\n"
+    REPLACE "        if ((Raziel.CurrentPlane == 1) && !port_uncut_reaver_amplifies())\n        {\n            razReaverOff();\n")
+game_fixup(Game/RAZIEL/HEALTH.c
+    FIND    "gameTrackerX.timeMult) / 4096;\n\n            if (Raziel.soulReaver != NULL)\n"
+    REPLACE "gameTrackerX.timeMult) / 4096;\n\n            if ((Raziel.soulReaver != NULL) && !port_uncut_reaver_amplifies())\n")
+
+# What asks for Fire takes it too: the sound of a blow, and a torch, which he then
+# lights at any health. It asks for no source of an element.
+game_fixup(Game/RAZIEL/RAZIEL.c
+    FIND    "if (Raziel.currentSoulReaver == 6)\n"
+    REPLACE "if ((Raziel.currentSoulReaver == 6) || port_uncut_reaver_amplifies())\n")
+game_fixup(Game/RAZIEL/SENSES.c
+    FIND    "                    if (Raziel.HitPoints == GetMaxHealth())\n"
+    REPLACE "                    if (port_uncut_reaver_amplifies())\n                    {\n                        testConditions |= 0x200;\n                    }\n                    else if (Raziel.HitPoints == GetMaxHealth())\n")
+
+# -uncut: the third Kain fight (port/src/uncut/uncut_kain3_rules.c). Which blow is a hit, how
+# long he charges, and when he is beaten. The list of his clips ends after three hits.
+game_fixup(Overlays/kain/kain.c
+    FIND    "#include \"Game/HASM.h\"\n"
+    REPLACE "#include \"Game/HASM.h\"\n#include \"uncut_kain3_rules.h\"\n")
+game_fixup(Overlays/kain/kain.c
+    FIND    "            if (mv->auxFlags & 0x10)\n            {\n                mv->auxFlags &= ~0x4;\n"
+    REPLACE "            if ((mv->auxFlags & 0x10) || !port_kain3_counts(instance))\n            {\n                mv->auxFlags &= ~0x4;\n")
+game_fixup(Overlays/kain/kain.c
+    FIND    "attrs->timeToBolt[vars->numHits + attrs->maxHits]"
+    REPLACE "port_kain3_charge(instance)")
+game_fixup(Overlays/kain/kain.c
+    FIND    "attrs->timeToBolt[numHits + maxHits]"
+    REPLACE "port_kain3_charge(instance)")
+game_fixup(Overlays/kain/kain.c
+    FIND    "            animType = hits + 7;\n\n            if (vars->numHits < attrs->maxHits)\n"
+    REPLACE "            animType = MIN(hits, 2) + 7;\n\n            if (!port_kain3_beaten(instance, vars->numHits >= attrs->maxHits))\n")
+
+# After the last hit he stays where he is, for the end scene. In the pause of his
+# teleport he gets his new place (port_kain3_moves).
+game_fixup(Overlays/kain/kain.c
+    FIND    "                mv->auxFlags |= 0x4000;\n                MON_SwitchState(instance, MONSTER_STATE_IDLE);\n"
+    REPLACE "                if (!port_kain3_beaten(instance, 0))\n                {\n                    mv->auxFlags |= 0x4000;\n                }\n\n                MON_SwitchState(instance, MONSTER_STATE_IDLE);\n")
+game_fixup(Overlays/kain/kain.c
+    FIND    "            MON_TurnToPosition(instance, &gameTrackerX.playerInstance->position, 4096);\n"
+    REPLACE "            MON_TurnToPosition(instance, &gameTrackerX.playerInstance->position, 4096);\n            port_kain3_moves(instance);\n")
+
+# -uncut: a scene can start while Raziel hangs or climbs, without his shadow and his blade
+# (port_uncut_reaver_in_scene).
+game_fixup(Game/RAZIEL/RAZIEL.c
+    FIND    "            Raziel.returnState = StateHandlerPuppetShow;\n"
+    REPLACE "            port_uncut_reaver_in_scene(instance);\n\n            Raziel.returnState = StateHandlerPuppetShow;\n")
+
 # April's pictures of the Reavers in the pause screen (port_uncut_reaver_hud).
 game_fixup(Game/GLYPH.c
     FIND    "    HUD_Update();\n"

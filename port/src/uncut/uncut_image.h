@@ -84,12 +84,15 @@ typedef void (*UncutAddFile)(void *ctx, const char *path, const unsigned char *d
 #define LEAF_BOX        0x10    /* low x, y, z, high x, y, z. Then the same in the spectral realm */
 
 /* Level and Event fields */
+#define L_WATER         0x38    /* the height of the room's water, or NO_WATER */
+#define NO_WATER        (-32767)
 #define L_NUMINTROS     0x78    /* the list of the terrain, one more time */
 #define L_INTROS        0x7C
 #define L_ANIMATED      0x80    /* pictures that move, as T_ANIMATED */
 #define L_OBJECTS       0x8C    /* the names of the objects that the room loads */
 #define L_NAME          0x98
 #define L_VRAM_SIZE     0x9C    /* of its texture block */
+#define L_LOADED_SIGNAL 0xBC    /* Level.startUnitLoadedSignal: signal -4 of the scripts */
 #define L_UNIT_FLAGS    0xCC    /* Level.unitFlags: under water (1), outdoors, and the music */
 #define FLAG_FORGE      0x100   /* the forges' part of the music (ProcessInteractiveMusic) */
 #define FLAG_GLYPH      0x200   /* and the glyph rooms' */

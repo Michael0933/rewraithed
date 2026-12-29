@@ -20,7 +20,11 @@ unsigned long debugRazielFlags2;
 
 static Instance raziel, blade;
 static MATRIX hold;
-static int lit, sun;
+enum { NIGHT, DAY, ARENA };             /* the arena of the third Kain fight at night: its rays shine then too */
+static int lit, sun, always, amplified, touched;
+static Object soul;
+static Instance ghost = { .object = &soul, .position = { 300, 100, 700 } };     /* beside the blade, whose hand is at (0, 0) */
+static InstanceList souls;
 static Instance *held;                                  /* the object that he lifted */
 static TVertex corner[8];
 static TFace face[16];
@@ -38,7 +42,7 @@ uintptr_t INSTANCE_Query(Instance *instance, int query)
 {
     CHECK((instance == &raziel) && (query == queryRazielAbilities));
 
-    return REAVER_BIT(REAVER_SUNLIGHT) | REAVER_BIT(REAVER_WATER) | REAVER_BIT(REAVER_STONE);
+    return REAVER_BIT(REAVER_SPIRIT) | REAVER_BIT(REAVER_SUNLIGHT) | REAVER_BIT(REAVER_WATER) | REAVER_BIT(REAVER_STONE);
 }
 
 const Instance *port_uncut_lit_blade(void)
@@ -49,6 +53,22 @@ const Instance *port_uncut_lit_blade(void)
 int port_daylight_sun(void)
 {
     return sun;
+}
+
+int port_daylight_always(const Level *room)
+{
+    CHECK(room == &level);
+
+    return always;
+}
+
+int port_uncut_reaver_amplifies(void)
+{
+    return amplified;
+}
+
+void port_uncut_reaver_frame(void)
+{
 }
 
 Level *STREAM_GetLevelWithID(long id)
@@ -70,8 +90,8 @@ void razReaverImbue(int reaverType)
 
 void port_uncut_spirit_touch(Instance *soul)
 {
-    (void)soul;
-    CHECK(!"called");
+    CHECK(soul == &ghost);
+    touched++;
 }
 
 static void add_face(int a, int b, int c)
@@ -131,6 +151,7 @@ static void start(const char *name)
 {
     scenario = name;
     sun = 1;
+    always = 0;
     raziel.currentStreamUnitID = ROOM;
     lit = 0;
     frame(0, 0, '+');                                   /* he starts with no contact */
@@ -148,7 +169,8 @@ static void check_places(void)
     static const struct { const char *name; int sides, twice, flags, x, y; char way; int day, gets; } row[] =
     {
         { "the blade goes in through a side", ALL, 1, RAY, -200, 500, '+', 1, 1 }, { "the hand is in, the tip is out", ALL, 1, RAY, 900, 500, '+', 1, 1 },
-        { "the whole blade is in the ray", ALL, 1, RAY, 300, 500, '+', 1, 1 }, { "sides with one face", ALL, 0, RAY, 300, 500, '+', 1, 1 },
+        { "the whole blade is in the ray", ALL, 1, RAY, 300, 500, '+', 1, 1 }, { "at night in the arena", ALL, 1, RAY, 300, 500, '+', ARENA, 1 },
+        { "sides with one face", ALL, 0, RAY, 300, 500, '+', 1, 1 },
         { "the tip is just short of the ray", ALL, 1, RAY, -410, 500, '+', 1, 0 }, { "beside the ray", ALL, 1, RAY, 300, -20, '+', 1, 0 },
         { "in a ray that meets a wall in the south", ALL & ~SOUTH, 1, RAY, 300, 400, '+', 1, 1 },
         { "in a ray that meets a wall in the east", ALL & ~EAST, 1, RAY, 300, 400, '+', 1, 1 },
@@ -166,7 +188,8 @@ static void check_places(void)
     {
         build(row[i].sides, row[i].twice, row[i].flags);
         start(row[i].name);
-        sun = row[i].day;
+        sun = (row[i].day == DAY);
+        always = (row[i].day == ARENA);
         frame(row[i].x, row[i].y, row[i].way);
         CHECK(sunlight() == row[i].gets);
     }
@@ -261,13 +284,39 @@ static void check_order(void)
     CHECK(debugRazielFlags2 == REAVER_BIT(REAVER_STONE));
 }
 
+/* The amplified Reaver takes nothing, so a soul stays for his health */
+static void check_amplified(void)
+{
+    int i;
+
+    build(ALL, 1, RAY);
+    souls.first = &ghost;
+
+    for (i = 0; i < 2; i++)
+    {
+        start((i == 0) ? "a soul at the blade" : "a soul and a ray at the amplified Reaver");
+        amplified = i;
+        touched = 0;
+        frame(0, 0, '+');
+        CHECK(touched == !i);
+        frame(300, 500, '+');
+        CHECK(sunlight() == !i);
+    }
+
+    amplified = 0;
+    souls.first = NULL;
+}
+
 int main(void)
 {
     gameTrackerX.playerInstance = &raziel;
+    gameTrackerX.instanceList = &souls;
+    objectAccess[9].object = &soul;
     blade.matrix = &hold;
     check_places();
     check_swings();
     check_contacts();
+    check_amplified();
     check_order();
     puts("PASS imbue ray");
 

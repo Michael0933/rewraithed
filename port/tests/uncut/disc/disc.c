@@ -14,7 +14,6 @@
 #include "uncut_huba16.h"
 #include "uncut_ids.h"
 #include "uncut_kain2.h"
-#include "uncut_lair_retreat.h"
 #include "uncut_lost_music.h"
 #include "uncut_monster_clip.h"
 #include "uncut_priestess_object.h"
@@ -131,10 +130,18 @@ static unsigned char *read_sunlight(void *ctx, const char *path, long *size)
 
 static unsigned char *read_route(void *ctx, const char *build, const char *path, long *size)
 {
+    static const char vision[] = "\\kain2\\area\\movie\\bin\\";
     int lost = (build != NULL) && (strcmp(build, LOST) == 0);
-    unsigned char *data = lost ? NULL : proto_bigfile_read(disc[(build == NULL) ? DISC : proto_disc_by_date(build)], path, size);
+    unsigned char *data;
 
     (void)ctx;
+
+    if (strncmp(path, vision, sizeof(vision) - 1) == 0)
+    {
+        return whole_file("/movie/", path + sizeof(vision) - 1, size);
+    }
+
+    data = lost ? NULL : proto_bigfile_read(disc[(build == NULL) ? DISC : proto_disc_by_date(build)], path, size);
 
     return ((data != NULL) || ((build != NULL) && !lost)) ? data : whole_file("", path, size);
 }
@@ -202,7 +209,8 @@ static const struct
     { "Turel's fight", uncut_turel_scene, read_both },
     { "the themes of Turel and Dumah", boss_music, read_disc },
     { "the Priestess' object", uncut_priestess_object, read_both },
-    { "the way to the Retreat", uncut_lair_retreat, read_both },
+    { "the way to the Retreat", NULL, NULL, WAY_RETREAT },
+    { "the third Kain fight", NULL, NULL, WAY_KAIN3 },      /* it changes the rooms of the way before it (take_over) */
     { "the Undercity", NULL, NULL, WAY_UNDERCITY },
     { "the Spirit Forge", NULL, NULL, WAY_SPIRIT_FORGE },
     { "the Lost Levels' music", lost_music, read_lost },
@@ -226,10 +234,54 @@ static Made made[MAX_FILES];
 static int count, again;        /* the files, and those that the second run made */
 static UncutReadFile reader;
 
+/* The rooms of the Retreat wait for the fight, which gets them in place of the disc's (uncut_files.c) */
+static unsigned char *read_waiting(void *ctx, const char *build, const char *path, long *size)
+{
+    int i;
+
+    for (i = 0; (build == NULL) && (strstr(path, "\\retreat\\") != NULL) && (i < count); i++)
+    {
+        if (strcmp(made[i].path, path) == 0)
+        {
+            *size = made[i].size;
+
+            return (unsigned char *)memcpy(malloc((size_t)*size), made[i].data, (size_t)*size);
+        }
+    }
+
+    return read_route(ctx, build, path, size);
+}
+
+static int is_fight(int i)
+{
+    return (builder[i].build == NULL) && (builder[i].way == WAY_KAIN3);
+}
+
 static int build(int i, UncutAddFile add, char *report, size_t size)
 {
     return (builder[i].build != NULL) ? builder[i].build(builder[i].read, add, NULL, report, size) :
-        uncut_way(builder[i].way, read_route, add, NULL, report, size);
+        uncut_way(builder[i].way, is_fight(i) ? read_waiting : read_route, add, NULL, report, size);
+}
+
+/* the files from `first` on take the places of those that waited */
+static void take_over(int first)
+{
+    int i, k;
+
+    for (i = first; i < count; i++)
+    {
+        for (k = 0; (k < first) && (strcmp(made[k].path, made[i].path) != 0); k++)
+        {
+        }
+
+        if (k < first)
+        {
+            free(made[k].data);
+            made[k].data = made[i].data;
+            made[k].size = made[i].size;
+            made[i--] = made[--count];
+        }
+    }
 }
 
 static void add_file(void *ctx, const char *path, const unsigned char *data, long size)
@@ -278,6 +330,11 @@ static void test_builders(void)
         CHECK(count > before);
         mallopt(M_PERTURB, 0xCA);
         CHECK(build(i, add_again, report, sizeof(report)) && (again == count));
+
+        if (is_fight(i))
+        {
+            take_over(before);
+        }
     }
 
     mallopt(M_PERTURB, 0);

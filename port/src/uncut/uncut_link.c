@@ -16,7 +16,6 @@
 #include "uncut_link.h"
 
 static int normal_index(Drm *d, const double n[3]);
-static void set_normal(Drm *d, long index);
 static void fit_bounds(Drm *d, long leaf);
 
 /* --- doorways --- */
@@ -342,8 +341,7 @@ void corners_normal(int at[3][3], double n[3])
     }
 }
 
-/* the face's normal, from its corners */
-static void set_normal(Drm *d, long index)
+void set_normal(Drm *d, long index)
 {
     long face = ptr(d, T(d) + T_FACES) + index * FACE_SIZE;
     int at[3][3], k, normal;
@@ -451,6 +449,75 @@ int raise_doorway(Drm *d, int num, int top)
 int is_drawn(Drm *d, long face)
 {
     return !(g16(d, face + F_FLAGS) & 0xC0) && (g16(d, face + F_ENTRY) != -1);
+}
+
+/* 1 for a drawn face in the box that `goes` chooses (NULL: all) */
+static int is_chosen(Drm *d, long face, const short low[3], const short high[3], int (*goes)(Drm *d, long face))
+{
+    return is_drawn(d, face) && face_in_box(d, face, low, high) && ((goes == NULL) || goes(d, face));
+}
+
+int faces_to_group(Drm *d, int index, const short low[3], const short high[3], int (*goes)(Drm *d, long face), int backs)
+{
+    const int box[6] = { low[0], low[1], low[2], high[0], high[1], high[2] };
+    long first = g32(d, T(d) + T_NUMFACES), entry = ptr(d, T(d) + T_TEXEND) - ptr(d, T(d) + T_TEXSTART), faces, morph, pictures, i;
+    int count = 0, found = 0, k;
+
+    for (i = 0; (i < first) && !d->bad; i++)
+    {
+        long face = ptr(d, T(d) + T_FACES) + i * FACE_SIZE;
+
+        count += is_chosen(d, face, low, high, goes);
+    }
+
+    grow_terrain(d, 0, count * (1 + backs), index == g32(d, T(d) + T_NUMTREES));
+    insert(d, ptr(d, T(d) + T_TEXEND), count * backs * ENTRY_SIZE);
+    faces = ptr(d, T(d) + T_FACES);
+    morph = ptr(d, T(d) + T_MORPHNORMALS);
+    pictures = ptr(d, T(d) + T_TEXSTART);
+
+    for (i = 0; (i < first) && (found < count) && !d->bad; i++)
+    {
+        long face = faces + i * FACE_SIZE, back = faces + (first + count + found) * FACE_SIZE;
+        long picture = pictures + (g16(d, face + F_ENTRY) & 0xFFFF);
+
+        if (!is_chosen(d, face, low, high, goes))
+        {
+            continue;
+        }
+
+        for (k = 0; k <= backs; k++)
+        {
+            long number = first + k * count + found;
+
+            memcpy(d->body + faces + number * FACE_SIZE, d->body + face, FACE_SIZE);
+
+            if (morph != 0)
+            {
+                p16(d, morph + number * 2, g16(d, morph + i * 2));
+            }
+        }
+
+        if (backs)
+        {
+            turn_face(d, back);
+
+            for (k = 0; k < ENTRY_SIZE; k += 2)     /* the picture turns too: its second and third corner */
+            {
+                p16(d, pictures + entry + k, g16(d, picture + ((k == 4) ? 8 : (k == 8) ? 4 : k)));
+            }
+
+            p16(d, back + F_ENTRY, (int)entry);
+            entry += ENTRY_SIZE;
+        }
+
+        found++;
+    }
+
+    put_tree(d, index, first, count * (1 + backs), box, 0, index);
+
+    /* another number: a face of another group stays there too, or one that is not drawn is lost */
+    return (drop_some(d, low, high, goes) == count) ? count : 0;
 }
 
 int normal_z(Drm *d, long face)
@@ -752,6 +819,26 @@ void hold_rim(Drm *d, int num, int reach)
 
 /* --- terrain --- */
 
+/* A list of shorts gets `more` at its end, all 0. It can end between two multiples of 4. Its last short
+ * moves with what is behind it then, and is put back. */
+static void grow_shorts(Drm *d, long field, long count, int more)
+{
+    long end = ptr(d, field) + count * 2, at = end & ~3L, n = (more * 2L + 3) & ~3L;
+
+    if ((ptr(d, field) == 0) || (more == 0))
+    {
+        return;
+    }
+
+    insert(d, at, n);
+
+    if (!d->bad)
+    {
+        memcpy(d->body + at, d->body + at + n, (size_t)(end - at));
+        memset(d->body + at + n, 0, (size_t)(end - at));
+    }
+}
+
 void grow_terrain(Drm *d, int vertices, int faces, int trees)
 {
     long nv = g32(d, T(d) + T_NUMVERTICES), nf = g32(d, T(d) + T_NUMFACES), nt = g32(d, T(d) + T_NUMTREES);
@@ -759,16 +846,8 @@ void grow_terrain(Drm *d, int vertices, int faces, int trees)
     insert(d, ptr(d, T(d) + T_VERTICES) + nv * VERTEX_SIZE, vertices * VERTEX_SIZE);
     insert(d, ptr(d, T(d) + T_FACES) + nf * FACE_SIZE, faces * FACE_SIZE);
     insert(d, ptr(d, T(d) + T_TREES) + nt * TREE_SIZE, trees * TREE_SIZE);
-
-    if ((vertices > 0) && (ptr(d, T(d) + T_MORPHCOLOR) != 0))
-    {
-        move_to_end(d, T(d) + T_MORPHCOLOR, nv * 2, (nv + vertices) * 2);
-    }
-
-    if ((faces > 0) && (ptr(d, T(d) + T_MORPHNORMALS) != 0))
-    {
-        move_to_end(d, T(d) + T_MORPHNORMALS, nf * 2, (nf + faces) * 2);
-    }
+    grow_shorts(d, T(d) + T_MORPHCOLOR, nv, vertices);
+    grow_shorts(d, T(d) + T_MORPHNORMALS, nf, faces);
 
     p32(d, T(d) + T_NUMVERTICES, nv + vertices);
     p32(d, T(d) + T_NUMFACES, nf + faces);
@@ -1178,12 +1257,13 @@ void add_empty_groups(Drm *d, int after, int n)
     p32(d, T(d) + T_NUMTREES, g32(d, T(d) + T_NUMTREES) + n);
 }
 
-/* The part of a room that copy_part or take_group takes */
+/* The part of a room that copy_part, take_group or take_some takes */
 typedef struct
 {
     Drm *from;
     long tree;                  /* its terrain group in `from` */
     const short *at, *look;
+    int (*goes)(Drm *from, long face);  /* NULL: all */
     double back;                /* how far behind the plane a corner can be, in lengths of `look` */
     int shift[3];
     long numVertices, numEntries;       /* those of `from` */
@@ -1195,7 +1275,7 @@ typedef struct
 
 static int in_front(const RoomPart *p, long face)
 {
-    int at[3], k, i, in = is_drawn(p->from, face);
+    int at[3], k, i, in = is_drawn(p->from, face) && ((p->goes == NULL) || p->goes(p->from, face));
 
     for (k = 0; (k < 3) && in; k++)
     {
@@ -1478,25 +1558,42 @@ static int room_shift(Drm *d, int num, Drm *from, int there, int shift[3])
 
 int copy_part(Drm *d, int num, Drm *from, int there, const short at[3], const short look[3])
 {
-    RoomPart p = { from, ptr(from, T(from) + T_TREES), at, look };
+    RoomPart p = { .from = from, .tree = ptr(from, T(from) + T_TREES), .at = at, .look = look };
 
     return room_shift(d, num, from, there, p.shift) && add_part(d, 0, &p);
 }
 
-int take_group(Drm *d, Drm *from, int id, const short at[3], const short look[3], const int shift[3])
+/* The part of the group `id` joins the group `to` of `d`, with the flags `flags`: 1, or 0 */
+static int join_group(Drm *d, int to, RoomPart *p, int id, const int shift[3], int flags)
 {
-    long tree = find_tree(d, id), other = find_tree(from, id);
-    RoomPart p = { from, other, at, look };
+    long tree = find_tree(d, to);
 
-    if ((tree == 0) || (other == 0))
+    p->tree = find_tree(p->from, id);
+
+    if ((tree == 0) || (p->tree == 0))
     {
         return 0;
     }
 
-    memcpy(p.shift, shift, sizeof(p.shift));
-    p16(d, tree + TREE_FLAGS, g16(from, other + TREE_FLAGS));
+    memcpy(p->shift, shift, sizeof(p->shift));
+    p16(d, tree + TREE_FLAGS, flags);
 
-    return add_part(d, (tree - ptr(d, T(d) + T_TREES)) / TREE_SIZE, &p);
+    return add_part(d, (tree - ptr(d, T(d) + T_TREES)) / TREE_SIZE, p);
+}
+
+int take_group(Drm *d, Drm *from, int id, const short at[3], const short look[3], const int shift[3])
+{
+    RoomPart p = { .from = from, .at = at, .look = look };
+
+    return join_group(d, id, &p, id, shift, g16(from, find_tree(from, id) + TREE_FLAGS));
+}
+
+int take_some(Drm *d, int to, Drm *from, int id, const int shift[3], int (*goes)(Drm *from, long face))
+{
+    static const short all[3] = { 0 };
+    RoomPart p = { .from = from, .at = all, .look = all, .goes = goes };
+
+    return join_group(d, to, &p, id, shift, g16(d, find_tree(d, to) + TREE_FLAGS));
 }
 
 /* --- a hole in a floor --- */

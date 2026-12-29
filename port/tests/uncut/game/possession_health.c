@@ -10,6 +10,7 @@
 #include "Game/RAZIEL/RAZLIB.h"
 #include "Game/STATE.h"
 #include "uncut_possession.h"
+#include "uncut_reaver.h"
 #include "../../common/check.h"
 
 #include <string.h>
@@ -31,6 +32,11 @@ enum { MATERIAL = 1, SPECTRAL = 2, FULL = 200000, LOW = 60000 };
 static Instance body;
 static int away;
 static int uncut = 1;
+
+int port_uncut_reaver_amplifies(void)
+{
+    return 0;
+}
 
 /* a second, with a blow in the middle of it */
 static int second(int plane, int rate)

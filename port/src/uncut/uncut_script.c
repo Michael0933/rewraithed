@@ -50,8 +50,7 @@ static int attr_data(int attr)
     return 0;
 }
 
-/* the word after the token at `i`: one word, with its operand and data */
-static int token_end(const short *w, int n, int i)
+int token_end(const short *w, int n, int i)
 {
     int op = w[i++];
 
@@ -523,7 +522,7 @@ short *disc_words(Drm *disc, int number, long field, int action, const Part *par
         {
             if ((g16(disc, ob) == part[k].type) && (g32(disc, ob + O_UNIT) == ((part[k].unit != 0) ? part[k].unit : unit)) &&
                 ((part[k].name != NULL) ? ((it != 0) && (it == find_intro(disc, part[k].name, part[k].num))) :
-                    (part[k].type == EVENT_ID_INSTANCE) ? (id == marker) : (g16(disc, ob + O_NUMBER) == part[k].num)))
+                    (part[k].type == EVENT_ID_INSTANCE) ? (id == ((part[k].num != 0) ? part[k].num : marker)) : (g16(disc, ob + O_NUMBER) == part[k].num)))
             {
                 map[i] = index[part[k].object];
             }
@@ -747,9 +746,31 @@ static int statement_has(const short *w, int n, int i, int attr)
     return 0;
 }
 
+int piece_block(const short *w, int n, const Piece *piece, int *from)
+{
+    int last;
+
+    *from = 0;
+
+    if (piece->last == 0)
+    {
+        return 0;
+    }
+
+    *from = (w != NULL) ? statement_at(w, n, piece->first) : -1;
+    last = (w != NULL) ? statement_at(w, n, piece->last) : -1;
+
+    if (!statement_has(w, n, *from, piece->firstAttr) || !statement_has(w, n, last, piece->lastAttr))
+    {
+        return -1;
+    }
+
+    return statement_end(w, n, last) - *from;
+}
+
 int add_pieces(Drm *d, long ev, const short *w, int n, const Piece *piece, int pieces, const int *index)
 {
-    int size = n, out = 0, i, ok;
+    int size = n, out = 0, i, from, count, ok;
     short *scene;
 
     for (i = 0; i < pieces; i++)
@@ -764,19 +785,13 @@ int add_pieces(Drm *d, long ev, const short *w, int n, const Piece *piece, int p
     {
         copy_words(scene + out, piece[i].own, piece[i].count, index);
         out += piece[i].count;
+        count = piece_block(w, n, &piece[i], &from);
+        ok = (count >= 0);
 
-        if (piece[i].last != 0)
+        if (ok)
         {
-            int from = statement_at(w, n, piece[i].first), last = statement_at(w, n, piece[i].last);
-
-            ok = statement_has(w, n, from, piece[i].firstAttr) && statement_has(w, n, last, piece[i].lastAttr);
-
-            if (ok)
-            {
-                last = statement_end(w, n, last);
-                memcpy(scene + out, w + from, (size_t)(last - from) * sizeof(*scene));
-                out += last - from;
-            }
+            memcpy(scene + out, w + from, (size_t)count * sizeof(*scene));
+            out += count;
         }
     }
 

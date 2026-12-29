@@ -15,6 +15,9 @@ void port_daylight_vertex(Level *level, TVertex *v);
 /* the sun on vampires (MONLIB.c) */
 int port_daylight_sun(void);
 
+/* 1 for a room whose rays shine at night too */
+int port_daylight_always(const Level *level);
+
 /* the night mixes (RAZIEL.c) */
 long port_daylight_music(Level *level);
 

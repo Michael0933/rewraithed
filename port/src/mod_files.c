@@ -588,12 +588,12 @@ static void read_disc_directories(void)
 }
 
 /* lost\mods (the level editor's edits of the Lost Levels), lost\uncut
- * (-uncut's changes to the disc's units) and lost\sunlight (what -uncut's
- * Sunlight Forge is made from) are read on their own */
+ * (-uncut's changes to the disc's units), lost\sunlight and lost\movie (what
+ * -uncut's Sunlight Forge and third Kain fight are made from) are read on their own */
 static int lost_own_folder(const char *game_path)
 {
     return (_strnicmp(game_path, "\\mods\\", 6) == 0) || (_strnicmp(game_path, "\\uncut\\", 7) == 0) ||
-        (_strnicmp(game_path, "\\sunlight\\", 10) == 0);
+        (_strnicmp(game_path, "\\sunlight\\", 10) == 0) || (_strnicmp(game_path, "\\movie\\", 7) == 0);
 }
 
 /* 1 for a file of a room that the disc also has. `unit` gets the room's name. */

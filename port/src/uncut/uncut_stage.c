@@ -1,0 +1,375 @@
+/*
+ * -uncut: helpers for a builder that writes a long scene. A list of keys becomes
+ * the paths of a camera, and the words of each step are collected until the scene is
+ * complete. The game's script code runs it (EVENT.c), and SPLINE.c reads the paths.
+ *
+ * Called from the scenes of the third Kain fight (uncut_kain3_*.c).
+ */
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "uncut_stage.h"
+
+void stage_open(Stage *s, Drm *d, int objects, int id, int num)
+{
+    s->d = d;
+    s->there = 0;
+    s->ev = 0;
+    s->left = objects;
+    s->id = id;
+    s->num = num;
+    s->n = 0;
+    grow_intros(d, objects);
+}
+
+int stage_close(Stage *s)
+{
+    return (s->left == 0) && !s->d->bad;
+}
+
+/* --- objects --- */
+
+/* the next free place in the list of objects, which moves when the room grows before it */
+static long next_object(Stage *s)
+{
+    Drm *d = s->d;
+
+    if (s->left == 0)
+    {
+        d->bad = 1;
+        return 0;
+    }
+
+    return ptr(d, T(d) + T_INTROS) + (g32(d, T(d) + T_NUMINTROS) - s->left--) * INTRO_SIZE;
+}
+
+long stage_put(Stage *s, int id, const char *name, int num, const short at[3], int turn)
+{
+    long it = next_object(s);
+
+    put_intro(s->d, it, name, num, id, at);
+    p16(s->d, it + I_TURN, turn);
+
+    return it;
+}
+
+long stage_take(Stage *s, Drm *from, const char *name, int num, int id, int newNum, const short at[3], int turn)
+{
+    long it = next_object(s);
+
+    if (!copy_object(s->d, it, from, name, num, at))
+    {
+        s->d->bad = 1;
+    }
+
+    p32(s->d, it + I_NUMBER, newNum);
+    p32(s->d, it + I_ID, id);
+    p16(s->d, it + I_TURN, turn);
+
+    return it;
+}
+
+void stage_place(Drm *d, long it, short at[3])
+{
+    int k;
+
+    for (k = 0; k < 3; k++)
+    {
+        at[k] = (short)g16(d, it + I_PLACE + k * 2);
+    }
+}
+
+int stage_round(double v)
+{
+    return (int)floor(v + 0.5);
+}
+
+int stage_turn(const short at[3], const short to[3])
+{
+    return stage_round(atan2(to[0] - at[0], at[1] - to[1]) * 2048 / M_PI) & 4095;
+}
+
+static const short room_origin[3];
+
+/* the last key has 0 frames */
+static int count_keys(const PathKey *key)
+{
+    int keys = 1;
+
+    while (key[keys - 1].frames != 0)
+    {
+        keys++;
+    }
+
+    return keys;
+}
+
+void stage_way(Stage *s, int id, const char *name, int num, const PathKey *key, long flags)
+{
+    long it = next_object(s);
+
+    put_path(s->d, it, name, num, id, room_origin, key, count_keys(key));
+    p32(s->d, it + I_FLAGS, flags);
+}
+
+int stage_path(Stage *s, const PathKey *key)
+{
+    put_camera(s->d, next_object(s), s->num++, s->id, room_origin, key, count_keys(key));
+
+    return s->id++;
+}
+
+int stage_keys(Drm *from, int num, const Turn *turn, PathKey key[PATH_KEYS])
+{
+    long spline = intro_path(from, "campath", num), keys = ptr(from, spline);
+    double c = cos(turn->angle * M_PI / 2048), s = sin(turn->angle * M_PI / 2048);
+    int count = (spline != 0) ? g16(from, spline + 4) : 0, i;
+
+    if ((count < 2) || (count > PATH_KEYS))
+    {
+        return 0;
+    }
+
+    for (i = 0; i < count; i++)
+    {
+        long at = keys + i * KEY_SIZE + KEY_AT;
+        int x = g16(from, at) - turn->from[0], y = g16(from, at + 2) - turn->from[1];
+
+        key[i].frames = (short)((i < count - 1) ? g16(from, at - KEY_AT) : 0);
+
+        if ((i < count - 1) && (key[i].frames <= 0))
+        {
+            return 0;
+        }
+
+        key[i].at[0] = (short)(turn->to[0] + stage_round(x * c - y * s));
+        key[i].at[1] = (short)(turn->to[1] + stage_round(x * s + y * c));
+        key[i].at[2] = (short)(turn->to[2] + g16(from, at + 4) - turn->from[2]);
+    }
+
+    return !from->bad;
+}
+
+Setup stage_setup(Stage *s, const PathKey *eye, const PathKey *target)
+{
+    Setup made;
+
+    made.eye = stage_path(s, eye);
+    made.target = stage_path(s, target);
+
+    return made;
+}
+
+Setup stage_setup_of(Stage *s, Drm *from, int eye, int target, const Turn *turn)
+{
+    PathKey key[2][PATH_KEYS];
+
+    if (!stage_keys(from, eye, turn, key[0]) || !stage_keys(from, target, turn, key[1]))
+    {
+        s->d->bad = 1;
+        return (Setup){ 0 };
+    }
+
+    return stage_setup(s, key[0], key[1]);
+}
+
+/* --- a scene --- */
+
+void stage_event(Stage *s, int number)
+{
+    long ev = find_event(s->d, number);
+
+    s->ev = (ev != 0) ? ev : add_event(s->d, number);
+    s->n = 0;
+}
+
+/* the number of an object in the event's own list */
+static int stage_object(Stage *s, int object)
+{
+    static const int type[] = { EVENT_ID_EVENT, EVENT_ID_TGROUP, EVENT_ID_SIGNAL, EVENT_ID_EVENT };
+    int kind = (object + 1000) / 2000 - 5;
+
+    if (kind < 0)
+    {
+        return object_by_id(s->d, s->ev, object);
+    }
+
+    return event_object(s->d, s->ev, type[kind], object - 10000 - kind * 2000, (kind == 3) ? s->there : g32(s->d, L_UNIT_ID), 0);
+}
+
+/* the words with the event's own numbers of the objects */
+static void bind(Stage *s, short *out, const short *w, int n)
+{
+    int i, k, next;
+
+    for (i = 0; i < n; i = next)
+    {
+        next = token_end(w, n, i);
+
+        for (k = i; k < next; k++)
+        {
+            out[k] = ((w[i] == 1) && (k == i + 1)) ? (short)stage_object(s, w[k]) : w[k];
+        }
+    }
+}
+
+void stage_words(Stage *s, const short *w, int n)
+{
+    if (s->n + n > STAGE_WORDS)
+    {
+        s->d->bad = 1;
+        return;
+    }
+
+    bind(s, s->w + s->n, w, n);
+    s->n += n;
+}
+
+/* the words of the port, then a block of the disc's words `w` */
+static void add_piece(Stage *s, const short *w, int n, const Piece *piece)
+{
+    int from, count = piece_block(w, n, piece, &from), i;
+
+    stage_words(s, piece->own, piece->count);
+
+    for (i = 0; (i < count) && (w[from + i] != NO_PART); i++)
+    {
+    }
+
+    if ((count < 0) || (i < count) || (s->n + count > STAGE_WORDS))
+    {
+        s->d->bad = 1;
+        return;
+    }
+
+    memcpy(s->w + s->n, w + from, (size_t)count * sizeof(*w));
+    s->n += count;
+}
+
+#define MOST_PARTS      8
+
+void stage_pieces(Stage *s, Drm *disc, int number, int action, const Part *part, int parts, const Piece *piece, int pieces)
+{
+    Part own[MOST_PARTS];
+    int index[MOST_PARTS], n = 0, i;
+    short *w;
+
+    if (parts > MOST_PARTS)
+    {
+        s->d->bad = 1;
+        return;
+    }
+
+    for (i = 0; i < parts; i++)
+    {
+        own[i] = part[i];
+        own[i].object = (short)i;
+        index[i] = stage_object(s, part[i].object);
+    }
+
+    w = disc_words(disc, number, E_ACTIONS, action, own, parts, index, &n);
+
+    for (i = 0; i < pieces; i++)
+    {
+        add_piece(s, w, n, &piece[i]);
+    }
+
+    free(w);
+}
+
+#define MOST_IF         256     /* words of a condition */
+
+void stage_done(Stage *s, const short *condition, int words)
+{
+    short bound[MOST_IF], scene[STAGE_WORDS + 3] = { DO };
+
+    if (words > MOST_IF)
+    {
+        s->d->bad = 1;
+        return;
+    }
+
+    bind(s, bound, condition, words);
+    memcpy(scene + 2, s->w, (size_t)s->n * sizeof(*scene));
+    scene[2 + s->n] = DONE;
+    add_action(s->d, s->ev, (condition != NULL) ? bound : NULL, words, scene, s->n + 3, NULL);
+    s->n = 0;
+}
+
+void stage_when(Stage *s, int action, const short *condition, int words)
+{
+    short bound[MOST_IF];
+
+    if (words > MOST_IF)
+    {
+        s->d->bad = 1;
+        return;
+    }
+
+    bind(s, bound, condition, words);
+    set_script(s->d, s->ev, E_CONDITIONS, action, bound, words);
+}
+
+void stage_cut(Stage *s, Setup c)
+{
+    WORDS(s, CAMERA_PATH(c.eye), CAMERA_TARGET(c.target), CAMERA_START);
+}
+
+void stage_shot(Stage *s, const PathKey *eye, const PathKey *target)
+{
+    stage_cut(s, stage_setup(s, eye, target));
+}
+
+/* the words of an actor: PLAYER is one word, and an object is two */
+static int actor(short w[2], int who)
+{
+    w[0] = (who == STAGE_RAZIEL) ? PLAYER : 1;
+    w[1] = (short)who;
+
+    return (who == STAGE_RAZIEL) ? 1 : 2;
+}
+
+/* one statement of an actor */
+static void does(Stage *s, int who, const short *w, int n)
+{
+    short name[2];
+
+    stage_words(s, name, actor(name, who));
+    stage_words(s, w, n);
+}
+
+#define DOES(s, who, ...) \
+    do \
+    { \
+        const short w_[] = { __VA_ARGS__ }; \
+        does(s, who, w_, COUNT(w_)); \
+    } while (0)
+
+void stage_follow(Stage *s, int eye, int who)
+{
+    short name[2];
+
+    WORDS(s, CAMERA_PATH(eye), CAMERA(ATTR_SETFOCUS));
+    stage_words(s, name, actor(name, who));
+    WORDS(s, SET, CAMERA_START);
+}
+
+void stage_clip(Stage *s, int who, int host, int clip, int blend, int how)
+{
+    if (host != 0)
+    {
+        DOES(s, who, ATTR(ATTR_ANIMATE), ATTR(ATTR_HOSTINSTANCE), OBJ(host), SET);
+    }
+
+    DOES(s, who, ATTR(ATTR_ANIMATE), ATTR(ATTR_ANIMATION), NUM(clip), SET);
+    DOES(s, who, ATTR(ATTR_ANIMATE), ATTR(ATTR_INTERPFRAMES), NUM(blend), SET);
+    DOES(s, who, ATTR(ATTR_ANIMATE), ATTR(ATTR_FRAME), NUM(0), SET);
+    DOES(s, who, ATTR(ATTR_ANIMATE), ATTR(how), END);
+}
+
+void stage_stand(Stage *s, int who, int marker)
+{
+    DOES(s, who, ATTR(ATTR_SETPOSITION), OBJ(marker), ATTR(ATTR_POSITION), SET);
+    DOES(s, who, ATTR(ATTR_SETROTATION), OBJ(marker), ATTR(ATTR_ROTATION), SET);
+}

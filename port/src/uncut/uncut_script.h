@@ -69,6 +69,9 @@ typedef struct
     long snfSize, smfSize;
 } Bank;
 
+/* the word after the token at `i`, which is one word with its operand and data */
+int token_end(const short *w, int n, int i);
+
 /* the word after the statement at `i`, or -1 for no statement */
 int statement_end(const short *w, int n, int i);
 
@@ -130,8 +133,8 @@ int objects_fit(const short *w, int n, int count);
 typedef struct
 {
     int type;                   /* EVENT_ID_* */
-    const char *name;           /* the intro of an instance. NULL: the sound marker (reward_marker) */
-    short num, object;          /* `num`: of the intro, or of another type of object */
+    const char *name;           /* the intro of an instance. NULL: a sound marker */
+    short num, object;          /* `num`: of the intro, or of another type of object. A sound marker's UniqueID, or 0: reward_marker */
     long unit;                  /* 0: the disc room itself */
 } Part;
 
@@ -209,6 +212,10 @@ typedef struct
 
 #define OWN(w)          (w), COUNT(w)
 #define NO_OWN          NULL, 0
+
+/* The block of the piece in the disc's words: how many words, from the word `from` on. -1 for a
+ * scene that is not as expected. */
+int piece_block(const short *w, int n, const Piece *piece, int *from);
 
 /* One more action for the event, with no condition: the pieces in their
  * order. No statement is in two blocks. `w` has the disc's words with the objects here, and `index` is for

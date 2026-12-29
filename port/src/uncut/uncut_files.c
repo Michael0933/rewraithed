@@ -18,7 +18,6 @@
 #include "uncut_glyphs.h"
 #include "uncut_huba16.h"
 #include "uncut_kain2.h"
-#include "uncut_lair_retreat.h"
 #include "uncut_lost_music.h"
 #include "uncut_monster_clip.h"
 #include "uncut_priestess_object.h"
@@ -67,13 +66,6 @@ static unsigned char *read_lost_or_edit(void *ctx, const char *path, long *size)
     return (data != NULL) ? data : read_lost(path, size);
 }
 
-static unsigned char *read_edit_or_disc(void *ctx, const char *path, long *size)
-{
-    unsigned char *data = read_lost_or_edit(ctx, path, size);
-
-    return (data != NULL) ? data : port_mod_read_disc(ctx, path, size);
-}
-
 /* Turel's sound banks and the units that give sounds are the disc's */
 static unsigned char *read_lost_or_disc(void *ctx, const char *path, long *size)
 {
@@ -82,27 +74,97 @@ static unsigned char *read_lost_or_disc(void *ctx, const char *path, long *size)
     return (data != NULL) ? data : port_mod_read_disc(ctx, path, size);
 }
 
-/* Load Lost Levels puts forge6's textures at places in conecte1's block too (lost\sunlight) */
-static unsigned char *read_sunlight(void *ctx, const char *path, long *size)
+/* The files of the area `area` are in the folder `folder` of the lost folder, without their paths. Load Lost Levels
+ * made them for a builder, not for the game. `others` reads those of the other areas. */
+static unsigned char *read_own(const char *area, const char *folder, const char *path, long *size, UncutReadFile others)
 {
-    static const char forge[] = "\\kain2\\area\\forge\\bin\\";
-    char file[FOLDER_PATH];
+    char bin[64], file[FOLDER_PATH];
+    int length = snprintf(bin, sizeof(bin), "\\kain2\\area\\%s\\bin\\", area);
 
-    if (_strnicmp(path, forge, sizeof(forge) - 1) != 0)
+    if (_strnicmp(path, bin, length) != 0)
     {
-        return port_mod_read_disc(ctx, path, size);
+        return others(NULL, path, size);
     }
 
-    snprintf(file, sizeof(file), "\\sunlight\\%s", path + sizeof(forge) - 1);
+    snprintf(file, sizeof(file), "\\%s\\%s", folder, path + length);
 
     return read_lost(file, size);
+}
+
+/* forge6's textures at places in conecte1's block too */
+static unsigned char *read_sunlight(void *ctx, const char *path, long *size)
+{
+    (void)ctx;
+
+    return read_own("forge", "sunlight", path, size, port_mod_read_disc);
+}
+
+/* The third Kain fight changes rooms that the way to the Retreat makes, and the first file for a path is
+ * the one that the game gets. So these files wait for the fight, which gets them in place of the disc's.
+ * What it does not change goes to the game as it is. Only one way makes each of them before it. */
+static struct
+{
+    const char *path, *from;
+    unsigned char *data;
+    long size;
+} waiting[] =
+{
+    { "\\kain2\\area\\retreat\\bin\\retreat3.drm" }, { "\\kain2\\area\\retreat\\bin\\retreat3.crm" }, { "\\kain2\\area\\retreat\\bin\\retreat5.crm" },
+    { "\\kain2\\area\\retreat\\bin\\retreat6.drm" }, { "\\kain2\\area\\retreat\\bin\\retreat7.drm" }
+};
+
+#define WAITING     ((int)(sizeof(waiting) / sizeof(waiting[0])))
+
+static int nothing_waits;           /* 1 from the way on that the files wait for */
+
+/* the place of a file that waits, or -1 */
+static int find_waiting(const char *path)
+{
+    int i;
+
+    for (i = WAITING - 1; (i >= 0) && (_stricmp(waiting[i].path, path) != 0); i--)
+    {
+    }
+
+    return i;
+}
+
+static unsigned char *copy_of(const unsigned char *data, long size)
+{
+    unsigned char *copy = (unsigned char *)malloc((size_t)size + 1);
+
+    return (copy != NULL) ? memcpy(copy, data, (size_t)size) : NULL;
+}
+
+/* the files that waited, but not those that the way made anew */
+static void end_waiting(void)
+{
+    int i;
+
+    for (i = 0; i < WAITING; i++)
+    {
+        if ((waiting[i].data != NULL) && !port_mod_has_file(waiting[i].path))
+        {
+            port_mod_add_data(waiting[i].path, waiting[i].data, waiting[i].size, waiting[i].from);
+        }
+
+        free(waiting[i].data);
+        waiting[i].data = NULL;
+    }
 }
 
 /* the disc's or the Lost Levels' file, or that of a prototype. `ctx` has the images of all their discs */
 static unsigned char *read_way(void *ctx, const char *build, const char *path, long *size)
 {
     char (*image)[600] = ctx;
+    int i = (nothing_waits && (build == NULL)) ? find_waiting(path) : -1;
     unsigned char *data;
+
+    if ((i >= 0) && (waiting[i].data != NULL))
+    {
+        *size = waiting[i].size;
+        return copy_of(waiting[i].data, *size);
+    }
 
     if ((build != NULL) && (strcmp(build, LOST) != 0))
     {
@@ -111,7 +173,8 @@ static unsigned char *read_way(void *ctx, const char *build, const char *path, l
 
     data = (build != NULL) ? NULL : port_mod_read_disc(NULL, path, size);
 
-    return (data != NULL) ? data : read_lost_or_edit(NULL, path, size);
+    /* the Lost Levels' two visions of the Chronoplast are for the third Kain fight only */
+    return (data != NULL) ? data : read_own("movie", "movie", path, size, read_lost_or_edit);
 }
 
 /* --- what they make --- */
@@ -120,7 +183,17 @@ static const char *served_from;     /* the running builder's name for the log. N
 
 static void add(void *ctx, const char *path, const unsigned char *data, long size)
 {
+    int i = nothing_waits ? -1 : find_waiting(path);
+
     (void)ctx;
+
+    if ((i >= 0) && ((waiting[i].data = copy_of(data, size)) != NULL))
+    {
+        waiting[i].size = size;
+        waiting[i].from = served_from;
+        return;
+    }
+
     port_mod_add_data(path, data, size, served_from);
 }
 
@@ -156,9 +229,6 @@ static const Builder turel = { uncut_turel_scene, read_lost_or_disc, LOST_READY,
 
 static const Builder priestess = { uncut_priestess_object, read_lost_or_disc, LOST_READY, "-uncut's Priestess", "", "" };
 
-static const Builder lair_retreat = { uncut_lair_retreat, read_edit_or_disc, 0, "-uncut's way to the Retreat",
-    "from the Smokestack to Kain's Retreat: ", "no way from the Smokestack to Kain's Retreat: " };
-
 static void start(const Builder *b)
 {
     char report[256];
@@ -187,6 +257,7 @@ typedef struct
     UncutWay way;
     const char *made, *off;
     const char *unit[2], *source;
+    int noPrototype;                    /* 1: it reads the disc and the Lost Levels only */
 } Way;
 
 static const Way disc_ways[] =
@@ -206,6 +277,10 @@ static const Way lost_ways[] =
     { WAY_SPIRIT_FORGE, "", "no Spirit Forge" }
 };
 
+/* also with a prototype's areas chosen */
+static const Way retreat_way = { WAY_RETREAT, "from the Smokestack to Kain's Retreat: ", "no way from the Smokestack to Kain's Retreat", .noPrototype = 1 };
+static const Way kain3_way = { WAY_KAIN3, "", "no third Kain fight", .noPrototype = 1 };       /* after it (waiting) */
+
 static void start_ways(const Way *way, int count)
 {
     char report[700];
@@ -216,7 +291,7 @@ static void start_ways(const Way *way, int count)
 
     for (; count > 0; count--, way++)
     {
-        for (i = 0, made = 1; made && (i < PROTO_DISC_COUNT); i++)
+        for (i = 0, made = 1; made && !way->noPrototype && (i < PROTO_DISC_COUNT); i++)
         {
             made = proto_disc_locate(i, image[i], sizeof(image[i]), report, sizeof(report));
         }
@@ -378,13 +453,17 @@ void port_uncut_files_lost(void)
         return;
     }
 
-    start(&lair_retreat);
+    start_ways(&retreat_way, 1);
 
     /* a prototype's areas have rooms of their own */
     if (!port_earlier_areas_on())
     {
         start_ways(lost_ways, sizeof(lost_ways) / sizeof(lost_ways[0]));
     }
+
+    nothing_waits = 1;
+    start_ways(&kain3_way, 1);
+    end_waiting();
 
     /* after the ways, whose rooms name their music */
     served_from = "-uncut's music";
