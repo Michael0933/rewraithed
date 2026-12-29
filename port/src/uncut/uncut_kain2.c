@@ -350,8 +350,7 @@ static int kain2_fight(Drm *d, Drm *door, Drm *dumah, Bank *bank, const Bank *du
 
     for (k = 0; k < COUNT(camera); k++)
     {
-        put_path(d, it += INTRO_SIZE, "campath", camera[k].num, CAMERA_ID + k, base[camera[k].base], camera[k].key, camera[k].count);
-        p32(d, it + I_FLAGS, 0x10000);     /* as each campath of the disc */
+        put_camera(d, it += INTRO_SIZE, camera[k].num, CAMERA_ID + k, base[camera[k].base], camera[k].key, camera[k].count);
         index[camera[k].slot] = event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, CAMERA_ID + k);
     }
 
@@ -442,10 +441,8 @@ static int kain2_door(Drm *d, Drm *elder)
     /* Raziel looks along the corridor, to the camera */
     put_intro(d, it, "marker", 3, SPOT_ID, base);
     p16(d, it + I_TURN, 1739);
-    put_path(d, it += INTRO_SIZE, "campath", 1, SPOT_CAMERA_ID, base, citadel_camera, COUNT(citadel_camera));
-    p32(d, it + I_FLAGS, 0x10000);
-    put_path(d, it += INTRO_SIZE, "campath", 2, SPOT_CAMERA_ID + 1, base, citadel_target, COUNT(citadel_target));
-    p32(d, it + I_FLAGS, 0x10000);
+    put_camera(d, it += INTRO_SIZE, 1, SPOT_CAMERA_ID, base, citadel_camera, COUNT(citadel_camera));
+    put_camera(d, it += INTRO_SIZE, 2, SPOT_CAMERA_ID + 1, base, citadel_target, COUNT(citadel_target));
 
     for (i = 0; i < 3; i++)
     {

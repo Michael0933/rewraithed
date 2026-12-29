@@ -37,6 +37,9 @@
 #define CAMERA_START        CAMERA(ATTR_MODE), NUM(5), SET
 #define CAMERA_ON_RAZIEL(o) CAMERA_PATH(o), CAMERA(ATTR_SETFOCUS), PLAYER, SET, CAMERA_START
 #define SOUND(o, n, a)      OBJ(o), ATTR(ATTR_SOUND), (n), ATTR(a)
+/* a row of its animation table, once (ATTR_PLAY) or in a loop (ATTR_PLAYLOOP) */
+#define ANIMATION(o, row, a) \
+    OBJ(o), ATTR(ATTR_ANIMATE), ATTR(ATTR_ANIMATION), NUM(row), SET, OBJ(o), ATTR(ATTR_ANIMATE), ATTR(a), END
 #define VARIABLE(o, v)      OBJ(o), ATTR(ATTR_VARIABLE), (v)
 #define VOICE(n)            GAME, ATTR(ATTR_VOICEPLAY), NUM(n), SET
 #define CALL(o)             OBJ(o), ATTR(ATTR_CALL), END
@@ -97,6 +100,9 @@ int event_object(Drm *d, long ev, int type, int number, long unit, long id);
 
 /* The same for the room's own object `name`, `num`. A room without it is not as expected (`bad`). */
 short room_object(Drm *d, long ev, const char *name, int num);
+
+/* the same for the room's own object with the UniqueID `id`, which can come later */
+int object_by_id(Drm *d, long ev, long id);
 
 /* The unit's events have objects of the kind `type`, or of any kind for ANY, in the unit `from`.
  * They are in the unit `to` now. Returns how many, and `others` gets the number of the rest. */
@@ -161,6 +167,10 @@ typedef struct
 } Edit;
 
 #define KEEP            NULL, -1
+/* a statement becomes `with`. SWAP_TO: also those after it, up to `to` */
+#define SWAP(from, with)            { from, COUNT(from), NULL, 0, with, COUNT(with) }
+#define SWAP_TO(from, to, with)     { from, COUNT(from), to, COUNT(to), with, COUNT(with) }
+#define CUT_TO(from, to)            { from, COUNT(from), to, COUNT(to), NULL, 0 }
 
 /* Makes the changes in their order. Returns the new length, or -1 for a
  * statement that is not there. `w` has room for all of the new words. */
@@ -239,6 +249,18 @@ int hide_object(Drm *d, const char *name, int num, long id);
  * MultiSpline with a positional Spline of SplineKeys. A key's tangents are
  * those of a Catmull-Rom curve, each for one segment (_SplineS2Pos). */
 void put_path(Drm *d, long it, const char *name, int num, long id, const short base[3], const PathKey *key, int count);
+
+/* the same for a path of a camera or its target, with the flag of each campath of the disc */
+void put_camera(Drm *d, long it, int num, long id, const short base[3], const PathKey *key, int count);
+
+/* SplineKey fields: the frames to the next key, the place, and the way out and in for a segment */
+#define KEY_SIZE        0x20
+#define KEY_AT          0x02
+#define KEY_OUT         0x08
+#define KEY_IN          0x14
+
+/* the path of the intro `name` with number `num` (a Spline), or 0 */
+long intro_path(Drm *d, const char *name, int num);
 
 /* a place of another room, here: turned around `from`, which is at `to` */
 typedef struct

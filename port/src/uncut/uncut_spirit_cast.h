@@ -19,11 +19,16 @@
 int uncut_spirit_cast_anim(UncutReadFile readMain, UncutReadFile readApril, UncutAddFile add, void *ctx,
                            char *report, size_t reportSize);
 
-/* --- a keylist of another build (uncut_monster_clip.c, uncut_ramp_clips.c) --- */
+/* --- a keylist of another build, and the fields of an object --- */
 
 #define NUM_ANIMS       0x0A    /* Object */
+#define MODEL_LIST      0x0C
 #define ANIM_LIST       0x10
-#define KEYLIST_FX      0x10    /* G2AnimKeylist */
+#define O_DATA          0x1C    /* MonsterAttributes, for a monster */
+#define KEYLIST_KEYS    0x04    /* G2AnimKeylist */
+#define KEYLIST_FX      0x10
+#define KEYLIST_DATA    0x14    /* the list of its sections */
+#define NUM_SEGMENTS    0x18    /* Model: the count, then the list */
 
 /* 1 if the first models of the two objects have the same number of segments */
 int same_skeleton(Drm *a, Drm *b);

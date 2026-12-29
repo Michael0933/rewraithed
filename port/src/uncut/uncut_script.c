@@ -249,6 +249,11 @@ short room_object(Drm *d, long ev, const char *name, int num)
     return (short)event_object(d, ev, EVENT_ID_INSTANCE, 0, g32(d, L_UNIT_ID), g32(d, it + I_ID));
 }
 
+int object_by_id(Drm *d, long ev, long id)
+{
+    return event_object(d, ev, EVENT_ID_INSTANCE, 0, g32(d, L_UNIT_ID), id);
+}
+
 long add_part_event(Drm *d, int number, const Part *part, int parts, int *index)
 {
     long ev, unit = g32(d, L_UNIT_ID);
@@ -482,6 +487,13 @@ long find_intro(Drm *d, const char *name, int num)
     }
 
     return 0;
+}
+
+long intro_path(Drm *d, const char *name, int num)
+{
+    const long intro = find_intro(d, name, num);
+
+    return (intro != 0) ? ptr(d, ptr(d, intro + I_PATH)) : 0;
 }
 
 /* --- scenes from the disc --- */
@@ -821,7 +833,7 @@ int hide_object(Drm *d, const char *name, int num, long id)
 
 void put_path(Drm *d, long it, const char *name, int num, long id, const short base[3], const PathKey *key, int count)
 {
-    long multi = append(d, 0x50), spline = append(d, 8), keys = append(d, (long)count * 0x20);
+    long multi = append(d, 0x50), spline = append(d, 8), keys = append(d, (long)count * KEY_SIZE);
     short at[3];
     int i, a;
 
@@ -848,7 +860,7 @@ void put_path(Drm *d, long it, const char *name, int num, long id, const short b
     for (i = 0; i < count; i++)
     {
         const PathKey *before = &key[(i > 0) ? i - 1 : 0], *after = &key[(i < count - 1) ? i + 1 : i];
-        long k = keys + i * 0x20, in = (i > 0) ? before->frames : 0, span = in + key[i].frames;
+        long k = keys + i * KEY_SIZE, in = (i > 0) ? before->frames : 0, span = in + key[i].frames;
 
         p16(d, k, key[i].frames);
 
@@ -856,11 +868,17 @@ void put_path(Drm *d, long it, const char *name, int num, long id, const short b
         {
             long step = after->at[a] - before->at[a];
 
-            p16(d, k + 2 + a * 2, base[a] + key[i].at[a]);
-            p32(d, k + 0x08 + a * 4, step * key[i].frames / span);
-            p32(d, k + 0x14 + a * 4, step * in / span);
+            p16(d, k + KEY_AT + a * 2, base[a] + key[i].at[a]);
+            p32(d, k + KEY_OUT + a * 4, step * key[i].frames / span);
+            p32(d, k + KEY_IN + a * 4, step * in / span);
         }
     }
+}
+
+void put_camera(Drm *d, long it, int num, long id, const short base[3], const PathKey *key, int count)
+{
+    put_path(d, it, "campath", num, id, base, key, count);
+    p32(d, it + I_FLAGS, 0x10000);
 }
 
 static double turn_angle(const Turn *turn)
@@ -936,7 +954,7 @@ int copy_intro(Drm *d, long it, Drm *s, long intro, const Turn *turn)
         keys = g16(s, spline + 4);
         at[0] = copy_in(d, s, multi, 0x50);
         at[1] = copy_in(d, s, spline, 8);
-        at[2] = copy_in(d, s, ptr(s, spline), keys * 0x20);
+        at[2] = copy_in(d, s, ptr(s, spline), keys * KEY_SIZE);
 
         for (i = 0; i < 3; i++)
         {
@@ -948,9 +966,9 @@ int copy_intro(Drm *d, long it, Drm *s, long intro, const Turn *turn)
 
         for (i = 0; (i < keys) && !d->bad; i++)
         {
-            turn_place(d, at[2] + i * 0x20 + 2, turn, far);
-            turn_vector(d, at[2] + i * 0x20 + 8, turn);
-            turn_vector(d, at[2] + i * 0x20 + 20, turn);
+            turn_place(d, at[2] + i * KEY_SIZE + KEY_AT, turn, far);
+            turn_vector(d, at[2] + i * KEY_SIZE + KEY_OUT, turn);
+            turn_vector(d, at[2] + i * KEY_SIZE + KEY_IN, turn);
         }
 
         if (turns != 0)

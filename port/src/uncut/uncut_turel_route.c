@@ -11,7 +11,8 @@
  * one, which is on the ramp. No marker is on the narrow steps: their ends are
  * too tight for him. A throw can land him there, and then he steps down.
  *
- * Called from uncut_turel.c. uncut_possession.c asks for the line only.
+ * Called from uncut_turel.c, uncut_turel_shot.c and uncut_turel_throw.c.
+ * uncut_possession.c asks for the line only.
  */
 #include "uncut_turel.h"
 #include "Game/COLLIDE.h"
@@ -26,9 +27,11 @@
 #define CHEST               300         /* the height where a pillar stops him */
 #define FAR_BELOW           3000        /* the floor under a Raziel in the air */
 #define ANY_HEIGHT          0x7FFF
+#define STEEP               3200        /* a face is no ground: slipSlope of MON_OnGround */
 #define STEP_DOWN           300         /* a step of the arena is 320 high */
 
-int port_uncut_turel_line(Level *level, Position *start, Position *end, int type)
+/* What stops the line. Its type is 0 for nothing */
+static PCollideInfo look(Level *level, Position *start, Position *end, int type)
 {
     PCollideInfo pcollideInfo;
     SVECTOR oldPoint;
@@ -54,7 +57,22 @@ int port_uncut_turel_line(Level *level, Position *start, Position *end, int type
 
     end->z = newPoint.vz;
 
-    return pcollideInfo.type != 0;
+    return pcollideInfo;
+}
+
+int port_uncut_turel_line(Level *level, Position *start, Position *end, int type)
+{
+    return look(level, start, end, type).type != 0;
+}
+
+BSPTree *port_uncut_turel_wall(Level *level, Position *start, Position *end)
+{
+    PCollideInfo hit;
+
+    hit = look(level, start, end, 1);
+
+    /* the game looks in the other loaded levels too, and has the level there */
+    return ((hit.type == 3) && (hit.inst == (Instance *)level) && (hit.wNormal.vz < STEEP)) ? &level->terrain->BSPTreeArray[hit.segment] : NULL;
 }
 
 /* `at` goes to the floor, from `up` over it to `down` under it */

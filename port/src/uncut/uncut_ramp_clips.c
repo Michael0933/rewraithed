@@ -14,7 +14,6 @@
 
 #define FIRST_CLIP      8
 #define LAST_CLIP       13
-#define K_KEYS          0x04    /* G2AnimKeylist */
 
 static int add_clips(Drm *d, Drm *april)
 {
@@ -31,7 +30,7 @@ static int add_clips(Drm *d, Drm *april)
         old = ptr(d, list + i * 4);
         sounds = ptr(d, old + KEYLIST_FX);
 
-        if ((old == 0) || (g16(d, old + K_KEYS) >= g16(april, ptr(april, aprilList + i * 4) + K_KEYS)) || ((clip = copy_keylist(d, april, i)) == 0))
+        if ((old == 0) || (g16(d, old + KEYLIST_KEYS) >= g16(april, ptr(april, aprilList + i * 4) + KEYLIST_KEYS)) || ((clip = copy_keylist(d, april, i)) == 0))
         {
             return 0;
         }

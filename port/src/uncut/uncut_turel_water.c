@@ -15,9 +15,7 @@
 #include "uncut_link.h"
 #include "uncut_turel_water.h"
 
-/* BSPLeaf, TFace, TVertex and TextureFT3 fields */
-#define FACE_SORT       0x07
-#define FACE_TEXTURE    0x0A
+/* TVertex and TextureFT3 fields */
 #define VERTEX_COLOR    0x08    /* r, g, b, then the code of the draw command */
 #define TEXTURE_PAGE    0x06
 
@@ -28,7 +26,7 @@
 #define PAGE_CLEAR      0x28
 #define NO_LIGHT        39
 #define CHUTE_LIGHT     50
-#define CHUTE_SORT      (-30)   /* as the retail waterfalls (-25 to -40) */
+#define CHUTE_SORT      (-30)   /* the upper byte of F_FLAGS, as the retail waterfalls (-25 to -40) */
 
 /* The faces of the group `id`: the chute's faces turn clear, and a group of
  * rock gets light where it has none. Their count, or 0. */
@@ -53,7 +51,7 @@ static int light_group(Drm *d, int id, int isChute)
         {
             if (isChute)
             {
-                long page = textures + (unsigned short)g16(d, face + FACE_TEXTURE) + TEXTURE_PAGE;
+                long page = textures + (unsigned short)g16(d, face + F_ENTRY) + TEXTURE_PAGE;
 
                 if ((g16(d, page) & ~(PAGE ^ PAGE_CLEAR)) != PAGE)
                 {
@@ -61,7 +59,7 @@ static int light_group(Drm *d, int id, int isChute)
                 }
 
                 p16(d, page, PAGE_CLEAR);
-                p16(d, face + FACE_SORT - 1, (g16(d, face + FACE_SORT - 1) & 0xFF) | (CHUTE_SORT * 256));
+                p16(d, face + F_FLAGS, (g16(d, face + F_FLAGS) & 0xFF) | (CHUTE_SORT * 256));
             }
 
             for (k = 0; (k < 3) && !d->bad; k++)

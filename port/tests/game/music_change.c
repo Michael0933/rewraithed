@@ -933,7 +933,6 @@ static void test_battle(void)
         { "nightb3, Dumah", -27789, 3, 1, 104, { 0, 2, 2 } },
         { "boss2", 6738, 2, 0, 106, { 0, 1, 1 } },
         { "pillars1, Kain", 31442, 1, 4, 109, { 0, 0, 1 } },
-        { "mrlock6, Turel", -10922, 7, 0, 117, { 0, 1, 1 } },
         { "another room", 7008, 1, 0, 105, { 9, 9, 9 } }
     };
     static Event events[3];
@@ -967,6 +966,29 @@ static void test_battle(void)
                 CHECK(aadMem->userVariables[k] == expected);
             }
         }
+    }
+
+    /* mrlock6: event 7 has Turel's scene and event 8 his death. Their order in the file does not count */
+    for (i = 0; i < 12; i++)
+    {
+        static const struct { const char *name; int scene, death, count; } turel[] =
+        {
+            { "Turel, before his scene", 0, 0, 0 }, { "Turel, in his fight", 1, 0, 1 }, { "Turel is dead", 1, 1, 2 },
+            { "Turel is dead, and no scene is known", 0, 1, 2 }, { "Turel, a damaged save", 1, 3, 1 }, { "Turel, no value fits", -1, -1, 9 }
+        };
+        int first = i & 1;
+
+        scenario = turel[i / 2].name;
+        start();
+        level.streamUnitID = raziel.currentStreamUnitID = -10922;
+        level.PuzzleInstances = (EventPointers *)&list;
+        events[first] = (Event){ .eventNumber = 7, .eventVariables = { turel[i / 2].scene, 2, 2, 2, 2 } };
+        events[!first] = (Event){ .eventNumber = 8, .eventVariables = { 2, 2, 2, 2, turel[i / 2].death } };
+        events[2] = (Event){ .eventNumber = 6, .eventVariables = { 2, 2, 2, 2, 2 } };
+        aadMem->userVariables[117] = 9;
+        enter("aa", BATTLE_ROOM);
+        frames(1);
+        CHECK(aadMem->userVariables[117] == turel[i / 2].count);
     }
 
     scenario = "a boss's room without its script";

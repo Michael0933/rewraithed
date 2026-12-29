@@ -7,6 +7,8 @@
  * before. The clips have the length of his side jumps and no root motion, so
  * his way is the slide alone. The test does the steps of MonsterProcess
  * without the senses, which need a level.
+ *
+ * Also his way when the Reaver throws him (uncut_turel_throw.c), and a save of the fight.
  */
 #include <assert.h>
 #include <stdio.h>
@@ -18,6 +20,7 @@
 #include "Game/G2/ANMG2ILF.h"
 #include "Game/GAMELOOP.h"
 #include "Game/INSTANCE.h"
+#include "Game/MONSTER/MONLIB.h"
 #include "Game/STATE.h"
 #include "Game/STREAM.h"
 
@@ -69,7 +72,8 @@ static char roles[46];
 static MonsterAttackAttributes strike;
 static MonsterCombatAttributes combat;
 static MonsterSubAttributes sub;
-static MonsterSubAttributes *subs[1] = {&sub};
+static MonsterSubAttributes other;     /* memory behind his list, which has one entry */
+static MonsterSubAttributes *subs[4] = {&sub, &other, &other, &other};
 static short tune[14];     /* only the shot after a dodge reads it */
 static MonsterAttributes attributes;
 static Object object;
@@ -147,6 +151,29 @@ int CheckPhysObFamily(Instance *instance, unsigned short family)
 {
     assert(family == 7);
     return instance->parent == &raziel;
+}
+
+/* nothing in this test impales him */
+Intro *__wrap_MON_TestForTerrainImpale(Instance *instance, Terrain *terrain)
+{
+    assert((instance == &boss) && (terrain == level.terrain));
+    return NULL;
+}
+
+void MON_DefaultQueueHandler(Instance *instance)
+{
+    assert(instance == &boss);
+}
+
+int port_fps_locked(void)
+{
+    return 0;
+}
+
+unsigned long SOUND_Play3dSound(Position *position, int sfxToneID, int pitch, int maxVolume, int minVolDist)
+{
+    (void)position; (void)sfxToneID; (void)pitch; (void)maxVolume; (void)minVolDist;
+    return 0;
 }
 
 /* the best number for each roll of the dodge */
@@ -479,8 +506,102 @@ static void test_dodge(void)
     }
 }
 
+/* The Reaver throws him over a flat floor, with the game's own flight. From the hit to where he
+ * lies he goes about 1,250, at each frame rate. He leaves the floor, and lands one time. */
+static void test_throw(int rate)
+{
+    static Instance bolt = {.oldPos = {0, -900, 0}};
+    static Terrain terrain;
+    int landed = 0, high = 0, frames;
+
+    setup(1);
+    level.terrain = &terrain;
+    gameTrackerX.timeMult = rate;
+    ((MonsterFunctionTable *)object.relocModule)->initFunc(&boss);
+    boss.rotation.z = 1000;
+    boss.instanceID = 1;
+    gameTrackerX.currentMaterialTime = 1000;
+    bolt.position = (Position){0, 0, 0};
+    ((MonsterFunctionTable *)object.relocModule)->messageFunc(&boss, 0x100001E, (intptr_t)&bolt);
+
+    for (frames = 0; (boss.currentMainState != MONSTER_STATE_PROJECTILE) && (frames < 2000); frames++)
+    {
+        MonsterStateChoice *choice = ((MonsterFunctionTable *)object.relocModule)->stateFuncs;
+
+        while (choice->state != boss.currentMainState)
+        {
+            assert((++choice)->state != -1);
+        }
+
+        gameTrackerX.currentMaterialTime += (rate * 33) / 4096;
+        boss.oldPos = boss.position;
+        mv.mvFlags &= ~0x1;
+        boss.flags2 &= ~0x12;
+        G2EmulationInstancePlayAnimation(&boss);
+        choice->functions.stateFunction(&boss);
+
+        if ((mv.mvFlags & 0x1) && (boss.currentMainState != MONSTER_STATE_PROJECTILE))
+        {
+            for (choice = ((MonsterFunctionTable *)object.relocModule)->stateFuncs; choice->state != boss.currentMainState; choice++)
+            {
+            }
+
+            landed += boss.currentMainState == MONSTER_STATE_LANDONFEET;
+            choice->functions.entryFunction(&boss);
+        }
+
+        /* MON_OnGround: the floor at 0 catches what is less than 100 over it, and his offset more */
+        mv.mvFlags &= ~0x2;
+
+        if (boss.position.z <= 100 + sub.downOnGroundOffset)
+        {
+            boss.position.z = 0;
+            mv.mvFlags |= 0x2;
+        }
+
+        high = (boss.position.z > high) ? boss.position.z : high;
+    }
+
+    printf("timeMult %d: thrown %d, %d high, up again after %d frames\n", rate, boss.position.y, high, frames);
+    assert((boss.position.x == 0) && (boss.position.y >= 1150) && (boss.position.y <= 1350));
+    assert((landed == 1) && (high > 250) && (boss.rotation.z == 0));
+}
+
+/* A save of the fight in `state`, with the age of an older build or not. He comes back with his
+ * own data, in a state that goes on, and with nothing left of a throw. The clip of a fall or of a
+ * get-up is not in a save. */
+static void test_load(int age, int state, int then)
+{
+    MonsterFunctionTable *table;
+    MonsterSaveInfo saved;
+
+    setup(1);
+    table = (MonsterFunctionTable *)object.relocModule;
+    table->initFunc(&boss);
+    MON_SetUpSaveInfo(&boss, &saved);
+
+    saved.age = age;
+    saved.state = state;
+    saved.auxFlags = 0x1 | 0x2 | 0x8;
+
+    setup(1);
+    table->initFunc(&boss);
+    table->messageFunc(&boss, 0x100007, SetControlSaveDataData(sizeof(saved), &saved));
+
+    assert(mv.subAttr == &sub);
+    assert(boss.currentMainState == then);
+    assert((mv.auxFlags & (0x1 | 0x2 | 0x8)) == 0x1);
+}
+
 int main(void)
 {
+    test_throw(FPS_60 * 2);
+    test_throw(FPS_60);
+    test_throw(FPS_60 / 2);
+    test_load(0, MONSTER_STATE_COMBAT, MONSTER_STATE_COMBAT);
+    test_load(3, MONSTER_STATE_LANDONFEET, MONSTER_STATE_COMBAT);
+    test_load(0, MONSTER_STATE_FALL, MONSTER_STATE_COMBAT);
+    test_load(0, MONSTER_STATE_THROWN, MONSTER_STATE_IDLE);
     test_dodge();
     test_chained_evades();
     test_one_evade(1);

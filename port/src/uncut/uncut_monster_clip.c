@@ -18,7 +18,6 @@
 #include "uncut_monster_clip.h"
 #include "uncut_spirit_cast.h"  /* copy_keylist, change_object */
 
-#define O_DATA          0x1C    /* Object */
 #define NO_ANIM         -1
 
 /* April's MonsterAttributes: a number more in front of these */

@@ -448,13 +448,13 @@ __attribute((weak)) void CAMERA_Adjust_distance(Camera *camera, long dist)
 }
 
 /* in degrees, as a script has them: the game turns them round */
-void CAMERA_Adjust_tilt(Camera *camera, long tilt)
+__attribute((weak)) void CAMERA_Adjust_tilt(Camera *camera, long tilt)
 {
     CHECK(camera == &theCamera);
     note("camera tilt %ld", 360 - (tilt * 360 + 4095) / 4096);
 }
 
-void CAMERA_Adjust_rotation(Camera *camera, long rotation)
+__attribute((weak)) void CAMERA_Adjust_rotation(Camera *camera, long rotation)
 {
     CHECK(camera == &theCamera);
     note("camera rotation %ld", 360 - (rotation * 360 + 4095) / 4096);
@@ -588,10 +588,15 @@ short SCRIPTCountFramesInSpline(Instance *instance)
     return frames;
 }
 
+static int raziel_plane;        /* 1: the material realm */
+
 uintptr_t INSTANCE_Query(Instance *Inst, int Query)
 {
-    (void)Inst;
-    (void)Query;
+    return ((Inst == &raziel) && (Query == queryPlane)) ? raziel_plane : 0;
+}
+
+int STREAM_IsMorphInProgress(void)
+{
     return 0;
 }
 
@@ -647,7 +652,6 @@ UNUSED_VALUE(intptr_t SetObjectData(int x, int y, int PathNumber, Instance *Forc
 UNUSED_VALUE(MultiSignal *SIGNAL_FindSignal(Level *level, long id))
 UNUSED(void SOUND_ResetMusicModifier(long modifier))
 UNUSED(void SOUND_SetVoiceVolume(int newVolume))
-UNUSED_VALUE(int STREAM_IsMorphInProgress(void))
 UNUSED(void VM_ProcessVMObjectSetColor_S(Level *level, VMObject *vmobject))
 UNUSED(void VM_VMObjectSetTable(Level *level, VMObject *vmobject, int table))
 UNUSED_VALUE(Instance *INSTANCE_FindWithName(long areaID, char *instanceName, Instance *startInstance))

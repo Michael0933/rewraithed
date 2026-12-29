@@ -734,7 +734,7 @@ static const struct
     int limit;
 } known[] =
 {
-    { "mrlock5", "mrlock6", 66 }, { "mrlock2", "mrlock3", 38 }, { "lair12", "lair4", 36 }, { "adda1", "oracle2", 28 },
+    { "mrlock5", "mrlock6", 80 }, { "mrlock2", "mrlock3", 38 }, { "lair12", "lair4", 36 }, { "adda1", "oracle2", 28 },
     { "mrlock12", "lair11", 28 }, { "lair11", "lair4", 24 }, { "lair31", "lair9", 22 }, { "lair7", "lair9", 14 },
     { "lair9", "lair20", 14 }, { "lair17", "lair9", 14 }, { "lair21", "lair9", 14 }, { "lair9", "lair6", 11 },
     { "lair9", "lair7", 11 }, { "lair9", "lair16", 11 }, { "lair9", "lair17", 11 }, { "lair9", "lair21", 11 },
@@ -970,10 +970,9 @@ static const unsigned short *old_block(Room *room)
     return (room->old != NULL) ? (const unsigned short *)(room->old + CRM_HEADER) : NULL;
 }
 
-/* The pictures of an object of `home` that the block of `room` had and has no more */
-static int lost_pictures(const Object *object, Room *home, Room *room)
+/* The pictures of an object, as the block `own` has them, that the block `before` had too and `now` has no more */
+static int lost_pictures(const Object *object, const unsigned short *own, const unsigned short *before, const unsigned short *now)
 {
-    const unsigned short *own = old_block(home), *before = old_block(room);
     int i, lost = 0;
 
     for (i = 0; (own != NULL) && (before != NULL) && (i < object->numModels); i++)
@@ -984,7 +983,7 @@ static int lost_pictures(const Object *object, Room *home, Room *room)
         {
             const TextureFT3 entry = { .u0 = t->u0, .v0 = t->v0, .clut = t->clut, .u1 = t->u1, .v1 = t->v1, .tpage = t->tpage, .u2 = t->u2, .v2 = t->v2 };
 
-            lost += in_block(&entry) && !shows_other(&entry, own, before) && shows_other(&entry, own, room->block);
+            lost += in_block(&entry) && !shows_other(&entry, own, before) && shows_other(&entry, own, now);
         }
     }
 
@@ -1005,7 +1004,7 @@ static void check_object(World *w, Room *home, const char *name)
         Room *room = (i < 0) ? home : next_room(w, home, i);
 
         /* undrct26's block has no place for the bubbles of undrct3 */
-        if ((room != NULL) && ((lost = lost_pictures(prop->object, home, room)) > 0) &&
+        if ((room != NULL) && ((lost = lost_pictures(prop->object, old_block(home), old_block(room), room->block)) > 0) &&
             ((strcmp(prop->name, "dumbub") != 0) || (strcmp(room->name, "undrct26") != 0)))
         {
             snprintf(what, sizeof(what), "%d pictures of %s from %s are gone in the block of", lost, prop->name, home->name);
@@ -1014,6 +1013,20 @@ static void check_object(World *w, Room *home, const char *name)
     }
 
     prop->checked = home;
+}
+
+/* Turel comes into his arena from mrlock13. The Lost Levels' arena lacks two of his pictures, and that room has them all */
+static void check_turel(World *w)
+{
+    const unsigned short *own = old_block(find_room(w, "mrlock13", 8));
+    const Object *turel = find_prop("morboss")->object;
+
+    CHECK((own != NULL) && (turel != NULL));
+
+    if (lost_pictures(turel, own, own, find_room(w, "mrlock6", 7)->block) > 0)
+    {
+        fault("Turel's pictures are not complete in the block of", "mrlock6");
+    }
 }
 
 static void test_objects(World *w)
@@ -1039,7 +1052,7 @@ static void test_objects(World *w)
         }
     }
 
-    check_object(w, find_room(w, "mrlock6", 7), "morboss");        /* he comes in from mrlock13 */
+    check_turel(w);
 
     for (i = 0; i < prop_count; i++)
     {

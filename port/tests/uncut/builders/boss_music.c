@@ -462,13 +462,14 @@ static int theme_plays(int file)
     return theme;
 }
 
-static int find_area_notes(void)
+/* the first notes of the area's music, and of the bosses' piece */
+static int find_first_notes(void)
 {
     int i, n = 0;
 
     for (i = 0; i < playedCount; i++)
     {
-        n += (played[i].key >= 11) && (played[i].key <= 13) && (played[i].program == 9);
+        n += ((played[i].key >= 11) && (played[i].key <= 13) && (played[i].program == 9)) || (played[i].key == 70);
     }
 
     return n;
@@ -479,7 +480,7 @@ static void start_theme(int file)
 {
     start(file);
     aadMem->userVariables[BATTLE_ROOM] = 1;
-    aadMem->userVariables[DUMAH_COUNT] = 1;
+    aadMem->userVariables[DUMAH_COUNT] = aadMem->userVariables[TUREL_COUNT] = 1;
     beats(1);
     CHECK(!theme_plays(file));
 
@@ -498,14 +499,15 @@ static void test_rooms(void)
     enum { IN = BATTLE_ROOM, OVER = SOLVED };
     static const struct { const char *name; int file, mood, counter, before; struct { int variable, value, theme; } step[4]; int after; } room[] =
     {
-        { "Turel, from the door to the end of his scene", MLMA, 0, TUREL_COUNT, 0, { { IN, 1, 1 }, { OVER, 1, 0 }, { IN, 0, 0 }, { IN, 1, 0 } }, 1 },
-        { "Turel, he sees Raziel at the door", MLMA, 3, TUREL_COUNT, 0, { { IN, 1, 1 }, { OVER, 1, 0 }, { IN, 0, 0 }, { IN, 1, 0 } }, 1 },
-        { "Turel, in combat", MLMA, 4, TUREL_COUNT, 0, { { IN, 1, 1 }, { OVER, 1, 0 }, { IN, 0, 0 }, { IN, 1, 0 } }, 1 },
-        { "Turel, Raziel goes out and in", MLMA, 0, TUREL_COUNT, 0, { { IN, 1, 1 }, { IN, 0, 0 }, { IN, 1, 1 }, { MOOD, 3, 1 } }, 0 },
-        { "Turel, a save from after his scene", MLMA, 0, TUREL_COUNT, 1, { { IN, 1, 0 }, { MOOD, 3, 0 }, { MOOD, 4, 0 }, { IN, 0, 0 } }, 1 },
-        { "Turel, spectral", MLSP, 0, TUREL_COUNT, 0, { { IN, 1, 1 }, { OVER, 1, 0 }, { IN, 0, 0 }, { IN, 1, 0 } }, 1 },
-        { "Turel, spectral, he sees Raziel at the door", MLSP, 3, TUREL_COUNT, 0, { { IN, 1, 1 }, { IN, 0, 0 }, { IN, 1, 1 }, { OVER, 1, 0 } }, 1 },
-        { "Turel, spectral, in combat", MLSP, 4, TUREL_COUNT, 0, { { IN, 1, 1 }, { IN, 0, 0 }, { IN, 1, 1 }, { OVER, 1, 0 } }, 1 },
+        { "Turel, from his scene to his death", MLMA, 0, TUREL_COUNT, 0, { { IN, 1, 0 }, { OVER, 1, 1 }, { OVER, 1, 0 }, { MOOD, 4, 0 } }, 2 },
+        { "Turel, he sees Raziel at the door", MLMA, 3, TUREL_COUNT, 0, { { IN, 1, 0 }, { OVER, 1, 1 }, { MOOD, 4, 1 }, { OVER, 1, 0 } }, 2 },
+        { "Turel, his scene starts in combat", MLMA, 4, TUREL_COUNT, 0, { { IN, 1, 0 }, { OVER, 1, 1 }, { MOOD, 0, 1 }, { OVER, 1, 0 } }, 2 },
+        { "Turel, a load or a realm change in his fight", MLMA, 0, TUREL_COUNT, 1, { { IN, 1, 1 }, { IN, 0, 0 }, { IN, 1, 1 }, { OVER, 1, 0 } }, 2 },
+        { "Turel, a save from after his death", MLMA, 0, TUREL_COUNT, 2, { { IN, 1, 0 }, { MOOD, 3, 0 }, { MOOD, 4, 0 }, { IN, 0, 0 } }, 2 },
+        { "Turel, spectral, before his scene", MLSP, 0, TUREL_COUNT, 0, { { IN, 1, 0 }, { MOOD, 3, 0 }, { MOOD, 4, 0 }, { IN, 0, 0 } }, 0 },
+        { "Turel, spectral, in his fight", MLSP, 3, TUREL_COUNT, 1, { { IN, 1, 1 }, { MOOD, 4, 1 }, { IN, 0, 0 }, { IN, 1, 1 } }, 1 },
+        { "Turel, spectral, both flags", MLSP, 4, TUREL_COUNT, 0, { { IN, 1, 0 }, { OVER, 1, 1 }, { OVER, 1, 0 }, { IN, 0, 0 } }, 2 },
+        { "a flag in another room of Turel's area", MLMA, 0, TUREL_COUNT, 0, { { MOOD, 3, 0 }, { MOOD, 4, 0 }, { MOOD, 0, 0 }, { IN, 1, 0 } }, 0 },
         { "Dumah, between the two flags of his scene", UCMA, 0, DUMAH_COUNT, 0, { { IN, 1, 0 }, { OVER, 1, 1 }, { OVER, 1, 0 }, { MOOD, 4, 0 } }, 2 },
         { "Dumah, a save from after his scene", UCMA, 0, DUMAH_COUNT, 2, { { IN, 1, 0 }, { MOOD, 4, 0 }, { IN, 0, 0 }, { IN, 1, 0 } }, 2 },
         { "a flag in another room of his area", UCMA, 0, DUMAH_COUNT, 0, { { OVER, 1, 0 }, { MOOD, 3, 0 }, { MOOD, 4, 0 }, { MOOD, 0, 0 } }, 1 },
@@ -541,7 +543,7 @@ static void test_rooms(void)
 
             if (was && room[i].step[k].theme)
             {
-                CHECK(find_area_notes() == 0);      /* it does not start again */
+                CHECK(find_first_notes() == 0);      /* it does not start again */
             }
             else if (was)
             {

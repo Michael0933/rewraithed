@@ -24,7 +24,6 @@
 #include "uncut_script.h"               /* Bank */
 #include "uncut_spirit_cast.h"          /* copy_keylist */
 
-#define O_DATA          0x1C    /* Object */
 #define HUMAN_WALK      0
 #define STAND_ROW       0       /* the row that the role has in the Lost Levels */
 #define HAS_BANK        0x800000    /* Object.oflags2: a bank loads with the object (STREAM.c) */

@@ -64,7 +64,7 @@ typedef struct
     const char *music;          /* the area's (name_music), or NULL: the file's own */
 } RouteFile;
 
-#define ROUTE_FILES     34      /* the first 31 have a bit in ImageMove.rooms */
+#define ROUTE_FILES     35      /* the first 31 have a bit in ImageMove.rooms */
 
 typedef struct
 {

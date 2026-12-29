@@ -17,7 +17,9 @@ if(TARGET rewraithed-jly14)
     set(room_modules "uncut_link;uncut_place;uncut_textures;uncut_script;uncut_image;lost_levels;game_folders")
     game_regression(kain2_chrono uncut/builders/kain2_chrono.c "uncut_kain2;uncut_pillars_story;uncut_script;uncut_image;EVENT;LOAD3D;RESOLVE;SPLINE" RETAIL)
     game_regression(turel_scene uncut/builders/turel_scene.c
-        "uncut_turel_scene;uncut_turel_water;${room_modules};EVENT;LOAD3D;RESOLVE;SPLINE" RETAIL)
+        "uncut_turel_banners;uncut_turel_end;uncut_turel_gate;uncut_turel_intro;uncut_turel_scene;uncut_turel_stand;uncut_turel_water;uncut_spirit_cast;${room_modules};ANIMG2;EVENT;LOAD3D;RESOLVE;SPLINE" RETAIL)
+    # turel_stand.c includes ANIMG2.c
+    game_regression(turel_stand uncut/builders/turel_stand.c "uncut_turel_stand;uncut_spirit_cast;uncut_image;LOAD3D;POOLMMG2;RESOLVE" RETAIL PARTIAL)
     game_regression(lair_retreat uncut/builders/lair_retreat.c
         "uncut_retreat_door;${room_modules};COLLIDE;EVENT;LOAD3D;RESOLVE;SIGNAL;SPLINE" RETAIL PARTIAL)
     game_regression(forges uncut/builders/forges.c "uncut_fire_forge;uncut_sunlight_forge;uncut_huba16;${room_modules}" RETAIL)
@@ -62,16 +64,16 @@ if(TARGET rewraithed-jly14)
 
     # all builders with the player's own files (REWRAITHED_TEST_FILES), or skipped
     game_regression(disc uncut/disc/disc.c
-        "achievement_pictures;uncut_boss_music;uncut_canyon_balcony;uncut_force_altar;uncut_fire_forge;uncut_sunlight_forge;uncut_glyphs;uncut_huba16;uncut_ids;uncut_kain2;uncut_lair_light;uncut_lair_retreat;uncut_lost_music;uncut_monster_clip;uncut_morlock_caves;uncut_morlock_water;uncut_oracle_route;uncut_pillars_story;uncut_pillars_way;uncut_priestess_scene;uncut_priestess_story;uncut_priestess_object;uncut_ramp_clips;uncut_reaver_icons;uncut_retreat_door;uncut_routes;uncut_smokestack;uncut_sound_bell;uncut_sound_forge;uncut_sound_way;uncut_spirit_cast;uncut_spirit_forge;uncut_stone_forge;uncut_sunlight_way;uncut_turel_scene;uncut_turel_water;uncut_undercity;uncut_undercity_rooms;uncut_undercity_water;${room_modules};proto_convert;proto_disc;LOAD3D;RESOLVE;STREAM;warpgate_hooks" RETAIL PARTIAL
+        "achievement_pictures;uncut_boss_music;uncut_canyon_balcony;uncut_force_altar;uncut_fire_forge;uncut_sunlight_forge;uncut_glyphs;uncut_huba16;uncut_ids;uncut_kain2;uncut_lair_light;uncut_lair_retreat;uncut_lost_music;uncut_monster_clip;uncut_morlock_caves;uncut_morlock_water;uncut_oracle_route;uncut_pillars_story;uncut_pillars_way;uncut_priestess_scene;uncut_priestess_story;uncut_priestess_object;uncut_ramp_clips;uncut_reaver_icons;uncut_retreat_door;uncut_routes;uncut_smokestack;uncut_sound_bell;uncut_sound_forge;uncut_sound_way;uncut_spirit_cast;uncut_spirit_forge;uncut_stone_forge;uncut_sunlight_way;uncut_turel_banners;uncut_turel_end;uncut_turel_gate;uncut_turel_intro;uncut_turel_scene;uncut_turel_stand;uncut_turel_water;uncut_undercity;uncut_undercity_rooms;uncut_undercity_water;${room_modules};proto_convert;proto_disc;ANIMG2;LOAD3D;RESOLVE;STREAM;warpgate_hooks" RETAIL PARTIAL
         WRAP lost_levels_folder)
     set_tests_properties(disc_retail PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
 
     # code that runs in play
-    game_regression(turel_boss uncut/game/turel_boss.c "uncut_turel;uncut_force;uncut_reaver;MONAPI;MONTABLE;REAVER;MATH3D;STATE;ANIMG2;POOLMMG2" RETAIL
-        WRAP MonsterMessage MonsterCollide MonsterQuery MonsterProcess port_psx_rand
+    game_regression(turel_boss uncut/game/turel_boss.c "uncut_turel;uncut_turel_death;uncut_turel_shot;uncut_turel_throw;uncut_force;uncut_reaver;MONAPI;MONTABLE;REAVER;MATH3D;STATE;ANIMG2;POOLMMG2" RETAIL
+        WRAP MonsterMessage MonsterCollide MonsterQuery MonsterProcess port_psx_rand G2Anim_GetSegChannelValue
             G2EmulationInstanceQueryPassedFrame G2EmulationInstanceSwitchAnimationAlpha
             G2EmulationInstanceSetAnimSpeed G2EmulationInstanceQueryAnimation G2EmulationInstanceQueryFrame)
-    game_regression(turel_bolt uncut/game/turel_bolt.c "uncut_turel;uncut_force;uncut_reaver;uncut_ramp;COLLIDE;PHYSOBS;PHYSICS;REAVER;MATH3D;STATE" RETAIL HASM PARTIAL
+    game_regression(turel_bolt uncut/game/turel_bolt.c "uncut_turel;uncut_turel_death;uncut_turel_shot;uncut_turel_throw;uncut_force;uncut_reaver;uncut_ramp;COLLIDE;PHYSOBS;PHYSICS;REAVER;MATH3D;STATE" RETAIL HASM PARTIAL
         WRAP G2EmulationInstanceQueryPassedFrame G2EmulationInstanceQueryAnimation G2EmulationInstanceSetAnimation
             G2EmulationInstanceSetMode)
     game_regression(force_projectile uncut/game/force_projectile.c "uncut_glyphs;uncut_force;uncut_reaver;PHYSOBS;REAVER;EVENT;FX;MATH3D;MONMSG;STATE;roninbss" RETAIL
@@ -79,8 +81,8 @@ if(TARGET rewraithed-jly14)
     game_regression(force_throw uncut/game/force_throw.c "uncut_glyphs;uncut_force;PHYSOBS;MONAPI;MONMSG;MONTABLE;MONLIB;MONSTER;PHYSICS;MATH3D;STATE;VM" RETAIL
         HASM PARTIAL WRAP G2EmulationInstancePlayAnimation G2EmulationInstanceSwitchAnimationAlpha G2EmulationInstanceSetAnimSpeed)
     game_regression(turel_evade uncut/game/turel_evade.c
-        "uncut_turel;uncut_turel_route;MONAPI;MONTABLE;MONLIB;MONSTER;MATH3D;PHYSICS;STATE;ANIMG2;INSTNCG2;POOLMMG2;QUATVM;TIMERG2;VM" RETAIL
-        HASM PARTIAL WRAP MON_DefaultInit MonsterProcess port_psx_rand)
+        "uncut_turel;uncut_turel_death;uncut_turel_shot;uncut_turel_throw;uncut_turel_route;MONAPI;MONTABLE;MONLIB;MONSTER;MATH3D;PHYSICS;STATE;ANIMG2;INSTNCG2;POOLMMG2;QUATVM;TIMERG2;VM" RETAIL
+        HASM PARTIAL WRAP MON_DefaultInit MON_TestForTerrainImpale MonsterProcess port_psx_rand)
     game_regression(turel_route uncut/game/turel_route.c "uncut_turel_route;MATH3D" RETAIL)
     game_regression(spirit_glyph uncut/game/spirit_glyph.c
         "uncut_spirit;uncut_glyphs;uncut_imbue;uncut_reaver;uncut_force;GLYPH;FX;COLLIDE;MONLIB;MONSTER;HUMAN;SOUL;ANIMG2;ANMG2ILF;MATH3D;STATE;POOLMMG2;aluka"

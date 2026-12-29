@@ -3,7 +3,7 @@
 
 #include "common.h"
 
-/* -uncut: Turel's fight (port/src/uncut/uncut_turel.c) */
+/* -uncut: Turel's fight (port/src/uncut/uncut_turel.c and uncut_turel_throw.c) */
 
 /* MonsterTranslateAnim (MONAPI.c): gives the Lost Levels' morboss object its
  * function table */
@@ -18,6 +18,9 @@ int port_uncut_turel_reaver(Instance *instance);
 /* Returns 1 when terrain (type 1), or terrain or an object (type 3), stops
  * the line. `end` then has the height where it stops. */
 int port_uncut_turel_line(Level *level, Position *start, Position *end, int type);
+
+/* The terrain group of a wall that stops the line, or NULL. A ramp is no wall. */
+BSPTree *port_uncut_turel_wall(Level *level, Position *start, Position *end);
 
 enum
 {

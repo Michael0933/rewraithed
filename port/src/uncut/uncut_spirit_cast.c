@@ -28,9 +28,6 @@
 #define SOUND_CAST      179     /* the disc's cast with the same sections */
 #define MAX_EVENTS      128
 
-#define MODEL_LIST      0x0C    /* Object */
-#define NUM_SEGMENTS    0x18    /* Model */
-#define KEYLIST_DATA    0x14    /* G2AnimKeylist */
 #define MAX_SECTIONS    16
 #define RING_TRIGGER    8
 

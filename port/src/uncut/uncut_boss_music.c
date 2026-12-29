@@ -1,14 +1,15 @@
 /*
  * -uncut: Turel and Dumah have a theme of their own, as the other clan bosses have.
  *
- *  - Turel: from the door until the end of his scene. The disc has the piece two times
- *    with other instruments: the bosses' in the spectral realm (alsp) and Rahab's (alma).
- *    Here it gets the instruments of Turel's area.
+ *  - Turel: from the start of his scene until the end of his death scene. The disc has the
+ *    piece two times with other instruments: the bosses' in the spectral realm (alsp) and
+ *    Rahab's (alma). Here it gets the instruments of Turel's area.
  *  - Dumah: in his revival scene. The disc has his instruments, and May's disc has the notes.
- *  - Both in the spectral realm: the bosses' piece there, until the scene is over.
+ *  - Both in the spectral realm: the bosses' piece there.
  *
- * Then the area's music plays the fight as before. Each area's music file gets one more
- * sequence, and a part for its control track that starts and stops it. Its samples stay.
+ * Dumah's fight has the area's music as before, and so has Turel's room before and after
+ * his. Each area's music file gets one more sequence, and a part for its control track that
+ * starts and stops it. Its samples stay.
  *
  * Called from uncut_files.c at start-up. SOUND_ProcessMusicLoad
  * (SOUND.c) loads the files, and AADSQCMD.c runs the control track.
@@ -489,6 +490,7 @@ typedef struct
     int waits[3];               /* the labels where the control track waits: calm, danger, combat. 0: none */
     int restart;                /* the label that starts the area's sequences */
     int test, variable, value;  /* the theme plays while this is true */
+    int counts;                 /* 1: this part counts the flags before the theme too, as the area's own music does not */
 } Area;
 
 /* The part for the control track. The labels of its waits lead here first. In a boss's
@@ -505,6 +507,12 @@ static void put_control(Out *o, const Area *area, int sequence, int labels, long
         label[labels + OLD + i] = label[area->waits[i]];
         label[area->waits[i]] = o->size - origin;
         command(o, 0, IF_EQUAL, 3, BATTLE_ROOM, 0, labels + OLD + i);
+
+        if (area->counts)
+        {
+            command(o, 0, IF_EQUAL, 3, SOLVED, 1, labels + COUNTED);
+        }
+
         command(o, 0, area->test, 3, area->variable, area->value, labels + START);
         command(o, 0, GOTO, 1, labels + OLD + i, 0, 0);
     }
@@ -531,7 +539,7 @@ static void put_control(Out *o, const Area *area, int sequence, int labels, long
     label[labels + COUNTED] = o->size - origin;
     command(o, 0, ADD_VARIABLE, 2, 1, area->variable, 0);
     command(o, 0, SET_VARIABLE, 2, 0, SOLVED, 0);
-    command(o, 0, area->test, 3, area->variable, area->value, labels + WAIT);
+    command(o, 0, area->test, 3, area->variable, area->value, labels + (area->counts ? START : WAIT));
 
     label[labels + STOP] = o->size - origin;
     command(o, 0, SELECT_SLOT, 1, 1, 0, 0);
@@ -579,8 +587,8 @@ static void add_theme(Work *w, const Area *area, const void *music, long size, U
 int uncut_boss_music(UncutReadFile readMain, UncutReadFile readMay, UncutAddFile add, void *ctx,
                      char *report, size_t reportSize)
 {
-    static const Area mlma = { MLMA, { 5, 31, 26 }, 25, IF_LESS, TUREL_COUNT, 1 };
-    static const Area mlsp = { MLSP, { 5, 42, 37 }, 34, IF_LESS, TUREL_COUNT, 1 };
+    static const Area mlma = { MLMA, { 5, 31, 26 }, 25, IF_EQUAL, TUREL_COUNT, 1, 1 };
+    static const Area mlsp = { MLSP, { 5, 42, 37 }, 34, IF_EQUAL, TUREL_COUNT, 1, 1 };
     static const Area ucma = { UCMA, { 5 }, 19, IF_EQUAL, 104, 1 };
     static const Area ucsp = { UCSP, { 5, 21 }, 19, IF_LESS, 104, 2 };
     Work *w = calloc(1, sizeof(*w));

@@ -39,7 +39,9 @@ enum
     MRLOCK2, MRLOCK3, LAIR9, MRLOCK1, MRLOCK7, MRLOCK8, HUBB3, DOOR, LAIR7, LAIR17, LAIR21, CITY20, MRLOCK4, MRLOCK5, MRLOCK6, MRLOCK10,
     LAIR6, LAIR16, LAIR20, LAIR31, RETAIL2, RETAIL1, RETAIL7, RETAIL8, NIGHTA5, PICKUP, FEBRUARY9, FEBRUARY7, FEBRUARY17, FEBRUARY21,
     CATHY52,                    /* up to here the files have textures */
-    DEVICE, DIAL, DISC_DOOR, FILES
+    DEVICE, DIAL, DISC_DOOR,
+    MRLOCK13,                   /* its pictures stay at their places */
+    FILES
 };
 
 #define DOOR_ID         6527    /* UniqueIDs (lost_levels.c, NEW_UNIQUE_ID): 6527, 6530 to 6536, 6538 and 6539 */
@@ -326,7 +328,9 @@ static int fit_arch(Drm *d)
  * places of the objects that draw from a room's block (dndoor, trifrca) stay.
  *
  * mrlock6's block has Turel's pictures too (morboss), at the places of mrlock5's.
- * It has room for two of these: the ones that show the most from the arena. */
+ * It has room for two of these: the ones that show the most from the arena. The Lost Levels
+ * have two more, but over the pictures of his limbs, which were not drawn. Those come back
+ * (`copies`). */
 static const ImageMove moves[] =
 {
     { 0, 0, 64, 64, 0, 192, 247, 208, 192, 80, 224, 0, M1 | M7 },
@@ -533,7 +537,7 @@ static const ImageMove moves[] =
     { 416, 161, 64, 31, 0, 192, 240, 16, 193, 0, 191, L9 | M3 | L7 | L17 | L21 | L6 | L16 | L20 | L31, F9 }
 };
 
-/* Images that stay at their places, which are free in the blocks of more rooms */
+/* Images that stay at their places, which are free in the blocks of more rooms, or for Turel */
 static const SharedImage copies[] =
 {
     { HUBB3, M8, 80, 0, 16, 64, 432, 230, 16 },
@@ -559,7 +563,9 @@ static const SharedImage copies[] =
     { HUBB3, M8, 336, 192, 16, 64, 416, 216, 16 },
     { HUBB3, M8, 464, 192, 16, 64, 80, 230, 16 },
     { HUBB3, M8, 480, 192, 16, 64, 416, 211, 16 },
-    { LAIR31, L9, 80, 63, 16, 63, 96, 254, 16 }
+    { LAIR31, L9, 80, 63, 16, 63, 96, 254, 16 },
+    { MRLOCK13, M6, 0, 63, 16, 63, 80, 255, 16 },       /* Turel's limbs */
+    { MRLOCK13, M6, 336, 0, 16, 63, 48, 255, 16 }
 };
 
 /* --- lair9's doors --- */
@@ -849,7 +855,8 @@ const Route smokestack_route =
         { "cathy52", NULL, NULL, READ_LEVEL | READ_BLOCK | MOVE_PICTURES },     /* the disc's, for its ribbed wall */
         { "trifrca", "trifrca", NULL, NEW_LEVEL },
         { "lrdial", "lrdial", NULL, NEW_LEVEL },
-        { "mrdoora", "mrdoora", NULL, READ_LEVEL }      /* the disc's door in the canyon, for its sounds */
+        { "mrdoora", "mrdoora", NULL, READ_LEVEL },     /* the disc's door in the canyon, for its sounds */
+        { "mrlock13", NULL, NULL, READ_BLOCK }      /* it has all of Turel's pictures */
     },
     FILES, change_rooms
 };

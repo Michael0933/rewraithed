@@ -25,8 +25,8 @@
 
 /* The fight's end (mrlock6) takes from the disc Dumah's reward scene, with
  * its souls and its sounds (nighta4). The sounds of a stone block come from
- * skinnr1, and those of running water from nighta5. mrlock6 has no sound
- * bank, so it gets one. */
+ * skinnr1, those of running water from nighta5, and those of a stone gate from
+ * cathy36. mrlock6 has no sound bank, so it gets one. */
 #define UNCUT_TUREL_NIGHTA4     "\\kain2\\area\\nighta\\bin\\nighta4.drm"
 #define UNCUT_TUREL_NIGHTA4_SNF "\\kain2\\area\\nighta\\bin\\nighta4.snf"
 #define UNCUT_TUREL_NIGHTA4_SMF "\\kain2\\area\\nighta\\bin\\nighta4.smf"
@@ -36,8 +36,13 @@
 #define UNCUT_TUREL_NIGHTA5     "\\kain2\\area\\nighta\\bin\\nighta5.drm"
 #define UNCUT_TUREL_NIGHTA5_SNF "\\kain2\\area\\nighta\\bin\\nighta5.snf"
 #define UNCUT_TUREL_NIGHTA5_SMF "\\kain2\\area\\nighta\\bin\\nighta5.smf"
-/* The wraiths and the portal of its spectral realm come from Zephon's room */
+#define UNCUT_TUREL_CATHY36     "\\kain2\\area\\cathy\\bin\\cathy36.drm"
+#define UNCUT_TUREL_CATHY36_SNF "\\kain2\\area\\cathy\\bin\\cathy36.snf"
+#define UNCUT_TUREL_CATHY36_SMF "\\kain2\\area\\cathy\\bin\\cathy36.smf"
+/* The wraiths of its spectral realm come from Zephon's room */
 #define UNCUT_TUREL_CATHY55     "\\kain2\\area\\cathy\\bin\\cathy55.drm"
+/* Turel's banner is one of the six in pillars9 */
+#define UNCUT_TUREL_PILLARS9    "\\kain2\\area\\pillars\\bin\\pillars9.drm"
 #define UNCUT_TUREL_MRLOCK6_SNF "\\kain2\\area\\mrlock\\bin\\mrlock6.snf"
 #define UNCUT_TUREL_MRLOCK6_SMF "\\kain2\\area\\mrlock\\bin\\mrlock6.smf"
 

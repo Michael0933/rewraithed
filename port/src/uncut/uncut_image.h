@@ -52,6 +52,7 @@ typedef void (*UncutAddFile)(void *ctx, const char *path, const unsigned char *d
 #define I_NUMBER        0x10    /* Intro.intronum */
 #define I_ID            0x14    /* its UniqueID */
 #define I_TURN          0x1C    /* the turn about z, of 4096 */
+#define I_LIGHT         0x1E    /* the room's group of lights */
 #define I_PLACE         0x20    /* x, y, z */
 #define I_FLAGS         0x2C
 #define I_DATA          0x30

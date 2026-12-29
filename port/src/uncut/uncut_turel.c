@@ -2,45 +2,32 @@
  * -uncut: Turel's fight in the Lost Levels' Smokestack (mrlock6).
  *
  * Turel strikes, fires a projectile, screams, evades and laughs. No hit hurts
- * him. He fires back at a Raziel who aims at him, or dodges the bolt. A bolt
- * that meets his projectile bursts it. Near Raziel the burst stays in the air
- * for a short time. When he touches it, it gives him full health, and the Soul
- * Reaver takes it in. For one use the Reaver can then throw Turel or break a
- * pillar, and a thrown Turel breaks the pillar that he hits. The fourth broken
- * pillar starts the flood that drowns him (uncut_turel_scene.c).
+ * him. He fires back at a Raziel who aims at him, or dodges the bolt. A burst
+ * of his projectile charges the Soul Reaver (uncut_turel_shot.c), which then
+ * throws him or breaks a pillar (uncut_turel_throw.c). The fourth broken pillar
+ * starts the flood (uncut_turel_end.c) that drowns him (uncut_turel_death.c).
  *
  * The retail game has no code for his object, morboss. His states are those of
  * the February 4, 1999 prototype's module, with deadlines in place of its frame
  * counts. The rest repairs his data, which is not finished there. Three rules
  * are this port's own. He fires at a Raziel on his level. He answers an aim and
- * a bolt. Only a burst near Raziel heals him and charges the Reaver, and an aim
- * alone does not stop the projectile. A Raziel who lost the Reaver to a hit has
- * the plain force, and its bolt bursts the projectile too.
+ * a bolt. Only a burst near Raziel heals him and charges the Reaver.
  *
- * Called from MonsterTranslateAnim (MONAPI.c), and from SoulReaverCollide and
- * CollideReaverProjectile (REAVER.c) (fixups).
+ * Called from MonsterTranslateAnim (MONAPI.c, fixups).
  */
-#include "uncut_turel.h"
-#include "uncut_force.h"
+#include "uncut_turel_fight.h"
+#include "port_options.h"
 #include "Game/CAMERA.h"
-#include "Game/COLLIDE.h"
 #include "Game/FX.h"
-#include "Game/GAMEPAD.h"
 #include "Game/INSTANCE.h"
-#include "Game/LIST.h"
 #include "Game/LOAD3D.h"
 #include "Game/MATH3D.h"
 #include "Game/MEMPACK.h"
-#include "Game/MONSTER/MISSILE.h"
 #include "Game/MONSTER/MONAPI.h"
 #include "Game/MONSTER/MONLIB.h"
 #include "Game/MONSTER/MONMSG.h"
-#include "Game/MONSTER/MONSTER.h"
 #include "Game/PHYSICS.h"
-#include "Game/PHYSOBS.h"
 #include "Game/RAZIEL/RAZIEL.h"
-#include "Game/RAZIEL/RAZLIB.h"
-#include "Game/REAVER.h"
 #include "Game/SAVEINFO.h"
 #include "Game/SOUND.h"
 #include "Game/STATE.h"
@@ -52,21 +39,10 @@
 #include <string.h>
 
 extern GameTracker gameTrackerX;
-extern FXTracker *gFXT;
 
-/* FX.c, with no prototype in FX.h */
-FX_MATRIX *FX_GetMatrix(FXTracker *fxTracker);
-void FX_ShatterProcess(FX_PRIM *fxPrim, FXTracker *fxTracker);
-
-void GainHealth(int data);              /* HEALTH.c, with no prototype */
-
-int port_has_flag(const char *name);  /* pc_main.c */
 int port_game_ticks(long *accumulator);     /* gpu_hooks.c */
 
 #define TUREL_TYPE          0x10402     /* MonsterAttributes.whatAmI */
-#define REAVER_CHARGED      9           /* ReaverData.CurrentReaver with Turel's projectile */
-#define REAVER_MATERIAL     2
-#define PILLAR              0x200       /* BSPTree.flags */
 #define STRIKE_HEIGHT       300         /* morlock's attackHeight for its attack of range 700 */
 #define STRIKE_RANGE        500         /* his weapon sphere reaches 550 to 640 ahead */
 #define STRIKE_NEAR         275         /* roninbss's attackRange. A strike can start 150 nearer or farther */
@@ -74,15 +50,6 @@ int port_game_ticks(long *accumulator);     /* gpu_hooks.c */
 #define STRIKE_DAMAGE       60          /* his data: 5 */
 #define STRIKE_NEAR_DAMAGE  45          /* nearer than STRIKE_FAR */
 #define STRIKE_FAR          350
-#define SHOT_DAMAGE         30          /* the data: 16 */
-#define SCREAM_DAMAGE       8           /* nothing evades it (his data: about 5) */
-#define PULL_TIME           (10 * 2048) /* 10 frames at 60 a second, in GameTracker.timeMult */
-#define CLASH_NEAR          700         /* to Raziel's hips: a burst so near stays in the air */
-#define REMNANT_MS          1500
-#define REMNANT_HEIGHT      350         /* over Raziel's feet: he cannot touch a higher one */
-#define REMNANT_RISE        24          /* units in 1/30 s */
-#define REMNANT_REACH       212         /* its sphere and those of his body */
-#define FULL_HEALTH         (20 * 4096) /* 4 health units, the most that he can lack */
 #define PUSH                260         /* the root motion of Raziel's clip 125, the light hit */
 #define PUSH_MS             300         /* the length of his clip 56, the heavy hit */
 #define PUSH_ROOM           200         /* his body and one step of the push */
@@ -92,15 +59,11 @@ int port_game_ticks(long *accumulator);     /* gpu_hooks.c */
 #define EVADE_START         3           /* the keys of the side jumps: their rows' first, */
 #define EVADE_END           24          /* and their end */
 #define EVADE_ROOM          350         /* his body (236) and a slide at 30 frames a second */
-#define CHEST               300         /* the height of a line to a wall: a step is higher */
-#define THROW_RISE          40          /* a hop of about 500 units (his data: 100, 1,250 units) */
 #define HIT_INTERVAL        4950        /* ms between two reactions, as RONINBSS_Message */
 #define FALL_DISTANCE       300         /* less than a step of the arena (320) */
-#define DOWN_ON_GROUND      150
 #define DOWN_A_STEP         300         /* and the shared 100: more than a step */
 #define MARKER_RANGE        300         /* he is at a marker */
 #define FIRE_CHANCE         50          /* morlock's fireChance */
-#define SHOT_MS             3000        /* between two shots (his data: 3,960) */
 #define SHOT_NEAR           1000        /* on his level: nearer, and it bursts beside Raziel at once */
 #define LOOKS_AT            682         /* 60 degrees, as in MON_ShouldIEvade: one of the two sees the other */
 #define DODGE_NEAR          1700        /* a bolt from nearer hits him before he is out of its way */
@@ -110,56 +73,11 @@ int port_game_ticks(long *accumulator);     /* gpu_hooks.c */
 #define ROUTE_MS            200         /* between two looks for his way */
 #define ROUTE_TURN          512         /* 45 degrees: more, and he turns on the spot */
 
-/* his voice lines on the disc */
-#define VOICE_CRY           131
-#define VOICE_SCREAM        198
 #define VOICE_LAUGH         231
-#define VOICE_DEATH         212
 
-/* a pillar's shards */
-#define SHARD_SPEED         60
-#define SHARD_SPREAD        30
-#define SHARD_RISE          40
-#define SHARD_GRAVITY       -6
-#define SHARD_LIFE          60          /* frames, or 6 after the floor */
-
-/* keylist indices of the clips that have no MonsterAnim row */
-#define CLIP_FALL_FLAT      10
-#define CLIP_GET_UP         11
-#define CLIP_DEATH          12
-#define CLIP_BLEND          3           /* frames, as his strike's row */
-
-/* The keys of CLIP_DEATH. From TURN_POSE to TURN_END he stands with his arms
- * spread. From SWIM_POSE to SWIM_END he hangs upright and moves his arms. */
+/* The keys of CLIP_DEATH where he stands with his arms spread */
 #define TURN_POSE           40
 #define TURN_END            65
-#define FALL_START          75          /* he is flat at key 84 */
-#define FALL_END            91
-#define SWIM_START          105
-#define SWIM_POSE           115
-#define SWIM_END            138
-
-#define SWIM_DEPTH          1000        /* the water's height over his feet: up to his shoulders */
-#define FALL_BLEND          8
-#define FALL_SPEED          2048
-#define FALL_RISE           650         /* his hips are so much lower when he is flat */
-#define FALL_WAIT           530         /* ms: the blend holds FALL_START */
-#define FALL_MS             600         /* from the blend's end to key 84, then he sinks */
-#define SINK_SPEED          425         /* units in a second */
-#define CORPSE_HEIGHT       80          /* his hand and a foot hang under his flat body */
-#define DEATH_SFX           35          /* MON_GeneralDeathEntry's sound for water */
-#define BURN_MS             12000       /* MON_GeneralDeathEntry's time for the smoke */
-#define CHARRED             0x101010    /* MON_Dead's colour for a burnt body */
-
-/* mv->auxFlags */
-#define TUREL_SCREAM        1           /* the projectile state is a scream */
-#define TUREL_THROWN        2           /* the Reaver threw him: a pillar can break */
-#define TUREL_BLIND         4           /* the next stun is the Sunlight Glyph's */
-#define TUREL_RECOVER       8           /* from a throw to the end of his roar: no flinch */
-#define TUREL_DEAD          16          /* the last part of his death */
-#define TUREL_CRIED         32          /* his death cry played */
-#define TUREL_DODGE         64          /* his evade is a dodge of a bolt */
-#define TUREL_AIMED_AT      128         /* Raziel aimed at him in the last frame */
 
 /* mv->mvFlags */
 #define EVADES              0x40000000
@@ -179,242 +97,13 @@ static const struct
     short speed;        /* rows in a second */
 } flow[] = { { 528, 60 }, { 544, 60 }, { 512, 15 } };
 
-/* one frame of the tuning data on the monster's clock */
-#define FRAME_MS            33
-
-typedef struct TurelVars_
-{
-    Position lastSeen;
-    unsigned long screamTime;
-    unsigned long fireTime;
-    unsigned long stunEnd;
-    unsigned long hitTime;
-    unsigned long routeTime;
-    int way;
-    Position next;
-    unsigned long sinkTime;
-    int sinkFrom;
-    int sinkFloor;
-    int flowTime;
-    long burnTicks;
-    unsigned long pushTime;
-    int pushLeft;
-    Normal push;
-    long boltID;        /* the last bolt that he saw */
-} TurelVars;
-
-typedef struct TurelTune_
-{
-    short laughOdds;
-    short levelHeight;
-    short shotRadius;
-    short shotFromHeight;
-    short shotToHeight;
-    short laughFrames;
-    short blindFrames;
-    short screamSpeed;
-    short screamFrames;
-    short screamPower;
-    short screamFrame;
-    short throwSpeed;
-    short throwRise;
-    short fireFrames;
-} TurelTune;
-
-static TurelTune *turel_tune(Instance *instance)
-{
-    return (TurelTune *)((MonsterAttributes *)instance->data)->tunData;
-}
-
-static TurelVars *turel_vars(Instance *instance)
-{
-    return (TurelVars *)((MonsterVars *)instance->extraData)->extraVars;
-}
-
-static void stop(Instance *instance)
-{
-    instance->xVel = 0;
-    instance->yVel = 0;
-    instance->zVel = 0;
-}
-
-/* The tree's faces fly out from its middle as shards. The form of
- * _FX_BuildNonSegmentedSplinters, which takes a model's faces only. */
-static void burst_pillar(Terrain *terrain, BSPTree *bsp)
-{
-    FX_MATRIX *fxMatrix[4];
-    Sphere_noSq *sphere;
-    SVector centre;
-    BSPLeaf *leaf;
-    int i;
-    int count;
-
-    sphere = &bsp->bspRoot->sphere;
-
-    ADD_SVEC(SVector, &centre, Position, &sphere->position, Position, &bsp->globalOffset);
-
-    FX_DoBlastRing(NULL, &centre, NULL, -1, sphere->radius / 4, sphere->radius * 2, sphere->radius, 640, 832, 0x100000, 0, 0, 0, 0, 0x808080, 0, 20, 30, 0);
-
-    SOUND_Play3dSound((Position *)&centre, 48, 0, 127, 20000);
-
-    CAMERA_SetShake(&theCamera, 20, 4096);
-
-    GAMEPAD_Shock(1, 15 << 12, 200, 20 << 12);
-
-    /* the shards of a group turn with its matrix (FX_ShatterProcess) */
-    for (i = 0; i < 4; i++)
-    {
-        fxMatrix[i] = FX_GetMatrix(gFXT);
-
-        if (fxMatrix[i] == NULL)
-        {
-            if (i == 0)
-            {
-                return;
-            }
-
-            fxMatrix[i] = fxMatrix[0];
-        }
-        else
-        {
-            MATH3D_SetUnityMatrix((MATRIX *)&fxMatrix[i]->lwTransform);
-        }
-    }
-
-    count = 0;
-
-    for (leaf = bsp->startLeaves; leaf < bsp->endLeaves; leaf++)
-    {
-        for (i = 0; i < leaf->numFaces; i++, count++)
-        {
-            TFace *face;
-            TVertex *vertex[3];
-            FX_PRIM *fxPrim;
-            Position middle;
-            long length;
-
-            face = &leaf->faceList[i];
-
-            fxPrim = FX_GetPrim(gFXT);
-
-            if (fxPrim == NULL)
-            {
-                return;
-            }
-
-            vertex[0] = &terrain->vertexList[face->face.v0];
-            vertex[1] = &terrain->vertexList[face->face.v1];
-            vertex[2] = &terrain->vertexList[face->face.v2];
-
-            middle.x = (vertex[0]->vertex.x + vertex[1]->vertex.x + vertex[2]->vertex.x) / 3;
-            middle.y = (vertex[0]->vertex.y + vertex[1]->vertex.y + vertex[2]->vertex.y) / 3;
-            middle.z = (vertex[0]->vertex.z + vertex[1]->vertex.z + vertex[2]->vertex.z) / 3;
-
-            SUB_SVEC(Position, &fxPrim->v0, Vertex, &vertex[0]->vertex, Position, &middle);
-            SUB_SVEC(Position, &fxPrim->v1, Vertex, &vertex[1]->vertex, Position, &middle);
-            SUB_SVEC(Position, &fxPrim->v2, Vertex, &vertex[2]->vertex, Position, &middle);
-
-            ADD_SVEC(Position, &fxPrim->position, Position, &middle, Position, &bsp->globalOffset);
-
-            fxPrim->matrix = fxMatrix[count & 3];
-
-            fxPrim->color = (vertex[0]->b0 << 16) | (vertex[0]->g0 << 8) | vertex[0]->r0;
-
-            if (face->textoff != 0xFFFF)
-            {
-                /* the draw reads the UVs, the CLUT and the page, which a
-                 * terrain texture has at a model texture's offsets */
-                fxPrim->flags |= 0x1;
-
-                fxPrim->texture = (TextureMT3 *)((char *)terrain->StartTextureList + face->textoff);
-
-                fxPrim->color |= 0x24000000;
-            }
-            else
-            {
-                fxPrim->color |= 0x20000000;
-            }
-
-            fxPrim->process = FX_ShatterProcess;
-
-            length = MATH3D_LengthXY(fxPrim->position.x - centre.x, fxPrim->position.y - centre.y);
-
-            if (length == 0)
-            {
-                length = 1;
-            }
-
-            fxPrim->duo.phys.xVel = (((fxPrim->position.x - centre.x) * SHARD_SPEED) / length) + (rand() % SHARD_SPREAD) - (SHARD_SPREAD / 2);
-            fxPrim->duo.phys.yVel = (((fxPrim->position.y - centre.y) * SHARD_SPEED) / length) + (rand() % SHARD_SPREAD) - (SHARD_SPREAD / 2);
-            fxPrim->duo.phys.zVel = rand() % SHARD_RISE;
-
-            fxPrim->duo.phys.xAccl = 0;
-            fxPrim->duo.phys.yAccl = 0;
-            fxPrim->duo.phys.zAccl = SHARD_GRAVITY;
-
-            fxPrim->work0 = centre.z - sphere->radius;
-            fxPrim->work1 = 4096;
-            fxPrim->work3 = (rand() % 8) - 4;
-
-            fxPrim->timeToLive = SHARD_LIFE;
-
-            LIST_InsertFunc(&gFXT->usedPrimList, (NodeType *)fxPrim);
-        }
-    }
-}
-
-static int break_pillar(Level *level, int bspID)
-{
-    BSPTree *bsp;
-    int i;
-
-    bsp = level->terrain->BSPTreeArray;
-
-    for (i = 0; i < level->terrain->numBSPTrees; i++, bsp++)
-    {
-        if ((bsp->ID == bspID) && ((bsp->flags & PILLAR)))
-        {
-            if ((bsp->flags & 0x3) == 0x3)
-            {
-                return 0;
-            }
-
-            bsp->flags |= 0x3;
-
-            /* a save keeps the trees of a unit with this flag only */
-            level->terrain->UnitChangeFlags |= 0x2;
-
-            burst_pillar(level->terrain, bsp);
-
-            return 1;
-        }
-    }
-
-    return 0;
-}
-
-/* not when it bursts, and not in the pull of the Reaver */
-static int in_flight(Instance *instance)
-{
-    return (((PhysObData *)instance->extraData)->Mode & 0x10) != 0;
-}
-
-/* SoulReaverPost gives a bolt the look of its Reaver's type and 2 more */
-static int is_charged_bolt(Instance *bolt)
-{
-    return ((evObjectBirthProjectileData *)bolt->extraData)->joint == (REAVER_CHARGED + 2);
-}
-
-/* A weapon's sphere is on Raziel's body, as in RONINBSS_Collide */
-static int on_raziel(CollideInfo *collideInfo)
+int turel_hits_raziel(CollideInfo *collideInfo)
 {
     return (((HSphere *)collideInfo->prim0)->id == 9) && (collideInfo->type1 == 1) && (collideInfo->inst1 == gameTrackerX.playerInstance) &&
            (((HSphere *)collideInfo->prim1)->id == 8);
 }
 
-/* Raziel goes away from Turel. A Raziel who was just hit takes no hit and no
- * push. */
-static void start_push(Instance *instance, CollideInfo *collideInfo)
+void turel_start_push(Instance *instance, CollideInfo *collideInfo)
 {
     TurelVars *vars;
     Instance *raziel;
@@ -423,7 +112,7 @@ static void start_push(Instance *instance, CollideInfo *collideInfo)
 
     raziel = gameTrackerX.playerInstance;
 
-    if ((on_raziel(collideInfo) != 0) && (INSTANCE_Query(raziel, queryInvincible) == 0))
+    if ((turel_hits_raziel(collideInfo) != 0) && (INSTANCE_Query(raziel, queryInvincible) == 0))
     {
         vars->push.x = raziel->position.x - instance->position.x;
         vars->push.y = raziel->position.y - instance->position.y;
@@ -434,267 +123,6 @@ static void start_push(Instance *instance, CollideInfo *collideInfo)
         vars->pushTime = MON_GetTime(instance);
         vars->pushLeft = PUSH;
     }
-}
-
-/* the Soul Reaver in Raziel's hand, when it is on */
-static Instance *held_reaver(void)
-{
-    Instance *held;
-
-    held = razGetHeldWeapon();
-
-    if ((held != NULL) && (INSTANCE_Query(held, 1) == 0x20000) && (((ReaverData *)held->extraData)->ReaverOn != 0))
-    {
-        return held;
-    }
-
-    return NULL;
-}
-
-/* The Reaver has its spectral type from the start of a shift, and MorphType is
- * the new realm's only at its end. */
-static int in_material_realm(void)
-{
-    return (gameTrackerX.gameData.asmData.MorphType == 0) && (gameTrackerX.gameData.asmData.MorphTime == 1000);
-}
-
-/* from Raziel's hips, where Turel aims */
-static int from_raziel(Instance *missile)
-{
-    MATRIX *hips;
-
-    hips = &gameTrackerX.playerInstance->matrix[1];
-
-    return MATH3D_LengthXYZ(missile->position.x - hips->t[0], missile->position.y - hips->t[1], missile->position.z - hips->t[2]);
-}
-
-/* The burst clip repeats, and its end does not remove the projectile. work2 is
- * the time limit, as in MISSILE_Process. */
-static void leave_remnant(Instance *instance)
-{
-    ((PhysObData *)instance->extraData)->Mode &= ~0x80000;
-
-    G2EmulationInstanceSetMode(instance, 0, 2);
-
-    instance->work2 = MON_GetTime(instance) + REMNANT_MS;
-}
-
-/* It goes to the height of Raziel's body, also when he drops from a step */
-static void process_remnant(Instance *instance)
-{
-    Instance *reaver;
-    int up;
-    int step;
-
-    up = gameTrackerX.playerInstance->position.z + REMNANT_HEIGHT - instance->position.z;
-
-    step = (REMNANT_RISE * gameTrackerX.timeMult) / 4096;
-
-    if (abs(up) > step)
-    {
-        up = (up > 0) ? step : -step;
-    }
-
-    instance->position.z += up;
-
-    if ((in_material_realm() == 0) || ((unsigned)instance->work2 < MON_GetTime(instance)))
-    {
-        /* the clip plays to its end, which removes it */
-        ((PhysObData *)instance->extraData)->Mode |= 0x80000;
-
-        G2EmulationInstanceSetMode(instance, 0, 1);
-
-        return;
-    }
-
-    if (from_raziel(instance) > REMNANT_REACH)
-    {
-        return;
-    }
-
-    /* with full health the Reaver is on again */
-    GainHealth(FULL_HEALTH);
-
-    reaver = held_reaver();
-
-    if (reaver != NULL)
-    {
-        port_uncut_absorb(instance, PULL_TIME, reaver, 0);
-    }
-}
-
-static void missile_process(Instance *instance, GameTracker *gameTracker)
-{
-    PhysObData *Data;
-    Instance *Force;
-    int last;
-
-    Data = (PhysObData *)instance->extraData;
-
-    /* it does not fly, no Reaver draws it in, and its clip does not end */
-    if (!(Data->Mode & (0x10 | 0x4000 | 0x80000)))
-    {
-        process_remnant(instance);
-    }
-
-    /* read before the step: the last one removes the missile */
-    Force = Data->Force;
-
-    last = (Data->Step + 1) == Data->Steps;
-
-    ProcessPhysicalObject(instance, gameTracker);
-
-    if ((last != 0) && (INSTANCE_Query(Force, 1) == 0x20000) && (in_material_realm() != 0))
-    {
-        INSTANCE_Post(Force, 0x800103, REAVER_CHARGED);
-    }
-}
-
-/* Takes back `part` of 256 of its way in this frame. It keeps one unit or more,
- * so two that do not touch never stand still. */
-static void fly_back(Instance *instance, int part)
-{
-    instance->position.x -= ((instance->position.x - instance->oldPos.x) * part) / 256;
-    instance->position.y -= ((instance->position.y - instance->oldPos.y) * part) / 256;
-    instance->position.z -= ((instance->position.z - instance->oldPos.z) * part) / 256;
-}
-
-/* The newest projectile of `parent` in the air */
-static Instance *find_in_flight(Instance *parent)
-{
-    Instance *instance;
-
-    for (instance = gameTrackerX.instanceList->first; instance != NULL; instance = instance->next)
-    {
-        if ((instance->parent == parent) && (CheckPhysObFamily(instance, 7) != 0) && (in_flight(instance) != 0))
-        {
-            return instance;
-        }
-    }
-
-    return NULL;
-}
-
-/* The Reaver, when Raziel let go of the aim and nothing can touch his bolt yet:
- * it starts some frames after the key, and the collision needs its matrix of the
- * frame before. */
-static Instance *let_go(void)
-{
-    Instance *raziel;
-    Instance *reaver;
-    Instance *bolt;
-
-    raziel = gameTrackerX.playerInstance;
-
-    reaver = held_reaver();
-
-    if ((reaver != NULL) && (G2EmulationInstanceQueryAnimation(raziel, 1) == ((RazielData *)raziel->data)->throwList[5]->throwAnim))
-    {
-        bolt = find_in_flight(raziel);
-
-        if ((((ReaverData *)reaver->extraData)->ReaverChargeTime != 0) || ((bolt != NULL) && (bolt->oldMatrix == NULL)))
-        {
-            return reaver;
-        }
-    }
-
-    return NULL;
-}
-
-/* His projectile and Raziel's bolt can pass each other in one frame at 30
- * frames a second. The collision sees only the end of the frame, so both go
- * back to where they were nearest, and the collision finds them there. */
-static void meet_bolt(Instance *missile, Instance *bolt)
-{
-    Position gap;
-    Position step;
-    int length;
-    int passed;
-
-    if ((missile == NULL) || (bolt == NULL))
-    {
-        return;
-    }
-
-    SUB_SVEC(Position, &gap, Position, &bolt->oldPos, Position, &missile->oldPos);
-
-    SUB_SVEC(Position, &step, Position, &bolt->position, Position, &missile->position);
-    SUB_SVEC(Position, &step, Position, &step, Position, &gap);
-
-    length = (step.x * step.x) + (step.y * step.y) + (step.z * step.z);
-
-    passed = -((gap.x * step.x) + (gap.y * step.y) + (gap.z * step.z));
-
-    if ((passed > 0) && (passed < length))
-    {
-        fly_back(missile, ((length - passed) * 256) / length);
-        fly_back(bolt, ((length - passed) * 256) / length);
-    }
-}
-
-int port_uncut_turel_reaver(Instance *instance)
-{
-    CollideInfo *collideInfo;
-    ReaverData *reaverData;
-    int blade;
-
-    collideInfo = (CollideInfo *)instance->collideInfo;
-
-    blade = INSTANCE_Query(instance, 1) == 0x20000;
-
-    reaverData = (ReaverData *)instance->extraData;
-
-    if (collideInfo->type0 != 1)
-    {
-        return 0;
-    }
-
-    if (blade != 0)
-    {
-        if (reaverData->CurrentReaver != REAVER_CHARGED)
-        {
-            return 0;
-        }
-    }
-    else if (is_charged_bolt(instance) == 0)
-    {
-        return 0;
-    }
-
-    if (collideInfo->type1 == 3)
-    {
-        if ((break_pillar(STREAM_GetLevelWithID(instance->currentStreamUnitID), collideInfo->bspID) != 0) && (blade != 0))
-        {
-            COLLIDE_SegmentCollisionOff(instance, 0);
-
-            reaverData->CurrentReaver = REAVER_MATERIAL;
-        }
-
-        return 0;
-    }
-
-    if (collideInfo->type1 != 1)
-    {
-        return 0;
-    }
-
-    if (blade == 0)
-    {
-        INSTANCE_Post((Instance *)collideInfo->inst1, 0x100001E, (intptr_t)instance);
-
-        return 1;
-    }
-
-    if ((((HSphere *)collideInfo->prim0)->id == 9) && (((HSphere *)collideInfo->prim1)->id == 8))
-    {
-        COLLIDE_SegmentCollisionOff(instance, 0);
-
-        INSTANCE_Post((Instance *)collideInfo->inst1, 0x100001D, (intptr_t)instance);
-
-        reaverData->CurrentReaver = REAVER_MATERIAL;
-    }
-
-    return 1;
 }
 
 static int can_fire(Instance *instance)
@@ -749,18 +177,6 @@ static int enemy_keeps_moving(Instance *instance)
     return vars->screamTime <= MON_GetTime(instance);
 }
 
-static void scream_hit(Instance *instance)
-{
-    MonsterVars *mv;
-
-    mv = (MonsterVars *)instance->extraData;
-
-    if (mv->enemy != NULL)
-    {
-        INSTANCE_Post(mv->enemy->instance, 0x1000000, SetMonsterHitData(instance, NULL, SCREAM_DAMAGE * 256, 0, 0));
-    }
-}
-
 /* A gliding or jumping Raziel, over the floor under him */
 static int enemy_in_air(Instance *instance)
 {
@@ -784,67 +200,7 @@ static int enemy_in_air(Instance *instance)
     return port_uncut_turel_line(STREAM_GetLevelWithID(instance->currentStreamUnitID), &from, &to, 1) == 0;
 }
 
-static int shot_is_clear(Instance *instance)
-{
-    MonsterVars *mv;
-    TurelTune *tune;
-    Level *level;
-    Instance *enemy;
-    Position from;
-    Position to;
-
-    mv = (MonsterVars *)instance->extraData;
-
-    tune = turel_tune(instance);
-
-    level = STREAM_GetLevelWithID(instance->currentStreamUnitID);
-
-    if (mv->enemy == NULL)
-    {
-        return 0;
-    }
-
-    enemy = mv->enemy->instance;
-
-    from = instance->position;
-    to = enemy->position;
-
-    from.z += tune->shotRadius + tune->shotFromHeight;
-    to.z += tune->shotRadius + tune->shotToHeight;
-
-    if (port_uncut_turel_line(level, &from, &to, 3) != 0)
-    {
-        return 0;
-    }
-
-    from.z -= tune->shotRadius * 2;
-    to.z -= tune->shotRadius * 2;
-
-    return port_uncut_turel_line(level, &from, &to, 3) == 0;
-}
-
-/* the way from `from` to `to`, on the floor */
-static void throw_along(Instance *instance, Position *from, Position *to)
-{
-    TurelTune *tune;
-    Normal dir;
-
-    tune = turel_tune(instance);
-
-    dir.x = to->x - from->x;
-    dir.y = to->y - from->y;
-    dir.z = 0;
-
-    MATH3D_Normalize(&dir);
-
-    instance->xVel = (dir.x * tune->throwSpeed) / 4096;
-    instance->yVel = (dir.y * tune->throwSpeed) / 4096;
-    instance->zVel = THROW_RISE;
-}
-
-/* MON_PlayAnimID for a clip with no row, one time from `key`. Speed 0 holds
- * that key. A blend does not advance at speed 0, so `blend` is 0 then. */
-static void play_clip(Instance *instance, int clip, int key, int blend, int speed)
+void turel_play_clip(Instance *instance, int clip, int key, int blend, int speed)
 {
     MonsterVars *mv;
     int i;
@@ -865,8 +221,17 @@ static void play_clip(Instance *instance, int clip, int key, int blend, int spee
     instance->anim.section[0].callbackData = instance;
 }
 
-/* A voice line stops the one that plays, so it waits for none */
-static void say(int voice)
+void turel_set_speed(Instance *instance, int speed)
+{
+    int i;
+
+    for (i = 0; i < ((MonsterVars *)instance->extraData)->subAttr->numSections; i++)
+    {
+        G2EmulationInstanceSetAnimSpeed(instance, i, speed);
+    }
+}
+
+void turel_say(int voice)
 {
     if (VOICEXA_IsPlaying() == 0)
     {
@@ -945,7 +310,7 @@ static void dodge_bolt(Instance *instance, Instance *bolt)
 
     raziel = mv->enemy->instance;
 
-    if ((turned_from(raziel, &instance->position) <= LOOKS_AT) && (turned_from(instance, &raziel->position) <= LOOKS_AT) && (is_charged_bolt(bolt) == 0) &&
+    if ((turned_from(raziel, &instance->position) <= LOOKS_AT) && (turned_from(instance, &raziel->position) <= LOOKS_AT) && (turel_is_charged(bolt) == 0) &&
         (mv->enemy->distance >= DODGE_NEAR) && (!(mv->mvFlags & (EVADES | 0x4))) &&
         ((instance->currentMainState == MONSTER_STATE_PURSUE) || (instance->currentMainState == MONSTER_STATE_COMBAT)) && ((rand() % 100) < DODGE_CHANCE))
     {
@@ -1038,16 +403,16 @@ static void push_raziel(Instance *instance, TurelVars *vars)
     raziel->position.y += (vars->push.y * step) / 4096;
 }
 
-static void MORBOSS_Process(Instance *instance, GameTracker *gameTracker)
+void MORBOSS_Process(Instance *instance, GameTracker *gameTracker)
 {
     MonsterVars *mv;
     TurelVars *vars;
     Instance *bolt;
 
     /* both are newer than Turel, so they moved before him in this frame */
-    bolt = find_in_flight(gameTrackerX.playerInstance);
+    bolt = turel_find_in_flight(gameTrackerX.playerInstance);
 
-    meet_bolt(find_in_flight(instance), bolt);
+    turel_meet_bolt(turel_find_in_flight(instance), bolt);
 
     answer_raziel(instance, bolt);
 
@@ -1067,91 +432,24 @@ static void MORBOSS_Process(Instance *instance, GameTracker *gameTracker)
     /* the script's first part, in the state that it holds him in */
     if ((!(mv->mvFlags & 0x200000)) && (G2EmulationInstanceQueryAnimation(instance, 0) == CLIP_DEATH) && (G2EmulationInstanceQueryFrame(instance, 0) >= TURN_END))
     {
-        play_clip(instance, CLIP_DEATH, TURN_POSE, CLIP_BLEND, 4096);
-    }
-}
-
-static void missile_collide(Instance *instance, GameTracker *gameTracker)
-{
-    CollideInfo *collideInfo;
-    Instance *turel;
-    Instance *reaver;
-    PhysObWeaponAttributes *weapon;
-    long damage;
-    int bolt;
-
-    /* It can touch the two spheres of Raziel's body, or his bolt and his body, in one
-     * frame. After the first GetPhysObCollisionType would still do the damage. */
-    if (in_flight(instance) == 0)
-    {
-        return;
-    }
-
-    collideInfo = (CollideInfo *)instance->collideInfo;
-
-    bolt = (collideInfo->type1 == 1) && (CheckPhysObFamily((Instance *)collideInfo->inst1, 7) != 0);
-
-    /* only Raziel's projectiles stop this one */
-    if ((bolt != 0) && (((Instance *)collideInfo->inst1)->parent != gameTrackerX.playerInstance))
-    {
-        return;
-    }
-
-    reaver = (on_raziel(collideInfo) != 0) ? let_go() : NULL;
-
-    if (reaver != NULL)
-    {
-        port_uncut_absorb(instance, PULL_TIME, reaver, 0);
-        return;
-    }
-
-    turel = instance->parent;
-
-    /* the game does not clear `parent` when it removes him */
-    if ((turel != NULL) && (turel->instanceID != 0) && (turel->processFunc == MORBOSS_Process))
-    {
-        start_push(turel, collideInfo);
-    }
-
-    weapon = PhysObGetWeapon(instance);
-
-    /* the Turelim's have the same record */
-    damage = weapon->Damage;
-
-    weapon->Damage = SHOT_DAMAGE * 256;
-
-    CollidePhysicalObject(instance, gameTracker);
-
-    weapon->Damage = damage;
-
-    if ((bolt != 0) && (from_raziel(instance) <= CLASH_NEAR))
-    {
-        leave_remnant(instance);
+        turel_play_clip(instance, CLIP_DEATH, TURN_POSE, CLIP_BLEND, 4096);
     }
 }
 
 static void MORBOSS_Collide(Instance *instance, GameTracker *gameTracker)
 {
-    MonsterVars *mv;
     CollideInfo *collideInfo;
-
-    mv = (MonsterVars *)instance->extraData;
 
     collideInfo = (CollideInfo *)instance->collideInfo;
 
-    start_push(instance, collideInfo);
+    turel_start_push(instance, collideInfo);
 
-    if ((collideInfo->type1 == 3) && ((mv->auxFlags & TUREL_THROWN)))
+    if (collideInfo->type1 == 3)
     {
-        if (break_pillar(STREAM_GetLevelWithID(instance->currentStreamUnitID), collideInfo->bspID) != 0)
-        {
-            mv->auxFlags &= ~TUREL_THROWN;
-        }
+        turel_hit_pillar(instance, collideInfo->bspID);
     }
 
-    /* His flat pose is in the floor, and the game's answer to that lifts
-     * him over it. Without this he stands up in the air and falls again. */
-    if ((collideInfo->type1 == 3) && (instance->currentMainState == MONSTER_STATE_LANDONFEET))
+    if (turel_falls_flat(instance, collideInfo) != 0)
     {
         return;
     }
@@ -1169,6 +467,9 @@ static void MORBOSS_Init(Instance *instance)
 
     mv = (MonsterVars *)instance->extraData;
 
+    /* a throw that did not end leaves its own in his object */
+    mv->subAttr->downOnGroundOffset = DOWN_ON_GROUND;
+
     tune = turel_tune(instance);
 
     instance->collideFunc = MORBOSS_Collide;
@@ -1184,8 +485,6 @@ static void MORBOSS_Init(Instance *instance)
     vars->fireTime = MON_GetTime(instance) + SHOT_MS;
 
     mv->guardRange = 0;
-
-    mv->age = 3;
 
     /* the reward scene's soul is his only one */
     mv->soulJuice = 0;
@@ -1250,6 +549,7 @@ static void MORBOSS_Message(Instance *instance, unsigned long message, unsigned 
 {
     MonsterVars *mv;
     TurelVars *vars;
+    MonsterSaveInfo *saved;
     Instance *source;
     int laughs;
 
@@ -1266,6 +566,21 @@ static void MORBOSS_Message(Instance *instance, unsigned long message, unsigned 
 
     switch (message)
     {
+    case 0x100007:
+        saved = (MonsterSaveInfo *)((evControlSaveDataData *)data)->data;
+
+        /* the age is an index in his data, which has one entry. Old saves have 3 */
+        saved->age = 0;
+
+        saved->auxFlags &= ~(TUREL_THROWN | TUREL_RECOVER);
+
+        /* the clip that ends these states is not in a save */
+        if ((saved->state == MONSTER_STATE_FALL) || (saved->state == MONSTER_STATE_LANDONFEET))
+        {
+            saved->state = MONSTER_STATE_COMBAT;
+        }
+
+        break;
     case 0x1000019:
         return;
     case 0x1000002:
@@ -1328,6 +643,13 @@ static void MORBOSS_Message(Instance *instance, unsigned long message, unsigned 
     case 0x80005:
         return;
     case 0x80006:
+        /* he would stay in the air */
+        if ((instance->currentMainState == MONSTER_STATE_THROWN) || (instance->currentMainState == MONSTER_STATE_IMPACT) ||
+            (instance->currentMainState == MONSTER_STATE_FALL))
+        {
+            return;
+        }
+
         MON_MonsterGlow(instance, 0xFFFFFF, 70, 10, 20);
 
         mv->auxFlags |= TUREL_BLIND;
@@ -1337,7 +659,7 @@ static void MORBOSS_Message(Instance *instance, unsigned long message, unsigned 
     case 0x1000017:
         if (data == 1)
         {
-            play_clip(instance, CLIP_DEATH, 0, CLIP_BLEND, 4096);
+            turel_play_clip(instance, CLIP_DEATH, 0, CLIP_BLEND, 4096);
             return;
         }
 
@@ -1362,12 +684,12 @@ static void MORBOSS_Message(Instance *instance, unsigned long message, unsigned 
 
         if (message == 0x100001E)
         {
-            throw_along(instance, &source->oldPos, &source->position);
+            turel_throw_along(instance, &source->oldPos, &source->position);
         }
         else if (source->LinkParent != NULL)
         {
             /* away from the one who holds the Reaver */
-            throw_along(instance, &source->LinkParent->position, &instance->position);
+            turel_throw_along(instance, &source->LinkParent->position, &instance->position);
         }
 
         mv->auxFlags |= TUREL_THROWN | TUREL_RECOVER;
@@ -1404,7 +726,7 @@ static void MORBOSS_Idle(Instance *instance)
 
     movesTooMuch = enemy_keeps_moving(instance);
 
-    if (((mv->behaviorState == 7) && ((mv->guardRange + 100) < MATH3D_LengthXYZ(instance->position.x - instance->intro->position.x, instance->position.y - instance->intro->position.y, instance->position.z - instance->intro->position.z))) || (on_his_level(instance) != 0) || (shot_is_clear(instance) != 0))
+    if (((mv->behaviorState == 7) && ((mv->guardRange + 100) < MATH3D_LengthXYZ(instance->position.x - instance->intro->position.x, instance->position.y - instance->intro->position.y, instance->position.z - instance->intro->position.z))) || (on_his_level(instance) != 0) || (turel_shot_is_clear(instance) != 0))
     {
         mv->behaviorState = 0;
 
@@ -1432,7 +754,7 @@ static int in_shot_range(Instance *instance)
 
     enemy = ((MonsterVars *)instance->extraData)->enemy;
 
-    return (enemy != NULL) && (enemy->distance >= SHOT_NEAR) && (abs(enemy->relativePosition.x) <= -enemy->relativePosition.y) && (shot_is_clear(instance) != 0);
+    return (enemy != NULL) && (enemy->distance >= SHOT_NEAR) && (abs(enemy->relativePosition.x) <= -enemy->relativePosition.y) && (turel_shot_is_clear(instance) != 0);
 }
 
 /* MON_Pursue with his own way in place of the shared planner's. Returns 0
@@ -1573,119 +895,6 @@ static void MORBOSS_Pursue(Instance *instance)
     MON_Pursue(instance);
 }
 
-static MonsterMissile *turel_missile(Instance *instance)
-{
-    MonsterVars *mv;
-
-    mv = (MonsterVars *)instance->extraData;
-
-    return &((MonsterAttributes *)instance->data)->missileList[(int)mv->subAttr->combatAttributes->missileAttack];
-}
-
-static void MORBOSS_ProjectileEntry(Instance *instance)
-{
-    MonsterVars *mv;
-    TurelVars *vars;
-    TurelTune *tune;
-
-    mv = (MonsterVars *)instance->extraData;
-
-    vars = turel_vars(instance);
-
-    tune = turel_tune(instance);
-
-    if (!(mv->auxFlags & TUREL_SCREAM))
-    {
-        vars->fireTime = MON_GetTime(instance) + SHOT_MS;
-
-        MON_ProjectileEntry(instance);
-    }
-    else
-    {
-        vars->fireTime = MON_GetTime(instance) + (tune->fireFrames * FRAME_MS);
-
-        MON_PlayAnimFromList(instance, turel_missile(instance)->animList, 0, 1);
-
-        say(VOICE_SCREAM);
-    }
-
-    vars->screamTime = MON_GetTime(instance) + (tune->screamFrames * FRAME_MS);
-}
-
-static void MORBOSS_Projectile(Instance *instance)
-{
-    MonsterVars *mv;
-    TurelTune *tune;
-    MonsterMissile *missileDef;
-    Instance *missile;
-
-    mv = (MonsterVars *)instance->extraData;
-
-    tune = turel_tune(instance);
-
-    if ((mv->auxFlags & TUREL_SCREAM))
-    {
-        if ((instance->flags2 & 0x10))
-        {
-            mv->auxFlags &= ~TUREL_SCREAM;
-
-            MON_SwitchState(instance, MONSTER_STATE_COMBAT);
-        }
-        else if ((!(mv->auxFlags & TUREL_RECOVER)) && (G2EmulationInstanceQueryPassedFrame(instance, 0, tune->screamFrame) != 0))
-        {
-            scream_hit(instance);
-
-            /* 7680: the 30 frames at 256 units that the ring lives. With a
-             * smaller end radius FX_ContinueBlastRing removes it earlier. */
-            FX_DoBlastRing(NULL, (SVector *)&instance->position, instance->matrix, -1, 1, 7680, 7196, 640, 832, 0x100000, 0, 0, 0, 0, 0xFFFFFF, 0, 20, 30, 0);
-        }
-    }
-    else
-    {
-        missileDef = turel_missile(instance);
-
-        if (mv->enemy == NULL)
-        {
-            MON_SwitchState(instance, MONSTER_STATE_COMBAT);
-        }
-        else if ((instance->flags2 & 0x10))
-        {
-            mv->attackState++;
-
-            if (mv->attackState < missileDef->numAnims)
-            {
-                MON_PlayAnimFromList(instance, missileDef->animList, mv->attackState, 1);
-            }
-            else
-            {
-                MON_SwitchState(instance, MONSTER_STATE_COMBAT);
-            }
-        }
-        else
-        {
-            if ((MON_AnimPlayingFromList(instance, missileDef->animList, missileDef->anim) != 0) && (G2EmulationInstanceQueryPassedFrame(instance, 0, missileDef->frame) != 0))
-            {
-                missile = MISSILE_FireAtInstance(instance, missileDef, mv->enemy->instance);
-
-                if (missile != NULL)
-                {
-                    missile->processFunc = missile_process;
-                    missile->collideFunc = missile_collide;
-                }
-
-                if (missileDef->reload != 0)
-                {
-                    mv->mvFlags &= ~0x20;
-                }
-            }
-
-            MON_TurnToPosition(instance, &mv->enemy->instance->position, mv->subAttr->speedPivotTurn);
-        }
-    }
-
-    MON_DefaultQueueHandler(instance);
-}
-
 static void MORBOSS_StunnedEntry(Instance *instance)
 {
     MonsterVars *mv;
@@ -1707,7 +916,7 @@ static void MORBOSS_StunnedEntry(Instance *instance)
 
         MON_PlayAnimFromList(instance, ma->auxAnimList, 1, 2);
 
-        say(VOICE_LAUGH);
+        turel_say(VOICE_LAUGH);
     }
     else
     {
@@ -1783,7 +992,6 @@ static void MORBOSS_Combat(Instance *instance)
     int clipEnds;
     short range;
     short heading;
-    int i;
 
     mv = (MonsterVars *)instance->extraData;
 
@@ -1801,7 +1009,7 @@ static void MORBOSS_Combat(Instance *instance)
     {
         mv->auxFlags &= ~TUREL_DODGE;
 
-        if (((rand() % 100) < DODGE_SHOT_CHANCE) && (shot_is_clear(instance) != 0))
+        if (((rand() % 100) < DODGE_SHOT_CHANCE) && (turel_shot_is_clear(instance) != 0))
         {
             MON_SwitchState(instance, MONSTER_STATE_PROJECTILE);
 
@@ -1839,10 +1047,7 @@ static void MORBOSS_Combat(Instance *instance)
         return;
     }
 
-    for (i = 0; i < mv->subAttr->numSections; i++)
-    {
-        G2EmulationInstanceSetAnimSpeed(instance, i, EVADE_SPEED);
-    }
+    turel_set_speed(instance, EVADE_SPEED);
 
     slide = (EVADE_SLIDE * (EVADE_END - G2EmulationInstanceQueryFrame(instance, 0))) / (EVADE_END - EVADE_START);
 
@@ -1879,278 +1084,9 @@ static void MORBOSS_Combat(Instance *instance)
     instance->yAccl = 0;
     instance->zAccl = 0;
 
-    PhysicsMove(instance, &instance->position, gameTrackerX.timeMult);
+    MON_ApplyPhysics(instance);
 
-    stop(instance);
-}
-
-static void MORBOSS_ThrownEntry(Instance *instance)
-{
-    MON_ThrownEntry(instance);
-
-    /* or the floor under his flight catches him: he flies less than 250 over it */
-    ((MonsterVars *)instance->extraData)->subAttr->downOnGroundOffset = 0;
-
-    play_clip(instance, CLIP_FALL_FLAT, 0, 0, 0);
-}
-
-static void MORBOSS_Thrown(Instance *instance)
-{
-    MonsterVars *mv;
-
-    mv = (MonsterVars *)instance->extraData;
-
-    /* MON_Thrown lands him when this says ground, also on his way up */
-    if (instance->zVel > 0)
-    {
-        mv->mvFlags &= ~0x2;
-    }
-
-    MON_Thrown(instance);
-}
-
-/* MON_ImpactEntry with no damage: the pillars are the fight */
-static void MORBOSS_ImpactEntry(Instance *instance)
-{
-    MonsterVars *mv;
-
-    mv = (MonsterVars *)instance->extraData;
-
-    MON_PlayAnim(instance, MONSTER_ANIM_IMPACT, 1);
-
-    say(VOICE_CRY);
-
-    stop(instance);
-
-    mv->mode = 0x8000;
-
-    instance->checkMask &= ~0x20;
-}
-
-static void MORBOSS_FallEntry(Instance *instance)
-{
-    MON_FallEntry(instance);
-
-    play_clip(instance, CLIP_FALL_FLAT, 0, 0, 0);
-}
-
-/* MON_LandOnFeetEntry with no damage. He falls flat. */
-static void MORBOSS_LandOnFeetEntry(Instance *instance)
-{
-    MonsterVars *mv;
-
-    mv = (MonsterVars *)instance->extraData;
-
-    mv->auxFlags &= ~TUREL_THROWN;
-
-    mv->subAttr->downOnGroundOffset = DOWN_ON_GROUND;
-
-    instance->xAccl = 0;
-    instance->yAccl = 0;
-    instance->zAccl = 0;
-
-    stop(instance);
-
-    instance->checkMask &= ~0x20;
-
-    play_clip(instance, CLIP_FALL_FLAT, 0, CLIP_BLEND, 4096);
-}
-
-/* Flat, then the get-up, then the roar */
-static void MORBOSS_LandOnFeet(Instance *instance)
-{
-    MonsterVars *mv;
-
-    mv = (MonsterVars *)instance->extraData;
-
-    if ((instance->flags2 & 0x10))
-    {
-        if (G2EmulationInstanceQueryAnimation(instance, 0) != CLIP_GET_UP)
-        {
-            play_clip(instance, CLIP_GET_UP, 0, CLIP_BLEND, 4096);
-        }
-        else
-        {
-            mv->auxFlags |= TUREL_SCREAM;
-
-            MON_SwitchState(instance, MONSTER_STATE_PROJECTILE);
-        }
-    }
-
-    MON_DefaultQueueHandler(instance);
-}
-
-/* MON_GeneralDeathEntry for the script's death, with his own clip in place
- * of the agony row. It runs two times: for the swim (SETPIECE 2), then for the
- * fall (SETPIECE 0). */
-static void MORBOSS_GeneralDeathEntry(Instance *instance)
-{
-    MonsterVars *mv;
-    TurelVars *vars;
-
-    mv = (MonsterVars *)instance->extraData;
-
-    vars = turel_vars(instance);
-
-    if (mv->damageType != 0x10)
-    {
-        MON_GeneralDeathEntry(instance);
-        return;
-    }
-
-    if ((mv->auxFlags & TUREL_DEAD))
-    {
-        play_clip(instance, CLIP_DEATH, FALL_START, FALL_BLEND, FALL_SPEED);
-
-        vars->sinkTime = MON_GetTime(instance) + FALL_WAIT;
-        vars->sinkFrom = instance->position.z;
-        return;
-    }
-
-    instance->flags2 |= 0x80;
-
-    mv->mvFlags |= 0x202000;
-    mv->mvFlags &= ~0x10;
-
-    mv->causeOfDeath = MONSTER_CAUSEOFDEATH_WATER;
-
-    MON_TurnOffAllSpheres(instance);
-
-    instance->xAccl = 0;
-    instance->yAccl = 0;
-    instance->zAccl = 0;
-
-    stop(instance);
-
-    /* of a throw that the script's death ends */
-    instance->checkMask &= ~0x20;
-
-    play_clip(instance, CLIP_DEATH, SWIM_START, CLIP_BLEND, 4096);
-
-    /* the script puts him on the floor first */
-    vars->sinkFloor = instance->position.z + CORPSE_HEIGHT;
-
-    mv->effectTimer = MON_GetTime(instance) + BURN_MS;
-
-    MON_DamageEffect(instance, (evFXHitData *)SetFXHitData(NULL, 0, 0, 0x10));
-
-    say(VOICE_SCREAM);
-
-    /* a loop: it ends when he is on the floor */
-    mv->effect = (void *)SOUND_Play3dSound(&instance->position, DEATH_SFX, 600, 80, 10000);
-}
-
-/* On the floor: no smoke and no sound. The burn stops while he is out of view,
- * so his skin gets its last colour here. */
-static void char_corpse(Instance *instance)
-{
-    MonsterVars *mv;
-    int i;
-
-    mv = (MonsterVars *)instance->extraData;
-
-    mv->effectTimer = 0;
-
-    if (mv->effect != NULL)
-    {
-        SndEndLoop((unsigned long)mv->effect);
-
-        mv->effect = NULL;
-    }
-
-    if (instance->perVertexColor != NULL)
-    {
-        for (i = 0; i < instance->object->modelList[instance->currentModel]->numVertices; i++)
-        {
-            *(int *)&instance->perVertexColor[i] = CHARRED;
-        }
-    }
-}
-
-/* There is no DEAD state after the script's death: that state fades him and
- * leaves a soul, and the reward scene has its own. */
-static void MORBOSS_GeneralDeath(Instance *instance)
-{
-    MonsterVars *mv;
-    TurelVars *vars;
-    int key;
-    int time;
-    int z;
-    int i;
-
-    mv = (MonsterVars *)instance->extraData;
-
-    vars = turel_vars(instance);
-
-    if (mv->damageType != 0x10)
-    {
-        MON_GeneralDeath(instance);
-        return;
-    }
-
-    key = G2EmulationInstanceQueryFrame(instance, 0);
-
-    if (!(mv->auxFlags & TUREL_DEAD))
-    {
-        if (key >= SWIM_END)
-        {
-            play_clip(instance, CLIP_DEATH, SWIM_POSE, CLIP_BLEND, 4096);
-        }
-
-        z = STREAM_GetWaterZLevel(STREAM_GetLevelWithID(instance->currentStreamUnitID), instance) - SWIM_DEPTH;
-
-        if (instance->position.z < z)
-        {
-            instance->position.z = z;
-        }
-    }
-    else
-    {
-        if (key >= FALL_END)
-        {
-            for (i = 0; i < mv->subAttr->numSections; i++)
-            {
-                G2EmulationInstanceSetAnimSpeed(instance, i, 0);
-            }
-        }
-
-        time = MON_GetTime(instance) - vars->sinkTime;
-
-        /* his origin goes up while his body goes down in the clip */
-        if (time < 0)
-        {
-            z = vars->sinkFrom;
-        }
-        else if (time < FALL_MS)
-        {
-            z = vars->sinkFrom + ((FALL_RISE * time) / FALL_MS);
-        }
-        else
-        {
-            z = vars->sinkFrom + FALL_RISE - (((time - FALL_MS) * SINK_SPEED) / 1000);
-        }
-
-        if (z <= vars->sinkFloor)
-        {
-            z = vars->sinkFloor;
-
-            char_corpse(instance);
-        }
-
-        instance->position.z = z;
-
-        /* after a line that still plays */
-        if ((!(mv->auxFlags & TUREL_CRIED)) && (VOICEXA_IsPlaying() == 0))
-        {
-            mv->auxFlags |= TUREL_CRIED;
-
-            LOAD_PlayXA(VOICE_DEATH);
-        }
-    }
-
-    while (DeMessageQueue(&mv->messageQueue) != NULL)
-    {
-    }
+    turel_stop(instance);
 }
 
 static MonsterStateChoice MORBOSS_StateChoiceTable[] =
@@ -2164,7 +1100,7 @@ static MonsterStateChoice MORBOSS_StateChoiceTable[] =
     {MONSTER_STATE_MISSILEHIT, {MORBOSS_HitEntry, MORBOSS_Hit}},
     {MONSTER_STATE_THROWN, {MORBOSS_ThrownEntry, MORBOSS_Thrown}},
     {MONSTER_STATE_IMPACT, {MORBOSS_ImpactEntry, MON_Impact}},
-    {MONSTER_STATE_FALL, {MORBOSS_FallEntry, MON_Fall}},
+    {MONSTER_STATE_FALL, {MORBOSS_FallEntry, MORBOSS_Fall}},
     {MONSTER_STATE_LANDONFEET, {MORBOSS_LandOnFeetEntry, MORBOSS_LandOnFeet}},
     {MONSTER_STATE_GENERALDEATH, {MORBOSS_GeneralDeathEntry, MORBOSS_GeneralDeath}},
     {-1, {NULL, NULL}}

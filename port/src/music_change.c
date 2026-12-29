@@ -79,6 +79,9 @@ enum
 #define RAHAB_COUNT 0       /* July raises his first flag when he dies */
 #endif
 
+#define KEEP        255     /* this value of the script says nothing about the count */
+
+/* of two rows for one room, the second one decides */
 static const struct
 {
     long unit;
@@ -93,7 +96,8 @@ static const struct
     { -27789, 3, 1, 104, { 0, 2, 2 } },             /* nightb3, Dumah */
     { 6738, 2, 0, 106, { 0, 1, 1 } },               /* boss2 */
     { 31442, 1, 4, 109, { 0, 0, 1 } },              /* pillars1, Kain */
-    { -10922, 7, 0, TUREL_COUNT, { 0, 1, 1 } },     /* mrlock6, Turel */
+    { -10922, 7, 0, TUREL_COUNT, { 0, 1, 1 } },     /* mrlock6, Turel: his scene */
+    { -10922, 8, 4, TUREL_COUNT, { KEEP, 2, 2 } },  /* and his death */
     { 7008, 1, 0, FORGE_SOLVED, { 0, 1, 1 } },      /* huba12, the Fire Forge */
     { 21429, 1, 0, FORGE_SOLVED, { 0, 1, 1 } },     /* aluka47, the Water Forge */
     { 1006, 1, 4, FORGE_SOLVED, { 0, 0, 1 } }       /* out15, the Force Glyph */
@@ -111,16 +115,15 @@ static void count_flags(int variable)
         aadSetUserVariable(FORGE_SOLVED, 0);
     }
 
-    for (k = 0; (events != NULL) && (k < events->numPuzzles); k++)
+    for (i = 0; (events != NULL) && (i < (int)(sizeof(rooms) / sizeof(rooms[0]))); i++)
     {
-        Event *event = events->eventInstances[k];
-
-        for (i = 0; i < (int)(sizeof(rooms) / sizeof(rooms[0])); i++)
+        for (k = 0; k < events->numPuzzles; k++)
         {
+            Event *event = events->eventInstances[k];
             unsigned short state = event->eventVariables[rooms[i].variable];
 
             if ((level->streamUnitID == rooms[i].unit) && (event->eventNumber == rooms[i].event) && (state < sizeof(rooms[i].flags)) &&
-                ((rooms[i].count == FORGE_SOLVED) == forge))
+                (rooms[i].flags[state] != KEEP) && ((rooms[i].count == FORGE_SOLVED) == forge))
             {
                 aadSetUserVariable(rooms[i].count, rooms[i].flags[state]);
             }

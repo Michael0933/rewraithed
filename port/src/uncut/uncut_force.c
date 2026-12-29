@@ -18,7 +18,7 @@
  * (PHYSOBS.c). Also from MON_DefaultMessageHandler (MONMSG.c), MON_LaunchMonster
  * (MONLIB.c) and MON_ImpactEntry (MONSTER.c), and from FX_StartInstanceEffect,
  * FX_DrawFField (FX.c) and RONINBSS_Message (roninbss.c). All are fixups. Turel
- * (uncut_turel.c), the Priestess (uncut_priestess.c) and the bolt
+ * (uncut_turel_shot.c), the Priestess (uncut_priestess.c) and the bolt
  * (uncut_possession_bolt.c) call port_uncut_absorb.
  */
 #include "uncut_force.h"

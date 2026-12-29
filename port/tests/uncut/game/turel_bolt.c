@@ -1,5 +1,5 @@
 /*
- * -uncut: Turel's projectile (port/src/uncut/uncut_turel.c) from the shot to its end.
+ * -uncut: Turel's projectile (port/src/uncut/uncut_turel_shot.c) from the shot to its end.
  *
  * The moves, the touches and the bursts are the game's code (PHYSOBS, PHYSICS,
  * COLLIDE and REAVER). The test does the steps of a frame in the game's order.
@@ -179,6 +179,13 @@ Instance *MISSILE_FireAtInstance(Instance *instance, MonsterMissile *missiledef,
 {
     assert((instance == &turel.instance) && (missiledef == &missileDef) && (target == &raziel.instance));
     return &shot.instance;
+}
+
+/* the sounds of the shot are turel_boss.c's */
+unsigned long SOUND_Play3dSound(Position *position, int sfxToneID, int pitch, int maxVolume, int minVolDist)
+{
+    (void)position; (void)sfxToneID; (void)pitch; (void)maxVolume; (void)minVolDist;
+    return 0;
 }
 
 int MON_AnimPlayingFromList(Instance *instance, char *animList, int animtype)
