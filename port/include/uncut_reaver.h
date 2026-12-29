@@ -38,6 +38,10 @@ int port_uncut_reaver_amplifies(void);
 /* the Reaver that a source or a script gives him: `type`, or the plain one in place of an element (RAZLIB.c) */
 int port_uncut_reaver_type(int type);
 
+/* 1 in the material realm, not during a shift. The Reaver has its spectral type from the start of
+ * a shift, and MorphType is the new realm's only at its end. */
+int port_uncut_in_material(void);
+
 /* each frame: its colours, also when he has just got the ability */
 void port_uncut_reaver_frame(void);
 

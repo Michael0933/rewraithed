@@ -15,7 +15,9 @@
  *  - A wall closes city20's opening to the disc's mrlock7.
  *
  * The canyon beyond mrlock1 and the textures that the rooms show of each
- * other are in uncut_smokestack.c, which calls this file.
+ * other are in uncut_smokestack.c.
+ *
+ * Called from uncut_smokestack.c.
  */
 #include <stdlib.h>
 

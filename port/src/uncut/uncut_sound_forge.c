@@ -231,7 +231,7 @@ static int add_ring(Drm *d, Drm *beside, const Bank *besideSounds, Bank *sounds)
     short *w = disc_words(beside, 1, E_ACTIONS, 0, bell, COUNT(bell), index, &n);
 
     added = (g32(beside, L_SOUNDS) == 1) && add_pieces(d, ring, w, n, stroke, COUNT(stroke), index) && bank_seed(sounds, besideSounds) &&
-        add_sounds(d, SOUND_ID, place, beside, g32(beside, ptr(beside, L_SOUNDS + 4) + 4), sounds, besideSounds);
+        add_sounds(d, SOUND_ID, place, beside, g32(beside, ptr(beside, L_SOUND_LIST) + SFXMKR_ID), sounds, besideSounds);
     free(w);
 
     return added;

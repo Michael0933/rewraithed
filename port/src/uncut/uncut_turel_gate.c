@@ -37,7 +37,7 @@ static int open_path(Drm *d, int num)
     int i, a;
 
     /* GATE_WIDE is in the middle between the last two keys */
-    if ((old == 0) || (g16(d, path + 4) != DISC_KEYS) || (g16(d, old) != 100) || (g16(d, old + KEY_SIZE) != 100))
+    if ((old == 0) || (g16(d, path + SPLINE_COUNT) != DISC_KEYS) || (g16(d, old) != 100) || (g16(d, old + KEY_SIZE) != 100))
     {
         return 0;
     }
@@ -71,7 +71,7 @@ static int open_path(Drm *d, int num)
     }
 
     p32(d, path, keys);
-    p16(d, path + 4, KEYS);
+    p16(d, path + SPLINE_COUNT, KEYS);
 
     return !d->bad;
 }
@@ -80,12 +80,12 @@ static int open_path(Drm *d, int num)
 static int turn_panel(Drm *d)
 {
     static const short low[3] = { -3952, 21268, -4 }, high[3] = { -3645, 21376, 639 };
-    const long tree = find_tree(d, LEFT_LEAF), end = (tree != 0) ? ptr(d, tree + 8) : 0;
+    const long tree = find_tree(d, LEFT_LEAF), end = (tree != 0) ? ptr(d, tree + TREE_LEAVES_END) : 0;
     long leaf, face;
     int turned = 0, first, i, k, at[3][3];
     double n[3];
 
-    for (leaf = (tree != 0) ? ptr(d, tree + 4) : 0; (leaf != 0) && (leaf < end) && !d->bad; leaf += LEAF_SIZE)
+    for (leaf = (tree != 0) ? ptr(d, tree + TREE_LEAVES) : 0; (leaf != 0) && (leaf < end) && !d->bad; leaf += LEAF_SIZE)
     {
         for (i = g16(d, leaf + LEAF_COUNT), face = ptr(d, leaf + LEAF_FACES); (i > 0) && !d->bad; i--, face += FACE_SIZE)
         {

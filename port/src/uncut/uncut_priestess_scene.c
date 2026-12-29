@@ -129,7 +129,6 @@ enum
 #define ORDER(n)        OBJ(PRIESTESS), ATTR(ATTR_SETPIECE), NUM(n), SET
 #define ANSWERS(n)      OBJ(PRIESTESS), ATTR(ATTR_SPECIALINFO), NUM(n), BITS, END
 #define BITS            32
-#define MATERIAL        GAME, ATTR(ATTR_MATERIAL), END
 #define GUARD_COMES     OBJ(THE_GUARD), ATTR(ATTR_INTRO), NUM(1), SET
 #define OPEN_GATE       OBJ(GATE_DOOR), ATTR(ATTR_SPLINE), ATTR(ATTR_KEYFRAME), NUM(0), SET
 #define SHUT_NOW(k)     OBJ(FIRST_CELL + (k)), ATTR(ATTR_SPLINE), ATTR(ATTR_KEYFRAME), NUM(0), SET
@@ -138,8 +137,7 @@ enum
 #define DOOR_STOPS(o)   SOUND(o, 1, ATTR_START), END
 
 #define SHOT(n)         CAMERA_PATH(FIRST_CAMERA + (n)), CAMERA_TARGET(FIRST_CAMERA + PRIESTESS_SHOTS + (n)), CAMERA_START
-/* A short scene: he stands where he is, and then he goes on */
-#define HOLDS_STILL     PLAYER, ATTR(ATTR_STOPCONTROL), END, PLAYER, ATTR(ATTR_SETACTION), NUM(3), SET, GAME, ATTR(ATTR_SCREENWIPE), 11, -15, END
+/* The end of a short scene: he goes on from where he stands (HOLDS_RAZIEL) */
 #define GO_ON \
     CAMERA(ATTR_RESTOREMODE), END, GAME, ATTR(ATTR_SCREENWIPE), 11, 15, END, PLAYER, ATTR(ATTR_STARTCONTROL), END
 
@@ -175,19 +173,19 @@ static const short if_no_talk[] = { IF, STEP_IS(ENTERED), VARIABLE(FIGHT, TOLD),
 static const short no_talk[] = { DO, STEP(TALKS), ORDER(PRIESTESS_SIGNAL), TIMER(SIGNAL_TICKS), STEP(CALLED), DONE };
 
 /* The first wave's scene follows at once, and gives him back. But his health can end in the talk. */
-static const short if_called[] = { IF, STEP_IS(CALLED), MATERIAL, ENDIF };
+static const short if_called[] = { IF, STEP_IS(CALLED), IN_MATERIAL, ENDIF };
 static const short called[] = { DO, STEP(WAITS_SIGNAL), DONE };
 static const short if_called_spectral[] = { IF, STEP_IS(CALLED), GAME, ATTR(ATTR_SPECTRAL), END, ENDIF };
 static const short called_spectral[] = { DO, STEP(WAITS_SIGNAL), GO_ON, DONE };
 
 /* A monster hears nothing in the other realm, and his health can end in the scene before this */
-static const short if_comes_out[] = { IF, STEP_IS(COMES_OUT), MATERIAL, ENDIF };
+static const short if_comes_out[] = { IF, STEP_IS(COMES_OUT), IN_MATERIAL, ENDIF };
 static const short comes_out[] = { DO, GAME, ATTR(ATTR_STARTALLMONSTERCONTROL), END, STEP(WAITS_WAVE), DONE };
 
 /* The wave is dead: her barrier falls in the picture, at each of her places. The order clears her
  * answers, and only then the next step looks at them. */
-#define IF_ALONE(...)   { IF, STEP_IS(WAITS_WAVE), MATERIAL, ANSWERS(PRIESTESS_ALONE), __VA_ARGS__, ENDIF }
-#define WAKES(n)        { DO, HOLDS_STILL, SHOT(n), TIMER(15), ORDER(PRIESTESS_WAKE), TIMER(45), GO_ON, STEP(WAITS_HIT), DONE }
+#define IF_ALONE(...)   { IF, STEP_IS(WAITS_WAVE), IN_MATERIAL, ANSWERS(PRIESTESS_ALONE), __VA_ARGS__, ENDIF }
+#define WAKES(n)        { DO, HOLDS_RAZIEL, SHOT(n), TIMER(15), ORDER(PRIESTESS_WAKE), TIMER(45), GO_ON, STEP(WAITS_HIT), DONE }
 static const short if_alone[] = IF_ALONE(VARIABLE(FIGHT, WAVE), NUM(1), AND);
 static const short if_alone_south[] = IF_ALONE(ANSWERS(SOUTH));
 static const short if_alone_north[] = IF_ALONE(ANSWERS(NORTH));
@@ -214,9 +212,9 @@ static const short shuts[] =
 static const short if_last_hit[] = { IF, STEP_IS(WAITS_HIT), ANSWERS(PRIESTESS_HURT), VARIABLE(FIGHT, WAVE), NUM(WAVES), AND, ENDIF };
 static const short last_hit[] = { DO, ORDER(PRIESTESS_FLEE), STEP(FLEES), DONE };
 
-static const short if_south_end[] = { IF, STEP_IS(FLEES), MATERIAL, ANSWERS(PRIESTESS_GAVE_UP), ANSWERS(SOUTH), ENDIF };
+static const short if_south_end[] = { IF, STEP_IS(FLEES), IN_MATERIAL, ANSWERS(PRIESTESS_GAVE_UP), ANSWERS(SOUTH), ENDIF };
 static const short south_end[] = { DO, STEP(ENDS), CALL(SOUTH_END), DONE };
-static const short if_north_end[] = { IF, STEP_IS(FLEES), MATERIAL, ANSWERS(PRIESTESS_GAVE_UP), ANSWERS(NORTH), ENDIF };
+static const short if_north_end[] = { IF, STEP_IS(FLEES), IN_MATERIAL, ANSWERS(PRIESTESS_GAVE_UP), ANSWERS(NORTH), ENDIF };
 static const short north_end[] = { DO, STEP(ENDS), CALL(NORTH_END), DONE };
 
 static int join(short *w, int n, const short *more, int count)
@@ -243,7 +241,7 @@ static void add_wave(Drm *d, long ev, int wave, int side, int seen, const int *i
 {
     const short condition[] =
     {
-        IF, STEP_IS(WAITS_SIGNAL), MATERIAL, ANSWERS(PRIESTESS_SIGNALLED), VARIABLE(FIGHT, WAVE), NUM(wave), AND, VARIABLE(FIGHT, SEEN), NUM(seen), AND, ANSWERS(side), ENDIF
+        IF, STEP_IS(WAITS_SIGNAL), IN_MATERIAL, ANSWERS(PRIESTESS_SIGNALLED), VARIABLE(FIGHT, WAVE), NUM(wave), AND, VARIABLE(FIGHT, SEEN), NUM(seen), AND, ANSWERS(side), ENDIF
     };
     short w[(CELLS + 2) * 80];
     int cell[CELLS], cells = 0, n = 0, i;
@@ -251,7 +249,7 @@ static void add_wave(Drm *d, long ev, int wave, int side, int seen, const int *i
     for (i = 0; i < PRISONERS; i++)
     {
         const int at = prisoner[i].cell - 1;
-        const short first[] = { DO, HOLDS_STILL, SHOT(at) }, comes[] = { OBJ(FIRST_PRISONER + i), ATTR(ATTR_INTRO), NUM(1), SET };
+        const short first[] = { DO, HOLDS_RAZIEL, SHOT(at) }, comes[] = { OBJ(FIRST_PRISONER + i), ATTR(ATTR_INTRO), NUM(1), SET };
 
         if ((prisoner[i].wave == wave) && (prisoner[i].side == side))
         {
@@ -384,7 +382,7 @@ static int fit_upper_door(Drm *d, int number, int count)
  * realm, so it waits for him to leave it. */
 static int fit_entrance(Drm *d)
 {
-    static const short starts[] = { IF }, material[] = { IF, MATERIAL };
+    static const short starts[] = { IF }, material[] = { IF, IN_MATERIAL };
     static const Edit waits = { starts, COUNT(starts), NULL, 0, material, COUNT(material) };
     static const short seen[] = { 1, ANY, ATTR(ATTR_VARIABLE), 0, NUM(1), SET }, last[] = { TIMER(120) }, longer[] = { TIMER(ENTRANCE_TICKS) };
     static const short restore[] = { CAMERA(ATTR_RESTOREMODE) }, done[] = { DONE };
@@ -454,11 +452,7 @@ static int add_prisoners(Drm *d)
             return 0;
         }
 
-        for (k = 0; k < 3; k++)
-        {
-            place[i].at[k] = (short)g16(d, it + I_PLACE + k * 2);
-        }
-
+        intro_place(d, it, place[i].at);
         place[i].turn = (short)g16(d, it + I_TURN);
         set_name16(d, it, "");
     }

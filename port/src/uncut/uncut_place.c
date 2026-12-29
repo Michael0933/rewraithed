@@ -16,9 +16,9 @@
 
 /* --- a prototype's room in the place of the disc's --- */
 
-#define L_DAYLIGHT      0x13C   /* Level.TODLighting and the times' other colours and fogs */
+#define L_DAYLIGHT      FIELD(Level, TODLighting)       /* the times' other colours and fogs */
 #define DAYLIGHT_SIZE   0x44
-#define L_COLORS        0x3C    /* Level.backColorR and specturalColorR: what is behind the fog, in the two realms */
+#define L_COLORS        FIELD(Level, backColorR)        /* what is behind the fog, in the two realms */
 
 /* the unit flags and the colours of the times of day are the disc's */
 static void take_daylight(Drm *d, Drm *disc)
@@ -119,9 +119,10 @@ static long add_contents(Drm *d, Drm *disc, const Contents *c, int more)
             continue;
         }
 
+        read_place(disc, intro + I_PLACE, turn.from);
+
         for (k = 0; k < 3; k++)
         {
-            turn.from[k] = g16(disc, intro + I_PLACE + k * 2);
             turn.to[k] = turn.from[k] + c->shift[k];
         }
 
@@ -215,8 +216,6 @@ int take_script(Drm *d, Drm *disc, int number)
 
 /* --- a quarter turn, (x, y) -> (-y, x), about the origin --- */
 
-#define SFXMKR_PLACE    0x14    /* _SFXMkr.pos */
-
 static void turn(Drm *d, long off)
 {
     int x = g16(d, off), y = g16(d, off + 2);
@@ -253,9 +252,9 @@ static void turn_light_list(Drm *d, long list)
         return;
     }
 
-    groups = ptr(d, list + 8);
+    groups = ptr(d, list + FIELD(LightList, lightGroupList));
 
-    for (i = 0; (groups != 0) && (i < g32(d, list + 4)) && !d->bad; i++)
+    for (i = 0; (groups != 0) && (i < g32(d, list + FIELD(LightList, numLightGroups))) && !d->bad; i++)
     {
         for (r = 0; r < 3; r++)
         {
@@ -332,9 +331,10 @@ const char *turn_room(Drm *d)
 
     /* what no room that turns has */
     static const struct { long off; const char *what; } none[] = {
-        { 0x10, "spot lights" }, { 0x18, "point lights" }, { 0x20, "spectral spot lights" },
-        { 0x28, "spectral point lights" }, { 0x30, "background objects" }, { 0x58, "cameras" },
-        { 0x64, "vertex groups" }, { 0x84, "hot spots" }, { L_PLAN_MARKERS, "planning markers" }
+        { FIELD(Level, numSpotLights), "spot lights" }, { FIELD(Level, numPointLights), "point lights" },
+        { FIELD(Level, numSpotSpecturalLights), "spectral spot lights" }, { FIELD(Level, numPointSpecturalLights), "spectral point lights" },
+        { FIELD(Level, numBGObjects), "background objects" }, { FIELD(Level, numCameras), "cameras" }, { FIELD(Level, numVGroups), "vertex groups" },
+        { FIELD(Level, numHotSpots), "hot spots" }, { L_PLAN_MARKERS, "planning markers" }
     };
 
     for (i = 0; i < (long)(sizeof(none) / sizeof(none[0])); i++)
@@ -353,10 +353,10 @@ const char *turn_room(Drm *d)
     }
 
     o = ptr(d, t + T_MORPHDIFF);
-    while ((o != 0) && (g16(d, o + 6) >= 0) && !d->bad)
+    while ((o != 0) && (g16(d, o + MORPH_CORNER) >= 0) && !d->bad)
     {
         turn(d, o);             /* spectral delta */
-        turn(d, o + 8);         /* material position */
+        turn(d, o + MORPH_PLACE);         /* material position */
         o += MORPH_SIZE;
     }
 
@@ -380,18 +380,18 @@ const char *turn_room(Drm *d)
         if ((ms = ptr(d, it + I_PATH)) != 0)
         {
             long spl = ptr(d, ms), keys = (spl != 0) ? ptr(d, spl) : 0;
-            long turns = ptr(d, ms + 4), turnKeys = (turns != 0) ? ptr(d, turns) : 0;
+            long turns = ptr(d, ms + FIELD(MultiSpline, rotational)), turnKeys = (turns != 0) ? ptr(d, turns) : 0;
 
-            for (k = 0; (keys != 0) && (k < g16(d, spl + 4)); k++)
+            for (k = 0; (keys != 0) && (k < g16(d, spl + SPLINE_COUNT)); k++)
             {
-                turn(d, keys + 0x20 * k + 2);
-                turn32(d, keys + 0x20 * k + 8);
-                turn32(d, keys + 0x20 * k + 0x14);
+                turn(d, keys + KEY_SIZE * k + KEY_AT);
+                turn32(d, keys + KEY_SIZE * k + KEY_OUT);
+                turn32(d, keys + KEY_SIZE * k + KEY_IN);
             }
 
-            for (k = 0; (turnKeys != 0) && (k < g16(d, turns + 4)) && !d->bad; k++)
+            for (k = 0; (turnKeys != 0) && (k < g16(d, turns + SPLINE_COUNT)) && !d->bad; k++)
             {
-                turn(d, turnKeys + ROT_KEY_SIZE * k + 2);
+                turn(d, turnKeys + ROT_KEY_SIZE * k + FIELD(SplineRotKey, q));
             }
         }
     }
@@ -405,24 +405,24 @@ const char *turn_room(Drm *d)
         for (k = 0; k < 3; k++)
         {
             turn(d, p + P_FACES + 8 * k);
-            turn(d, p + P_FACES + 0x18 + 8 * k);
+            turn(d, p + FIELD(StreamUnitPortal, t2) + 8 * k);
         }
 
         turn_box(d, p + P_LOW, p + P_HIGH);
     }
 
     /* VM objects (position, and the offsets of moving ones) */
-    n = g32(d, 0x08);
-    o = ptr(d, 0x0C);
+    n = g32(d, FIELD(Level, numVMObjects));
+    o = ptr(d, FIELD(Level, vmobjectList));
     for (i = 0; (o != 0) && (i < n); i++)
     {
-        long vm = o + 0x3C * i, tl;
+        long vm = o + SIZE(VMObject) * i, tl;
 
-        turn(d, vm + 0x10);
+        turn(d, vm + FIELD(VMObject, position));
 
-        if ((g16(d, vm) & 0x8) && ((tl = ptr(d, vm + 0x20)) != 0))
+        if ((g16(d, vm) & 0x8) && ((tl = ptr(d, vm + FIELD(VMObject, vmoffsetTableList))) != 0))
         {
-            for (k = 0; (k < g32(d, vm + 0x1C)) && (ptr(d, tl + 4 * k) != 0) && !d->bad; k++)
+            for (k = 0; (k < g32(d, vm + FIELD(VMObject, numVMOffsetTables))) && (ptr(d, tl + 4 * k) != 0) && !d->bad; k++)
             {
                 long tab = ptr(d, tl + 4 * k), m;
 
@@ -440,33 +440,33 @@ const char *turn_room(Drm *d)
     for (i = 0; i < g32(d, t + T_NUMTREES); i++)
     {
         long tree = o + i * TREE_SIZE;
-        long root = ptr(d, tree), leaves = ptr(d, tree + 4), end = ptr(d, tree + 8);
+        long root = ptr(d, tree), leaves = ptr(d, tree + TREE_LEAVES), end = ptr(d, tree + TREE_LEAVES_END);
 
-        turn(d, tree + 0x0C);
-        turn(d, tree + 0x14);
+        turn(d, tree + FIELD(BSPTree, globalOffset));
+        turn(d, tree + FIELD(BSPTree, localOffset));
 
         for (k = root; (k != 0) && (k < leaves) && !d->bad; k += NODE_SIZE)
         {
             turn(d, k);
-            turn(d, k + 8);
-            turn(d, k + 0x1C);
+            turn(d, k + FIELD(BSPNode, a));
+            turn(d, k + NODE_SPECTRAL);
         }
 
         for (k = leaves; (k != 0) && (k < end) && !d->bad; k += LEAF_SIZE)
         {
             turn(d, k);
-            turn_box(d, k + 0x10, k + 0x16);
-            turn_box(d, k + 0x1C, k + 0x22);
-            turn(d, k + 0x28);
+            turn_box(d, k + LEAF_BOX, k + LEAF_BOX + 6);
+            turn_box(d, k + FIELD(BSPLeaf, spectralBox), k + FIELD(BSPLeaf, spectralBox) + 6);
+            turn(d, k + LEAF_SPECTRAL);
         }
     }
 
-    turn_light_list(d, ptr(d, 0x04));
-    turn_light_list(d, ptr(d, 0x54));
+    turn_light_list(d, ptr(d, FIELD(Level, lightList)));
+    turn_light_list(d, ptr(d, FIELD(Level, spectrallightList)));
 
     for (i = 0; (i < g32(d, L_SOUNDS)) && !d->bad; i++)
     {
-        turn(d, ptr(d, L_SOUNDS + 4) + i * SFXMKR_SIZE + SFXMKR_PLACE);
+        turn(d, ptr(d, L_SOUND_LIST) + i * SFXMKR_SIZE + SFXMKR_PLACE);
     }
 
     return NULL;

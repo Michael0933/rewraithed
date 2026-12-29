@@ -36,7 +36,7 @@ static const Level *arena_of(const Instance *kain)
 {
     const Level *level = port_has_flag("-uncut") ? STREAM_GetLevelWithID(kain->currentStreamUnitID) : NULL;
 
-    return ((level != NULL) && (_stricmp(level->worldName, "retreat3") == 0)) ? level : NULL;
+    return ((level != NULL) && (_stricmp(level->worldName, KAIN3_ARENA) == 0)) ? level : NULL;
 }
 
 int port_kain3_counts(const Instance *kain)

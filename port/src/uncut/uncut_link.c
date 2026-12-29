@@ -29,7 +29,7 @@ long signal_face(Drm *d, int num)
         long f = faces + i * FACE_SIZE;
         long off = g16(d, f + F_ENTRY) & 0xFFFF;
 
-        if ((g16(d, f + F_FLAGS) & 0xC0) && (off != 0xFFFF) && (g16(d, signals + off + 4) == num))
+        if ((g16(d, f + F_FLAGS) & 0xC0) && (off != 0xFFFF) && (g16(d, signals + off + SIGNAL_NUMBER) == num))
         {
             return f;
         }
@@ -49,52 +49,54 @@ int add_signal(Drm *d, int num, int stream)
     }
 
     insert(d, end, stream ? 40 : 12);
-    p16(d, end + 4, num);
+    p16(d, end + SIGNAL_NUMBER, num);
 
     if (stream)
     {
         p32(d, end, 1);
-        p32(d, end + 8, SIGNAL_STREAM);
-        p32(d, end + 12, num);
+        p32(d, end + SIGNAL_LIST, SIGNAL_STREAM);
+        p32(d, end + SIGNAL_LIST + 4, num);
     }
 
-    p32(d, end + (stream ? 36 : 8), SIGNAL_END);
+    p32(d, end + (stream ? 36 : SIGNAL_LIST), SIGNAL_END);
 
     return (int)(end - ptr(d, T(d) + T_SIGNALS));
+}
+
+/* the portal after `portal` in the room's list, or the first one for 0. 0 at the end */
+static long next_portal(Drm *d, long portal)
+{
+    long units = ptr(d, T(d) + T_PORTALS);
+
+    portal = (portal != 0) ? portal + PORTAL_SIZE : units + 4;
+
+    return ((units != 0) && !d->bad && (portal < units + 4 + g32(d, units) * PORTAL_SIZE)) ? portal : 0;
 }
 
 /* the portal of doorway `num`, or 0 */
 static long find_portal(Drm *d, int num)
 {
-    long units = ptr(d, T(d) + T_PORTALS), i;
+    long portal = next_portal(d, 0);
 
-    for (i = 0; (i < g32(d, units)) && !d->bad; i++)
+    while ((portal != 0) && (g32(d, portal + P_NUMBER) != num))
     {
-        if (g32(d, units + 4 + i * PORTAL_SIZE + P_NUMBER) == num)
-        {
-            return units + 4 + i * PORTAL_SIZE;
-        }
+        portal = next_portal(d, portal);
     }
 
-    return 0;
+    return portal;
 }
 
 long portal_to(Drm *d, const char *unit)
 {
-    long units = ptr(d, T(d) + T_PORTALS), i;
+    long portal = next_portal(d, 0);
     size_t length = strlen(unit);
 
-    for (i = 0; (units != 0) && (i < g32(d, units)) && !d->bad; i++)
+    while ((portal != 0) && ((_strnicmp((const char *)d->body + portal, unit, length) != 0) || (d->body[portal + length] != ',')))
     {
-        const char *name = (const char *)d->body + units + 4 + i * PORTAL_SIZE;
-
-        if ((_strnicmp(name, unit, length) == 0) && (name[length] == ','))
-        {
-            return units + 4 + i * PORTAL_SIZE;
-        }
+        portal = next_portal(d, portal);
     }
 
-    return 0;
+    return portal;
 }
 
 /* the portal gets the number and the shape of the trigger `num` */
@@ -162,7 +164,7 @@ int link_doorway(Drm *d, int num, const char *target, int there)
     face = signal_face(d, num);
     signal = ptr(d, T(d) + T_SIGNALS) + (g16(d, face + F_ENTRY) & 0xFFFF);
 
-    if (g32(d, signal + 8) != SIGNAL_STREAM)
+    if (g32(d, signal + SIGNAL_LIST) != SIGNAL_STREAM)
     {
         off = add_signal(d, num, 1);
         face = signal_face(d, num);
@@ -171,8 +173,8 @@ int link_doorway(Drm *d, int num, const char *target, int there)
         signal = ptr(d, T(d) + T_SIGNALS) + off;
     }
 
-    p32(d, signal + 16, hash_unit(target));
-    set_name16(d, signal + 20, name);
+    p32(d, signal + SIGNAL_LIST + 8, hash_unit(target));
+    set_name16(d, signal + SIGNAL_LIST + 12, name);
 
     return !d->bad;
 }
@@ -288,13 +290,7 @@ int turn_portal(Drm *d, int num)
 
 void face_corner(Drm *d, long face, int k, int at[3])
 {
-    long v = ptr(d, T(d) + T_VERTICES) + (g16(d, face + k * 2) & 0xFFFF) * VERTEX_SIZE;
-    int i;
-
-    for (i = 0; i < 3; i++)
-    {
-        at[i] = g16(d, v + i * 2);
-    }
+    read_place(d, ptr(d, T(d) + T_VERTICES) + (g16(d, face + k * 2) & 0xFFFF) * VERTEX_SIZE, at);
 }
 
 void turn_face(Drm *d, long face)
@@ -376,11 +372,11 @@ static int shape_doorway(Drm *d, int num, int to, int corner[6][3])
 
     index = (face - ptr(d, T(d) + T_FACES)) / FACE_SIZE;
     signal = ptr(d, T(d) + T_SIGNALS) + (g16(d, face + F_ENTRY) & 0xFFFF);
-    p16(d, signal + 4, to);
+    p16(d, signal + SIGNAL_NUMBER, to);
 
-    if (g32(d, signal + 8) == SIGNAL_STREAM)
+    if (g32(d, signal + SIGNAL_LIST) == SIGNAL_STREAM)
     {
-        p32(d, signal + 12, to);
+        p32(d, signal + SIGNAL_LIST + 4, to);
     }
 
     grow_terrain(d, 6, 0, 0);
@@ -590,7 +586,7 @@ static void loosen(Drm *d, long only, int by, int spectral)
 
     for (t = 0; (t < g32(d, T(d) + T_NUMTREES)) && !d->bad; t++)
     {
-        long tree = ptr(d, T(d) + T_TREES) + t * TREE_SIZE, leaves = ptr(d, tree + 4), end = ptr(d, tree + 8);
+        long tree = ptr(d, T(d) + T_TREES) + t * TREE_SIZE, leaves = ptr(d, tree + TREE_LEAVES), end = ptr(d, tree + TREE_LEAVES_END);
 
         if ((only != 0) && (tree != only))
         {
@@ -599,23 +595,23 @@ static void loosen(Drm *d, long only, int by, int spectral)
 
         for (off = ptr(d, tree); (off < leaves) && !d->bad; off += NODE_SIZE)
         {
-            p16(d, off + 6, g16(d, off + 6) + (spectral ? 0 : by));
-            p16(d, off + 0x22, g16(d, off + 0x22) + by);
+            p16(d, off + SPHERE_RADIUS, g16(d, off + SPHERE_RADIUS) + (spectral ? 0 : by));
+            p16(d, off + NODE_SPECTRAL + SPHERE_RADIUS, g16(d, off + NODE_SPECTRAL + SPHERE_RADIUS) + by);
 
             for (k = 0; k < (spectral ? 2 : 4); k++)       /* the spectral realm's two come first */
             {
-                p16(d, off + 0x24 + k * 2, g16(d, off + 0x24 + k * 2) + ((k & 1) ? -by : by));
+                p16(d, off + NODE_ERRORS + k * 2, g16(d, off + NODE_ERRORS + k * 2) + ((k & 1) ? -by : by));
             }
         }
 
         for (off = leaves; (off < end) && !d->bad; off += LEAF_SIZE)
         {
-            p16(d, off + 6, g16(d, off + 6) + (spectral ? 0 : by));
-            p16(d, off + 0x2E, g16(d, off + 0x2E) + by);
+            p16(d, off + SPHERE_RADIUS, g16(d, off + SPHERE_RADIUS) + (spectral ? 0 : by));
+            p16(d, off + LEAF_SPECTRAL + SPHERE_RADIUS, g16(d, off + LEAF_SPECTRAL + SPHERE_RADIUS) + by);
 
             for (k = spectral ? 6 : 0; k < 12; k++)
             {
-                p16(d, off + 0x10 + k * 2, g16(d, off + 0x10 + k * 2) + ((k % 6 < 3) ? -by : by));
+                p16(d, off + LEAF_BOX + k * 2, g16(d, off + LEAF_BOX + k * 2) + ((k % 6 < 3) ? -by : by));
             }
         }
     }
@@ -645,9 +641,9 @@ static void settle(Drm *d, const unsigned char *moved, double by)
         }
     }
 
-    for (i = ptr(d, T(d) + T_MORPHDIFF); (i != 0) && (g16(d, i + 6) >= 0) && !d->bad; i += MORPH_SIZE)
+    for (i = ptr(d, T(d) + T_MORPHDIFF); (i != 0) && (g16(d, i + MORPH_CORNER) >= 0) && !d->bad; i += MORPH_SIZE)
     {
-        long v = g16(d, i + 6);
+        long v = g16(d, i + MORPH_CORNER);
 
         for (k = 0; (k < 3) && (v < nv) && moved[v]; k++)
         {
@@ -758,7 +754,7 @@ void hold_corners(Drm *d, const int low[3], const int high[3])
 
     d->bad |= (corner == NULL);
 
-    for (at = ptr(d, T(d) + T_MORPHDIFF); (at != 0) && !d->bad && (g16(d, at + 6) >= 0); at += MORPH_SIZE)
+    for (at = ptr(d, T(d) + T_MORPHDIFF); (at != 0) && !d->bad && (g16(d, at + MORPH_CORNER) >= 0); at += MORPH_SIZE)
     {
         int held = 1, moves = 0;
 
@@ -773,9 +769,9 @@ void hold_corners(Drm *d, const int low[3], const int high[3])
             moves |= g16(d, at + k * 2);
         }
 
-        if (g16(d, at + 6) < nv)
+        if (g16(d, at + MORPH_CORNER) < nv)
         {
-            corner[g16(d, at + 6)] = (unsigned char)((moves != 0) ? MOVES : HELD);
+            corner[g16(d, at + MORPH_CORNER)] = (unsigned char)((moves != 0) ? MOVES : HELD);
         }
     }
 
@@ -915,7 +911,7 @@ void drop_face(Drm *d, long leaf, int i)
  * With `goes`, only the faces that it chooses. */
 static int drop_side(Drm *d, long tree, const short low[3], const short high[3], int in, int (*goes)(Drm *d, long face))
 {
-    long leaf = ptr(d, tree + 4), end = ptr(d, tree + 8);
+    long leaf = ptr(d, tree + TREE_LEAVES), end = ptr(d, tree + TREE_LEAVES_END);
     int dropped = 0, i;
 
     for (; (leaf < end) && !d->bad; leaf += LEAF_SIZE)
@@ -1027,21 +1023,28 @@ static int same_corners(Drm *d, long face, Drm *other, long otherFace)
     return same;
 }
 
-/* the texture entry of a face that shows one of the pictures at their new places, or 0 */
-static long picture_entry(Drm *d, long face, const ImageMove *picture, int pictures)
+long drawn_entry(Drm *d, long face, Tex *x)
 {
     long entry = ptr(d, T(d) + T_TEXSTART) + (g16(d, face + F_ENTRY) & 0xFFFF);
-    int i;
-    Tex x;
 
     if (!is_drawn(d, face) || (entry + ENTRY_SIZE > d->size))
     {
         return 0;
     }
 
-    read_tex(d->body + entry, &x);
+    read_tex(d->body + entry, x);
 
-    for (i = 0; i < pictures; i++)
+    return entry;
+}
+
+/* the texture entry of a face that shows one of the pictures at their new places, or 0 */
+static long picture_entry(Drm *d, long face, const ImageMove *picture, int pictures)
+{
+    Tex x;
+    long entry = drawn_entry(d, face, &x);
+    int i;
+
+    for (i = 0; (entry != 0) && (i < pictures); i++)
     {
         if ((x.clutX == picture[i].toClutX) && (x.clutY == picture[i].toClutY))
         {
@@ -1099,7 +1102,7 @@ static long climb_entry(Drm *d, long i)
     p16(d, face + F_ENTRY, (int)(end - start));
     insert(d, end, ENTRY_SIZE);
     memcpy(d->body + end, d->body + entry, d->bad ? 0 : ENTRY_SIZE);
-    p16(d, end + 10, g16(d, end + 10) | CLIMB);
+    p16(d, end + TEX_FLAGS, g16(d, end + TEX_FLAGS) | CLIMB);
 
     return end;
 }
@@ -1134,8 +1137,8 @@ void climb_picture(Drm *d, long i, const ImageMove *picture, int texel[3][2])
         d->body[entry + c * 4 + 1] = (unsigned char)(picture->toY + texel[c][1]);
     }
 
-    p16(d, entry + 2, ((picture->toClutX + BLOCK_W) >> 4) | (picture->toClutY << 6));
-    p16(d, entry + 6, (picture->toX + BLOCK_W) >> 6);
+    p16(d, entry + TEX_CLUT, ((picture->toClutX + BLOCK_W) >> 4) | (picture->toClutY << 6));
+    p16(d, entry + TEX_PAGE, (picture->toX + BLOCK_W) >> 6);
 }
 
 long signal_leaf(Drm *d)
@@ -1313,7 +1316,7 @@ static long entry_of(Drm *d, long face) { return (g16(d, face + F_ENTRY) & 0xFFF
 static void count_part(RoomPart *p)
 {
     Drm *from = p->from;
-    long leaf = ptr(from, p->tree + 4), end = ptr(from, p->tree + 8);
+    long leaf = ptr(from, p->tree + TREE_LEAVES), end = ptr(from, p->tree + TREE_LEAVES_END);
     int i, k;
 
     for (; (leaf < end) && !from->bad; leaf += LEAF_SIZE)
@@ -1345,7 +1348,7 @@ static void count_part(RoomPart *p)
 static void write_part(const RoomPart *p, Drm *d, long nv, long nf, long ne, long to)
 {
     Drm *from = p->from;
-    long leaf = ptr(from, p->tree + 4), end = ptr(from, p->tree + 8);
+    long leaf = ptr(from, p->tree + TREE_LEAVES), end = ptr(from, p->tree + TREE_LEAVES_END);
     long morph = ptr(d, T(d) + T_MORPHCOLOR), other = ptr(from, T(from) + T_MORPHCOLOR), n;
     int i, k;
 
@@ -1414,7 +1417,7 @@ static void write_part(const RoomPart *p, Drm *d, long nv, long nf, long ne, lon
  * plane divides nothing. The middle stays: the game puts the room around it. */
 static void join_leaves(Drm *d, long tree, long n)
 {
-    long root = ptr(d, tree), old = root + n * NODE_SIZE, leaf = ptr(d, tree + 8) - n * LEAF_SIZE, i;
+    long root = ptr(d, tree), old = root + n * NODE_SIZE, leaf = ptr(d, tree + TREE_LEAVES_END) - n * LEAF_SIZE, i;
     int s, k;
 
     for (i = 0; (i < n) && !d->bad; i++)
@@ -1425,22 +1428,22 @@ static void join_leaves(Drm *d, long tree, long n)
         {
             long child = 2 * i + 1 + s;
 
-            p32(d, node + 0x14 + s * 4, (child < n) ? root + child * NODE_SIZE : (child == n) ? old : leaf + (child - n - 1) * LEAF_SIZE);
-            add_reloc(d, node + 0x14 + s * 4);
+            p32(d, node + NODE_FRONT + s * 4, (child < n) ? root + child * NODE_SIZE : (child == n) ? old : leaf + (child - n - 1) * LEAF_SIZE);
+            add_reloc(d, node + NODE_FRONT + s * 4);
         }
 
-        p16(d, node + 0xE, 1);
+        p16(d, node + NODE_FLAGS, 1);
 
         for (k = 0; k < 4; k++)
         {
-            p16(d, node + 0x24 + k * 2, (k & 1) ? -1 : 1);
+            p16(d, node + NODE_ERRORS + k * 2, (k & 1) ? -1 : 1);
         }
     }
 
     for (s = 0; (s < 2) && !d->bad; s++)        /* the material realm's sphere, then the spectral one's */
     {
-        long sphere = old + s * ((g16(d, old + LEAF_FLAGS) & 2) ? 0x28 : 0x1C);
-        double r = g16(d, sphere + 6) & 0xFFFF;
+        long sphere = old + s * ((g16(d, old + LEAF_FLAGS) & 2) ? LEAF_SPECTRAL : NODE_SPECTRAL);
+        double r = g16(d, sphere + SPHERE_RADIUS) & 0xFFFF;
 
         for (i = 0; i < n; i++)
         {
@@ -1452,14 +1455,14 @@ static void join_leaves(Drm *d, long tree, long n)
                 square += by * by;
             }
 
-            by = sqrt(square) + (g16(d, leaf + i * LEAF_SIZE + 6) & 0xFFFF);
+            by = sqrt(square) + (g16(d, leaf + i * LEAF_SIZE + SPHERE_RADIUS) & 0xFFFF);
             r = (by > r) ? by : r;
         }
 
         for (i = 0; i < n; i++)
         {
-            memcpy(d->body + root + i * NODE_SIZE + s * 0x1C, d->body + sphere, 6);
-            p16(d, root + i * NODE_SIZE + s * 0x1C + 6, (int)ceil(r));
+            memcpy(d->body + root + i * NODE_SIZE + s * NODE_SPECTRAL, d->body + sphere, 6);
+            p16(d, root + i * NODE_SIZE + s * NODE_SPECTRAL + SPHERE_RADIUS, (int)ceil(r));
         }
     }
 }
@@ -1471,18 +1474,18 @@ static long grow_tree(Drm *d, long index, long leaves)
 {
     long tree = ptr(d, T(d) + T_TREES) + index * TREE_SIZE, root, nodes = leaves - 1;
 
-    if ((ptr(d, tree + 4) + LEAF_SIZE == ptr(d, tree + 8)) && (g16(d, ptr(d, tree + 4) + LEAF_COUNT) == 0))
+    if ((ptr(d, tree + TREE_LEAVES) + LEAF_SIZE == ptr(d, tree + TREE_LEAVES_END)) && (g16(d, ptr(d, tree + TREE_LEAVES) + LEAF_COUNT) == 0))
     {
         append(d, 4);       /* else the end of the list before it is the new root, and moves with it when the tree grows */
         root = append(d, nodes * NODE_SIZE + leaves * LEAF_SIZE);
         p32(d, tree, root);
-        p32(d, tree + 4, root + nodes * NODE_SIZE);
-        p32(d, tree + 8, root + nodes * NODE_SIZE + leaves * LEAF_SIZE);
+        p32(d, tree + TREE_LEAVES, root + nodes * NODE_SIZE);
+        p32(d, tree + TREE_LEAVES_END, root + nodes * NODE_SIZE + leaves * LEAF_SIZE);
 
         return nodes;
     }
 
-    insert(d, ptr(d, tree + 8), leaves * LEAF_SIZE);
+    insert(d, ptr(d, tree + TREE_LEAVES_END), leaves * LEAF_SIZE);
     root = ptr(d, ptr(d, T(d) + T_TREES) + index * TREE_SIZE);
     insert(d, root, leaves * NODE_SIZE);
     p32(d, ptr(d, T(d) + T_TREES) + index * TREE_SIZE, root);
@@ -1502,7 +1505,7 @@ static int add_part(Drm *d, long index, RoomPart *p)
     p->numEntries = (ptr(from, T(from) + T_TEXEND) - ptr(from, T(from) + T_TEXSTART)) / ENTRY_SIZE;
 
     /* a list with nothing in it has no place of its own, where it could grow */
-    if ((p->numVertices < 0) || (p->numEntries < 0) || (ne <= 0) || (ptr(d, tree + 4) >= ptr(d, tree + 8)))
+    if ((p->numVertices < 0) || (p->numEntries < 0) || (ne <= 0) || (ptr(d, tree + TREE_LEAVES) >= ptr(d, tree + TREE_LEAVES_END)))
     {
         return 0;
     }
@@ -1526,7 +1529,7 @@ static int add_part(Drm *d, long index, RoomPart *p)
 
             if (!d->bad)
             {
-                write_part(p, d, nv, nf, ne, ptr(d, tree + 8) - p->leaves * LEAF_SIZE);
+                write_part(p, d, nv, nf, ne, ptr(d, tree + TREE_LEAVES_END) - p->leaves * LEAF_SIZE);
                 join_leaves(d, tree, nodes);
             }
 
@@ -1737,7 +1740,7 @@ int cut_floor(Drm *d, Drm *scratch, const short (*outline)[2], int corners, int 
     static const short all[3] = { 0 };
     static const int box[6] = { 0 }, same[3] = { 0 };
     const short low[3] = { -0x8000, -0x8000, (short)(height - 5) }, high[3] = { 0x7FFF, 0x7FFF, (short)(height + 5) };
-    long tree = find_tree(d, 0), leaf = ptr(d, tree + 4), end = ptr(d, tree + 8);
+    long tree = find_tree(d, 0), leaf = ptr(d, tree + TREE_LEAVES), end = ptr(d, tree + TREE_LEAVES_END);
     Floor f = { scratch, 0, 0 };
     int i, k, side, room = (corners <= OUTLINE_CORNERS);
 
@@ -2071,7 +2074,7 @@ int add_quads(Drm *d, const short (*corner)[3], int corners, const Quad *quad, i
 
     nodes = grow_tree(d, 0, 1);
     tree = ptr(d, T(d) + T_TREES);
-    fill_leaf(d, ptr(d, tree + 8) - LEAF_SIZE, nf, faces);
+    fill_leaf(d, ptr(d, tree + TREE_LEAVES_END) - LEAF_SIZE, nf, faces);
     join_leaves(d, tree, nodes);
 
     return !d->bad;
@@ -2101,7 +2104,7 @@ static long face_at(Drm *d, long face)
 /* the texture entry of the edge's face */
 static long entry_at(Drm *d, const OpenEdge *e)
 {
-    return ptr(d, T(d) + T_TEXSTART) + (g16(d, face_at(d, e->face) + 10) & 0xFFFF);
+    return ptr(d, T(d) + T_TEXSTART) + (g16(d, face_at(d, e->face) + F_ENTRY) & 0xFFFF);
 }
 
 /* the number of the corner at end `k` */
@@ -2137,7 +2140,7 @@ static long *faces_over(Drm *d, int low, int *count)
 
     *count = 0;
 
-    for (leaf = ptr(d, tree + 4); (list != NULL) && (leaf < ptr(d, tree + 8)) && !d->bad; leaf += LEAF_SIZE)
+    for (leaf = ptr(d, tree + TREE_LEAVES); (list != NULL) && (leaf < ptr(d, tree + TREE_LEAVES_END)) && !d->bad; leaf += LEAF_SIZE)
     {
         for (i = 0; (i < g16(d, leaf + LEAF_COUNT)) && !d->bad && (*count < g32(d, T(d) + T_NUMFACES)); i++)
         {
@@ -2319,7 +2322,7 @@ static int fill_tiles(Drm *d, int low)
 
     if (nodes >= 0)
     {
-        fill_leaf(d, ptr(d, ptr(d, T(d) + T_TREES) + 8) - LEAF_SIZE, nf, count);
+        fill_leaf(d, ptr(d, ptr(d, T(d) + T_TREES) + TREE_LEAVES_END) - LEAF_SIZE, nf, count);
         join_leaves(d, ptr(d, T(d) + T_TREES), nodes);
     }
 
@@ -2383,7 +2386,7 @@ int raise_walls(Drm *d, int low, int to)
             memcpy(corner, over, sizeof(corner));
         }
 
-        fill_leaf(d, ptr(d, ptr(d, T(d) + T_TREES) + 8) - (count - i) * LEAF_SIZE, nf, e->rows * 2);
+        fill_leaf(d, ptr(d, ptr(d, T(d) + T_TREES) + TREE_LEAVES_END) - (count - i) * LEAF_SIZE, nf, e->rows * 2);
         nf += e->rows * 2;
     }
 
@@ -2499,9 +2502,10 @@ static long find_twins(Drm *d, Drm *like, const int shift[3], Corner *corner, lo
         Corner *c = &corner[v];
         int there[3], light[6];
 
+        read_place(d, ptr(d, T(d) + T_VERTICES) + v * VERTEX_SIZE, c->at);
+
         for (k = 0; k < 3; k++)
         {
-            c->at[k] = g16(d, ptr(d, T(d) + T_VERTICES) + v * VERTEX_SIZE + k * 2);
             there[k] = c->at[k] - shift[k];
         }
 
@@ -2594,10 +2598,7 @@ int join_light(Drm *d, int num, Drm *from, int there, int reach)
         long other;
         double far;
 
-        for (k = 0; k < 3; k++)
-        {
-            at[k] = g16(d, ptr(d, T(d) + T_VERTICES) + v * VERTEX_SIZE + k * 2);
-        }
+        read_place(d, ptr(d, T(d) + T_VERTICES) + v * VERTEX_SIZE, at);
 
         near = near_portal(d, portal, at, reach);
 
@@ -2646,17 +2647,6 @@ static unsigned char *drawn_corners(Drm *d)
     }
 
     return drawn;
-}
-
-/* corner `v` of the list at `corners`: a loop over all of them looks for the list one time */
-static void corner_at(Drm *d, long corners, long v, int at[3])
-{
-    int k;
-
-    for (k = 0; k < 3; k++)
-    {
-        at[k] = g16(d, corners + v * VERTEX_SIZE + k * 2);
-    }
 }
 
 /* the light of the corner's twin */
@@ -2726,7 +2716,7 @@ int spread_light(Drm *d)
 
     for (v = 0; (drawn != NULL) && (corner != NULL) && (ptr(d, T(d) + T_MORPHCOLOR) != 0) && (v < count) && !d->bad; v++)
     {
-        corner_at(d, corners, v, corner[v].at);
+        read_place(d, corners + v * VERTEX_SIZE, corner[v].at);
         get_light(d, v, corner[v].own);
         corner[v].twin = drawn[v] && !is_unlit(corner[v].own);
         spread += drawn[v] && !corner[v].twin;
@@ -2761,7 +2751,7 @@ static int mean_light(Drm *d, long portal, int reach, double mean[6])
 
     for (v = 0; (drawn != NULL) && (ptr(d, T(d) + T_MORPHCOLOR) != 0) && (v < g32(d, T(d) + T_NUMVERTICES)) && !d->bad; v++)
     {
-        corner_at(d, corners, v, at);
+        read_place(d, corners + v * VERTEX_SIZE, at);
 
         if (drawn[v] && ((portal == 0) || near_portal(d, portal, at, reach)))
         {
@@ -2809,7 +2799,7 @@ int far_end(Drm *d, const WayEnd *near, Drm *beside, WayEnd *end)
 
     for (v = 0; (drawn != NULL) && (v < g32(d, T(d) + T_NUMVERTICES)) && !d->bad; v++)
     {
-        corner_at(d, corners, v, at);
+        read_place(d, corners + v * VERTEX_SIZE, at);
 
         if (drawn[v] && (distance(at, near->at) > most))
         {
@@ -2838,7 +2828,7 @@ int light_way(Drm *d, const WayEnd end[2])
     {
         double shade, along;
 
-        corner_at(d, corners, v, at);
+        read_place(d, corners + v * VERTEX_SIZE, at);
         get_light(d, v, light);
         shade = (light[0] + light[1] + light[2]) / room;
         along = distance(at, end[0].at);
@@ -2956,14 +2946,15 @@ static int find_bends(Drm *d, Drm *from, const int shift[3], const Held *held, i
     long count = g32(d, T(d) + T_NUMVERTICES), corners = ptr(d, T(d) + T_VERTICES), other, v;
     int bends = 0, c, k;
 
-    for (other = ptr(from, T(from) + T_MORPHDIFF); (other != 0) && (g16(from, other + 6) >= 0) && !from->bad && !d->bad; other += MORPH_SIZE)
+    for (other = ptr(from, T(from) + T_MORPHDIFF); (other != 0) && (g16(from, other + MORPH_CORNER) >= 0) && !from->bad && !d->bad; other += MORPH_SIZE)
     {
         int at[3], here[3], move[3], stays = 0;
 
+        read_place(from, other, move);
+
         for (k = 0; k < 3; k++)
         {
-            move[k] = g16(from, other + k * 2);
-            at[k] = g16(from, other + 8 + k * 2) + shift[k];
+            at[k] = g16(from, other + MORPH_PLACE + k * 2) + shift[k];
         }
 
         for (c = 0; (c < 2) && !stays; c++)     /* first: can all corners at that place move? Then they move alike */
@@ -2975,7 +2966,7 @@ static int find_bends(Drm *d, Drm *from, const int shift[3], const Held *held, i
                     continue;
                 }
 
-                corner_at(d, corners, v, here);
+                read_place(d, corners + v * VERTEX_SIZE, here);
 
                 if ((abs(here[0] - at[0]) > TWIN_FAR) || (abs(here[1] - at[1]) > TWIN_FAR) || (abs(here[2] - at[2]) > TWIN_FAR))
                 {
@@ -3017,9 +3008,9 @@ static void write_bends(Drm *d, int (*by)[3], int bends, long tree)
 
         if (far > 0)
         {
-            corner_at(d, ptr(d, T(d) + T_VERTICES), v, at);
+            read_place(d, ptr(d, T(d) + T_VERTICES) + v * VERTEX_SIZE, at);
             most = MAX(most, far);
-            p16(d, to + 6, (int)v);
+            p16(d, to + MORPH_CORNER, (int)v);
 
             for (k = 0; k < 3; k++)
             {
@@ -3031,7 +3022,7 @@ static void write_bends(Drm *d, int (*by)[3], int bends, long tree)
         }
     }
 
-    p16(d, to + 6, -1);
+    p16(d, to + MORPH_CORNER, -1);
 
     for (i = 0; (i < g32(d, T(d) + T_NUMFACES)) && !d->bad; i++)
     {
@@ -3069,7 +3060,7 @@ static int (*read_bends(Drm *d, int *bends))[3]
     int (*by)[3] = ((at != 0) && (ptr(d, T(d) + T_MORPHNORMALS) != 0)) ? (int (*)[3])calloc((size_t)MAX(count, 1), sizeof(*by)) : NULL;
     int k;
 
-    for (*bends = 0; (by != NULL) && ((v = g16(d, at + 6)) >= 0) && !d->bad; at += MORPH_SIZE)
+    for (*bends = 0; (by != NULL) && ((v = g16(d, at + MORPH_CORNER)) >= 0) && !d->bad; at += MORPH_SIZE)
     {
         d->bad |= (v >= count);
 
@@ -3124,7 +3115,7 @@ int bend_ring(Drm *d, int id, const short centre[2], int reach, int percent)
     int bends, ring = 0, at[3];
     int (*by)[3] = (tree != 0) ? read_bends(d, &bends) : NULL;
 
-    for (leaf = (by != NULL) ? ptr(d, tree + 4) : 0; (by != NULL) && (leaf < ptr(d, tree + 8)) && !d->bad; leaf += LEAF_SIZE)
+    for (leaf = (by != NULL) ? ptr(d, tree + TREE_LEAVES) : 0; (by != NULL) && (leaf < ptr(d, tree + TREE_LEAVES_END)) && !d->bad; leaf += LEAF_SIZE)
     {
         for (i = 0; (i < g16(d, leaf + LEAF_COUNT) * 3) && !d->bad; i++)
         {
@@ -3157,7 +3148,7 @@ int bend_ring(Drm *d, int id, const short centre[2], int reach, int percent)
 /* a face of the first terrain group of `d` has the corners of the other room's face, and leaves: 1, or 0 for no such face */
 static int drop_twin(Drm *d, Drm *other, long face)
 {
-    long tree = ptr(d, T(d) + T_TREES), leaf = ptr(d, tree + 4), end = ptr(d, tree + 8);
+    long tree = ptr(d, T(d) + T_TREES), leaf = ptr(d, tree + TREE_LEAVES), end = ptr(d, tree + TREE_LEAVES_END);
     int i;
 
     for (; (leaf < end) && !d->bad; leaf += LEAF_SIZE)
@@ -3181,7 +3172,7 @@ static void drop_level(Drm *d)
     long tree = ptr(d, T(d) + T_TREES), leaf;
     int i;
 
-    for (leaf = ptr(d, tree + 4); (leaf < ptr(d, tree + 8)) && !d->bad; leaf += LEAF_SIZE)
+    for (leaf = ptr(d, tree + TREE_LEAVES); (leaf < ptr(d, tree + TREE_LEAVES_END)) && !d->bad; leaf += LEAF_SIZE)
     {
         for (i = g16(d, leaf + LEAF_COUNT) - 1; (i >= 0) && !d->bad; i--)
         {
@@ -3256,10 +3247,7 @@ static int take_box(Drm *d, Drm *from, const short low[3], const short high[3], 
     {
         long to = ptr(d, T(d) + T_VERTICES) + i * VERTEX_SIZE, near;
 
-        for (k = 0; k < 3; k++)
-        {
-            at[k] = g16(d, to + k * 2);
-        }
+        read_place(d, to, at);
 
         near = nearest_corner(d, nf, at, &far);
         ok = (near >= 0) && !d->bad;
@@ -3280,7 +3268,7 @@ static int take_box(Drm *d, Drm *from, const short low[3], const short high[3], 
         }
     }
 
-    for (leaf = ptr(d, ptr(d, T(d) + T_TREES) + 4); ok && (leaf < ptr(d, ptr(d, T(d) + T_TREES) + 8)) && !d->bad; leaf += LEAF_SIZE)
+    for (leaf = ptr(d, ptr(d, T(d) + T_TREES) + TREE_LEAVES); ok && (leaf < ptr(d, ptr(d, T(d) + T_TREES) + TREE_LEAVES_END)) && !d->bad; leaf += LEAF_SIZE)
     {
         for (k = g16(d, leaf + LEAF_COUNT) - 1; (k >= 0) && !d->bad; k--)
         {
@@ -3308,9 +3296,9 @@ int add_rail(Drm *d, Drm *from, const short low[3], const short high[3], const i
     return take_box(d, from, low, high, shift, 1);
 }
 
-#define L_SPECTRAL_COLOR 0x40   /* Level.specturalColorR: what is behind the fog in the spectral realm */
-#define L_FOG           0x44    /* Level.fogFar: far and near of the two realms and of the water */
-#define L_HOLD_FOG      0xA4    /* Level.holdFogFar, and near */
+#define L_SPECTRAL_COLOR FIELD(Level, specturalColorR)  /* what is behind the fog in the spectral realm */
+#define L_FOG           FIELD(Level, fogFar)            /* far and near of the two realms and of the water */
+#define L_HOLD_FOG      FIELD(Level, holdFogFar)        /* and near */
 
 void take_sky(Drm *d, Drm *from)
 {

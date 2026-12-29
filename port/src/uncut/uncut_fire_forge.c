@@ -283,8 +283,8 @@ static void put_wall_face(Drm *d, const WallFace *w, long to, long v)
     }
 
     memcpy(d->body + entry, d->body + old, ENTRY_SIZE);
-    p16(d, entry + 4, g16(d, old + 8));
-    p16(d, entry + 8, g16(d, old + 4));
+    p16(d, entry + TEX_CORNER2, g16(d, old + TEX_CORNER3));
+    p16(d, entry + TEX_CORNER3, g16(d, old + TEX_CORNER2));
 }
 
 /* The wall from `low` to `high` is a new terrain group, 1: how many faces, or 0 */
@@ -526,7 +526,7 @@ static int read_regions(Share *s)
         x->region = i;
         read_tex(s->forge->body + x->off, x);
 
-        if ((x->x0 < 0) || (x->y1 >= BLOCK_H) || (x->clutX < 0) || (x->clutY >= BLOCK_H) || ((g16(s->forge, x->off + 6) >> 7) & 3))
+        if ((x->x0 < 0) || (x->y1 >= BLOCK_H) || (x->clutX < 0) || (x->clutY >= BLOCK_H) || ((g16(s->forge, x->off + TEX_PAGE) >> 7) & 3))
         {
             return 0;
         }
@@ -582,7 +582,7 @@ static void move_region(Share *s, int region, Rect from, Rect to)
             entry[4 * k + 1] = (unsigned char)(entry[4 * k + 1] + to.y - from.y);
         }
 
-        p16(s->forge, s->tex[j].off + 6, (g16(s->forge, s->tex[j].off + 6) & ~0x1F) | ((to.x + BLOCK_W) / 64));
+        p16(s->forge, s->tex[j].off + TEX_PAGE, (g16(s->forge, s->tex[j].off + TEX_PAGE) & ~0x1F) | ((to.x + BLOCK_W) / 64));
     }
 }
 

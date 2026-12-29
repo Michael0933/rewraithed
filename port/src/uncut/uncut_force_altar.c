@@ -171,19 +171,19 @@ static const SharedImage frames[] =
  * room for all. 1, or 0. */
 static int join_blocks(Drm *altar, LinkRoom *room)
 {
-    long list = ptr(altar, T(altar) + T_ANIMATED), picture = (list != 0) ? ptr(altar, list + 4) : 0;
+    long list = ptr(altar, T(altar) + T_ANIMATED), picture = (list != 0) ? ptr(altar, list + ANI_LIST) : 0;
 
-    if ((picture == 0) || (g32(altar, list) != 1) || (g16(altar, picture) != moves[0].x + BLOCK_W) || (g16(altar, picture + 2) != moves[0].y) ||
-        (g16(altar, picture + 8) != moves[0].clutX + BLOCK_W) || (g16(altar, picture + 10) != moves[0].clutY) ||
+    if ((picture == 0) || (g32(altar, list) != 1) || (g16(altar, picture) != moves[0].x + BLOCK_W) || (g16(altar, picture + ANI_Y) != moves[0].y) ||
+        (g16(altar, picture + ANI_CLUT_X) != moves[0].clutX + BLOCK_W) || (g16(altar, picture + ANI_CLUT_Y) != moves[0].clutY) ||
         !move_images(room, FILES, moves, COUNT(moves)) || !copy_images(altar, room[OUT15].image, room[ALUKA40].image))
     {
         return 0;
     }
 
     p16(altar, picture, moves[0].toX + BLOCK_W);
-    p16(altar, picture + 2, moves[0].toY);
-    p16(altar, picture + 8, moves[0].toClutX + BLOCK_W);
-    p16(altar, picture + 10, moves[0].toClutY);
+    p16(altar, picture + ANI_Y, moves[0].toY);
+    p16(altar, picture + ANI_CLUT_X, moves[0].toClutX + BLOCK_W);
+    p16(altar, picture + ANI_CLUT_Y, moves[0].toClutY);
     share_images(room, frames, COUNT(frames));
     memcpy(room[OUT15].image, room[ALUKA40].image, CRM_SIZE);
 

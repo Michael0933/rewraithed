@@ -29,7 +29,6 @@
 #include "Game/RAZIEL/RAZLIB.h"
 #include "port_options.h"
 
-extern GameTracker gameTrackerX;
 extern Camera theCamera;
 
 int rsin(int a);

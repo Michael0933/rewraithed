@@ -240,7 +240,7 @@ int port_uncut_turel_reaver(Instance *instance)
 
     collideInfo = (CollideInfo *)instance->collideInfo;
 
-    blade = INSTANCE_Query(instance, 1) == 0x20000;
+    blade = INSTANCE_Query(instance, queryWhatAmI) == 0x20000;
 
     reaverData = (ReaverData *)instance->extraData;
 

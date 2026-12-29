@@ -406,7 +406,7 @@ static int add_fan_scene(Drm *d, Drm *cathy8)
 
         for (; to < n; from++, to++)
         {
-            p16(d, ptr(d, code + 4) + from * 2, start[to]);
+            p16(d, ptr(d, code + CODE_WORDS) + from * 2, start[to]);
         }
     }
 

@@ -21,14 +21,15 @@ int uncut_spirit_cast_anim(UncutReadFile readMain, UncutReadFile readApril, Uncu
 
 /* --- a keylist of another build, and the fields of an object --- */
 
-#define NUM_ANIMS       0x0A    /* Object */
-#define MODEL_LIST      0x0C
-#define ANIM_LIST       0x10
-#define O_DATA          0x1C    /* MonsterAttributes, for a monster */
-#define KEYLIST_KEYS    0x04    /* G2AnimKeylist */
-#define KEYLIST_FX      0x10
-#define KEYLIST_DATA    0x14    /* the list of its sections */
-#define NUM_SEGMENTS    0x18    /* Model: the count, then the list */
+#define NUM_ANIMS       FIELD(Object, numAnims)
+#define MODEL_LIST      FIELD(Object, modelList)
+#define ANIM_LIST       FIELD(Object, animList)
+#define O_DATA          FIELD(Object, data)             /* MonsterAttributes, for a monster */
+#define KEYLIST_KEYS    FIELD(G2AnimKeylist, keyCount)
+#define KEYLIST_FX      FIELD(G2AnimKeylist, fxList)
+#define KEYLIST_DATA    FIELD(G2AnimKeylist, sectionData) /* the list of its sections */
+#define NUM_SEGMENTS    FIELD(Model, numSegments)
+#define SEGMENT_LIST    FIELD(Model, segmentList)
 
 /* 1 if the first models of the two objects have the same number of segments */
 int same_skeleton(Drm *a, Drm *b);

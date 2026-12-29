@@ -163,8 +163,8 @@ static void show_picture(Drm *d, const char *part, long face, const BellPart *p,
         d->body[entry + k * 4 + 1] = (unsigned char)(picture->toY + rint(fmax(0, fmin(62, uv[1]))));
     }
 
-    p16(d, entry + 2, ((picture->toClutX + BLOCK_W) >> 4) | (picture->toClutY << 6));
-    p16(d, entry + 6, (picture->toX + BLOCK_W) >> 6);
+    p16(d, entry + TEX_CLUT, ((picture->toClutX + BLOCK_W) >> 4) | (picture->toClutY << 6));
+    p16(d, entry + TEX_PAGE, (picture->toX + BLOCK_W) >> 6);
     p16(d, face + F_ENTRY, (int)(entry - ptr(d, T(d) + T_TEXSTART)));
 }
 
@@ -174,7 +174,7 @@ static int keep_bell(Drm *d, char *part, const ImageMove *picture)
     long tree = find_tree(d, 0), leaf, entry = ptr(d, T(d) + T_TEXSTART);
     int faces[COUNT(parts)] = { 0 }, all = 1, i, k, p;
 
-    for (leaf = ptr(d, tree + 4); (leaf < ptr(d, tree + 8)) && !d->bad; leaf += LEAF_SIZE)
+    for (leaf = ptr(d, tree + TREE_LEAVES); (leaf < ptr(d, tree + TREE_LEAVES_END)) && !d->bad; leaf += LEAF_SIZE)
     {
         for (i = g16(d, leaf + LEAF_COUNT) - 1; (i >= 0) && !d->bad; i--)
         {
@@ -197,7 +197,7 @@ static int keep_bell(Drm *d, char *part, const ImageMove *picture)
         }
     }
 
-    for (leaf = ptr(d, tree + 4); (leaf < ptr(d, tree + 8)) && !d->bad; leaf += LEAF_SIZE)
+    for (leaf = ptr(d, tree + TREE_LEAVES); (leaf < ptr(d, tree + TREE_LEAVES_END)) && !d->bad; leaf += LEAF_SIZE)
     {
         for (i = 0; (i < g16(d, leaf + LEAF_COUNT)) && (entry + ENTRY_SIZE <= ptr(d, T(d) + T_TEXEND)); i++, entry += ENTRY_SIZE)
         {

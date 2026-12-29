@@ -67,7 +67,7 @@ static int move_monsters(Drm *d, Drm *from, Drm *gate)
     /* both jump at Raziel when he is near the place 1 */
     for (i = 0; i < g32(from, L_PLAN_MARKERS); i++)
     {
-        long marker = ptr(from, L_PLAN_MARKERS + 4) + i * 8, intro = find_intro(from, "morlock", 1);
+        long marker = ptr(from, L_MARKER_LIST) + i * 8, intro = find_intro(from, "morlock", 1);
         short at[3];
 
         for (k = 0; k < 3; k++)
@@ -101,11 +101,7 @@ static int move_upgrade(Drm *d, Drm *from)
         return 0;
     }
 
-    for (i = 0; i < 3; i++)
-    {
-        turn.from[i] = g16(from, upgrade + I_PLACE + i * 2);
-    }
-
+    read_place(from, upgrade + I_PLACE, turn.from);
     ev = add_event(d, 1);
     it += grow_intros(d, UPGRADE_INTROS);
 

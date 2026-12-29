@@ -179,7 +179,7 @@ static int put_evade(Drm *d, Drm *turelim)
     return found && !d->bad && !turelim->bad;
 }
 
-#define MARKER_SIZE     8       /* PlanMkr: x, y, z, then its number */
+#define MARKER_SIZE     SIZE(PlanMkr)                   /* x, y, z, then its number */
 #define BOSS_MARKER     0x1000
 
 /* Turel's ways through the arena (uncut_turel_route.c): a place, and the
@@ -201,8 +201,8 @@ static void put_ways(Drm *d)
     int i, k;
 
     p32(d, L_PLAN_MARKERS, COUNT(ways));
-    p32(d, L_PLAN_MARKERS + 4, at);
-    add_reloc(d, L_PLAN_MARKERS + 4);
+    p32(d, L_MARKER_LIST, at);
+    add_reloc(d, L_MARKER_LIST);
 
     for (i = 0; i < COUNT(ways); i++, at += MARKER_SIZE)
     {
@@ -261,8 +261,8 @@ int uncut_turel_scene(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
     static const char *const path[FILES] =
     {
         UNCUT_TUREL_MRLOCK6, UNCUT_TUREL_MRLOCK13, UNCUT_TUREL_MRLOCK11, UNCUT_TUREL_MORBOSS,
-        UNCUT_TUREL_TURELIM_SNF, UNCUT_TUREL_TURELIM_SMF, UNCUT_TUREL_TURELIM,
-        UNCUT_TUREL_NIGHTA4, UNCUT_TUREL_NIGHTA4_SNF, UNCUT_TUREL_NIGHTA4_SMF,
+        UNCUT_TUREL_TURELIM_SNF, UNCUT_TUREL_TURELIM_SMF, UNCUT_MORLOCK_DRM,
+        UNCUT_NIGHTA4, UNCUT_NIGHTA4_SNF, UNCUT_NIGHTA4_SMF,
         UNCUT_TUREL_SKINNR1, UNCUT_TUREL_SKINNR1_SNF, UNCUT_TUREL_SKINNR1_SMF,
         UNCUT_TUREL_NIGHTA5, UNCUT_TUREL_NIGHTA5_SNF, UNCUT_TUREL_NIGHTA5_SMF,
         UNCUT_TUREL_CATHY36, UNCUT_TUREL_CATHY36_SNF, UNCUT_TUREL_CATHY36_SMF,

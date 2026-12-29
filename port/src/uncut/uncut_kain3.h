@@ -5,6 +5,7 @@
 #ifndef REWRAITHED_UNCUT_KAIN3_H
 #define REWRAITHED_UNCUT_KAIN3_H
 
+#include "uncut_kain3_rules.h"  /* KAIN3_ARENA */
 #include "uncut_stage.h"
 
 /* The leap from retreat6 into retreat7, the meeting, and the door: 1, or 0 */

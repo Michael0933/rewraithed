@@ -114,7 +114,7 @@ static int fit_script(Drm *d, long code)
 
         for (; i < end; i++)
         {
-            p16(d, ptr(d, code + 4) + 2 * to++, w[i]);
+            p16(d, ptr(d, code + CODE_WORDS) + 2 * to++, w[i]);
         }
     }
 
@@ -322,7 +322,7 @@ static long add_arch(Drm *d)
  * that is in its leaf, or it leaves the leaf. Returns 1, or 0 for another wall. */
 static int open_wall(Drm *d)
 {
-    long first = add_arch(d), trees = ptr(d, T(d) + T_TREES), leaf = ptr(d, trees + 4), end = ptr(d, trees + 8);
+    long first = add_arch(d), trees = ptr(d, T(d) + T_TREES), leaf = ptr(d, trees + TREE_LEAVES), end = ptr(d, trees + TREE_LEAVES_END);
     int placed[CORNERS] = { 0 }, made = 0, i, c, k;
 
     for (; (leaf < end) && !d->bad; leaf += LEAF_SIZE)
@@ -401,9 +401,9 @@ static int turn_roof(Drm *d)
         {
             entry = ptr(d, T(d) + T_TEXSTART) + (g16(d, face + F_ENTRY) & 0xFFFF);
             turn_face(d, face);
-            corners = g16(d, entry + 4);
-            p16(d, entry + 4, g16(d, entry + 8));
-            p16(d, entry + 8, corners);
+            corners = g16(d, entry + TEX_CORNER2);
+            p16(d, entry + TEX_CORNER2, g16(d, entry + TEX_CORNER3));
+            p16(d, entry + TEX_CORNER3, corners);
 
             return !d->bad;
         }
@@ -489,7 +489,7 @@ static void add_spectral_lists(Drm *d)
     add_reloc(d, T(d) + T_MORPHCOLOR);
     p32(d, T(d) + T_MORPHDIFF, moves);
     add_reloc(d, T(d) + T_MORPHDIFF);
-    p16(d, moves + 6, -1);
+    p16(d, moves + MORPH_CORNER, -1);
 }
 
 /* The two rooms are one way, and their places are in the same coordinates. */

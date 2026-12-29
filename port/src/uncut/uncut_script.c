@@ -16,7 +16,7 @@
 
 #include "uncut_script.h"
 
-#define OBJECT_SIZE     0x14    /* EventInstanceObject, the largest */
+#define OBJECT_SIZE     SIZE(EventInstanceObject)       /* the largest */
 
 #define SUBLIST         30      /* a script word with an operand */
 
@@ -107,7 +107,7 @@ int find_statement(const short *w, int n, int from, const short *pattern, int le
 
 short *script_words(Drm *d, long code, int *n)
 {
-    long data = ptr(d, code + 4);
+    long data = ptr(d, code + CODE_WORDS);
     short *w;
     int i;
 
@@ -308,15 +308,20 @@ int move_event_objects(Drm *d, int type, long from, long to, int *others)
 
 void copy_words(short *out, const short *w, int n, const int *index)
 {
-    int i, k, next;
+    int i;
 
-    for (i = 0; i < n; i = next)
+    if (n <= 0)
     {
-        next = token_end(w, n, i);
+        return;         /* `w` can be NULL */
+    }
 
-        for (k = i; k < next; k++)
+    memmove(out, w, (size_t)n * sizeof(*out));
+
+    for (i = 0; (index != NULL) && (i < n); i = token_end(out, n, i))
+    {
+        if ((out[i] == 1) && (i + 1 < n))
         {
-            out[k] = ((index != NULL) && (w[i] == 1) && (k == i + 1)) ? (short)index[w[k]] : w[k];
+            out[i + 1] = (short)index[out[i + 1]];
         }
     }
 }
@@ -351,8 +356,8 @@ static long new_script(Drm *d, const short *w, int n, const int *index)
     }
 
     p16(d, code, n);
-    p32(d, code + 4, data);
-    add_reloc(d, code + 4);
+    p32(d, code + CODE_WORDS, data);
+    add_reloc(d, code + CODE_WORDS);
     copy_words(bound, w, n, index);
 
     for (i = 0; i < n; i++)
@@ -803,6 +808,16 @@ int add_pieces(Drm *d, long ev, const short *w, int n, const Piece *piece, int p
 
 /* --- intros and paths --- */
 
+void intro_place(Drm *d, long it, short at[3])
+{
+    int k;
+
+    for (k = 0; k < 3; k++)
+    {
+        at[k] = (short)g16(d, it + I_PLACE + k * 2);
+    }
+}
+
 void put_intro(Drm *d, long it, const char *name, int num, long id, const short at[3])
 {
     int i;
@@ -869,7 +884,7 @@ void put_path(Drm *d, long it, const char *name, int num, long id, const short b
     add_reloc(d, multi);
     p32(d, spline, keys);
     add_reloc(d, spline);
-    p16(d, spline + 4, count);
+    p16(d, spline + SPLINE_COUNT, count);
     d->body[spline + 7] = 1;        /* the flags of each spline on the disc */
 
     for (i = 0; i < count; i++)
@@ -941,13 +956,13 @@ static long copy_data(Drm *d, Drm *s, long from)
 int copy_intro(Drm *d, long it, Drm *s, long intro, const Turn *turn)
 {
     long data = ptr(s, intro + I_DATA), multi = ptr(s, intro + I_PATH), spline = (multi != 0) ? ptr(s, multi) : 0, at[3], keys;
-    long turns = (multi != 0) ? ptr(s, multi + 4) : 0;
+    long turns = (multi != 0) ? ptr(s, multi + FIELD(MultiSpline, rotational)) : 0;
     int dx = g16(s, intro + I_PLACE) - turn->from[0], dy = g16(s, intro + I_PLACE + 2) - turn->from[1], i;
     int far = (turn->far != 0) && (dx * dx + dy * dy > 2000 * 2000);
 
     if ((g32(s, intro + I_SIGNAL) != 0) || (intro + INTRO_SIZE > s->size) || d->bad ||
         ((turns != 0) && (turn->angle != 0)) ||
-        ((multi != 0) && ((spline == 0) || (g32(s, multi + 8) != 0) || (g32(s, multi + 12) != 0))))
+        ((multi != 0) && ((spline == 0) || (g32(s, multi + FIELD(MultiSpline, scaling)) != 0) || (g32(s, multi + FIELD(MultiSpline, color)) != 0))))
     {
         return 0;
     }
@@ -966,7 +981,7 @@ int copy_intro(Drm *d, long it, Drm *s, long intro, const Turn *turn)
 
     if (multi != 0)
     {
-        keys = g16(s, spline + 4);
+        keys = g16(s, spline + SPLINE_COUNT);
         at[0] = copy_in(d, s, multi, 0x50);
         at[1] = copy_in(d, s, spline, 8);
         at[2] = copy_in(d, s, ptr(s, spline), keys * KEY_SIZE);
@@ -988,7 +1003,7 @@ int copy_intro(Drm *d, long it, Drm *s, long intro, const Turn *turn)
 
         if (turns != 0)
         {
-            long copy = copy_in(d, s, turns, 8), turnKeys = copy_in(d, s, ptr(s, turns), g16(s, turns + 4) * ROT_KEY_SIZE);
+            long copy = copy_in(d, s, turns, 8), turnKeys = copy_in(d, s, ptr(s, turns), g16(s, turns + SPLINE_COUNT) * ROT_KEY_SIZE);
 
             p32(d, at[0] + 4, copy);
             add_reloc(d, at[0] + 4);
@@ -1007,9 +1022,10 @@ static int copy_shifted(Drm *d, long it, Drm *s, const char *name, int num, cons
     Turn turn = { { 0, 0, 0 }, { 0, 0, 0 }, 0, 0 };
     int k;
 
+    read_place(s, intro + I_PLACE, turn.from);
+
     for (k = 0; k < 3; k++)
     {
-        turn.from[k] = g16(s, intro + I_PLACE + k * 2);
         turn.to[k] = (at[0] != 0) ? at[k] : turn.from[k] + ((shift != NULL) ? shift[k] : 0);
     }
 
@@ -1061,7 +1077,7 @@ int copy_objects(Drm *d, Drm *from, const ObjectCopy *object, int objects, const
 
 void add_plan_marker(Drm *d, const short at[3], int id)
 {
-    long list = ptr(d, L_PLAN_MARKERS + 4), n = g32(d, L_PLAN_MARKERS), longer = append(d, (n + 1) * 8);
+    long list = ptr(d, L_MARKER_LIST), n = g32(d, L_PLAN_MARKERS), longer = append(d, (n + 1) * 8);
     int k;
 
     if (d->bad || ((list != 0) && (list + n * 8 > d->size)))
@@ -1078,8 +1094,8 @@ void add_plan_marker(Drm *d, const short at[3], int id)
     }
 
     p32(d, L_PLAN_MARKERS, n + 1);
-    p32(d, L_PLAN_MARKERS + 4, longer);
-    add_reloc(d, L_PLAN_MARKERS + 4);
+    p32(d, L_MARKER_LIST, longer);
+    add_reloc(d, L_MARKER_LIST);
 }
 
 long intro_of(Drm *d, long id)
@@ -1237,13 +1253,13 @@ long reward_marker(Drm *dumah)
 
 int add_sounds(Drm *d, long id, const short at[3], Drm *donor, long marker, Bank *bank, const Bank *donorBank)
 {
-    long markers = ptr(donor, L_SOUNDS + 4), from = 0, end, i, to, list;
-    long count = g32(d, L_SOUNDS), old = ptr(d, L_SOUNDS + 4);
+    long markers = ptr(donor, L_SOUND_LIST), from = 0, end, i, to, list;
+    long count = g32(d, L_SOUNDS), old = ptr(d, L_SOUND_LIST);
     int sounds;
 
     for (i = 0; (marker != 0) && (i < g32(donor, L_SOUNDS)) && !donor->bad; i++)
     {
-        if (g32(donor, markers + i * SFXMKR_SIZE + 4) == marker)
+        if (g32(donor, markers + i * SFXMKR_SIZE + SFXMKR_ID) == marker)
         {
             from = ptr(donor, markers + i * SFXMKR_SIZE);
             break;
@@ -1310,13 +1326,13 @@ int add_sounds(Drm *d, long id, const short at[3], Drm *donor, long marker, Bank
     i = list + count * SFXMKR_SIZE;
     p32(d, i, to);
     add_reloc(d, i);
-    p32(d, i + 4, id);
-    p16(d, i + 0x14, at[0]);
-    p16(d, i + 0x16, at[1]);
-    p16(d, i + 0x18, at[2]);
+    p32(d, i + SFXMKR_ID, id);
+    p16(d, i + SFXMKR_PLACE, at[0]);
+    p16(d, i + SFXMKR_PLACE + 2, at[1]);
+    p16(d, i + SFXMKR_PLACE + 4, at[2]);
     p32(d, L_SOUNDS, count + 1);
-    p32(d, L_SOUNDS + 4, list);
-    add_reloc(d, L_SOUNDS + 4);
+    p32(d, L_SOUND_LIST, list);
+    add_reloc(d, L_SOUND_LIST);
 
     return !d->bad;
 }

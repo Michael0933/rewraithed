@@ -471,7 +471,7 @@ static int soul_path(Drm *dumah, PathKey *key)
     long ledge = find_intro(dumah, "marker", 3), path = intro_path(dumah, "walsoul", 1), keys = (path != 0) ? ptr(dumah, path) : 0;
     int frames = 0, i, a;
 
-    if ((ledge == 0) || (keys == 0) || (g16(dumah, path + 4) != SOUL_KEYS))
+    if ((ledge == 0) || (keys == 0) || (g16(dumah, path + SPLINE_COUNT) != SOUL_KEYS))
     {
         return 0;
     }
@@ -506,7 +506,7 @@ static int soul_path(Drm *dumah, PathKey *key)
 /* the donor's first sound marker joins `d` at `at`, with `sfx`: 1, or 0 */
 static int add_first_sounds(Drm *d, long id, const short at[3], Donor *donor, Bank *bank, int sfx)
 {
-    long marker = g32(donor->level, ptr(donor->level, L_SOUNDS + 4) + 4);
+    long marker = g32(donor->level, ptr(donor->level, L_SOUND_LIST) + SFXMKR_ID);
 
     return add_sounds(d, id, at, donor->level, marker, bank, &donor->bank) && bank_has(bank, sfx);
 }
@@ -542,10 +542,10 @@ int uncut_turel_end(Drm *d, Drm *below, Donor *donor, Bank *bank)
         return 0;
     }
 
+    intro_place(d, ledge, base);
+
     for (i = 0; i < 3; i++)
     {
-        base[i] = (short)g16(d, ledge + I_PLACE + i * 2);
-
         for (k = 0; k < PLACES; k++)
         {
             at[k][i] = (short)(base[i] + place[k][i]);

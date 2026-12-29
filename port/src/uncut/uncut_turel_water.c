@@ -34,7 +34,7 @@ static int light_group(Drm *d, int id, int isChute)
 {
     static const unsigned char rock[3] = { 72, 78, 72 };    /* the ceiling around them */
     long vertices = ptr(d, T(d) + T_VERTICES), textures = ptr(d, T(d) + T_TEXSTART), tree = find_tree(d, id);
-    long leaf = (tree != 0) ? ptr(d, tree + 4) : 0, end = (tree != 0) ? ptr(d, tree + 8) : 0;
+    long leaf = (tree != 0) ? ptr(d, tree + TREE_LEAVES) : 0, end = (tree != 0) ? ptr(d, tree + TREE_LEAVES_END) : 0;
     int faces = 0, i, k, c;
 
     if ((vertices == 0) || (textures == 0) || (leaf == 0) || (end > d->size))

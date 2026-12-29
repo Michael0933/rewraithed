@@ -6,6 +6,8 @@
 /* -uncut: the rules of the third Kain fight (port/src/uncut/uncut_kain3_rules.c), for kain.c. Each one
  * is the game's own outside of the arena. */
 
+#define KAIN3_ARENA     "retreat3"      /* Level.worldName */
+
 /* 1 if the blow with the Reaver is a hit (KAIN_Message) */
 int port_kain3_counts(const Instance *kain);
 

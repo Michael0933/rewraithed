@@ -417,6 +417,7 @@ static void test_canyon(void)
     scenario = "the stream is clear, and so is the waterfall, which ends at the pool";
     check_water(d, &canyon_piece[STREAM], &canyon_piece[BANK]);
     check_water(yard, &fall, &april_piece[ROCK]);
+    CHECK((signal_face(d, CANYON_DOORWAY) != 0) && (d->body[signal_face(d, CANYON_DOORWAY) + 7] == 0));     /* a trigger has no place in the order */
 
     scenario = "the stream moves as the pool does";
     CHECK((g32(d, list) == 1) && (g32(d, picture + ANI_FRAMES) == 2) && (g16(d, picture + ANI_SIZE) == 70) && (g16(d, picture + ANI_SIZE + FRAME_SIZE) == 71));

@@ -130,9 +130,9 @@ static void write_image(const LinkRoom *room, int rooms, const ImageMove *m, uns
 static long first_entry(const LinkRoom *room, long *end, int *size)
 {
     Drm *d = room->level;
-    long list = room->object ? ptr(d, ptr(d, 0x0C)) + 0x30 : T(d) + T_TEXSTART;
+    long list = room->object ? ptr(d, ptr(d, FIELD(Object, modelList))) + FIELD(Model, startTextures) : T(d) + T_TEXSTART;
 
-    *end = ptr(d, list + 4);
+    *end = ptr(d, list + 4);        /* the next field, in a model and in the terrain */
     *size = room->object ? 16 : ENTRY_SIZE;
 
     return (*end <= d->size) ? ptr(d, list) : 0;

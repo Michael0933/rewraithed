@@ -33,6 +33,7 @@
 
 #include "uncut_routes.h"
 #include "uncut_script.h"
+#include "uncut_spirit_cast.h"  /* the fields of an object */
 
 enum
 {
@@ -84,7 +85,7 @@ static const Contents canyon =
 static int add_walk(Drm *d, Drm *retail)
 {
     static const short up[] = { -584, 298, -159, -308, -183, -240 };
-    long place = ptr(retail, L_PLAN_MARKERS + 4);
+    long place = ptr(retail, L_MARKER_LIST);
     int i;
 
     for (i = 0; i < COUNT(up); i++, place += 8)
@@ -136,18 +137,13 @@ static int sink_door(Drm *d, int num)
 {
     long it = find_intro(d, "dndoor", num);
     short at[3];
-    int k;
 
     if ((it == 0) || (ptr(d, it + I_PATH) != 0))
     {
         return 0;
     }
 
-    for (k = 0; k < 3; k++)
-    {
-        at[k] = (short)g16(d, it + I_PLACE + k * 2);
-    }
-
+    intro_place(d, it, at);
     put_path(d, it, "dndoor", num, g32(d, it + I_ID), at, door_path, 2);
 
     return 1;
@@ -239,8 +235,11 @@ static int rename_door(Drm *d)
     return n > 0;
 }
 
-#define OBJECT_SOUNDS   0x28    /* Object.soundData */
-#define OBJECT_FLAGS2   0x2C
+#define M_VERTICES      FIELD(Model, vertexList)
+#define M_NUMNORMALS    FIELD(Model, numNormals)
+#define M_NORMALS       FIELD(Model, normalList)
+#define OBJECT_SOUNDS   FIELD(Object, soundData)
+#define OBJECT_FLAGS2   FIELD(Object, oflags2)
 #define HAS_SOUNDS      4       /* the game looks at the sounds of an object with this flag */
 #define SOUND_SIZE      16      /* ObjectEventSound with one sfx ID */
 
@@ -269,7 +268,7 @@ static int take_sounds(Drm *d, Drm *disc)
 static int fit_arch(Drm *d)
 {
     double c = cos(DOOR_TURN * TURN), s = sin(DOOR_TURN * TURN);
-    long model = ptr(d, ptr(d, 0x0C)), corners = ptr(d, model + 0x04), count = g32(d, model), i;
+    long model = ptr(d, ptr(d, MODEL_LIST)), corners = ptr(d, model + M_VERTICES), count = g32(d, model), i;
 
     if ((model == 0) || (corners == 0) || (count != DOOR_CORNERS))
     {
@@ -672,11 +671,11 @@ static int turn_dial(Drm *d, Drm *february)
  * 1, or 0 for another model. */
 static int add_drum(Drm *d, int sides, int base, int top)
 {
-    long model = ptr(d, ptr(d, 0x0C)), corners = ptr(d, model + 0x04), count = g32(d, model), normals = g32(d, model + 0x08);
-    long segment = ptr(d, model + 0x1C) + (g32(d, model + 0x18) - 1) * 0x18, info, face, normal, i, k;
+    long model = ptr(d, ptr(d, MODEL_LIST)), corners = ptr(d, model + M_VERTICES), count = g32(d, model), normals = g32(d, model + M_NUMNORMALS);
+    long segment = ptr(d, model + SEGMENT_LIST) + (g32(d, model + NUM_SEGMENTS) - 1) * SIZE(Segment), info, face, normal, i, k;
     int rim[DRUM_SIDES][2] = { { 0 } };
 
-    if ((model == 0) || (corners == 0) || (g32(d, model + 0x18) < 1) || (g32(d, segment + 0x14) != 0))
+    if ((model == 0) || (corners == 0) || (g32(d, model + NUM_SEGMENTS) < 1) || (g32(d, segment + FIELD(Segment, hInfo)) != 0))
     {
         return 0;
     }
@@ -695,17 +694,17 @@ static int add_drum(Drm *d, int sides, int base, int top)
         }
     }
 
-    corners = move_to_end(d, model + 0x04, count * 8, (count + sides * 2 + 1) * 8);
-    normal = move_to_end(d, model + 0x0C, normals * 6, (normals + sides + 1) * 6);
-    info = append(d, 0x18);
-    face = append(d, sides * 3 * FACE_SIZE);
+    corners = move_to_end(d, model + M_VERTICES, count * 8, (count + sides * 2 + 1) * 8);
+    normal = move_to_end(d, model + M_NORMALS, normals * 6, (normals + sides + 1) * 6);
+    info = append(d, SIZE(HInfo));
+    face = append(d, sides * 3 * SIZE(HFace));
     p32(d, model, count + sides * 2 + 1);
-    p32(d, model + 0x08, normals + sides + 1);
-    p32(d, segment + 0x14, info);
-    add_reloc(d, segment + 0x14);
+    p32(d, model + M_NUMNORMALS, normals + sides + 1);
+    p32(d, segment + FIELD(Segment, hInfo), info);
+    add_reloc(d, segment + FIELD(Segment, hInfo));
     p32(d, info, sides * 3);
-    p32(d, info + 0x04, face);
-    add_reloc(d, info + 0x04);
+    p32(d, info + FIELD(HInfo, hfaceList), face);
+    add_reloc(d, info + FIELD(HInfo, hfaceList));
     p16(d, corners + (count + sides * 2) * 8 + 4, top);
     p16(d, normal + (normals + sides) * 6, 2 << 13);        /* the top's */
     p16(d, normal + (normals + sides) * 6 + 4, 4096);
@@ -741,7 +740,7 @@ static int add_drum(Drm *d, int sides, int base, int top)
         for (k = 0; k < 3; k++)
         {
             p16(d, normal + (normals + i) * 6 + k * 2, packed[k]);
-            p16(d, face + (i * 3 + k) * FACE_SIZE + 10, 0x8001);    /* as all of the game's */
+            p16(d, face + (i * 3 + k) * SIZE(HFace) + FIELD(HFace, n0), 0x8001);    /* as all of the game's */
         }
     }
 

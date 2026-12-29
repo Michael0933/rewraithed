@@ -27,8 +27,8 @@ enum
 };
 #define SOULS           4
 
-#define L_LIGHTS        0x04            /* Level.lightList: a count of groups and their list at 4 and 8 */
-#define LIGHT_SIZE      64
+#define L_LIGHTS        FIELD(Level, lightList)         /* a LightList */
+#define LIGHT_SIZE      SIZE(LightGroup)
 
 /* The places. In the vision Raziel is 678 from Ariel, and here only 480. Kain does not leave his place until he dies */
 static const short ariel_at[3] = { 18838, -315, 3200 }, kain_at[3] = { 18080, -570, GROUND };
@@ -504,17 +504,17 @@ static void death_scene(Stage *s)
  * light group has the first of them from -x: its number, or -1 */
 static int arena_light(Drm *d)
 {
-    long lights = ptr(d, L_LIGHTS), groups = g32(d, lights + 4), list;
+    long lights = ptr(d, L_LIGHTS), groups = g32(d, lights + FIELD(LightList, numLightGroups)), list;
 
-    if ((lights == 0) || (groups < 1) || (groups > (d->size - ptr(d, lights + 8)) / LIGHT_SIZE) ||
-        ((list = move_to_end(d, lights + 8, groups * LIGHT_SIZE, (groups + 1) * LIGHT_SIZE)) == 0))
+    if ((lights == 0) || (groups < 1) || (groups > (d->size - ptr(d, lights + FIELD(LightList, lightGroupList))) / LIGHT_SIZE) ||
+        ((list = move_to_end(d, lights + FIELD(LightList, lightGroupList), groups * LIGHT_SIZE, (groups + 1) * LIGHT_SIZE)) == 0))
     {
         return -1;
     }
 
     memcpy(d->body + list + groups * LIGHT_SIZE, d->body + list, LIGHT_SIZE);
     p16(d, list + groups * LIGHT_SIZE, -g16(d, list));
-    p32(d, lights + 4, groups + 1);
+    p32(d, lights + FIELD(LightList, numLightGroups), groups + 1);
 
     return (int)groups;
 }

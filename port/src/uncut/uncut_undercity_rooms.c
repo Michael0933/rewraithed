@@ -351,11 +351,10 @@ static int add_edge(Drm *d)
 /* a face of the bars: it has one of their two pictures, or it stands where they stand */
 static int is_bar(Drm *d, long face)
 {
-    long entry = ptr(d, T(d) + T_TEXSTART) + (g16(d, face + F_ENTRY) & 0xFFFF);
     int k, at[3], out = 0;
     Tex x;
 
-    if (!is_drawn(d, face) || (entry + ENTRY_SIZE > d->size))
+    if (drawn_entry(d, face, &x) == 0)
     {
         return 0;
     }
@@ -365,8 +364,6 @@ static int is_bar(Drm *d, long face)
         face_corner(d, face, k, at);
         out = out || (at[0] > WALL_X);
     }
-
-    read_tex(d->body + entry, &x);
 
     return ((x.clutY == 255) && ((x.clutX == 432) || (x.clutX == 368))) || (out && (abs(normal_z(d, face)) < STEEP));
 }

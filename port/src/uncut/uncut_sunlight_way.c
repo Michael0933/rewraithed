@@ -207,10 +207,10 @@ static int close_gate(Drm *d, Drm *february)
 
     take_pictures(d, february, moves, 1, low, high);
     tree = ptr(d, T(d) + T_TREES);
-    end = ptr(d, tree + 8);
+    end = ptr(d, tree + TREE_LEAVES_END);
 
     /* February's picture is no gate's. So the faces that still have one are the back. */
-    for (leaf = ptr(d, tree + 4); (leaf < end) && !d->bad; leaf += LEAF_SIZE)
+    for (leaf = ptr(d, tree + TREE_LEAVES); (leaf < end) && !d->bad; leaf += LEAF_SIZE)
     {
         for (i = g16(d, leaf + LEAF_COUNT) - 1; (i >= 0) && !d->bad; i--)
         {
@@ -221,7 +221,7 @@ static int close_gate(Drm *d, Drm *february)
                 continue;
             }
 
-            if (g16(d, entry + 10) & GATE_PICTURE)
+            if (g16(d, entry + TEX_FLAGS) & GATE_PICTURE)
             {
                 drop_face(d, leaf, i);
                 back++;

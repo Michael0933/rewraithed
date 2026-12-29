@@ -9,7 +9,6 @@
 
 #include "uncut_image.h"    /* UncutReadFile, UncutAddFile */
 
-#define UNCUT_MORLOCK_DRM "\\kain2\\object\\morlock\\morlock.drm"
 #define UNCUT_WRSHP_DRM "\\kain2\\object\\wrshp\\wrshp.drm"
 
 /* The disc's morlock.drm (readMain) with April's clip (readApril) as its

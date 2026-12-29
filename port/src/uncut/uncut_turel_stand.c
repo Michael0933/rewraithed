@@ -31,14 +31,14 @@ void _G2Anim_InitializeChannel_Linear(G2AnimDecompressChannelInfo *dcInfo, G2Ani
 void _G2Anim_DecompressChannel_Linear(G2AnimDecompressChannelInfo *dcInfo, G2AnimChanStatus *status);
 
 /* Segment fields */
-#define SEGMENT_SIZE    0x18
-#define S_PLACE         0x0C    /* x, y and z from its parent */
+#define SEGMENT_SIZE    SIZE(Segment)
+#define S_PLACE         FIELD(Segment, px)              /* x, y and z from its parent */
 
 /* G2AnimKeylist fields, and the kind of a channel, which its first word has */
-#define K_SECTIONS      0x00
-#define K_TAIL          0x01
-#define K_KEY_TIME      0x06
-#define K_FLAGS         0x18    /* the channel flags, after a list of one section */
+#define K_SECTIONS      FIELD(G2AnimKeylist, sectionCount)
+#define K_TAIL          FIELD(G2AnimKeylist, s0TailTime)
+#define K_KEY_TIME      FIELD(G2AnimKeylist, timePerKey)
+#define K_FLAGS         (KEYLIST_DATA + 4)              /* the channel flags, after a list of one section */
 #define KIND            0xE000
 #define KIND_VALUE      0x2000
 #define KIND_DELTA      0x4000
@@ -180,7 +180,7 @@ static long add_clip(Drm *d)
         return 0;
     }
 
-    hips = g16(d, ptr(d, model + NUM_SEGMENTS + 4) + HIPS * SEGMENT_SIZE + S_PLACE + AHEAD * 2);
+    hips = g16(d, ptr(d, model + SEGMENT_LIST) + HIPS * SEGMENT_SIZE + S_PLACE + AHEAD * 2);
     memcpy(d->body + clip, d->body + walk, (size_t)(channels - walk));
     d->body[clip + K_TAIL] = TAIL_TIME;
     p16(d, clip + KEYLIST_KEYS, COUNT(keys));

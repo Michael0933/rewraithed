@@ -65,7 +65,7 @@ static int move_path(Drm *d, int num)
 {
     const long path = intro_path(d, "campath", num);
     long key = (path != 0) ? ptr(d, path) : 0;
-    int keys = (key != 0) ? g16(d, path + 4) : 0;
+    int keys = (key != 0) ? g16(d, path + SPLINE_COUNT) : 0;
 
     for (; (keys > 0) && !d->bad; keys--, key += KEY_SIZE)
     {

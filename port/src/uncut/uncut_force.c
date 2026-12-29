@@ -31,8 +31,6 @@
 /* An unused MonsterVars.auxFlags bit: the plain force threw this enemy */
 #define FORCE_HARMLESS 0x00800000UL
 
-extern GameTracker gameTrackerX;
-
 int port_hud_ticks(void);             /* gpu_hooks.c */
 
 int port_uncut_force_amplified(void)

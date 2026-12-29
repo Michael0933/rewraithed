@@ -64,8 +64,8 @@ static Setup from_chrono(Stage *s, Drm *chrono, int eye, int target, int besideK
     Turn turn = { .far = 0 };
     int k;
 
-    stage_place(chrono, there[0], at[0]);
-    stage_place(chrono, there[1], at[1]);
+    intro_place(chrono, there[0], at[0]);
+    intro_place(chrono, there[1], at[1]);
 
     for (k = 0; k < 3; k++)
     {
@@ -340,7 +340,7 @@ int kain3_hall(Drm *hall, Drm *climb, Drm *chrono, Drm *vision)
     c.there = hash_unit("retreat7");
     WORDS(&c, CALL(EVENT_THERE(LEAP)));
     ACTION_IF(&c, IS(EVENT_THERE(1), MET, 0), IN_MATERIAL, ALL_ELEMENTS, RAZIEL_IN(CLIMB_TOP, 700, 700, 300));
-    c.there = hash_unit("retreat3");
+    c.there = hash_unit(KAIN3_ARENA);
     WORDS(&c, BECOMES(SUMMIT_LINE, 1), VOICE(451));
     ACTION_IF(&c, IS(SUMMIT_LINE, 0), IS(EVENT_THERE(KAIN3_FIGHT), 0, FIGHT_WON), RAZIEL_IN(CLIMB_TOP, WHOLE_ROOM, WHOLE_ROOM, WHOLE_ROOM));
 

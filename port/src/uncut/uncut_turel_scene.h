@@ -17,7 +17,6 @@
  * disc's Turelim. The game loads the bank of an object's name, so the
  * Turelim's bank of the disc is given under his. */
 #define UNCUT_TUREL_MORBOSS     "\\kain2\\object\\morboss\\morboss.drm"
-#define UNCUT_TUREL_TURELIM     "\\kain2\\object\\morlock\\morlock.drm"
 #define UNCUT_TUREL_TURELIM_SNF "\\kain2\\sfx\\object\\morlock\\morlock.snf"
 #define UNCUT_TUREL_TURELIM_SMF "\\kain2\\sfx\\object\\morlock\\morlock.smf"
 #define UNCUT_TUREL_SNF         "\\kain2\\sfx\\object\\morboss\\morboss.snf"
@@ -27,9 +26,6 @@
  * its souls and its sounds (nighta4). The sounds of a stone block come from
  * skinnr1, those of running water from nighta5, and those of a stone gate from
  * cathy36. mrlock6 has no sound bank, so it gets one. */
-#define UNCUT_TUREL_NIGHTA4     "\\kain2\\area\\nighta\\bin\\nighta4.drm"
-#define UNCUT_TUREL_NIGHTA4_SNF "\\kain2\\area\\nighta\\bin\\nighta4.snf"
-#define UNCUT_TUREL_NIGHTA4_SMF "\\kain2\\area\\nighta\\bin\\nighta4.smf"
 #define UNCUT_TUREL_SKINNR1     "\\kain2\\area\\skinnr\\bin\\skinnr1.drm"
 #define UNCUT_TUREL_SKINNR1_SNF "\\kain2\\area\\skinnr\\bin\\skinnr1.snf"
 #define UNCUT_TUREL_SKINNR1_SMF "\\kain2\\area\\skinnr\\bin\\skinnr1.smf"

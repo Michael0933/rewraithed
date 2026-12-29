@@ -70,16 +70,6 @@ long stage_take(Stage *s, Drm *from, const char *name, int num, int id, int newN
     return it;
 }
 
-void stage_place(Drm *d, long it, short at[3])
-{
-    int k;
-
-    for (k = 0; k < 3; k++)
-    {
-        at[k] = (short)g16(d, it + I_PLACE + k * 2);
-    }
-}
-
 int stage_round(double v)
 {
     return (int)floor(v + 0.5);
@@ -124,7 +114,7 @@ int stage_keys(Drm *from, int num, const Turn *turn, PathKey key[PATH_KEYS])
 {
     long spline = intro_path(from, "campath", num), keys = ptr(from, spline);
     double c = cos(turn->angle * M_PI / 2048), s = sin(turn->angle * M_PI / 2048);
-    int count = (spline != 0) ? g16(from, spline + 4) : 0, i;
+    int count = (spline != 0) ? g16(from, spline + SPLINE_COUNT) : 0, i;
 
     if ((count < 2) || (count > PATH_KEYS))
     {
@@ -201,15 +191,20 @@ static int stage_object(Stage *s, int object)
 /* the words with the event's own numbers of the objects */
 static void bind(Stage *s, short *out, const short *w, int n)
 {
-    int i, k, next;
+    int i;
 
-    for (i = 0; i < n; i = next)
+    if (n <= 0)
     {
-        next = token_end(w, n, i);
+        return;         /* `w` can be NULL */
+    }
 
-        for (k = i; k < next; k++)
+    memmove(out, w, (size_t)n * sizeof(*out));
+
+    for (i = 0; i < n; i = token_end(out, n, i))
+    {
+        if ((out[i] == 1) && (i + 1 < n))
         {
-            out[k] = ((w[i] == 1) && (k == i + 1)) ? (short)stage_object(s, w[k]) : w[k];
+            out[i + 1] = (short)stage_object(s, out[i + 1]);
         }
     }
 }

@@ -140,7 +140,7 @@ static void put_sphere(Drm *d, long at, const Vec *p, int n)
     p16(d, at, (int)c.x);
     p16(d, at + 2, (int)c.y);
     p16(d, at + 4, (int)c.z);
-    p16(d, at + 6, (int)((r > 0xFFFF) ? 0xFFFF : r));
+    p16(d, at + SPHERE_RADIUS, (int)((r > 0xFFFF) ? 0xFFFF : r));
 }
 
 static void put_box(Drm *d, long at, const Vec *p, int n)
@@ -168,7 +168,8 @@ static void put_box(Drm *d, long at, const Vec *p, int n)
  * does) when `ahead`, else behind it (the least) */
 static double plane_reach(Drm *d, long node, const Vec *p, int n, int ahead)
 {
-    double a = g16(d, node + 8), b = g16(d, node + 0xA), c = g16(d, node + 0xC), dd = g32(d, node + 0x10), best = 0;
+    double a = g16(d, node + FIELD(BSPNode, a)), b = g16(d, node + FIELD(BSPNode, b)), c = g16(d, node + FIELD(BSPNode, c)), dd = g32(d, node + FIELD(BSPNode, d));
+    double best = 0;
     int k;
 
     for (k = 0; k < n; k++)
@@ -231,14 +232,14 @@ static int read_tunnel(Tunnel *t, Drm *d)
 
     /* spectral = material + the morph delta (delta x y z, vertex, material
      * x y z; a negative vertex ends the list) */
-    for (o = ptr(d, T(d) + T_MORPHDIFF); (o != 0) && (o + MORPH_SIZE <= d->size) && (g16(d, o + 6) >= 0); o += MORPH_SIZE)
+    for (o = ptr(d, T(d) + T_MORPHDIFF); (o != 0) && (o + MORPH_SIZE <= d->size) && (g16(d, o + MORPH_CORNER) >= 0); o += MORPH_SIZE)
     {
-        if (g16(d, o + 6) < t->nv)
+        if (g16(d, o + MORPH_CORNER) < t->nv)
         {
-            Vec p = { g16(d, o + 8) + g16(d, o), g16(d, o + 10) + g16(d, o + 2), g16(d, o + 12) + g16(d, o + 4) };
+            Vec p = { g16(d, o + MORPH_PLACE) + g16(d, o), g16(d, o + MORPH_PLACE + 2) + g16(d, o + 2), g16(d, o + MORPH_PLACE + 4) + g16(d, o + 4) };
 
-            t->place[1][g16(d, o + 6)] = p;
-            t->corner[g16(d, o + 6)] |= MORPHS;
+            t->place[1][g16(d, o + MORPH_CORNER)] = p;
+            t->corner[g16(d, o + MORPH_CORNER)] |= MORPHS;
         }
     }
 
@@ -473,11 +474,11 @@ static int add_points(Tunnel *t, long tree, long at, int realm)
         return 0;
     }
 
-    if (at < ptr(d, tree + 4))
+    if (at < ptr(d, tree + TREE_LEAVES))
     {
-        moved = add_points(t, tree, ptr(d, at + 0x14), realm);
+        moved = add_points(t, tree, ptr(d, at + NODE_FRONT), realm);
 
-        return add_points(t, tree, ptr(d, at + 0x18), realm) | moved;
+        return add_points(t, tree, ptr(d, at + NODE_BACK), realm) | moved;
     }
 
     first = (ptr(d, at + LEAF_FACES) - ptr(d, T(d) + T_FACES)) / FACE_SIZE;
@@ -525,28 +526,28 @@ static void fit_trees(Tunnel *t)
 
     for (; (tree < last) && !d->bad; tree += TREE_SIZE)
     {
-        for (at = ptr(d, tree + 4); (at != 0) && (at < ptr(d, tree + 8)); at += LEAF_SIZE)
+        for (at = ptr(d, tree + TREE_LEAVES); (at != 0) && (at < ptr(d, tree + TREE_LEAVES_END)); at += LEAF_SIZE)
         {
             for (realm = 0; (realm < 2) && read_points(t, tree, at, realm); realm++)
             {
-                put_sphere(d, at + realm * 0x28, t->point, t->points);
-                put_box(d, at + LEAF_BOX + realm * 0x0C, t->point, t->points);
+                put_sphere(d, at + realm * LEAF_SPECTRAL, t->point, t->points);
+                put_box(d, at + LEAF_BOX + realm * SIZE(BoundingBox), t->point, t->points);
             }
         }
 
-        for (at = ptr(d, tree); (at != 0) && (at < ptr(d, tree + 4)); at += NODE_SIZE)
+        for (at = ptr(d, tree); (at != 0) && (at < ptr(d, tree + TREE_LEAVES)); at += NODE_SIZE)
         {
             for (realm = 0; (realm < 2) && read_points(t, tree, at, realm); realm++)
             {
                 double back, front;
 
-                put_sphere(d, at + realm * 0x1C, t->point, t->points);
-                read_points(t, tree, ptr(d, at + 0x18), realm);
+                put_sphere(d, at + realm * NODE_SPECTRAL, t->point, t->points);
+                read_points(t, tree, ptr(d, at + NODE_BACK), realm);
                 back = ceil(plane_reach(d, at, t->point, t->points, 1));
-                read_points(t, tree, ptr(d, at + 0x14), realm);
+                read_points(t, tree, ptr(d, at + NODE_FRONT), realm);
                 front = floor(plane_reach(d, at, t->point, t->points, 0));
-                p16(d, at + 0x28 - realm * 4, (int)((back > 32767) ? 32767 : back));
-                p16(d, at + 0x2A - realm * 4, (int)((front < -32768) ? -32768 : front));
+                p16(d, at + NODE_ERRORS + 4 - realm * 4, (int)((back > 32767) ? 32767 : back));
+                p16(d, at + NODE_ERRORS + 6 - realm * 4, (int)((front < -32768) ? -32768 : front));
             }
         }
     }
@@ -664,7 +665,7 @@ static int add_doorway_portal(Drm *d, Drm *old, long from, const int by[3])
 
     p32(d, at, 1);
     memcpy(d->body + at + 4, old->body + from, PORTAL_SIZE);
-    p32(d, at + 4 + 0x28, 0);               /* toStreamUnit */
+    p32(d, at + 4 + FIELD(StreamUnitPortal, toStreamUnit), 0);
 
     for (k = 0; k < P_PLACES * 3; k++)
     {
@@ -689,7 +690,7 @@ static int join_rooms(Drm *forge, Drm *old, Drm *host, int *moved, char *report,
     Tunnel t;
     int by[3], faces = 0;
 
-    if ((signal == 0) || (g32(old, signal) != 1) || (g32(old, signal + 8) != SIGNAL_STREAM) || (g32(old, signal + SIGNAL_SIZE - 4) != SIGNAL_END))
+    if ((signal == 0) || (g32(old, signal) != 1) || (g32(old, signal + SIGNAL_LIST) != SIGNAL_STREAM) || (g32(old, signal + SIGNAL_SIZE - 4) != SIGNAL_END))
     {
         snprintf(report, reportSize, "%s on the disc has no doorway to %s", OLD, HOST);
         return 0;

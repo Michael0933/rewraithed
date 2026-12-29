@@ -59,7 +59,7 @@ static const char *change(Drm *level, LinkRoom *room, Bank *sounds)
 const Route kain3_route =
 {
     {
-        { "retreat3", NULL, NULL, NEW_LEVEL | NEW_BLOCK | NEW_SOUNDS }, { "retreat5", NULL, NULL, NEW_BLOCK },      /* retreat5 shows the arena */
+        { KAIN3_ARENA, NULL, NULL, NEW_LEVEL | NEW_BLOCK | NEW_SOUNDS }, { "retreat5", NULL, NULL, NEW_BLOCK },      /* retreat5 shows the arena */
         { "retreat6", NULL, NULL, NEW_LEVEL }, { "retreat7", NULL, NULL, NEW_LEVEL },
         { "chrono1", NULL, NULL, READ_LEVEL }, { "movie4", NULL, LOST, READ_LEVEL }, { "movie6", NULL, LOST, READ_LEVEL },
         { "cathy55", NULL, NULL, READ_LEVEL }, { "tompil3", NULL, NULL, READ_LEVEL }, { "cathy44", NULL, NULL, READ_LEVEL },

@@ -22,8 +22,6 @@
 
 #include "uncut_boss_music.h"
 
-#define COUNT(a)    ((int)(sizeof(a) / sizeof((a)[0])))
-
 #define BEAT        480                 /* ticks. All sequences here have this many */
 #define QUARTER     (BEAT / 4)
 #define LOOP_FROM   (96 * BEAT)         /* Turel's theme plays on from here */

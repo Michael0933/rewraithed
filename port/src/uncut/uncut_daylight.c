@@ -21,6 +21,7 @@
 #include "Game/STREAM.h"
 #include "Game/PSX/AADLIB.h"
 #include "uncut_daylight.h"
+#include "uncut_kain3_rules.h"
 #include "port_options.h"
 
 #include <string.h>
@@ -163,7 +164,7 @@ static void daylight_terrain(Level *level)
 /* The third Kain fight needs the rays of its arena, at each hour (uncut_kain3_arena.c) */
 int port_daylight_always(const Level *level)
 {
-    return _stricmp(level->worldName, "retreat3") == 0;
+    return _stricmp(level->worldName, KAIN3_ARENA) == 0;
 }
 
 /* Sunbeams have their full colour by day and none at night. */

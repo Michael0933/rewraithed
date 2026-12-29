@@ -88,6 +88,9 @@ void face_corner(Drm *d, long face, int k, int at[3]);
 /* 1 for a face that shows a picture. A trigger's shows none. */
 int is_drawn(Drm *d, long face);
 
+/* its texture entry, and in `x` what that reads of the block. 0 for a face that shows none */
+long drawn_entry(Drm *d, long face, Tex *x);
+
 /* the direction of a face with these corners. Its length is twice the face's area */
 void corners_normal(int at[3][3], double n[3]);
 

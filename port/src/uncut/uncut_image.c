@@ -69,6 +69,16 @@ void p16(Drm *d, long off, int v)
     d->body[off + 1] = (unsigned char)(v >> 8);
 }
 
+void read_place(Drm *d, long at, int place[3])
+{
+    int k;
+
+    for (k = 0; k < 3; k++)
+    {
+        place[k] = g16(d, at + k * 2);
+    }
+}
+
 static int compare_longs(const void *a, const void *b)
 {
     long x = *(const long *)a;
@@ -298,7 +308,7 @@ long move_to_end(Drm *d, long field, long oldBytes, long newBytes)
 
 /* --- the lists of a level --- */
 
-#define VMOBJECT_SIZE   0x3C
+#define VMOBJECT_SIZE   SIZE(VMObject)
 
 /* `count` things of `size` bytes from `at` on are in the body */
 static int fits(Drm *d, long at, long count, long size)
@@ -319,7 +329,7 @@ static int groups_fit(Drm *d)
 
     for (i = 0; i < g32(d, T(d) + T_NUMTREES); i++)
     {
-        long tree = ptr(d, T(d) + T_TREES) + i * TREE_SIZE, root = ptr(d, tree), leaves = ptr(d, tree + 4), end = ptr(d, tree + 8), at, k;
+        long tree = ptr(d, T(d) + T_TREES) + i * TREE_SIZE, root = ptr(d, tree), leaves = ptr(d, tree + TREE_LEAVES), end = ptr(d, tree + TREE_LEAVES_END), at, k;
 
         for (at = root; at < leaves; at += NODE_SIZE)
         {
@@ -404,7 +414,7 @@ static int events_fit(Drm *d)
             {
                 long code = ptr(d, scripts + k * 4);
 
-                if ((code != 0) && (!fits(d, code, 1, 8) || !fits(d, ptr(d, code + 4), g16(d, code) & 0xFFFF, 2)))
+                if ((code != 0) && (!fits(d, code, 1, 8) || !fits(d, ptr(d, code + CODE_WORDS), g16(d, code) & 0xFFFF, 2)))
                 {
                     return 0;
                 }
@@ -433,8 +443,8 @@ int level_load(Drm *d, const unsigned char *data, long size)
         { 0, T_NUMNORMALS, T_NORMALS, 6, 0 },
         { 0, T_NUMTREES, T_TREES, TREE_SIZE, 0 },
         { 1, 0x08, 0x0C, VMOBJECT_SIZE, 0 },
-        { 1, L_PLAN_MARKERS, L_PLAN_MARKERS + 4, 8, 0 },
-        { 1, L_SOUNDS, L_SOUNDS + 4, SFXMKR_SIZE, 0 },
+        { 1, L_PLAN_MARKERS, L_MARKER_LIST, 8, 0 },
+        { 1, L_SOUNDS, L_SOUND_LIST, SFXMKR_SIZE, 0 },
     };
     int i;
 

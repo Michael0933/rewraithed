@@ -33,8 +33,6 @@
 
 #include <stdio.h>
 
-extern GameTracker gameTrackerX;
-
 #define ABILITY_REAVER  0x8                 /* Raziel holds the Soul Reaver */
 #define ABILITY_SOUL_REAVER 0x9             /* the debug menu's Soul Reaver ability */
 

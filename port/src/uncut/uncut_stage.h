@@ -45,9 +45,6 @@ long stage_put(Stage *s, int id, const char *name, int num, const short at[3], i
 /* a copy of the object `name`, `num` of another room, as object `newNum`: its intro */
 long stage_take(Stage *s, Drm *from, const char *name, int num, int id, int newNum, const short at[3], int turn);
 
-/* the place of the object `it` */
-void stage_place(Drm *d, long it, short at[3]);
-
 /* the nearest whole number */
 int stage_round(double v);
 
@@ -124,9 +121,6 @@ void stage_stand(Stage *s, int who, int marker);
 
 /* --- pieces of a scene --- */
 
-/* The game holds Raziel, and the picture gets bars */
-#define HOLDS_RAZIEL \
-    PLAYER, ATTR(ATTR_STOPCONTROL), END, PLAYER, ATTR(ATTR_SETACTION), NUM(3), SET, GAME, ATTR(ATTR_SCREENWIPE), 11, -15, END
 #define LOOKS_AHEAD     PLAYER, ATTR(ATTR_STOPLOOKAT), NUM(1), SET
 
 /* The camera goes back to him, and he goes on */
@@ -152,7 +146,6 @@ void stage_stand(Stage *s, int who, int marker);
 /* conditions */
 #define IN_BOX(o, x, y, z)  OBJ(o), ATTR(ATTR_POSITION), ATTR(ATTR_BOX), x, y, z
 #define RAZIEL_IN(o, x, y, z)   IN_BOX(o, x, y, z), PLAYER, ATTR(ATTR_POSITION), AND
-#define IN_MATERIAL     GAME, ATTR(ATTR_MATERIAL), END
 #define HAS_ABILITY(n)  PLAYER, ATTR(ATTR_ABILITY), NUM(n), AND
 
 #endif

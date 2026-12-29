@@ -41,8 +41,6 @@
 #include "Game/RAZIEL/RAZLIB.h"
 #include "port_options.h"
 
-extern GameTracker gameTrackerX;
-
 #define PLAIN_POWER     4096
 #define SOURCE_ELEMENTS 0x1B8   /* 1 << number, without Fire (6) */
 /* an unused MonsterVars.auxFlags bit. A save keeps it, and a revival clears it */
@@ -51,6 +49,11 @@ extern GameTracker gameTrackerX;
 int port_uncut_reaver_amplifies(void)
 {
     return port_has_flag("-uncut") && (INSTANCE_Query(gameTrackerX.playerInstance, queryRazielAbilities) & ABILITY_AMPLIFIED_REAVER);
+}
+
+int port_uncut_in_material(void)
+{
+    return (gameTrackerX.gameData.asmData.MorphType == 0) && (gameTrackerX.gameData.asmData.MorphTime == 1000);
 }
 
 int port_uncut_reaver_type(int type)

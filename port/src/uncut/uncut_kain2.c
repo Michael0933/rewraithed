@@ -68,7 +68,7 @@ static int cut_meeting(Drm *d, long ev)
     static const short look[] = { 1, ANY, ATTR(ATTR_LOOKAT) };
     static const short last[] = { GAME, ATTR(ATTR_VOICEPLAY), NUM(215) };
     static const short wait[] = { GAME, ATTR(ATTR_WAITFORVOICEDONE) };
-    long code = ptr(d, ptr(d, ev + E_ACTIONS)), data = ptr(d, code + 4);
+    long code = ptr(d, ptr(d, ev + E_ACTIONS)), data = ptr(d, code + CODE_WORDS);
     int n, a, b, c, e, f, g, i, out = 0;
     short *w = (ev != 0) ? script_words(d, code, &n) : NULL;
 
@@ -312,10 +312,11 @@ static int kain2_fight(Drm *d, Drm *door, Drm *dumah, Bank *bank, const Bank *du
         return 0;
     }
 
+    intro_place(d, raziel, base[0]);
+    intro_place(d, entrance, base[1]);
+
     for (i = 0; i < 3; i++)
     {
-        base[0][i] = (short)g16(d, raziel + I_PLACE + i * 2);
-        base[1][i] = (short)g16(d, entrance + I_PLACE + i * 2);
         at[0][i] = (short)(base[0][i] + stand[i]);
         at[1][i] = (short)(base[0][i] + flash[i]);
         at[2][i] = (short)(base[0][i] + blast[i]);
@@ -424,11 +425,7 @@ static int kain2_door(Drm *d, Drm *elder)
         return 0;
     }
 
-    for (i = 0; i < 3; i++)
-    {
-        base[i] = (short)g16(d, start + I_PLACE + i * 2);
-    }
-
+    intro_place(d, start, base);
     count = g32(d, T(d) + T_NUMINTROS);
     it = grow_intros(d, 3) + count * INTRO_SIZE;
     scene = add_event(d, -1);
@@ -483,8 +480,8 @@ int uncut_kain2(UncutReadFile read, UncutAddFile add, void *ctx, char *report, s
     enum { FIGHT, DOOR, ELDER, DUMAH, LEVELS, SNF = LEVELS, SMF, DUMAH_SNF, DUMAH_SMF, FILES };
     static const char *const path[FILES] =
     {
-        UNCUT_KAIN2_CHRONO1, UNCUT_KAIN2_CHRONO18, UNCUT_KAIN2_UNDER1, UNCUT_KAIN2_NIGHTA4,
-        UNCUT_KAIN2_CHRONO1_SNF, UNCUT_KAIN2_CHRONO1_SMF, UNCUT_KAIN2_NIGHTA4_SNF, UNCUT_KAIN2_NIGHTA4_SMF
+        UNCUT_KAIN2_CHRONO1, UNCUT_KAIN2_CHRONO18, UNCUT_KAIN2_UNDER1, UNCUT_NIGHTA4,
+        UNCUT_KAIN2_CHRONO1_SNF, UNCUT_KAIN2_CHRONO1_SMF, UNCUT_NIGHTA4_SNF, UNCUT_NIGHTA4_SMF
     };
     unsigned char *in[FILES], *out[DUMAH] = { NULL, NULL, NULL };
     long size[FILES], outSize[DUMAH];

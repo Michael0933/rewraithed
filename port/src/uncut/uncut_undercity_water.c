@@ -57,7 +57,7 @@ static int raise_water(Drm *d, int groups)
         for (at = (w != NULL) ? find_statement(w, n, 0, rise, COUNT(rise)) : -1; at >= 0;
              at = find_statement(w, n, statement_end(w, n, at), rise, COUNT(rise)))
         {
-            p16(d, ptr(d, code + 4) + (at + COUNT(rise)) * 2, w[at + COUNT(rise)] + 640);
+            p16(d, ptr(d, code + CODE_WORDS) + (at + COUNT(rise)) * 2, w[at + COUNT(rise)] + 640);
             count++;
         }
 
@@ -136,7 +136,7 @@ static int drop_twice(Drm *d)
         }
     }
 
-    for (leaf = ptr(d, tree + 4); (leaf < ptr(d, tree + 8)) && !d->bad; leaf += LEAF_SIZE)
+    for (leaf = ptr(d, tree + TREE_LEAVES); (leaf < ptr(d, tree + TREE_LEAVES_END)) && !d->bad; leaf += LEAF_SIZE)
     {
         for (i = 0; (i < g16(d, leaf + LEAF_COUNT) * 3) && !d->bad; i++)
         {

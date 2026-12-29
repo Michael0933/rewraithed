@@ -935,15 +935,16 @@ game_fixup(Game/MONSTER/SLUAGH.c
     FIND    "if (mv->enemy->mirFlags & 0x8)"
     REPLACE "if ((mv->enemy != NULL) && (mv->enemy->mirFlags & 0x8))")
 
+# -uncut: the headers of the features that MONSTER.c calls.
+game_fixup(Game/MONSTER/MONSTER.c
+    FIND    "#include \"Game/PSX/MAIN.h\"\n"
+    REPLACE "#include \"Game/PSX/MAIN.h\"\n#include \"uncut_force.h\"\n#include \"uncut_glyphs.h\"\n#include \"uncut_possession.h\"\n#include \"uncut_priestess.h\"\n#include \"uncut_reaver.h\"\n#include \"uncut_spirit.h\"\n")
+
 # -uncut: a possessed monster's attack goes where it faces; the attack state
 # would turn it to its enemy (Raziel, standing by).
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "    if (enemy != NULL && (MON_GetTime(instance) < (unsigned int)mv->generalTimer || !(INSTANCE_Query(enemy->instance, 0xA) & 0x02000000)))\n"
     REPLACE "    if (enemy != NULL && !port_uncut_is_possessed(instance) && (MON_GetTime(instance) < (unsigned int)mv->generalTimer || !(INSTANCE_Query(enemy->instance, 0xA) & 0x02000000)))\n")
-
-game_fixup(Game/MONSTER/MONSTER.c
-    FIND    "void MON_AttackEntry(Instance *instance)\n"
-    REPLACE "int port_uncut_is_possessed(Instance *instance);\n\nvoid MON_AttackEntry(Instance *instance)\n")
 
 # -uncut: a possessed monster's projectile flies where it faces; the
 # projectile state would only fire at its enemy (Raziel) and turn to him.
@@ -953,7 +954,7 @@ game_fixup(Game/MONSTER/MONSTER.c
 
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "            MISSILE_FireAtInstance(instance, missileDef, mv->enemy->instance);\n"
-    REPLACE "            if (port_uncut_is_possessed(instance))\n            {\n                extern void port_uncut_fire_missile(Instance *instance, MonsterMissile *missileDef);\n\n                port_uncut_fire_missile(instance, missileDef);\n            }\n            else\n            {\n                MISSILE_FireAtInstance(instance, missileDef, mv->enemy->instance);\n            }\n")
+    REPLACE "            if (port_uncut_is_possessed(instance))\n            {\n                port_uncut_fire_missile(instance, missileDef);\n            }\n            else\n            {\n                MISSILE_FireAtInstance(instance, missileDef, mv->enemy->instance);\n            }\n")
 
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "        MON_TurnToPosition(instance, &mv->enemy->instance->position, mv->subAttr->speedPivotTurn);\n    }\n\n    MON_DefaultQueueHandler(instance);\n}\n"
@@ -991,7 +992,7 @@ game_fixup(Game/FX.c
 # glyph menu. The menu takes each slot's glyph from port_uncut_slot_glyph.
 game_fixup(Game/GLYPH.c
     FIND    "static short fx_going = 0;\n"
-    REPLACE "static short fx_going = 0;\n\n#include \"uncut_glyphs.h\"\n#include \"uncut_spirit.h\"\n")
+    REPLACE "static short fx_going = 0;\n\n#include \"uncut_glyphs.h\"\n#include \"uncut_reaver.h\"\n#include \"uncut_spirit.h\"\n")
 
 game_fixup(Game/GLYPH.c
     FIND    "    abilities = INSTANCE_Query(gameTrackerX.playerInstance, queryRazielAbilities) | debugRazielFlags3;\n\n    return (1 << (glyph + 17)) & abilities;\n"
@@ -1158,10 +1159,7 @@ game_fixup(Game/MONSTER/MONSTER.c
     FIND    "    }\n}\n\nvoid MON_Dead("
     REPLACE [=[    }
 
-    {
-        extern void port_uncut_spirit_body_cleanup(Instance *instance);
-        port_uncut_spirit_body_cleanup(instance);
-    }
+    port_uncut_spirit_body_cleanup(instance);
 }
 
 void MON_Dead(]=])
@@ -1227,8 +1225,6 @@ game_fixup(Game/MONSTER/MONSTER.c
         }
         else if (message->ID == 0x80008)
         {
-            extern void port_uncut_spirit_hit(Instance *instance, long data);
-
             port_uncut_spirit_hit(instance, message->Data);
         }
 ]=])
@@ -1236,7 +1232,7 @@ game_fixup(Game/MONSTER/MONSTER.c
 # A Spirit victim screams as a burning one does (port_uncut_spirit_dying).
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "    dead = 0;\n"
-    REPLACE "    dead = 0;\n\n    {\n        extern void port_uncut_spirit_dying(Instance *instance);\n\n        port_uncut_spirit_dying(instance);\n    }\n")
+    REPLACE "    dead = 0;\n\n    port_uncut_spirit_dying(instance);\n")
 
 # A body saved in GeneralDeath gets a new soul when it loads, unless its
 # soul already reached Raziel. MON_Dead then fades it (mvFlags 0x200, which
@@ -1260,7 +1256,7 @@ game_fixup(Game/MONSTER/MONLIB.c
 
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "    reanimate = 0;\n"
-    REPLACE "    reanimate = 0;\n\n    {\n        extern void port_uncut_spirit_body_cleanup(Instance *instance);\n        port_uncut_spirit_body_cleanup(instance);\n    }\n")
+    REPLACE "    reanimate = 0;\n\n    port_uncut_spirit_body_cleanup(instance);\n")
 
 # The debug menu writes a 0 after each row that it draws. The port's lines are
 # constants, and Linux does not let the game write to them. The last row has its 0.
@@ -1391,9 +1387,6 @@ game_fixup(Game/MONSTER/MONMSG.c
 
 # A bolt of an element shatters an enemy that is stone, as a blade does.
 game_fixup(Game/MONSTER/MONSTER.c
-    FIND    "#include \"Game/PSX/MAIN.h\"\n"
-    REPLACE "#include \"Game/PSX/MAIN.h\"\n#include \"uncut_reaver.h\"\n")
-game_fixup(Game/MONSTER/MONSTER.c
     FIND    "        if ((message->ID == 0x100001F) || ((message->ID == 0x1000023) && (message->Data == 0x1000)))\n"
     REPLACE "        if ((message->ID == 0x100001F) || ((message->ID == 0x1000023) && (message->Data == 0x1000)) ||\n            ((message->ID == 0x1000021) && port_uncut_bolt_shatters(instance, (evMonsterHitData *)message->Data)))\n")
 
@@ -1433,7 +1426,7 @@ game_fixup(Game/MONSTER/MONMSG.c
 # port_uncut_lands_blind a blind one that fell gets the same.
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "                    if (mv->hitPoints == 0 && mv->damageType != 0)\n"
-    REPLACE "                    extern int port_uncut_lands_blind(const MonsterVars *mv);\n\n                    if ((mv->hitPoints == 0 && mv->damageType != 0) || port_uncut_lands_blind(mv))\n")
+    REPLACE "                    if ((mv->hitPoints == 0 && mv->damageType != 0) || port_uncut_lands_blind(mv))\n")
 
 # In water the Aluka has a clip of its own for this stun, but the state waits for
 # the usual clip only. So the stun was over after one frame.
@@ -1554,7 +1547,7 @@ game_fixup(Overlays/kain/kain.c
     REPLACE "port_kain3_charge(instance)")
 game_fixup(Overlays/kain/kain.c
     FIND    "            animType = hits + 7;\n\n            if (vars->numHits < attrs->maxHits)\n"
-    REPLACE "            animType = MIN(hits, 2) + 7;\n\n            if (!port_kain3_beaten(instance, vars->numHits >= attrs->maxHits))\n")
+    REPLACE "            animType = MIN(hits, attrs->maxHits - 1) + 7;\n\n            if (!port_kain3_beaten(instance, vars->numHits >= attrs->maxHits))\n")
 
 # After the last hit he stays where he is, for the end scene. In the pause of his
 # teleport he gets his new place (port_kain3_moves).
@@ -1574,7 +1567,7 @@ game_fixup(Game/RAZIEL/RAZIEL.c
 # April's pictures of the Reavers in the pause screen (port_uncut_reaver_hud).
 game_fixup(Game/GLYPH.c
     FIND    "    HUD_Update();\n"
-    REPLACE "    HUD_Update();\n\n    {\n        extern void port_uncut_reaver_hud(void);\n\n        port_uncut_reaver_hud();\n    }\n")
+    REPLACE "    HUD_Update();\n\n    port_uncut_reaver_hud();\n")
 
 # Above 30 FPS, effects (torch fire, sparks, blood, glows, the glyph rings)
 # ran faster: their primitives age, fade and move once per frame drawn, the
@@ -2149,7 +2142,7 @@ game_fixup(Game/MONSTER/MONAPI.c
 # The Priestess' servants have red dots. Those that a wraith brings back have blue ones.
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "        if ((mv->mvFlags & 0x10000200) == 0x10000000)\n        {\n"
-    REPLACE "        extern int port_uncut_priestess_servant(Instance *instance);\n        int servant = port_uncut_priestess_servant(instance);\n\n        if (((mv->mvFlags & 0x10000200) == 0x10000000) || (servant != 0))\n        {\n")
+    REPLACE "        int servant = port_uncut_priestess_servant(instance);\n\n        if (((mv->mvFlags & 0x10000200) == 0x10000000) || (servant != 0))\n        {\n")
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "FX_Dot(&location, &vel, &accel, 0, 0xFF2828, 24, 16, 2);"
     REPLACE "FX_Dot(&location, &vel, &accel, 0, (servant != 0) ? 0x2828FF : 0xFF2828, 24, 16, 2);")
@@ -2196,7 +2189,7 @@ game_fixup(Game/MONSTER/MONLIB.c
     REPLACE "    extern void port_uncut_force_mark(Instance *instance, int speed);\n\n    port_uncut_force_mark(instance, 0);\n\n    instance->rotation.z = zDirection + 2048;\n")
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "    MON_TakeDamage(instance, 0x3000, 0x100);\n"
-    REPLACE "    extern int port_uncut_force_impact(Instance *instance);\n\n    MON_TakeDamage(instance, port_uncut_force_impact(instance), 0x100);\n")
+    REPLACE "    MON_TakeDamage(instance, port_uncut_force_impact(instance), 0x100);\n")
 
 # Dumah takes the same damage from each hit. port_uncut_force_plain keeps the
 # plain force, a hit with no power, out of that rule.

@@ -11,6 +11,7 @@
  */
 #include "uncut_turel_fight.h"
 #include "uncut_force.h"
+#include "uncut_reaver.h"
 #include "Game/FX.h"
 #include "Game/INSTANCE.h"
 #include "Game/MATH3D.h"
@@ -67,19 +68,12 @@ static Instance *held_reaver(void)
 
     held = razGetHeldWeapon();
 
-    if ((held != NULL) && (INSTANCE_Query(held, 1) == 0x20000) && (((ReaverData *)held->extraData)->ReaverOn != 0))
+    if ((held != NULL) && (INSTANCE_Query(held, queryWhatAmI) == 0x20000) && (((ReaverData *)held->extraData)->ReaverOn != 0))
     {
         return held;
     }
 
     return NULL;
-}
-
-/* The Reaver has its spectral type from the start of a shift, and MorphType is
- * the new realm's only at its end. */
-static int in_material_realm(void)
-{
-    return (gameTrackerX.gameData.asmData.MorphType == 0) && (gameTrackerX.gameData.asmData.MorphTime == 1000);
 }
 
 /* from Raziel's hips, where Turel aims */
@@ -121,7 +115,7 @@ static void process_remnant(Instance *instance)
 
     instance->position.z += up;
 
-    if ((in_material_realm() == 0) || ((unsigned)instance->work2 < MON_GetTime(instance)))
+    if (!port_uncut_in_material() || ((unsigned)instance->work2 < MON_GetTime(instance)))
     {
         /* the clip plays to its end, which removes it */
         ((PhysObData *)instance->extraData)->Mode |= 0x80000;
@@ -168,7 +162,7 @@ static void missile_process(Instance *instance, GameTracker *gameTracker)
 
     ProcessPhysicalObject(instance, gameTracker);
 
-    if ((last != 0) && (INSTANCE_Query(Force, 1) == 0x20000) && (in_material_realm() != 0))
+    if ((last != 0) && (INSTANCE_Query(Force, queryWhatAmI) == 0x20000) && port_uncut_in_material())
     {
         INSTANCE_Post(Force, 0x800103, REAVER_CHARGED);
     }

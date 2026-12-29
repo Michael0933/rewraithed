@@ -328,7 +328,7 @@ static int is_glass(Drm *d, long face)
 
     for (i = 0; (i < COUNT(clut)) && is_drawn(d, face); i++)
     {
-        if (g16(d, ptr(d, T(d) + T_TEXSTART) + entry + 2) == clut[i])
+        if (g16(d, ptr(d, T(d) + T_TEXSTART) + entry + TEX_CLUT) == clut[i])
         {
             return 1;
         }
@@ -341,7 +341,7 @@ static int is_glass(Drm *d, long face)
 static void measure(Drm *d, int id, Pane *p)
 {
     double low[2] = { 1e9, 1e9 }, high[2] = { -1e9, -1e9 }, length;
-    long leaf = ptr(d, find_tree(d, id) + 4), faces = ptr(d, leaf + LEAF_FACES);
+    long leaf = ptr(d, find_tree(d, id) + TREE_LEAVES), faces = ptr(d, leaf + LEAF_FACES);
     int corners = g16(d, leaf + LEAF_COUNT) * 3, at[3][3], i, k, j;
 
     memset(p, 0, sizeof(*p));
@@ -717,7 +717,7 @@ static void add_objects(Stage *s, const Pane pane[WINDOWS], const Kain3Sources *
     for (i = 0; i < 2; i++)
     {
         it = find_intro(d, "flameb", i);
-        stage_place(d, it, at);
+        intro_place(d, it, at);
 
         if ((it == 0) || !copy_object(d, it, from->fire, "walfire", 1, at))
         {
@@ -758,7 +758,7 @@ static void add_objects(Stage *s, const Pane pane[WINDOWS], const Kain3Sources *
     stage_take(s, from->chrono, "mealthr", 1, KAIN3_HEALTH, 1, health, 0);
     stage_take(s, from->chrono, "portal", 1, KAIN3_PORTAL, 1, health, 0);
 
-    stage_place(from->fountain, find_intro(from->fountain, "ftain", 1), at);
+    intro_place(from->fountain, find_intro(from->fountain, "ftain", 1), at);
 
     for (k = 0; k < 3; k++)
     {

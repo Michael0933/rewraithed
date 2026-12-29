@@ -243,7 +243,7 @@ static const MovingPicture moving[] =
  * Their count, or 0 for a group that is not as expected. */
 static int change_group(Drm *d, int id, int light)
 {
-    long tree = find_tree(d, id), leaf = (tree != 0) ? ptr(d, tree + 4) : 0, end = (tree != 0) ? ptr(d, tree + 8) : 0;
+    long tree = find_tree(d, id), leaf = (tree != 0) ? ptr(d, tree + TREE_LEAVES) : 0, end = (tree != 0) ? ptr(d, tree + TREE_LEAVES_END) : 0;
     int faces = 0, i, k;
 
     for (; (leaf != 0) && (leaf < end) && !d->bad; leaf += LEAF_SIZE)
@@ -252,7 +252,7 @@ static int change_group(Drm *d, int id, int light)
 
         for (i = g16(d, leaf + LEAF_COUNT); (i > 0) && !d->bad; i--, face += FACE_SIZE, faces++)
         {
-            long entry = g16(d, face + F_ENTRY) & 0xFFFF, page = ptr(d, T(d) + T_TEXSTART) + entry + 6;
+            long entry = g16(d, face + F_ENTRY) & 0xFFFF, page = ptr(d, T(d) + T_TEXSTART) + entry + TEX_PAGE;
 
             d->bad |= (entry == 0xFFFF);        /* a face with no picture */
 
@@ -285,7 +285,7 @@ static int move_camera(Drm *d, int num, int z)
     long it = find_intro(d, "campath", num), spline = (it != 0) ? ptr(d, ptr(d, it + I_PATH)) : 0;
     int i;
 
-    if ((spline == 0) || (g16(d, spline + 4) != 2))
+    if ((spline == 0) || (g16(d, spline + SPLINE_COUNT) != 2))
     {
         return 0;
     }
@@ -294,7 +294,7 @@ static int move_camera(Drm *d, int num, int z)
 
     for (i = 0; i < 2; i++)
     {
-        p16(d, ptr(d, spline) + i * 0x20 + 6, z);
+        p16(d, ptr(d, spline) + i * KEY_SIZE + KEY_AT + 4, z);
     }
 
     return 1;
@@ -325,6 +325,6 @@ int morlock_water(Drm *d, unsigned char *const image[WATER_ROOMS], Bank *sounds,
 
     return move_camera(d, 1, 6319) && change_group(d, FALL, 0) && change_group(d, FOAM, FOAM_LIGHT) &&
         move_pictures(d, image, WATER_ROOMS, moving, COUNT(moving)) && bank_seed(sounds, crankSounds) &&
-        add_sounds(d, SOUND_ID, middle, crank, g32(crank, ptr(crank, L_SOUNDS + 4) + 4), sounds, crankSounds) &&
+        add_sounds(d, SOUND_ID, middle, crank, g32(crank, ptr(crank, L_SOUND_LIST) + SFXMKR_ID), sounds, crankSounds) &&
         keep_lever(d, load) && push_lever(d, lever) && raise_water(d, scene);
 }

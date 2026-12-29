@@ -125,14 +125,14 @@ static const SharedImage water[] =
 /* the canyon's stream moves as pillars6's pool does */
 static int take_moving(Drm *d, Drm *from)
 {
-    long list = ptr(from, T(from) + T_ANIMATED), picture = (list != 0) ? ptr(from, list + 4) : 0, own = ptr(d, T(d) + T_ANIMATED);
+    long list = ptr(from, T(from) + T_ANIMATED), picture = (list != 0) ? ptr(from, list + ANI_LIST) : 0, own = ptr(d, T(d) + T_ANIMATED);
 
     if ((picture == 0) || (own == 0) || (g32(from, list) != 1) || (g32(d, own) != 1))
     {
         return 0;
     }
 
-    p32(d, own + 4, copy_in(d, from, picture, ANI_SIZE + g32(from, picture + ANI_FRAMES) * FRAME_SIZE));
+    p32(d, own + ANI_LIST, copy_in(d, from, picture, ANI_SIZE + g32(from, picture + ANI_FRAMES) * FRAME_SIZE));
 
     return !d->bad;
 }
@@ -148,19 +148,18 @@ static void thin_water(Drm *d)
 
     for (i = 0; (i < g32(d, T(d) + T_NUMFACES)) && !d->bad; i++)
     {
-        long face = ptr(d, T(d) + T_FACES) + i * FACE_SIZE, entry = ptr(d, T(d) + T_TEXSTART) + (g16(d, face + F_ENTRY) & 0xFFFF);
+        long face = ptr(d, T(d) + T_FACES) + i * FACE_SIZE;
         Tex x;
+        long entry = drawn_entry(d, face, &x);
 
-        if (!is_drawn(d, face) || (entry + ENTRY_SIZE > d->size))
+        if (entry == 0)
         {
             continue;
         }
 
-        read_tex(d->body + entry, &x);
-
         if ((x.clutX == water[0].clutX) && (x.clutY == water[0].clutY))
         {
-            p16(d, entry + 6, g16(d, entry + 6) & ~BLEND);
+            p16(d, entry + TEX_PAGE, g16(d, entry + TEX_PAGE) & ~BLEND);
         }
         else
         {

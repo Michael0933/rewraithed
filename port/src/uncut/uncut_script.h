@@ -51,7 +51,11 @@
  * (`compare` is AND) or less (LESS) */
 #define LOADED_WITH(signal, ev, value, compare) \
     IF, OBJ(signal), ATTR(ATTR_CROSSED), END, VARIABLE(ev, 0), NUM(value), compare, ENDIF
-#define COUNT(w)            ((int)(sizeof(w) / sizeof((w)[0])))
+
+#define IN_MATERIAL         GAME, ATTR(ATTR_MATERIAL), END         /* a condition */
+/* The game holds Raziel, and the picture gets bars */
+#define HOLDS_RAZIEL \
+    PLAYER, ATTR(ATTR_STOPCONTROL), END, PLAYER, ATTR(ATTR_SETACTION), NUM(3), SET, GAME, ATTR(ATTR_SCREENWIPE), 11, -15, END
 
 /* a point of a path: the frames to the next point, and the place from the path's base */
 typedef struct
@@ -84,10 +88,10 @@ short *script_words(Drm *d, long code, int *n);
 /* the event `number`, or 0 */
 long find_event(Drm *d, int number);
 
-/* EventBasicObject fields. The ID is an instance's. */
-#define O_NUMBER        2       /* a short */
-#define O_UNIT          4
-#define O_ID            8
+/* Fields of an event's objects. The number is that of an event, a group or a signal, at the same place in each. The ID is an instance's. */
+#define O_NUMBER        FIELD(EventEventObject, eventNumber) /* a short */
+#define O_UNIT          FIELD(EventInstanceObject, unitID)
+#define O_ID            FIELD(EventInstanceObject, introUniqueID)
 
 /* the first object of the event with that type and with `value` at `field`
  * (O_*), or 0. An `ev` of 0 has no objects. */
@@ -237,6 +241,9 @@ int renumber_intros(Drm *d, long first);
 /* the intro `name` with number `num`, or 0 */
 long find_intro(Drm *d, const char *name, int num);
 
+/* the place of the intro `it` */
+void intro_place(Drm *d, long it, short at[3]);
+
 /* a new intro of `name` at `at` */
 void put_intro(Drm *d, long it, const char *name, int num, long id, const short at[3]);
 
@@ -261,10 +268,10 @@ void put_path(Drm *d, long it, const char *name, int num, long id, const short b
 void put_camera(Drm *d, long it, int num, long id, const short base[3], const PathKey *key, int count);
 
 /* SplineKey fields: the frames to the next key, the place, and the way out and in for a segment */
-#define KEY_SIZE        0x20
-#define KEY_AT          0x02
-#define KEY_OUT         0x08
-#define KEY_IN          0x14
+#define KEY_SIZE        SIZE(SplineKey)
+#define KEY_AT          FIELD(SplineKey, point)
+#define KEY_OUT         FIELD(SplineKey, dd)
+#define KEY_IN          FIELD(SplineKey, ds)
 
 /* the path of the intro `name` with number `num` (a Spline), or 0 */
 long intro_path(Drm *d, const char *name, int num);

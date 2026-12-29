@@ -168,11 +168,6 @@ static struct
     int feedback;
 } cast;
 
-static int in_material(void)
-{
-    return gameTrackerX.gameData.asmData.MorphType == 0 && gameTrackerX.gameData.asmData.MorphTime == 1000;
-}
-
 /* Milliseconds since the trigger, or -1 when no Spirit cast is live. */
 static int spirit_time(void)
 {
@@ -180,7 +175,7 @@ static int spirit_time(void)
     unsigned long elapsed = gameTrackerX.currentMaterialTime - cast.start;
 
     if (cast.player_id == 0 || player == NULL || player->instanceID != cast.player_id ||
-        !spirit_enabled() || !in_material() || elapsed > SPIRIT_END_TIME)
+        !spirit_enabled() || !port_uncut_in_material() || elapsed > SPIRIT_END_TIME)
     {
         return -1;
     }
@@ -523,7 +518,7 @@ const Instance *port_uncut_lit_blade(void)
 {
     Instance *blade = port_uncut_blade();
 
-    return (blade != NULL && blade->matrix != NULL && in_material() && (INSTANCE_Query(blade, queryReaverStatus) & 1)) ? blade : NULL;
+    return (blade != NULL && blade->matrix != NULL && port_uncut_in_material() && (INSTANCE_Query(blade, queryReaverStatus) & 1)) ? blade : NULL;
 }
 
 int port_uncut_spirit_soul(Instance *instance)
