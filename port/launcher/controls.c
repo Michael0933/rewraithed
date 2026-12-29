@@ -27,7 +27,8 @@ static const wchar_t *const mouse_button_labels[MOUSE_BUTTON_COUNT] = {
     L"None", L"Left Mouse", L"Middle Mouse", L"Right Mouse", L"Mouse 4", L"Mouse 5",
 };
 
-#define SLOTS (BIND_COUNT * 2)  /* keys, then alternate keys */
+#define MAP_SLOT (BIND_COUNT * 2)
+#define SLOTS (MAP_SLOT + 1)
 
 enum { ID_KEY0 = 200, ID_MOUSE0 = 260, ID_INVERT_YES = 280, ID_INVERT_NO, ID_OK = 300, ID_CANCEL, ID_DEFAULTS };
 
@@ -46,6 +47,7 @@ static ControlsState *cs;
 
 static char *slot_key(int slot)
 {
+    if (slot == MAP_SLOT) return cs->work.minimapKey;
     return (slot < BIND_COUNT) ? cs->work.keys[slot] : cs->work.keys2[slot - BIND_COUNT];
 }
 
@@ -252,6 +254,7 @@ static LRESULT CALLBACK controls_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             PortSettings d;
 
             port_settings_defaults(&d);
+            strcpy(cs->work.minimapKey, d.minimapKey);
             memcpy(cs->work.keys, d.keys, sizeof(d.keys));
             memcpy(cs->work.keys2, d.keys2, sizeof(d.keys2));
             memcpy(cs->work.mouse, d.mouse, sizeof(d.mouse));
@@ -315,7 +318,7 @@ int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     r.left = 0;
     r.top = 0;
     r.right = S(584);
-    r.bottom = S(490);
+    r.bottom = S(522);
     AdjustWindowRect(&r, WS_CAPTION | WS_SYSMENU, FALSE);
 
     {
@@ -330,7 +333,7 @@ int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
 
     /* --- keyboard: two columns of seven actions, key and alternate key --- */
     {
-        HWND c = CHILD(L"BUTTON", L"Keyboard", BS_GROUPBOX, 12, 8, 560, 322, 0);
+        HWND c = CHILD(L"BUTTON", L"Keyboard", BS_GROUPBOX, 12, 8, 560, 354, 0);
 
         SendMessageW(c, WM_SETFONT, (WPARAM)font, TRUE);
 
@@ -366,14 +369,21 @@ int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     }
 
     {
-        HWND c = CHILD(L"STATIC", L"In the menus, Enter also selects. Backspace opens the debug menu, when it is enabled.", 0, 24, 302, 536, 18, 0);
+        HWND label = CHILD(L"STATIC", L"Minimap", SS_CENTERIMAGE, 24, 296, 80, 26, 0);
+        state.keyButtons[MAP_SLOT] = CHILD(L"BUTTON", L"", WS_TABSTOP | BS_PUSHBUTTON, 108, 296, 84, 26, ID_KEY0 + MAP_SLOT);
+        SendMessageW(label, WM_SETFONT, (WPARAM)font, TRUE);
+        SendMessageW(state.keyButtons[MAP_SLOT], WM_SETFONT, (WPARAM)font, TRUE);
+    }
+
+    {
+        HWND c = CHILD(L"STATIC", L"In the menus, Enter also selects. Backspace opens the debug menu, when it is enabled.", 0, 24, 334, 536, 18, 0);
 
         SendMessageW(c, WM_SETFONT, (WPARAM)font, TRUE);
     }
 
     /* --- mouse --- */
     {
-        HWND c = CHILD(L"BUTTON", L"Mouse", BS_GROUPBOX, 12, 338, 560, 96, 0);
+        HWND c = CHILD(L"BUTTON", L"Mouse", BS_GROUPBOX, 12, 370, 560, 96, 0);
 
         SendMessageW(c, WM_SETFONT, (WPARAM)font, TRUE);
     }
@@ -381,7 +391,7 @@ int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     for (i = 0; i < MOUSE_COUNT; i++)
     {
         int x = 24 + (i % 2) * 276;
-        int yy = 362 + (i / 2) * 34;
+        int yy = 394 + (i / 2) * 34;
         HWND label = CHILD(L"STATIC", mouse_labels[i], SS_CENTERIMAGE, x, yy, 80, 26, 0);
         int b;
 
@@ -399,10 +409,10 @@ int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
 
     /* beside Aim: which way moving the mouse up looks */
     {
-        HWND label = CHILD(L"STATIC", L"Invert Aim Controls", SS_CENTERIMAGE, 300, 396, 120, 26, 0);
+        HWND label = CHILD(L"STATIC", L"Invert Aim Controls", SS_CENTERIMAGE, 300, 428, 120, 26, 0);
 
-        state.invertYes = CHILD(L"BUTTON", L"Yes", BS_CHECKBOX | WS_TABSTOP, 424, 396, 56, 26, ID_INVERT_YES);
-        state.invertNo = CHILD(L"BUTTON", L"No", BS_CHECKBOX | WS_TABSTOP, 488, 396, 56, 26, ID_INVERT_NO);
+        state.invertYes = CHILD(L"BUTTON", L"Yes", BS_CHECKBOX | WS_TABSTOP, 424, 428, 56, 26, ID_INVERT_YES);
+        state.invertNo = CHILD(L"BUTTON", L"No", BS_CHECKBOX | WS_TABSTOP, 488, 428, 56, 26, ID_INVERT_NO);
 
         SendMessageW(label, WM_SETFONT, (WPARAM)font, TRUE);
         SendMessageW(state.invertYes, WM_SETFONT, (WPARAM)font, TRUE);
@@ -412,7 +422,7 @@ int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     show_all();
 
     /* --- buttons --- */
-    y = 448;
+    y = 480;
 
     {
         HWND b;
@@ -458,6 +468,13 @@ int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
                 continue;
             }
 
+            /* PsyCross handles these even if a game binding also uses them. */
+            if (slot == MAP_SLOT && msg.wParam >= VK_F1 && msg.wParam <= VK_F9)
+            {
+                MessageBeep(MB_ICONWARNING);
+                continue;
+            }
+
             name = sdl_key_name(msg.wParam, msg.lParam, buf, sizeof(buf));
 
             if (name != NULL)
@@ -486,6 +503,7 @@ int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
 
     if (state.done == 1)
     {
+        strcpy(s->minimapKey, state.work.minimapKey);
         memcpy(s->keys, state.work.keys, sizeof(s->keys));
         memcpy(s->keys2, state.work.keys2, sizeof(s->keys2));
         memcpy(s->mouse, state.work.mouse, sizeof(s->mouse));

@@ -44,6 +44,12 @@ cmake --build build --config Release
 
 You can set the config parameter above to Debug instead of Release to compile an unoptimized binary. The executables are written to the `build/<config>` path. SDL2 and OpenAL Soft are downloaded automatically during configuration.
 
+## Windows minimap
+
+Open **QoLs** in the launcher, set **Enable minimap** to **Yes**, then click **OK**. To change the default **M** key, open **Keyboard and Mouse**, click the button beside **Minimap** and press a key.
+
+The map starts visible each time you launch with it enabled. Press the assigned key to hide or show it for the current session. The arrow follows Raziel, north stays at the top, and diamonds mark passages. The map shows the current room and neighbours loaded by the game.
+
 ## Linux
 
 <details>

@@ -102,6 +102,8 @@ typedef struct
 
     /* keyboard: SDL scancode names; each button has a second, alternate key
      * ("" for none) */
+    int minimap;
+    char minimapKey[24];
     char keys[BIND_COUNT][24];
     char keys2[BIND_COUNT][24];
 

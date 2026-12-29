@@ -10,7 +10,7 @@
 
 #include "settings.h"
 
-/* Modal; returns 1 and updates s->keys, keys2 and mouse on OK, 0 on Cancel. */
+/* Modal; returns 1 and updates the bindings on OK, 0 on Cancel. */
 int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi);
 
 #endif

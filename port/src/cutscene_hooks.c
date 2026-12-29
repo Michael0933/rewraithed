@@ -23,6 +23,7 @@
 #include <SDL.h>
 
 #include "common.h"
+#include "port/minimap.h"
 #include "Game/CAMERA.h"
 #include "Game/STREAM.h"
 #include "Game/VOICEXA.h"
@@ -134,6 +135,10 @@ void GAMELOOP_DisplayFrame(GameTracker *gameTracker)
     {
         return;
     }
+
+#ifdef _WIN32
+    port_minimap_update();
+#endif
 
     /* the warp gates' swirls drawn behind their frames' edges (warpgate_hooks.c) */
     port_warpgate_push_covers();

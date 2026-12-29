@@ -87,6 +87,7 @@ void port_settings_defaults(PortSettings *s)
     s->vsync = 1;
     s->focusWindow = 1;
     s->pillarbox = 1;
+    strcpy(s->minimapKey, "M");
     s->filtering = 0;
     s->pgxp = 1;
     s->antialiasing = 0;
@@ -323,6 +324,8 @@ int port_settings_load(PortSettings *s, const char *path)
 
         if (_stricmp(section, "Keys") == 0)
         {
+            if (_stricmp(key, "Minimap") == 0)
+                snprintf(s->minimapKey, sizeof(s->minimapKey), "%s", value);
             for (i = 0; i < BIND_COUNT; i++)
             {
                 if ((_stricmp(key, port_bind_names[i]) == 0) && (*value != '\0'))
@@ -362,6 +365,7 @@ int port_settings_load(PortSettings *s, const char *path)
         else if (_stricmp(key, "Renderer") == 0)        s->renderer = (_stricmp(value, "Software") == 0) ? RENDERER_SOFTWARE :
                 (_stricmp(value, "Direct3D11") == 0) ? RENDERER_DIRECT3D : RENDERER_OPENGL;
         else if (_stricmp(key, "VSync") == 0)           s->vsync = yes(value);
+        else if (_stricmp(key, "Minimap") == 0)         s->minimap = yes(value);
         else if (_stricmp(key, "Pillarboxing") == 0)    s->pillarbox = yes(value);
         else if (_stricmp(key, "DisableLetterboxing") == 0) s->noLetterbox = yes(value);
         else if (_stricmp(key, "FireReaverLight") == 0) s->fireReaverLight = yes(value);
@@ -448,6 +452,7 @@ int port_settings_save(const PortSettings *s, const char *path)
     fprintf(f, "Renderer=%s\n", (s->renderer == RENDERER_SOFTWARE) ? "Software" :
         (s->renderer == RENDERER_DIRECT3D) ? "Direct3D11" : "OpenGL");
     fprintf(f, "VSync=%s\n", s->vsync ? "Yes" : "No");
+    fprintf(f, "Minimap=%s\n", s->minimap ? "Yes" : "No");
     fprintf(f, "Pillarboxing=%s\n", s->pillarbox ? "Yes" : "No");
     fprintf(f, "DisableLetterboxing=%s\n", s->noLetterbox ? "Yes" : "No");
     fprintf(f, "UnderworldChargers=%s\n", s->underChargers ? "Yes" : "No");
@@ -508,6 +513,7 @@ int port_settings_save(const PortSettings *s, const char *path)
     }
 
     fprintf(f, "\n[Keys]\n");
+    fprintf(f, "Minimap=%s\n", s->minimapKey);
 
     for (i = 0; i < BIND_COUNT; i++)
     {

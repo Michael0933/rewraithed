@@ -14,10 +14,10 @@
 #define QOLS_SHOW_ABBEY 0
 
 /* the dialog's rows of options, and the height of each */
-#define QOLS_ROWS       (4 + QOLS_SHOW_ABBEY)
+#define QOLS_ROWS       (5 + QOLS_SHOW_ABBEY)
 #define QOLS_ROW_HEIGHT 32
 
-enum { ID_CHARGERS_YES = 500, ID_CHARGERS_NO, ID_NOREGEN_YES, ID_NOREGEN_NO, ID_ABBEY_YES, ID_ABBEY_NO, ID_FIRELIGHT_YES, ID_FIRELIGHT_NO, ID_MUSIC_YES, ID_MUSIC_NO, ID_OK = 560, ID_CANCEL };
+enum { ID_CHARGERS_YES = 500, ID_CHARGERS_NO, ID_NOREGEN_YES, ID_NOREGEN_NO, ID_ABBEY_YES, ID_ABBEY_NO, ID_FIRELIGHT_YES, ID_FIRELIGHT_NO, ID_MUSIC_YES, ID_MUSIC_NO, ID_MINIMAP_YES, ID_MINIMAP_NO, ID_OK = 560, ID_CANCEL };
 
 typedef struct
 {
@@ -32,6 +32,8 @@ typedef struct
     HWND fireLightNo;
     HWND musicYes;
     HWND musicNo;
+    HWND minimapYes;
+    HWND minimapNo;
     int done;               /* 1 OK, -1 cancel */
 } QolsState;
 
@@ -50,6 +52,8 @@ static void show_all(void)
     SendMessageW(qs->fireLightNo, BM_SETCHECK, qs->work.fireReaverLight ? BST_UNCHECKED : BST_CHECKED, 0);
     SendMessageW(qs->musicYes, BM_SETCHECK, qs->work.quickMusic ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(qs->musicNo, BM_SETCHECK, qs->work.quickMusic ? BST_UNCHECKED : BST_CHECKED, 0);
+    SendMessageW(qs->minimapYes, BM_SETCHECK, qs->work.minimap ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(qs->minimapNo, BM_SETCHECK, qs->work.minimap ? BST_UNCHECKED : BST_CHECKED, 0);
     SendMessageW(qs->noRegenYes, BM_SETCHECK, qs->work.noPuzzleRespawn ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(qs->noRegenNo, BM_SETCHECK, qs->work.noPuzzleRespawn ? BST_UNCHECKED : BST_CHECKED, 0);
 }
@@ -85,6 +89,11 @@ static LRESULT CALLBACK qols_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         else if ((id == ID_MUSIC_YES) || (id == ID_MUSIC_NO))
         {
             qs->work.quickMusic = (id == ID_MUSIC_YES);
+            show_all();
+        }
+        else if ((id == ID_MINIMAP_YES) || (id == ID_MINIMAP_NO))
+        {
+            qs->work.minimap = (id == ID_MINIMAP_YES);
             show_all();
         }
         else if (id == ID_OK)
@@ -187,6 +196,9 @@ int qols_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
             { L"Faster music change between areas",
               L"The new area's music starts after about 4 to 9 seconds, not 14 to 19. The old music ends at its "
               L"next bar, and the transition piece is shorter. The areas' own music stays the same.", ID_MUSIC_YES },
+            { L"Enable minimap",
+              L"Shows the minimap at the start of each game. Choose its toggle key in Keyboard and Mouse.",
+              ID_MINIMAP_YES },
         };
         int row;
 
@@ -233,6 +245,11 @@ int qols_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
             {
                 state.musicYes = targets[1];
                 state.musicNo = targets[2];
+            }
+            else if (rows[row].yesId == ID_MINIMAP_YES)
+            {
+                state.minimapYes = targets[1];
+                state.minimapNo = targets[2];
             }
             else
             {
@@ -286,6 +303,7 @@ int qols_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     if (state.done == 1)
     {
         s->fireReaverLight = state.work.fireReaverLight;
+        s->minimap = state.work.minimap;
         s->quickMusic = state.work.quickMusic;
         s->noPuzzleRespawn = state.work.noPuzzleRespawn;
         s->underChargers = state.work.underChargers;
