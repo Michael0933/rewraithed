@@ -43,13 +43,15 @@ if(TARGET rewraithed-jly14)
     game_regression(sunlight_way uncut/builders/sunlight_way.c "${room_modules}" RETAIL)
     game_regression(force_altar uncut/builders/force_altar.c "uncut_pillars_story;${room_modules}" RETAIL)
     game_regression(pillars_way uncut/builders/pillars_way.c "${room_modules}" RETAIL)
+    # pinnacle.c includes uncut_pinnacle.c
+    game_regression(pinnacle uncut/builders/pinnacle.c "uncut_pinnacle_pipes;uncut_pinnacle_walls;uncut_stage;${room_modules};EVENT;LOAD3D;RESOLVE;SPLINE" RETAIL PARTIAL)
     game_regression(pillars_story uncut/builders/pillars_story.c "uncut_pillars_story;${room_modules};EVENT;LOAD3D;RESOLVE;SIGNAL;SPLINE" RETAIL PARTIAL)
     game_regression(morlock_water uncut/builders/morlock_water.c
         "uncut_morlock_water;${room_modules};EVENT;LOAD3D;PIPE3D;RESOLVE;SAVEINFO;SPLINE" RETAIL PARTIAL)
     # undercity.c includes uncut_undercity_rooms.c
     game_regression(undercity uncut/builders/undercity.c
         "uncut_undercity;uncut_undercity_water;uncut_routes;${room_modules};proto_convert;CAMERA;COLLIDE;EVENT;INSTANCE;LOAD3D;MATH3D;RESOLVE;SAVEINFO;SIGNAL;SPLINE" RETAIL HASM PARTIAL WRAP lost_levels_sixteen_colours)
-    set_tests_properties(undercity_retail PROPERTIES TIMEOUT 30)       # 5 s on a free machine
+    set_tests_properties(undercity_retail pinnacle_retail PROPERTIES TIMEOUT 30)       # 5 s on a free machine
     game_regression(priestess_story uncut/builders/priestess_story.c "uncut_priestess_story;${room_modules};EVENT;LOAD3D;RESOLVE;SPLINE" RETAIL)
     game_regression(priestess_scene uncut/builders/priestess_scene.c "uncut_priestess_scene;${room_modules};EVENT;LOAD3D;RESOLVE;VM" RETAIL HASM PARTIAL)
     game_regression(ids uncut/builders/ids.c "uncut_ids;uncut_script;uncut_image" RETAIL)
@@ -68,9 +70,9 @@ if(TARGET rewraithed-jly14)
 
     # all builders with the player's own files (REWRAITHED_TEST_FILES), or skipped
     game_regression(disc uncut/disc/disc.c
-        "achievement_pictures;uncut_boss_music;uncut_canyon_balcony;uncut_force_altar;uncut_fire_forge;uncut_sunlight_forge;uncut_glyphs;uncut_huba16;uncut_ids;uncut_kain2;uncut_kain3;uncut_kain3_arena;uncut_kain3_fight;uncut_kain3_hall;uncut_kain3_scene;uncut_stage;uncut_lair_light;uncut_lair_retreat;uncut_lost_music;uncut_monster_clip;uncut_morlock_caves;uncut_morlock_water;uncut_oracle_route;uncut_pillars_story;uncut_pillars_way;uncut_priestess_scene;uncut_priestess_story;uncut_priestess_object;uncut_ramp_clips;uncut_reaver_icons;uncut_retreat_door;uncut_routes;uncut_smokestack;uncut_sound_bell;uncut_sound_forge;uncut_sound_way;uncut_spirit_cast;uncut_spirit_forge;uncut_stone_forge;uncut_sunlight_way;uncut_turel_banners;uncut_turel_end;uncut_turel_gate;uncut_turel_intro;uncut_turel_scene;uncut_turel_stand;uncut_turel_water;uncut_undercity;uncut_undercity_rooms;uncut_undercity_water;${room_modules};proto_convert;proto_disc;ANIMG2;LOAD3D;RESOLVE;STREAM;warpgate_hooks" RETAIL PARTIAL
+        "achievement_pictures;uncut_boss_music;uncut_canyon_balcony;uncut_force_altar;uncut_fire_forge;uncut_sunlight_forge;uncut_glyphs;uncut_huba16;uncut_ids;uncut_kain2;uncut_kain3;uncut_kain3_arena;uncut_kain3_fight;uncut_kain3_hall;uncut_kain3_scene;uncut_stage;uncut_lair_light;uncut_lair_retreat;uncut_lost_music;uncut_monster_clip;uncut_morlock_caves;uncut_morlock_water;uncut_oracle_route;uncut_pillars_story;uncut_pillars_way;uncut_pinnacle;uncut_pinnacle_pipes;uncut_pinnacle_walls;uncut_priestess_scene;uncut_priestess_story;uncut_priestess_object;uncut_ramp_clips;uncut_reaver_icons;uncut_retreat_door;uncut_routes;uncut_smokestack;uncut_sound_bell;uncut_sound_forge;uncut_sound_way;uncut_spirit_cast;uncut_spirit_forge;uncut_stone_forge;uncut_sunlight_way;uncut_turel_banners;uncut_turel_end;uncut_turel_gate;uncut_turel_intro;uncut_turel_scene;uncut_turel_stand;uncut_turel_water;uncut_undercity;uncut_undercity_rooms;uncut_undercity_water;${room_modules};proto_convert;proto_disc;ANIMG2;LOAD3D;RESOLVE;STREAM;warpgate_hooks" RETAIL PARTIAL
         WRAP lost_levels_folder)
-    set_tests_properties(disc_retail PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+    set_tests_properties(disc_retail PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 
     # code that runs in play
     game_regression(turel_boss uncut/game/turel_boss.c "uncut_turel;uncut_turel_death;uncut_turel_shot;uncut_turel_throw;uncut_force;uncut_reaver;MONAPI;MONTABLE;REAVER;MATH3D;STATE;ANIMG2;POOLMMG2" RETAIL

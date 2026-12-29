@@ -286,7 +286,7 @@ static void state(Stage *s)
     /* A room can load before Raziel has his abilities. So Kain comes when all five elements are there. He
      * stands on the crest long before anybody sees him, as his birth starts his lightning for a moment */
     WORDS(s, BECOMES(STATE(WAITS), 0));
-    ACTION_IF(s, OBJ(ROOM_LOADS), ATTR(ATTR_CROSSED), END);
+    ACTION_IF(s, ROOM_LOADED);
     WORDS(s, BECOMES(STATE(WAITS), 1), OBJ(KAIN), ATTR(ATTR_INTRO), NUM(1), SET, OBJ(KAIN), ATTR(ATTR_STOPCONTROL), END);
     stage_stand(s, KAIN, KAIN_SPOT);
     WORDS(s, OBJ(KAIN), ATTR(ATTR_USEFLOORLIGHTING), NUM(0), SET);

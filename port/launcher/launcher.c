@@ -24,6 +24,7 @@
 #include "qols.h"
 #include "ra_window.h"
 #include "earlier.h"
+#include "defiance_level.h"
 #include "lost_levels.h"
 #include "mods_window.h"
 #include "update_window.h"
@@ -985,6 +986,7 @@ static void open_editor(void)
 static int uncut_discs_found(void *message)
 {
     wchar_t *text = (wchar_t *)message;
+    char folder[MAX_PATH];
     HCURSOR old = SetCursor(LoadCursor(NULL, IDC_WAIT));
     int found = 1;
     int disc;
@@ -1007,6 +1009,11 @@ static int uncut_discs_found(void *message)
     if (!lost_levels_ready())
     {
         wcscat(text, L"\u2022 the Lost Levels, from Soul Reaver 1 & 2 Remastered (the next step)\n");
+    }
+
+    if (!defiance_converted() && !defiance_find(folder, sizeof(folder)))
+    {
+        wcscat(text, L"\u2022 Cathedral Pinnacle, from Defiance Remastered (optional, the last step)\n");
     }
 
     wcscat(text, L"\nEach prototype is your own disc image (its .cue and .bin, or a .bin or .img alone), in a folder with "
@@ -1113,7 +1120,8 @@ static int play(void)
         }
     }
 
-    /* -uncut requires the retail game, the prototypes' discs and the Lost Levels (port/src/pc_main.c) */
+    /* -uncut requires the retail game, the prototypes' discs and the Lost Levels (port/src/pc_main.c).
+     * The Cathedral Pinnacle is optional: only its rooms need Defiance Remastered. */
     if (parameter_given("-uncut") && (settings.gameVersion == GAME_JULY14))
     {
         MessageBoxW(main_window, L"-uncut needs the Retail version of the game. Choose Retail as Game Version, or remove "
@@ -1163,6 +1171,14 @@ static int play(void)
         {
             return 0;
         }
+    }
+
+    if (parameter_given("-uncut"))
+    {
+        defiance_level_convert(main_window, L"Cathedral Pinnacle",
+            L"The Cathedral Pinnacle comes from Legacy of Kain: Defiance Remastered, which wasn't found in Steam's "
+            L"libraries. Without it, -uncut leaves out the way over the Retreat's bridge, the pipe puzzle and the "
+            L"tunnel behind Zephon. All the rest works.\n\nChoose the folder it is installed in?");
     }
 
     GetModuleFileNameW(NULL, dir, MAX_PATH);

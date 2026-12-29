@@ -128,24 +128,6 @@ static unsigned char *read_sunlight(void *ctx, const char *path, long *size)
         whole_file("/sunlight/", path + sizeof(forge) - 1, size);
 }
 
-static unsigned char *read_route(void *ctx, const char *build, const char *path, long *size)
-{
-    static const char vision[] = "\\kain2\\area\\movie\\bin\\";
-    int lost = (build != NULL) && (strcmp(build, LOST) == 0);
-    unsigned char *data;
-
-    (void)ctx;
-
-    if (strncmp(path, vision, sizeof(vision) - 1) == 0)
-    {
-        return whole_file("/movie/", path + sizeof(vision) - 1, size);
-    }
-
-    data = lost ? NULL : proto_bigfile_read(disc[(build == NULL) ? DISC : proto_disc_by_date(build)], path, size);
-
-    return ((data != NULL) || ((build != NULL) && !lost)) ? data : whole_file("", path, size);
-}
-
 /* --- the builders, in the game's order: the first file with a path is the one that it loads --- */
 
 static int spirit_cast(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t size)
@@ -209,10 +191,11 @@ static const struct
     { "the themes of Turel and Dumah", boss_music, read_disc },
     { "the Priestess' object", uncut_priestess_object, read_both },
     { "the way to the Retreat", NULL, NULL, WAY_RETREAT },
-    { "the third Kain fight", NULL, NULL, WAY_KAIN3 },      /* it changes the rooms of the way before it (take_over) */
+    { "the third Kain fight", NULL, NULL, WAY_KAIN3 },      /* it changes the rooms of the way before it (waits) */
     { "the Undercity", NULL, NULL, WAY_UNDERCITY },
     { "the Spirit Forge", NULL, NULL, WAY_SPIRIT_FORGE },
     { "the Fire Forge", NULL, NULL, WAY_FIRE_FORGE },
+    { "the way over the bridge", NULL, NULL, WAY_PINNACLE },
     { "the Lost Levels' music", lost_music, read_lost },
     { "the Spirit Glyph's cast", spirit_cast, read_disc },
     { "a possessed Turelim's arms", monster_clip, read_disc },
@@ -234,54 +217,51 @@ static Made made[MAX_FILES];
 static int count, again;        /* the files, and those that the second run made */
 static UncutReadFile reader;
 
-/* The rooms of the Retreat wait for the fight, which gets them in place of the disc's (uncut_files.c) */
-static unsigned char *read_waiting(void *ctx, const char *build, const char *path, long *size)
+/* The first file with this path from `from` on and before `to`, or -1 */
+static int find_made(const char *path, int from, int to)
 {
-    int i;
-
-    for (i = 0; (build == NULL) && (strstr(path, "\\retreat\\") != NULL) && (i < count); i++)
+    for (; (from < to) && (strcmp(made[from].path, path) != 0); from++)
     {
-        if (strcmp(made[i].path, path) == 0)
-        {
-            *size = made[i].size;
-
-            return (unsigned char *)memcpy(malloc((size_t)*size), made[i].data, (size_t)*size);
-        }
     }
 
-    return read_route(ctx, build, path, size);
+    return (from < to) ? from : -1;
 }
 
-static int is_fight(int i)
+/* The third Kain fight and the way over the bridge change these after earlier builders (uncut_files.c). They read their files, and
+ * their own replace them */
+static int waits(const char *path)
 {
-    return (builder[i].build == NULL) && (builder[i].way == WAY_KAIN3);
+    return (strstr(path, "\\retreat\\") != NULL) || (strstr(path, "\\treat14.") != NULL) || (strstr(path, "\\cathy55.drm") != NULL);
 }
 
-static int build(int i, UncutAddFile add, char *report, size_t size)
+/* `ctx` has the number of files that earlier builders made. NULL: only the player's own files */
+static unsigned char *read_route(void *ctx, const char *build, const char *path, long *size)
+{
+    static const char vision[] = "\\kain2\\area\\movie\\bin\\";
+    int i = ((ctx != NULL) && (build == NULL) && waits(path)) ? find_made(path, 0, *(int *)ctx) : -1;
+    int lost = (build != NULL) && (strcmp(build, LOST) == 0);
+    unsigned char *data;
+
+    if (i >= 0)
+    {
+        *size = made[i].size;
+        return memcpy(malloc((size_t)*size), made[i].data, (size_t)*size);
+    }
+
+    if (strncmp(path, vision, sizeof(vision) - 1) == 0)
+    {
+        return whole_file("/movie/", path + sizeof(vision) - 1, size);
+    }
+
+    data = lost ? NULL : proto_bigfile_read(disc[(build == NULL) ? DISC : proto_disc_by_date(build)], path, size);
+
+    return ((data != NULL) || ((build != NULL) && !lost)) ? data : whole_file("", path, size);
+}
+
+static int build(int i, UncutAddFile add, int *before, char *report, size_t size)
 {
     return (builder[i].build != NULL) ? builder[i].build(builder[i].read, add, NULL, report, size) :
-        uncut_way(builder[i].way, is_fight(i) ? read_waiting : read_route, add, NULL, report, size);
-}
-
-/* the files from `first` on take the places of those that waited */
-static void take_over(int first)
-{
-    int i, k;
-
-    for (i = first; i < count; i++)
-    {
-        for (k = 0; (k < first) && (strcmp(made[k].path, made[i].path) != 0); k++)
-        {
-        }
-
-        if (k < first)
-        {
-            free(made[k].data);
-            made[k].data = made[i].data;
-            made[k].size = made[i].size;
-            made[i--] = made[--count];
-        }
-    }
+        uncut_way(builder[i].way, read_route, add, before, report, size);
 }
 
 static void add_file(void *ctx, const char *path, const unsigned char *data, long size)
@@ -312,7 +292,7 @@ static void add_again(void *ctx, const char *path, const unsigned char *data, lo
 static void test_builders(void)
 {
     char report[700];
-    int i, before;
+    int i, k, before;
 
     for (i = 0; i < COUNT(builder); i++)
     {
@@ -321,7 +301,7 @@ static void test_builders(void)
         before = again = count;
         mallopt(M_PERTURB, 0x35);
 
-        if (!build(i, add_file, report, sizeof(report)))
+        if (!build(i, add_file, &before, report, sizeof(report)))
         {
             fault("the builder refuses:", report);
             continue;
@@ -329,11 +309,15 @@ static void test_builders(void)
 
         CHECK(count > before);
         mallopt(M_PERTURB, 0xCA);
-        CHECK(build(i, add_again, report, sizeof(report)) && (again == count));
+        CHECK(build(i, add_again, &before, report, sizeof(report)) && (again == count));
 
-        if (is_fight(i))
+        for (k = (builder[i].build == NULL) ? before - 1 : -1; k >= 0; k--)
         {
-            take_over(before);
+            if (waits(made[k].path) && (find_made(made[k].path, before, count) >= 0))
+            {
+                free(made[k].data);
+                made[k] = made[--count];
+            }
         }
     }
 
@@ -784,7 +768,8 @@ static int wrong_share(const Room *room, const Room *next)
 /* The doorways whose next room does not fit into the block, with the percent that
  * is wrong. A limit can only go down, unless faces with a right picture go (the ramps
  * of undrct12). Or nobody sees the new faces: the strip that Raziel climbs in mrlock2 is
- * behind the fog, 13,000 from the doorway of mrlock1. */
+ * behind the fog, 13,000 from the doorway of mrlock1. The finished walls of cathy56 and cathy63 need more
+ * pictures than the one that covered them: what a doorway shows of them has its place, and most of the rest has one colour. */
 static const struct
 {
     const char *next, *room;
@@ -800,7 +785,9 @@ static const struct
     { "adda1", "nightb5", 2 }, { "lair2", "lair23", 2 }, { "lair2", "lair25", 2 }, { "mrlock3", "lair9", 2 },
     { "mrlock7", "mrlock1", 6 }, { "treat11", "retreat1", 2 }, { "lair4", "lair11", 1 }, { "lair4", "lair12", 1 },
     { "mrlock6", "mrlock5", 1 }, { "mrlock7", "mrlock8", 1 }, { "oracle5", "oracle3", 1 },
-    { "retreat1", "treat11", 1 }, { "undrct3", "undrct26", 1 }, { "undrct15", "undrct16", 1 }
+    { "retreat1", "treat11", 1 }, { "undrct3", "undrct26", 1 }, { "undrct15", "undrct16", 1 },
+    { "treat14", "cathy56", 22 }, { "cathy55", "cathy63", 18 }, { "cathy63", "cathy56", 33 }, { "cathy63", "cathy55", 19 },
+    { "cathy56", "treat14", 6 }, { "cathy56", "cathy63", 6 }
 };
 
 static int limit_of(const Room *next, const Room *room)

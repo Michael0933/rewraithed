@@ -3003,6 +3003,22 @@ int defiance_find(char *out, size_t size)
     return lost_levels_find_steam_game(STEAM_FOLDER, BIGFILE_NAME, out, size);
 }
 
+int defiance_check(const char *folder, char *out, size_t size)
+{
+    char path[MAX_PATH];
+    DWORD attributes;
+
+    snprintf(path, sizeof(path), "%s\\" BIGFILE_NAME, folder);
+    attributes = GetFileAttributesA(path);
+
+    if ((attributes == INVALID_FILE_ATTRIBUTES) || (attributes & FILE_ATTRIBUTE_DIRECTORY))
+    {
+        return 0;
+    }
+
+    snprintf(out, size, "%s", folder);
+    return 1;
+}
 
 static void units_txt(char *path, size_t size)
 {

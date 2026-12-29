@@ -1,5 +1,5 @@
 /*
- * -uncut: ways between rooms as in the prototypes, in eleven groups:
+ * -uncut: ways between rooms as in the prototypes, in twelve groups:
  *
  *  - The snow canyon leads to the Smokestack (uncut_smokestack.c), with two
  *    caves beside it (uncut_morlock_caves.c). The Smokestack has light in the
@@ -21,6 +21,8 @@
  *  - A canyon leads into the Pillars, and Zephon comes before Kain (uncut_pillars_way.c).
  *  - The Smokestack leads up to Kain's Retreat (uncut_lair_retreat.c).
  *  - Kain waits in the Retreat for the third fight (uncut_kain3.c).
+ *  - The bridge behind Kain's Retreat leads to the Cathedral's Pinnacle. Its pipes open the way
+ *    down behind Zephon (uncut_pinnacle.c).
  *
  * This file reads the rooms of a group and lets its ways change them in memory.
  * It serves them when nothing is wrong. A fault in one group leaves the others.
@@ -173,7 +175,8 @@ static const struct
     [WAY_SOUND_FORGE] = { { &sound_forge_route }, "the tower cathy42 leads to the Sound Forge" },
     [WAY_PILLARS] = { { &pillars_way_route }, "the hole over pillars9 leads into the Pillars, and Zephon comes before Kain" },
     [WAY_RETREAT] = { { &lair_retreat_route }, "two doorways, the ride up and the way down, lair2's fan, and retreat7's door" },
-    [WAY_KAIN3] = { { &kain3_route }, "the third Kain fight, in the Retreat" }
+    [WAY_KAIN3] = { { &kain3_route }, "the third Kain fight, in the Retreat" },
+    [WAY_PINNACLE] = { { &pinnacle_route }, "the bridge behind Kain's Retreat leads to the Cathedral's Pinnacle, and down behind Zephon" }
 };
 
 static int made[UNCUT_WAYS];

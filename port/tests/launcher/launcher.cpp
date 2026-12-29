@@ -264,10 +264,12 @@ static void play(const char *name, const std::function<void()> &run, Steps steps
                              }
                              return;
                          }
-                         for (const char *title : {"Update", "QoLs", "-uncut", "Game Version", "Lost Levels", "Rewraithed Launcher"})
+                         for (const char *title : {"Update", "QoLs", "-uncut", "Game Version", "Lost Levels", "Load Lost Levels", "Cathedral Pinnacle", "Rewraithed Launcher"})
                          {
                              if (QWidget *w = window(title))
                              {
+                                 auto *box = qobject_cast<QMessageBox *>(w);
+                                 check(!box, qPrintable(QString("%1: a message that no step answers: %2").arg(name, box ? box->text() : "")));
                                  w->close();
                                  return;
                              }
@@ -932,6 +934,7 @@ struct UncutGame
     UncutGame()
     {
         qputenv("APPIMAGE", QFile::encodeName(path("x")));
+        qputenv("HOME", QFile::encodeName(folder.path()));     /* Steam is looked for in it */
         write(program.fileName(), "#!/bin/sh\n: > started\n");
         program.setPermissions(QFile::Permissions(0x7755));
         for (const char *name : {"proto", "lost", "old", "none"})
@@ -944,9 +947,9 @@ struct UncutGame
     ~UncutGame() { program.remove(); }
 
     QString path(const QString &name) const { return folder.path() + "/" + name; }
-    void writeIni() const
+    void writeIni(const QByteArray &parameters = "-uncut") const
     {
-        write(path("rewraithed.ini"), "[Game]\nGameVersion=Retail\nParameters=-uncut\n[Folders]\nProto=" + QFile::encodeName(path("old")) + "\n");
+        write(path("rewraithed.ini"), "[Game]\nGameVersion=Retail\nParameters=" + parameters + "\n[Folders]\nProto=" + QFile::encodeName(path("old")) + "\n");
     }
     void retailDisc(const QString &name) const
     {
@@ -970,6 +973,20 @@ struct UncutGame
         }
     }
     void lostLevels(int version) const { write(path("lost/index.txt"), "version " + QByteArray::number(version) + "\n"); }
+    void pinnacle() const
+    {
+        QDir(folder.path()).mkpath("lost/kain2/area/cathy/bin");
+        write(path("lost/kain2/area/cathy/bin/cathy56.drm"), "");
+        write(path("lost/kain2/area/cathy/bin/cathy56.crm"), "");
+        write(path("lost/units.txt"), "cathy56 = cathy55\n");
+    }
+    /* Defiance Remastered in Steam, but its file has no levels */
+    void damagedDefiance() const
+    {
+        const QString game = ".local/share/Steam/steamapps/common/Legacy of Kain Defiance Remastered";
+        QDir(folder.path()).mkpath(game);
+        write(path(game + "/bigfile.x64.dat"), QByteArray(4, 0));
+    }
     QString chosen(const QByteArray &key) const
     {
         for (const QByteArray &line : read(path("rewraithed.ini")).split('\n'))
@@ -1002,7 +1019,7 @@ static std::function<bool()> message(const char *title, const QString &text, con
             return false;
         }
         check(box->text() == text, qPrintable("the message: " + box->text() + "\nis not: " + text));
-        return press(box->button(*answer == 'Y' ? QMessageBox::Yes : QMessageBox::No), answer);
+        return press(box->button(*answer == 'Y' ? QMessageBox::Yes : *answer == 'N' ? QMessageBox::No : QMessageBox::Ok), answer);
     };
 }
 
@@ -1031,14 +1048,15 @@ static void uncut(QApplication &app)
         "loaded with an older version of Rewraithed.\n\nLoad the Lost Levels now, then play? This takes a minute or two.";
     int version = 1;
 
-    const auto needs = [](const QList<int> &discs, const QString &question, bool lost = true)
+    const auto needs = [](const QList<int> &discs, const QString &question, bool pinnacle = true)
     {
         QString text = "-uncut needs these, which weren't found:\n";
         for (int disc : discs)
         {
             text += QString::fromUtf8("\u2022 the ") + names[disc] + " prototype\n";
         }
-        return text + (lost ? QString::fromUtf8("\u2022 the Lost Levels, from Soul Reaver 1 & 2 Remastered (the next step)\n") : QString()) +
+        return text + QString::fromUtf8("\u2022 the Lost Levels, from Soul Reaver 1 & 2 Remastered (the next step)\n") +
+               (pinnacle ? QString::fromUtf8("\u2022 Cathedral Pinnacle, from Defiance Remastered (optional, the last step)\n") : QString()) +
                "\nEach prototype is your own disc image (its .cue and .bin, or a .bin or .img alone), in a folder with any name. "
                "Load Earlier Areas can also unpack it from its archive (.7z or .zip).\n\n" + question;
     };
@@ -1103,6 +1121,13 @@ static void uncut(QApplication &app)
         run("not the folder inside", pickFirst(game, "any name", {lost}));
         check(game.chosen("Proto") == game.path("any name"), "the folder itself is saved");
         check(!game.started(), "no game without the files");
+
+        game.writeIni();
+        game.damagedDefiance();
+        run("Steam has Defiance", {message("-uncut", needs({0, 1, 2, 3}, first(old), false), "No")});
+        QDir(game.path(".local")).removeRecursively();
+        game.pinnacle();
+        run("the Pinnacle is converted", {message("-uncut", needs({0, 1, 2, 3}, first(old), false), "No")});
     }
 
     UncutGame game;
@@ -1115,12 +1140,45 @@ static void uncut(QApplication &app)
     run("only the Lost Levels missing", {lost});
     game.lostLevels(version);
     run("old Lost Levels", {lost});
+
+    /* Steam does not have the Remaster: its folder is asked for until it is right */
+    const QString remaster = "Soul Reaver 1 & 2 Remastered wasn't found in Steam's libraries. The Lost Levels come from its files.\n\n"
+        "Choose the folder it is installed in (Soul Reaver I-II)?";
+    run("no Remaster", {message("Lost Levels", lostLevels, "Yes"), message("Load Lost Levels", remaster, "Yes"),
+                        picks("The folder Soul Reaver 1 & 2 Remastered is installed in (Soul Reaver I-II)", game.path("none")),
+                        message("Load Lost Levels", "That folder doesn't have the Remaster's files (TEXTURES.BIG and the AREA folder, in "
+                            "Soul Reaver I-II/1):\n" + game.path("none") + "\n\n" + remaster, "No")});
     check(!game.started(), "no game without the Lost Levels");
 
     while (!lost_levels_ready() && version < 1000)
     {
         game.lostLevels(++version);
     }
+
+    /* the Pinnacle is optional: the game starts with each answer */
+    const QString defiance = "The Cathedral Pinnacle comes from Legacy of Kain: Defiance Remastered, which wasn't found in Steam's libraries. "
+        "Without it, -uncut leaves out the way over the Retreat's bridge, the pipe puzzle and the tunnel behind Zephon. All the rest works."
+        "\n\nChoose the folder it is installed in?";
+    const auto pinnacle = [&](const char *button) { return message("Cathedral Pinnacle", defiance, button); };
+    const auto picksDefiance = [](const QString &folder)
+    { return picks("The folder Legacy of Kain: Defiance Remastered is installed in", folder); };
+    run("no Pinnacle", {pinnacle("No")});
+    check(game.started(), "the game starts without the Pinnacle");
+    run("cancel, then no", {pinnacle("Yes"), picksDefiance(""), pinnacle("No")});
+    check(game.started(), "the game starts after Cancel");
+    run("no Defiance in the folder", {pinnacle("Yes"), picksDefiance(game.path("none")),
+                                      message("Cathedral Pinnacle", "That folder doesn't have the Defiance Remaster's files (bigfile.x64.dat):\n" +
+                                          game.path("none") + "\n\n" + defiance, "No")});
+    check(game.started(), "the game starts after a wrong folder");
+    game.writeIni("");
+    run("no question without -uncut", {});
+    check(game.started(), "the game starts without -uncut");
+    game.writeIni();
+    game.damagedDefiance();
+    run("a damaged Defiance", {message("Cathedral Pinnacle", "Cathedral Pinnacle couldn't be converted.\n\nThe Defiance Remaster's "
+        "bigfile.x64.dat doesn't have the level CATHY56A (Cathedral Pinnacle).", "OK")});
+    check(game.started(), "the game starts after a failed conversion");
+    game.pinnacle();
     run("all there", {});
     check(game.started(), "the game starts");
 

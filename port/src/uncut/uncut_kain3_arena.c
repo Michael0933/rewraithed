@@ -795,7 +795,7 @@ static void add_scripts(Stage *s, Drm *hall)
 
     stage_event(s, KAIN3_WINDOWS);
     WORDS(s, BECOMES(WINDOW_STATE, 0));
-    ACTION_IF(s, OBJ(ROOM_LOADS), ATTR(ATTR_CROSSED), END);
+    ACTION_IF(s, ROOM_LOADED);
     WORDS(s, BECOMES(WINDOW_STATE, 1));
 
     for (i = 0; i < WINDOWS; i++)

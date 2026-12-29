@@ -17,6 +17,7 @@
 
 static int normal_index(Drm *d, const double n[3]);
 static void fit_bounds(Drm *d, long leaf);
+static void put_leaf(Drm *d, long leaf, long face, long faces, const int box[6]);
 
 /* --- doorways --- */
 
@@ -235,7 +236,7 @@ int add_trigger(Drm *d, const short corner[4][3], int num)
     long leaf = signal_leaf(d), nv = g32(d, T(d) + T_NUMVERTICES), nf = g32(d, T(d) + T_NUMFACES);
     int off, i, k;
 
-    if ((leaf == 0) || (ptr(d, leaf + LEAF_FACES) + g16(d, leaf + LEAF_COUNT) * FACE_SIZE != ptr(d, T(d) + T_FACES) + nf * FACE_SIZE))
+    if ((leaf == 0) || ((g16(d, leaf + LEAF_COUNT) != 0) && (ptr(d, leaf + LEAF_FACES) + g16(d, leaf + LEAF_COUNT) * FACE_SIZE != ptr(d, T(d) + T_FACES) + nf * FACE_SIZE)))
     {
         return 0;
     }
@@ -263,6 +264,14 @@ int add_trigger(Drm *d, const short corner[4][3], int num)
     }
 
     leaf = signal_leaf(d);
+
+    if (g16(d, leaf + LEAF_COUNT) == 0)     /* its box was of no use, and its pointer went past the new faces */
+    {
+        static const int box[6] = { 0x7FFF, 0x7FFF, 0x7FFF, -0x8000, -0x8000, -0x8000 };
+
+        put_leaf(d, leaf, nf, 0, box);
+    }
+
     p16(d, leaf + LEAF_COUNT, g16(d, leaf + LEAF_COUNT) + 2);
     fit_bounds(d, leaf);
 

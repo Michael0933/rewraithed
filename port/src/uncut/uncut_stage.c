@@ -3,7 +3,7 @@
  * the paths of a camera, and the words of each step are collected until the scene is
  * complete. The game's script code runs it (EVENT.c), and SPLINE.c reads the paths.
  *
- * Called from the scenes of the third Kain fight (uncut_kain3_*.c).
+ * Called from the scenes of the third Kain fight (uncut_kain3_*.c) and of the Pinnacle (uncut_pinnacle_pipes.c).
  */
 #define _USE_MATH_DEFINES       /* M_PI, with Visual Studio */
 #include <math.h>
@@ -178,7 +178,7 @@ void stage_event(Stage *s, int number)
 /* the number of an object in the event's own list */
 static int stage_object(Stage *s, int object)
 {
-    static const int type[] = { EVENT_ID_EVENT, EVENT_ID_TGROUP, EVENT_ID_SIGNAL, EVENT_ID_EVENT };
+    static const int type[] = { EVENT_ID_EVENT, EVENT_ID_TGROUP, EVENT_ID_SIGNAL, EVENT_ID_EVENT, EVENT_ID_AREA };
     int kind = (object + 1000) / 2000 - 5;
 
     if (kind < 0)

@@ -315,6 +315,45 @@ void share_images(const LinkRoom *room, const SharedImage *image, int images)
     }
 }
 
+void flat_images(const LinkRoom *room, const SharedImage *image, int images)
+{
+    int i, k, r, c;
+
+    for (i = 0; i < images; i++, image++)
+    {
+        const unsigned short *from = block_of(room[image->from].image);
+        const int texels = image->w * image->h * 4;
+        long sum[3] = { 0, 0, 0 };
+        unsigned short colour = 0;
+
+        for (k = 0; k < texels; k++)
+        {
+            int word = from[(image->y + k / (image->w * 4)) * BLOCK_W + image->x + k % (image->w * 4) / 4];
+            int texel = from[image->clutY * BLOCK_W + image->clutX + ((word >> (k % 4 * 4)) & 15)];
+
+            for (c = 0; c < 3; c++)
+            {
+                sum[c] += (texel >> (c * 5)) & 31;
+            }
+        }
+
+        for (c = 0; c < 3; c++)
+        {
+            colour |= (unsigned short)((sum[c] / texels) << (c * 5));
+        }
+
+        colour = (colour == 0) ? 1 : colour;        /* 0 is no colour at all */
+
+        for (r = 0; (image->rooms >> r) != 0; r++)
+        {
+            for (k = 0; (image->rooms & (1 << r)) && (k < image->colours); k++)
+            {
+                block_of(room[r].image)[image->clutY * BLOCK_W + image->clutX + k] = colour;
+            }
+        }
+    }
+}
+
 int copy_images(Drm *d, const unsigned char *from, unsigned char *to)
 {
     const unsigned short *old = (const unsigned short *)(from + CRM_HEADER);

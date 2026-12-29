@@ -23,6 +23,10 @@ int lost_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi);
  * progress window; 0 if it couldn't, after saying why */
 int lost_levels_convert(HWND owner, HFONT font, int dpi);
 
+/* Converts the Cathedral Pinnacle once, from Defiance Remastered. When Steam
+ * doesn't have it, `question` asks for its folder. 1 if the level is there. */
+int defiance_level_convert(HWND owner, const wchar_t *title, const wchar_t *question);
+
 /* "Jun 18, 1999" for "1999-06-18", "Lost Levels" for "lost" */
 void earlier_date_text(const char *date, wchar_t *out, int size);
 

@@ -99,9 +99,9 @@ static unsigned char *read_sunlight(void *ctx, const char *path, long *size)
     return read_own("forge", "sunlight", path, size, port_mod_read_disc);
 }
 
-/* The third Kain fight changes rooms that the way to the Retreat makes, and the first file for a path is
- * the one that the game gets. So these files wait for the fight, which gets them in place of the disc's.
- * What it does not change goes to the game as it is. Only one way makes each of them before it. */
+/* The third Kain fight and the way over the bridge change rooms that earlier builders make, and the first file
+ * for a path is the one that the game gets. So these files wait until all ways have run. A way reads the one
+ * that waits in place of the disc's, and a later file replaces it. */
 static struct
 {
     const char *path, *from;
@@ -110,12 +110,11 @@ static struct
 } waiting[] =
 {
     { "\\kain2\\area\\retreat\\bin\\retreat3.drm" }, { "\\kain2\\area\\retreat\\bin\\retreat3.crm" }, { "\\kain2\\area\\retreat\\bin\\retreat5.crm" },
-    { "\\kain2\\area\\retreat\\bin\\retreat6.drm" }, { "\\kain2\\area\\retreat\\bin\\retreat7.drm" }
+    { "\\kain2\\area\\retreat\\bin\\retreat6.drm" }, { "\\kain2\\area\\retreat\\bin\\retreat7.drm" },
+    { "\\kain2\\area\\treat\\bin\\treat14.drm" }, { "\\kain2\\area\\treat\\bin\\treat14.crm" }, { "\\kain2\\area\\cathy\\bin\\cathy55.drm" }
 };
 
 #define WAITING     ((int)(sizeof(waiting) / sizeof(waiting[0])))
-
-static int nothing_waits;           /* 1 from the way on that the files wait for */
 
 /* the place of a file that waits, or -1 */
 static int find_waiting(const char *path)
@@ -136,20 +135,19 @@ static unsigned char *copy_of(const unsigned char *data, long size)
     return (copy != NULL) ? memcpy(copy, data, (size_t)size) : NULL;
 }
 
-/* the files that waited, but not those that the way made anew */
+/* the files that waited go to the game */
 static void end_waiting(void)
 {
     int i;
 
     for (i = 0; i < WAITING; i++)
     {
-        if ((waiting[i].data != NULL) && !port_mod_has_file(waiting[i].path))
+        if (waiting[i].data != NULL)
         {
             port_mod_add_data(waiting[i].path, waiting[i].data, waiting[i].size, waiting[i].from);
+            free(waiting[i].data);
+            waiting[i].data = NULL;
         }
-
-        free(waiting[i].data);
-        waiting[i].data = NULL;
     }
 }
 
@@ -157,7 +155,7 @@ static void end_waiting(void)
 static unsigned char *read_way(void *ctx, const char *build, const char *path, long *size)
 {
     char (*image)[600] = ctx;
-    int i = (nothing_waits && (build == NULL)) ? find_waiting(path) : -1;
+    int i = (build == NULL) ? find_waiting(path) : -1;
     unsigned char *data;
 
     if ((i >= 0) && (waiting[i].data != NULL))
@@ -183,12 +181,15 @@ static const char *served_from;     /* the running builder's name for the log. N
 
 static void add(void *ctx, const char *path, const unsigned char *data, long size)
 {
-    int i = nothing_waits ? -1 : find_waiting(path);
+    int i = find_waiting(path);
+    unsigned char *copy = (i >= 0) ? copy_of(data, size) : NULL;
 
     (void)ctx;
 
-    if ((i >= 0) && ((waiting[i].data = copy_of(data, size)) != NULL))
+    if (copy != NULL)
     {
+        free(waiting[i].data);
+        waiting[i].data = copy;
         waiting[i].size = size;
         waiting[i].from = served_from;
         return;
@@ -265,7 +266,9 @@ static const Way lost_ways[] =
 {
     { WAY_UNDERCITY, "the Undercity in the Human Citadel: ", "no way to the Undercity", { "city12", "city16" }, "city11" },
     { WAY_SPIRIT_FORGE, "", "no Spirit Forge" },
-    { WAY_FIRE_FORGE, "", "no Fire Forge", { "huba12" }, "aluka47" }
+    { WAY_FIRE_FORGE, "", "no Fire Forge", { "huba12" }, "aluka47" },
+    /* last: it changes what two builders made (waiting) */
+    { WAY_PINNACLE, "", "no way from Kain's Retreat to the Cathedral's Pinnacle", { "cathy56", "cathy63" }, "cathy55" }
 };
 
 /* also with a prototype's areas chosen */
@@ -434,6 +437,11 @@ void port_uncut_files_first(void)
     start(&kain2);
     start(&turel);
     start(&priestess);
+
+    if (!lost_levels_ready())
+    {
+        end_waiting();          /* port_uncut_files_lost does not come */
+    }
 }
 
 void port_uncut_files_lost(void)
@@ -451,13 +459,13 @@ void port_uncut_files_lost(void)
         start_ways(lost_ways, sizeof(lost_ways) / sizeof(lost_ways[0]));
     }
 
-    nothing_waits = 1;
     start_ways(&kain3_way, 1);
     end_waiting();
 
     /* after the ways, whose rooms name their music */
     served_from = "-uncut's music";
     uncut_lost_music(read_lost_or_edit, add);
+    end_waiting();              /* the bridge with its music, when no builder made it */
 }
 
 void port_uncut_files_last(void)

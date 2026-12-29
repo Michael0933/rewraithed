@@ -87,8 +87,7 @@ int july14_disc_found(void *ctx)
 }
 
 #ifdef _WIN32
-/* the folder picker, starting in `start`; 1 and the folder in `out` if one was chosen */
-static int pick(HWND owner, const wchar_t *title, const char *start, char *out, size_t size)
+int pick_folder(HWND owner, const wchar_t *title, const char *start, char *out, size_t size)
 {
     IFileOpenDialog *dlg = NULL;
     IShellItem *item = NULL;
@@ -107,7 +106,7 @@ static int pick(HWND owner, const wchar_t *title, const char *start, char *out, 
         IFileOpenDialog_SetTitle(dlg, title);
 
         /* the folder it was looked for in, or the nearest one that is there */
-        if (MultiByteToWideChar(CP_ACP, 0, start, -1, wide, MAX_PATH) > 0)
+        if ((start != NULL) && (MultiByteToWideChar(CP_ACP, 0, start, -1, wide, MAX_PATH) > 0))
         {
             wchar_t *slash;
 
@@ -149,7 +148,7 @@ static int pick(HWND owner, const wchar_t *title, const char *start, char *out, 
 
 #else
 /* the same on port/linux's Windows functions */
-static int pick(HWND owner, const wchar_t *title, const char *start, char *out, size_t size)
+int pick_folder(HWND owner, const wchar_t *title, const char *start, char *out, size_t size)
 {
     BROWSEINFOW info;
     PIDLIST_ABSOLUTE list;
@@ -242,7 +241,7 @@ int find_folder(HWND owner, PortSettings *s, int which, const wchar_t *title, co
 
     for (;;)
     {
-        if (!pick(owner, title, looked, chosen, sizeof(chosen)))
+        if (!pick_folder(owner, title, looked, chosen, sizeof(chosen)))
         {
             remember(s, which, before);
             return 0;

@@ -4511,22 +4511,16 @@ int lost_levels_extract(const char *remaster, LostLevelsProgress progress, void 
 
     free_pages();
 
-    /* Cathedral Pinnacle, from the Defiance Remaster when it is installed
-     * (else it is converted when chosen, the launcher asking for its folder) */
+    /* Cathedral Pinnacle, from the Defiance Remaster when it is installed. It is
+     * optional: the launcher converts it later if it isn't there, and says what is wrong. */
     if (ok)
     {
         char defiance[MAX_PATH];
-        char error[512];
 
         if (defiance_find(defiance, sizeof(defiance)))
         {
             say(progress, ctx, "Converting Cathedral Pinnacle from Legacy of Kain: Defiance Remastered...");
-
-            if (!defiance_convert(defiance, error, sizeof(error)))
-            {
-                append(report, reportSize, "Cathedral Pinnacle: %s\n", error);
-                ok = 0;
-            }
+            defiance_convert(defiance, NULL, 0);
         }
     }
 

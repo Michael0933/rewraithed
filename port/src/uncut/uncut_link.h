@@ -34,7 +34,7 @@ int number_trigger(Drm *d, const short corner[3], int num);
 
 /* A new trigger with a stream signal: `corner` goes round its rectangle, and
  * its front is where that is clockwise. 1, or 0. The faces of the unit's
- * signals must be the last ones. */
+ * signals must be the last ones, if it has some. */
 int add_trigger(Drm *d, const short corner[4][3], int num);
 
 /* The portal of doorway `num` faces the other way: 1, or 0 for no such portal.
@@ -425,6 +425,10 @@ typedef struct
 /* Call it after move_images. A copy can go over an image that still has to move,
  * and a block with a `base` starts again. */
 void share_images(const LinkRoom *room, const SharedImage *image, int images);
+
+/* Images of 16 colours that the blocks of `rooms` have no place for. Only the colour table goes there, with the
+ * image's mean colour in each place. So its faces are plain there, and not noise. Call it after share_images. */
+void flat_images(const LinkRoom *room, const SharedImage *image, int images);
 
 /* A picture of the texture block that moves over itself, as the disc's
  * waterfalls do (PIPE3D_AnimateTerrainTextures). It is 64 texels wide, has 16

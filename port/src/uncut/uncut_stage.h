@@ -13,9 +13,11 @@
 #define GROUP_NO(n)     (12000 + (n))   /* a terrain group */
 #define SIGNAL_NO(n)    (14000 + (n))
 #define EVENT_THERE(n)  (16000 + (n))   /* an event of the room `there` */
+#define THIS_ROOM       18000           /* the room itself, for ATTR_INUNIT */
 #define STAGE_RAZIEL    0               /* the player, for the functions that take an actor */
 
 #define ROOM_LOADS      SIGNAL_NO(-4)
+#define ROOM_LOADED     OBJ(ROOM_LOADS), ATTR(ATTR_CROSSED), END        /* a condition */
 
 #define STAGE_WORDS     3000
 #define PATH_KEYS       16
