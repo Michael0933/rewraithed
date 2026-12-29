@@ -43,9 +43,42 @@ final class ReaverView extends View {
         form = id;
         boolean known = id >= 0 && id < BLADES.length;
         tint = known ? TINTS[id] : 0xffbeaa83;
-        label = id < 0 ? "" : "Reaver   \u00b7   " + (known ? BLADES[id] : "Form " + id);
+        label = id < 0 ? "" : known ? BLADES[id] + " Reaver" : "Reaver Form " + id;
         setContentDescription(form < 0 ? null : label);
         invalidate();
+    }
+
+    private final Paint collectionInk = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    void drawUnlocked(Canvas c, int abilities) {
+        Paint pen = collectionInk;
+        pen.setTextAlign(Paint.Align.CENTER);
+        pen.setTypeface(CompanionPage.TITLE);
+        pen.setTextSize(15);
+        int count = 0;
+        // The forge flags follow REAVER_BIT in uncut_reaver.h. Picking up
+        // the base weapon grants both realm forms, including on debug starts.
+        for (int id = 1; id < BLADES.length; id++) {
+            if ((abilities & 8) == 0) break;
+            if (id > 2 && (abilities & (1 << (id + 9))) == 0) continue;
+            float x = 60 + (count % 2) * 119, y = 206 + (count / 2) * 36;
+            c.save();
+            c.translate(x - 43, y - 7);
+            c.scale(.41f, .41f);
+            pen.setColor(TINTS[id]);
+            c.drawPath(blade, pen);
+            pen.setColor(CompanionPage.GOLD);
+            c.drawPath(guard, pen);
+            c.drawRect(5, 16, 40, 22, pen);
+            c.restore();
+            pen.setColor(TINTS[id]);
+            c.drawText(BLADES[id], x, y + 20, pen);
+            count++;
+        }
+        if (count == 0) {
+            pen.setColor(CompanionPage.MUTED);
+            c.drawText("None yet", 120, 262, pen);
+        }
     }
 
     private final int[] combatState = new int[8];

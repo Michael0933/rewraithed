@@ -20,24 +20,23 @@ abstract class CompanionPage extends View {
     final float pageX(float x) { return (x - left) / scale; }
     final float pageY(float y) { return (y - top) / scale; }
 
-    private int designHeight;
-
-    void resizePage(int height) {
-        designHeight = height;
-        onSizeChanged(getWidth(), getHeight(), getWidth(), getHeight());
-        requestLayout();
-    }
+    private final int designWidth, designHeight;
 
     CompanionPage(Context context, int designHeight) {
+        this(context, 500, designHeight);
+    }
+
+    CompanionPage(Context context, int designWidth, int designHeight) {
         super(context);
+        this.designWidth = designWidth;
         this.designHeight = designHeight;
         ink.setTextAlign(Paint.Align.CENTER);
         setClickable(true);
     }
 
     @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
-        scale = Math.min(width / 500f, (float)height / designHeight);
-        left = (width - 500 * scale) / 2;
+        scale = Math.min((float)width / designWidth, (float)height / designHeight);
+        left = (width - designWidth * scale) / 2;
         top = (height - designHeight * scale) / 2;
     }
 

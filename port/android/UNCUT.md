@@ -6,10 +6,10 @@ Run the installer from the repository root on Windows with Python 3.11 or newer,
 
 ```powershell
 python tools/android_uncut.py "D:\Games\Prototypes" --check
-python tools/android_uncut.py "D:\Games\Prototypes" --disc "D:\Games\Retail" --adb "..\platform-tools\adb.exe" --thortest
+python tools/android_uncut.py "D:\Games\Prototypes" --disc "D:\Games\Retail" --adb "..\platform-tools\adb.exe" --ds
 ```
 
-Omit `--thortest` for the standard org.rewraithed app. The installer uses the desktop launcher's Steam detection and Lost Levels converter. Use `--remaster "D:\Games\Soul Reaver I-II"` to specify the installed remaster manually. Use `--prototypes-only` to stage the available prototypes while waiting for the rest. The tool checks their SHA-256 hashes and skips identical copies on subsequent runs.
+Use `--ds` for Rewraithed DS. Its application ID is `org.rewraithed.ds`. Build it with `python tools/build_android.py --ds`. Omit `--ds` for the standard org.rewraithed app. The installer uses the desktop launcher's Steam detection and Lost Levels converter. Use `--remaster "D:\Games\Soul Reaver I-II"` to specify the installed remaster manually. Use `--prototypes-only` to stage the available prototypes while waiting for the rest. The tool checks their SHA-256 hashes and skips identical copies on subsequent runs.
 
 The converted files go to the app's external files directory under `lost` and the images under `proto`. The installer publishes the conversion index last. Open the app icon to choose Normal or Uncut. Explicit ADB launch arguments bypass the chooser. If the engine rejects Uncut, check `rewraithed.log` in the same directory for missing inputs or an outdated conversion.
 

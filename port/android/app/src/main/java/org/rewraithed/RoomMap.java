@@ -11,7 +11,7 @@ import android.view.ScaleGestureDetector;
 /** Local terrain survey. North is world +Y. See room_map.c for the snapshot format. */
 final class RoomMap extends CompanionPage {
     private static native int[] readGeometry(boolean request);
-    private static final float CX = 250, CY = 184, TOP = 49, BOTTOM = 319;
+    private static final float CX = 250, CY = 250, TOP = 50, BOTTOM = 460;
     private static final int LOW = 0xff1d4346, FLOOR = 0xff29625c, HIGH = 0xff426e65;
     private final Runnable close;
     private final ScaleGestureDetector pinch;
@@ -21,11 +21,11 @@ final class RoomMap extends CompanionPage {
     private final Path arrow = new Path();
     private int[] data;
     private String[] exits = new String[0];
-    private String name = "", region = "", hint = "";
+    private String hint = "";
     private int room, realm, generation, streams, altitude, facing;
     private float px, py, centerX, centerY, homeX, homeY, fit, zoom;
     private float downX, downY, lastX, lastY;
-    private boolean dragging, multi, follow, slice, waiting, expanded;
+    private boolean dragging, multi, follow, slice, waiting;
     private int selected = -1;
     private final float[] trail = new float[128];
     private int trailSize, trailHead;
@@ -61,7 +61,7 @@ final class RoomMap extends CompanionPage {
     }
 
     RoomMap(Context context, Runnable close) {
-        super(context, 399);
+        super(context, 545);
         this.close = close;
         arrow.moveTo(0, 10);
         arrow.lineTo(-7, -8);
@@ -79,7 +79,6 @@ final class RoomMap extends CompanionPage {
     private void reset() {
         streams = 0;
         realm = 0;
-        region = name = "";
         data = null;
         follow = true;
         slice = false;
@@ -87,7 +86,7 @@ final class RoomMap extends CompanionPage {
         invalidate();
     }
 
-    boolean update(int[] state, String location) {
+    boolean update(int[] state) {
         if (state[0] == 0 || state[40] == 0) {
             if (realm == 0) return false;
             reset();
@@ -102,9 +101,6 @@ final class RoomMap extends CompanionPage {
             data = null;
             trailSize = trailHead = 0;
             selected = -1;
-            int split = location.indexOf('\n');
-            name = split < 0 ? location : location.substring(0, split);
-            region = split < 0 ? "Nosgoth" : location.substring(split + 1);
         }
         streams = state[40];
         boolean moved = px != state[36] || py != state[37] || facing != state[39];
@@ -169,21 +165,16 @@ final class RoomMap extends CompanionPage {
         }
         homeX = (l + r) / 2;
         homeY = (t + b) / 2;
-        fit = Math.min(425 / Math.max(1000, r-l), 225 / Math.max(1000, t-b));
+        fit = Math.min(425 / Math.max(1000, r-l), 365 / Math.max(1000, t-b));
         if (follow) followPlayer();
         else frameRoom();
     }
 
-    void setExpanded(boolean open) {
-        expanded = open;
-        followPlayer();
-    }
-
-    private void followPlayer() {
+    void followPlayer() {
         follow = true;
         centerX = px;
         centerY = py;
-        zoom = fit * (expanded ? 1.8f : 1.2f);
+        zoom = fit * 1.35f;
         selected = -1;
         invalidate();
     }
@@ -197,7 +188,7 @@ final class RoomMap extends CompanionPage {
         c.save();
         c.clipRect(5, top, 495, bottom);
         c.translate(0, (top + bottom) / 2 - CY);
-        survey(c);
+        survey(c, CY - 245, CY + 245);
         c.restore();
     }
 
@@ -283,16 +274,16 @@ final class RoomMap extends CompanionPage {
     }
 
     @Override void tap(float x, float y) {
-        if (y < TOP && x < 110) { close.run(); return; }
+        if (y < 58 && x < 110) { close.run(); return; }
         if (data == null) return;
-        if (y >= 349) {
+        if (y >= 495) {
             if (x < 74) magnify(1 / 1.5f, CX, CY);
             else if (x < 171) frameRoom();
             else if (x < 286) {
                 follow = !follow;
                 if (follow) {
                     centerX = px; centerY = py;
-                    zoom = Math.max(zoom, fit * 1.8f);
+                    zoom = Math.max(zoom, fit * 1.35f);
                     selected = -1;
                 }
             } else if (x < 427) {
@@ -327,16 +318,16 @@ final class RoomMap extends CompanionPage {
                 null, 0, layer.colors, 0, null, 0, 0, ink);
     }
 
-    private void survey(Canvas c) {
+    private void survey(Canvas c, float top, float bottom) {
         c.save();
-        c.clipRect(5, TOP, 495, BOTTOM);
+        c.clipRect(5, top, 495, bottom);
         ink.setColor(0x70020c10);
-        c.drawRect(5, TOP, 495, BOTTOM, ink);
+        c.drawRect(5, top, 495, bottom, ink);
         float step = 1024 * zoom;
         while (step < 28) step *= 2;
         while (step > 56) step /= 2;
-        for (float x = sx(0) % step; x < 500; x += step) line(c, x, TOP, x, BOTTOM, 0x184d9187);
-        for (float y = sy(0) % step; y < BOTTOM; y += step) line(c, 5, y, 495, y, 0x184d9187);
+        for (float x = sx(0) % step; x < 500; x += step) line(c, x, top, x, bottom, 0x184d9187);
+        for (float y = top + (sy(0) - top) % step; y < bottom; y += step) line(c, 5, y, 495, y, 0x184d9187);
         c.save();
         c.translate(CX, CY);
         c.scale(zoom, -zoom);
@@ -411,24 +402,25 @@ final class RoomMap extends CompanionPage {
     private void control(Canvas c, float l, float r, String title, boolean active) {
         ink.setStyle(Paint.Style.FILL);
         ink.setColor(active ? 0xff1a433c : 0xff101f21);
-        c.drawRoundRect(l, 351, r, 392, 4, 4, ink);
+        c.drawRoundRect(l, 499, r, 544, 4, 4, ink);
         ink.setStyle(Paint.Style.STROKE);
         ink.setStrokeWidth(1);
         ink.setColor(active ? MINT : LINE);
-        c.drawRoundRect(l, 351, r, 392, 4, 4, ink);
-        text(c, title, (l+r)/2, 377, title.length() == 1 ? 23 : 14, active ? MINT : PAPER, TITLE);
+        c.drawRoundRect(l, 499, r, 544, 4, 4, ink);
+        text(c, title, (l+r)/2, 528, title.length() == 1 ? 25 : 17, active ? MINT : PAPER, TITLE);
     }
 
     @Override void drawPage(Canvas c) {
-        text(c, "\u2039  Back", 43, 29, 15, GOLD, TITLE);
-        text(c, region, CX, 20, 18, PAPER, TITLE);
-        text(c, name, CX, 39, 13, MINT, TITLE);
-        text(c, "N", 462, 17, 12, GOLD, TITLE);
-        line(c, 456, 37, 462, 22, GOLD);
-        line(c, 468, 37, 462, 22, GOLD);
-        line(c, 462, 23, 462, 39, GOLD);
         if (data == null) text(c, "Waiting for terrain", CX, CY, 16, MUTED, TITLE);
-        else survey(c);
+        else survey(c, TOP, BOTTOM);
+        ink.setStyle(Paint.Style.FILL);
+        ink.setColor(0xe5101b1b);
+        c.drawRect(5, 5, 495, 50, ink);
+        text(c, "\u2039  Back", 56, 34, 19, GOLD, TITLE);
+        text(c, "N", 462, 22, 14, GOLD, TITLE);
+        line(c, 456, 42, 462, 27, GOLD);
+        line(c, 468, 42, 462, 27, GOLD);
+        line(c, 462, 28, 462, 44, GOLD);
         line(c, 5, TOP, 495, TOP, LINE);
         line(c, 5, BOTTOM, 495, BOTTOM, LINE);
         if (data != null) {
@@ -438,7 +430,9 @@ final class RoomMap extends CompanionPage {
                 caption = "Exit to " + exits[selected] + (height > 1800 ? "   \u2191  Above" :
                         height < -1800 ? "   \u2193  Below" : "");
             }
-            text(c, caption, CX, 340, 13, selected >= 0 ? GOLD : MUTED, TITLE);
+            ink.setColor(0xe5101b1b);
+            c.drawRect(5, 460, 495, 495, ink);
+            text(c, caption, CX, 483, 15, selected >= 0 ? GOLD : MUTED, TITLE);
         }
         control(c, 5, 70, "\u2212", false);
         control(c, 78, 167, "Fit", false);

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Builds the Android app: build-android/rewraithed.apk (arm64, debug-signed).
 
-  build_android.py [--abi x86_64] [--config Release] [--install] [-D NAME=VALUE ...]
+  build_android.py [--ds] [--abi x86_64] [--config Release] [--install] [-D NAME=VALUE ...]
 
 Needs CMake 3.24, Ninja, Python, the Android SDK with an NDK, JDK 17 or later and Gradle 8.7 or later.
 The SDK comes from ANDROID_HOME, Java from JAVA_HOME; both default to Android Studio's.
 The app has no game data. Its disc goes to Android/data/org.rewraithed/files/disc on the device.
+--ds builds rewraithed-ds.apk for dual-screen devices. Its disc goes to Android/data/org.rewraithed.ds/files/disc.
 --abi x86_64 is for the emulator on a PC, in build-android-x86_64.
 -D goes to CMake, for example -D FETCHCONTENT_SOURCE_DIR_OPENAL=<folder> without that download.
 """
@@ -54,6 +55,7 @@ def main():
     parser.add_argument('--config', default='Release', choices=['Debug', 'Release', 'RelWithDebInfo'])
     parser.add_argument('--abi', default='arm64-v8a', choices=['arm64-v8a', 'x86_64'])
     parser.add_argument('--build', type=Path)
+    parser.add_argument('--ds', action='store_true', help='build Rewraithed DS')
     parser.add_argument('--install', action='store_true', help='install on the connected device')
     parser.add_argument('-D', dest='defines', action='append', default=[], metavar='NAME=VALUE')
     args = parser.parse_args()
@@ -86,9 +88,10 @@ def main():
     environment = {**os.environ, 'JAVA_HOME': str(java), 'ANDROID_HOME': str(sdk)}
     sdl = Path((build / 'sdl2_source.txt').read_text().strip())
     run(gradle, '-p', ROOT / 'port/android', '--project-cache-dir', build / 'gradle/cache', '--no-daemon', '--quiet',
-        f'-Pwork={build.as_posix()}', f'-Psdl={sdl.as_posix()}', f'-Pversion_name={version}', ':app:assembleDebug',
+        f'-Pwork={build.as_posix()}', f'-Psdl={sdl.as_posix()}', f'-Pversion_name={version}',
+        f'-PdualScreen={str(args.ds).lower()}', ':app:assembleDebug',
         env=environment)
-    apk = build / 'rewraithed.apk'
+    apk = build / ('rewraithed-ds.apk' if args.ds else 'rewraithed.apk')
     shutil.copy2(build / 'gradle/app/outputs/apk/debug/app-debug.apk', apk)
     print(f'{apk} ({apk.stat().st_size / 1e6:.1f} MB)')
     if args.install:

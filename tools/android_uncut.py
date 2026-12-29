@@ -58,7 +58,7 @@ def prepare(work, args):
 
 
 def install(work, args, images):
-    package = "org.rewraithed.thortest" if args.thortest else "org.rewraithed"
+    package = "org.rewraithed.ds" if args.ds else "org.rewraithed"
     root = f"/sdcard/Android/data/{package}/files"
 
     def adb(*command):
@@ -110,7 +110,7 @@ def main():
     parser.add_argument("--disc", type=Path, help="Folder containing the US retail disc")
     parser.add_argument("--remaster", type=Path, help="Soul Reaver I-II installation (default Steam)")
     parser.add_argument("--adb", default="adb")
-    parser.add_argument("--thortest", action="store_true", help="Target the separate Thor test APK")
+    parser.add_argument("--ds", action="store_true", help="Target Rewraithed DS")
     parser.add_argument("--check", action="store_true", help="Only validate the prototype discs")
     parser.add_argument("--prototypes-only", action="store_true", help="Stage available prototypes only")
     args = parser.parse_args()

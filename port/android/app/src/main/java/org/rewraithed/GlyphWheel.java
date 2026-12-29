@@ -34,7 +34,7 @@ final class GlyphWheel extends CompanionPage {
 
     private final SoulStatus status;
     GlyphWheel(Context context, SoulStatus status) {
-        super(context, 210);
+        super(context, 210, 210);
         this.status = status;
         ink.setFilterBitmap(true);
         swing.setInterpolator(new DecelerateInterpolator(1.5f));
@@ -122,12 +122,12 @@ final class GlyphWheel extends CompanionPage {
         }
     }
 
+    void shift() {
+        if ((usable & 64) != 0) cast(6);
+        else status.showBlockedShift();
+    }
+
     @Override void tap(float px, float py) {
-        if (Math.hypot(px - 76, py - 90) <= 57) {
-            if ((usable & 64) != 0) cast(6);
-            else status.showBlockedShift();
-            return;
-        }
         int nearest = -1;
         double best = 30;
         for (int i = 0; i < slots; i++) {
@@ -137,7 +137,7 @@ final class GlyphWheel extends CompanionPage {
                 nearest = i;
             }
         }
-        if (nearest < 0 && Math.hypot(px - 250, py - 90) < 33) nearest = focused;
+        if (nearest < 0 && Math.hypot(px - 105, py - 90) < 33) nearest = focused;
         if (nearest < 0) return;
         cast(nearest);
     }
@@ -154,7 +154,7 @@ final class GlyphWheel extends CompanionPage {
             shiningDot(c, x, y, 11);
             return;
         }
-        float r = slots == 8 ? 10 : 12;
+        float r = 19;
         bounds.set(x - r, y - r, x + r, y + r);
         c.drawBitmap(icons[slot], null, bounds, ink);
     }
@@ -163,13 +163,13 @@ final class GlyphWheel extends CompanionPage {
         ink.setStyle(Paint.Style.STROKE);
         ink.setStrokeWidth(1);
         ink.setColor(LINE);
-        c.drawOval(175, 31, 325, 149, ink);
-        c.drawOval(180, 35, 320, 145, ink);
+        c.drawOval(30, 31, 180, 149, ink);
+        c.drawOval(35, 35, 175, 145, ink);
         for (int i = 0; i < slots; i++) {
             double angle = (ringIndex(i) - rotation) * 2 * Math.PI / slots;
             float depth = (float)Math.cos(angle);
             // As in GlyphDrawMenu, the next slot is to the left.
-            x[i] = 250 - (float)Math.sin(angle) * 75;
+            x[i] = 105 - (float)Math.sin(angle) * 75;
             y[i] = 90 + depth * 59;
             radius[i] = 21 + 5 * depth;
         }
@@ -203,10 +203,10 @@ final class GlyphWheel extends CompanionPage {
         }
         if (owned == 0) return;
         String price = costs[focused] == 0 ? "Free" : costs[focused] + " energy";
-        text(c, NAMES[focused], 250, 85, 16, PAPER, TITLE);
-        text(c, price, 250, 103, 11, LILAC, Typeface.DEFAULT);
+        text(c, NAMES[focused], 105, 85, 16, PAPER, TITLE);
+        text(c, price, 105, 103, 11, LILAC, Typeface.DEFAULT);
         String hint = energy < costs[focused] ? "Need more energy"
                 : (usable & (1 << focused)) == 0 ? "Unavailable here" : "Tap to cast";
-        text(c, hint, 250, 196, 12, GOLD, Typeface.DEFAULT_BOLD);
+        text(c, hint, 105, 196, 12, GOLD, Typeface.DEFAULT_BOLD);
     }
 }

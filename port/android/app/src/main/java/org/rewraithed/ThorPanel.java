@@ -15,7 +15,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
-import android.widget.FrameLayout;
+import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -37,13 +37,13 @@ final class ThorPanel extends Presentation {
     static native void selectGlyph(int index);
     private final int[] player = new int[41];
     private RoomMap map;
-    private LinearLayout dashboard;
+    private TextView place;
     private SoulStatus status;
     private final Journey journey;
     private GlyphWheel wheel;
     private Atlas atlas;
     private LinearLayout game, video;
-    private Button toggle;
+    private LinearLayout logActions;
     private ReaverView reaver;
     private RelicFrame root;
     private int lastBlade = -2;
@@ -75,71 +75,110 @@ final class ThorPanel extends Presentation {
         metrics.setTextSize(11);
         metrics.setText("THOR");
         LinearLayout header = new LinearLayout(getContext());
-        header.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
         reaver = new ReaverView(getContext());
 
-        header.addView(metrics, new LinearLayout.LayoutParams(0, -2, 1));
-        toggle = new Button(getContext());
-        toggle.setTextSize(12);
-        toggle.setTypeface(Typeface.SERIF, Typeface.BOLD);
-        toggle.setTextColor(0xffebce92);
+        Button returnToGame = new Button(getContext());
+        returnToGame.setTextSize(12);
+        returnToGame.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        returnToGame.setTextColor(0xffebce92);
         android.graphics.drawable.GradientDrawable plaque = new android.graphics.drawable.GradientDrawable();
         plaque.setColor(0xb5101717);
         plaque.setStroke(2, 0xff9b794b);
-        toggle.setBackground(plaque);
-        toggle.setMinimumHeight(0);
-        toggle.setMinHeight(0);
-        toggle.setPadding(inset, inset / 2, inset, inset / 2);
-        toggle.setOnClickListener(v -> showLogs(!logVisible));
-        header.addView(toggle);
-        root.addView(header);
+        returnToGame.setBackground(plaque);
+        returnToGame.setMinimumHeight(0);
+        returnToGame.setMinHeight(0);
+        returnToGame.setPadding(inset, inset / 2, inset, inset / 2);
+        returnToGame.setText("Back to game");
+        returnToGame.setOnClickListener(v -> showLogs(false));
+        header.addView(metrics, new LinearLayout.LayoutParams(0, -2, 1));
+        metrics.setGravity(Gravity.CENTER);
+        place = new TextView(getContext());
+        place.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        place.setTextSize(17);
+        place.setTextColor(CompanionPage.PAPER);
+        place.setGravity(Gravity.CENTER);
+        place.setMaxLines(1);
+        place.setAutoSizeTextTypeUniformWithConfiguration(11, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        header.addView(place, new LinearLayout.LayoutParams(0, -2, 1));
 
-        game = new LinearLayout(getContext());
-        game.setOrientation(LinearLayout.VERTICAL);
-        FrameLayout gauges = new FrameLayout(getContext());
+        LinearLayout body = new LinearLayout(getContext());
+        LinearLayout left = new LinearLayout(getContext());
+        left.setOrientation(LinearLayout.VERTICAL);
+        body.addView(left, new LinearLayout.LayoutParams(0, -1, 37));
+        View separator = new View(getContext());
+        separator.setBackgroundColor(CompanionPage.LINE);
+        LinearLayout.LayoutParams rule = new LinearLayout.LayoutParams(2, -1);
+        rule.setMargins(inset / 2, inset, inset / 2, inset);
+        body.addView(separator, rule);
+        LinearLayout right = new LinearLayout(getContext());
+        right.setOrientation(LinearLayout.VERTICAL);
+        right.addView(header);
+        body.addView(right, new LinearLayout.LayoutParams(0, -1, 63));
+        root.addView(body, new LinearLayout.LayoutParams(-1, 0, 340));
+        root.addView(reaver, new LinearLayout.LayoutParams(-1, 0, 73));
+
         status = new SoulStatus(getContext());
         wheel = new GlyphWheel(getContext(), status);
-        dashboard = new LinearLayout(getContext());
-        dashboard.setOrientation(LinearLayout.VERTICAL);
+        status.shift = wheel::shift;
+        left.addView(status, new LinearLayout.LayoutParams(-1, 0, 157));
+        left.addView(wheel, new LinearLayout.LayoutParams(-1, 0, 210));
+
+        left.addView(status.energyView, new LinearLayout.LayoutParams(-1, 0, 56));
+
+        game = new LinearLayout(getContext());
         map = new RoomMap(getContext(), () -> showMap(false));
-        atlas = new Atlas(getContext(), journey, gauges, status, wheel, map, () -> showMap(true));
-        gauges.addView(status);
-        gauges.addView(wheel);
-        dashboard.addView(atlas, new LinearLayout.LayoutParams(-1, 0, Atlas.HEIGHT));
-        dashboard.addView(gauges, new LinearLayout.LayoutParams(-1, 0, 326 - Atlas.HEIGHT));
-        dashboard.addView(reaver, new LinearLayout.LayoutParams(-1, 0, 73));
-        game.addView(dashboard, -1, -1);
+        atlas = new Atlas(getContext(), journey, status, wheel, map, reaver,
+                () -> showMap(true), () -> showLogs(true));
+        game.addView(atlas, -1, -1);
         game.addView(map, -1, -1);
         showMap(false);
-        root.addView(game, new LinearLayout.LayoutParams(-1, 0, 1));
+        right.addView(game, new LinearLayout.LayoutParams(-1, 0, 1));
         output = new TextView(getContext());
         output.setTypeface(Typeface.MONOSPACE);
         output.setTextColor(0xffcbdbd7);
         output.setTextSize(12);
         output.setGravity(Gravity.BOTTOM);
         output.setPadding(0, 0, 0, inset);
-        root.addView(output, new LinearLayout.LayoutParams(-1, 0, 1));
+        right.addView(output, new LinearLayout.LayoutParams(-1, 0, 1));
 
         video = new LinearLayout(getContext());
         addKey(video, "VSync", KeyEvent.KEYCODE_F5);
         addKey(video, "30 / 60 FPS", KeyEvent.KEYCODE_F6);
         addKey(video, "Pillarbox", KeyEvent.KEYCODE_F8);
-        root.addView(video);
+        right.addView(video);
+        logActions = new LinearLayout(getContext());
+        android.content.SharedPreferences prefs = getContext().getSharedPreferences("thor_panel", Context.MODE_PRIVATE);
+        CheckBox percentage = new CheckBox(getContext());
+        percentage.setText("Health %");
+        percentage.setTextColor(CompanionPage.PAPER);
+        percentage.setButtonTintList(ColorStateList.valueOf(CompanionPage.MINT));
+        percentage.setChecked(prefs.getBoolean("health_percentage", false));
+        status.showPercentage(percentage.isChecked());
+        percentage.setOnCheckedChangeListener((button, checked) -> {
+            status.showPercentage(checked);
+            prefs.edit().putBoolean("health_percentage", checked).apply();
+        });
+        logActions.addView(percentage, new LinearLayout.LayoutParams(0, -2, 1));
+        logActions.addView(returnToGame, new LinearLayout.LayoutParams(0, -1, 1));
+        right.addView(logActions);
+
         setContentView(root);
     }
 
     private void showMap(boolean open) {
-        dashboard.setVisibility(open ? View.GONE : View.VISIBLE);
+        atlas.setVisibility(open ? View.GONE : View.VISIBLE);
         map.setVisibility(open ? View.VISIBLE : View.GONE);
-        map.setExpanded(open);
+        if (!open) map.followPlayer();
     }
 
     private void showLogs(boolean logs) {
         logVisible = logs;
-        toggle.setText(logs ? "Game" : "Logs");
+        logActions.setVisibility(logs ? View.VISIBLE : View.GONE);
         game.setVisibility(logs ? View.GONE : View.VISIBLE);
         output.setVisibility(logs ? View.VISIBLE : View.GONE);
         video.setVisibility(logs ? View.VISIBLE : View.GONE);
+        place.setVisibility(logs ? View.GONE : View.VISIBLE);
         metrics.setVisibility(logs ? View.VISIBLE : View.GONE);
     }
 
@@ -153,13 +192,17 @@ final class ThorPanel extends Presentation {
                 root.setPlane(player[0]);
                 reaver.setForm(player[0] == 0 ? -2 : blade);
             }
-            if (journey.record(player, location)) atlas.invalidate();
-            if (!logVisible && map.update(player, location) && dashboard.isShown())
+            if (journey.record(player, location) || (place.length() == 0 && !journey.route.isEmpty())) {
+                Journey.Room room = journey.route.isEmpty() ? null : journey.route.get(journey.route.size() - 1);
+                place.setText(room == null ? "" : room.region + "  \u00b7  " + room.name);
                 atlas.invalidate();
-            if (!logVisible && dashboard.isShown()) {
-                reaver.combat(player);
-                if (status.isShown()) status.update(player);
-                wheel.update(player);
+            }
+            // Reading the spiral also tells the renderer that the Thor is displaying it.
+            status.update(player);
+            wheel.update(player);
+            reaver.combat(player);
+            if (!logVisible) {
+                if (map.update(player) && atlas.isShown()) atlas.invalidate();
                 atlas.collectibles(player[33], player[34], player[35]);
             }
             ui.postDelayed(this, logVisible || player[0] == 0 ? 100 : 33);

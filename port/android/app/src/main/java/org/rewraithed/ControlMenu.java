@@ -60,7 +60,7 @@ final class ControlMenu extends ScrollView {
         left.setPadding(0, 0, dp(36), 0);
         LinearLayout right = column(columns, 1f);
 
-        label(left, "Rewraithed", 29, PAPER);
+        label(left, context.getString(R.string.app_name), 29, PAPER);
         label(left, context.getString(R.string.game_mode), 12, GOLD);
         retail = button(left, "", v -> mode(false));
         extended = button(left, "", v -> mode(true));

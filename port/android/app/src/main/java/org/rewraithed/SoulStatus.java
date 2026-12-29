@@ -9,13 +9,11 @@ import android.graphics.Paint;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
 import android.graphics.Typeface;
-import android.view.View;
 
-
-/** Lower-screen gauges. All coordinates are in a 500 by 210 design space. */
-final class SoulStatus extends View {
+/** Live health spiral and energy readout on either side of the glyph wheel. */
+final class SoulStatus extends CompanionPage {
     private static final int IVORY = 0xfff1e8cb, DIM = 0xff426263;
-    private static final int SPECTRAL = 0xff78eed1, MATERIAL = 0xffffb16e, GLYPH = 0xffaeacff;
+    private static final int SPECTRAL = 0xff78eed1, MATERIAL = 0xffffb16e;
     private final RadialGradient sparkle = new RadialGradient(0, 0, 1, 0xffc5bfff, 0x001d18d8, Shader.TileMode.CLAMP);
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int[] state = new int[5];
@@ -23,7 +21,14 @@ final class SoulStatus extends View {
     private final RadialGradient halo = new RadialGradient(0, 0, 63, 0xff493b98, 0x00081517, Shader.TileMode.CLAMP);
     private String energy = "", health = "";
     private float life, magic;
-    private boolean shiftReady;
+    Runnable shift;
+    private boolean shiftReady, showPercentage;
+    final CompanionPage energyView;
+
+    void showPercentage(boolean visible) {
+        showPercentage = visible;
+        invalidate();
+    }
     private long blockedUntil;
 
     void showBlockedShift() {
@@ -37,7 +42,7 @@ final class SoulStatus extends View {
 
     void setManaIcon(Bitmap icon) {
         mana = icon;
-        invalidate();
+        energyView.invalidate();
     }
     private static native void readSpiral(int[] words);
     // Each of the 64 POLY_2G4s holds a tag and two gouraud-shaded quads.
@@ -52,7 +57,12 @@ final class SoulStatus extends View {
             0xff194d41, 0x00081517, Shader.TileMode.CLAMP);
 
     SoulStatus(Context context) {
-        super(context);
+        super(context, 210, 157);
+        energyView = new CompanionPage(context, 210, 56) {
+            @Override void drawPage(Canvas c) { drawEnergy(c); }
+            @Override void tap(float x, float y) { }
+        };
+        energyView.setClickable(false);
         pen.setFilterBitmap(true);
         pen.setTextAlign(Paint.Align.CENTER);
         // The game adds a green glowing circle over a full Spectral or any Material spiral.
@@ -61,6 +71,7 @@ final class SoulStatus extends View {
     }
 
     void update(int[] values) {
+        energyView.invalidate();
         shiftReady = values[0] == 2 && (values[12] & 64) != 0;
         // Realm, health, max health, mana, max mana.
         int i = 0;
@@ -148,13 +159,13 @@ final class SoulStatus extends View {
             }
             pen.setBlendMode(null);
         }
-        label(c, now < blockedUntil ? "Shift unavailable" : "Health", 76, 125, 13, tone, title);
-        label(c, health, 76, 151, 22, IVORY, title);
+
     }
 
     private void drawEnergy(Canvas c) {
         c.save();
-        c.translate(424, 61);
+        c.translate(55, 28);
+        c.scale(.47f, .47f);
         pen.setStyle(Paint.Style.FILL);
         pen.setShader(halo);
         c.drawCircle(0, 0, 63, pen);
@@ -190,26 +201,29 @@ final class SoulStatus extends View {
             c.restore();
         }
         c.restore();
-        label(c, "Glyph energy", 424, 125, 13, GLYPH, title);
-        label(c, energy, 424, 151, 22, IVORY, title);
+        label(c, energy, 132, 35, 21, IVORY, title);
     }
 
-    void drawUpgrades(Canvas c, int mask, float center) {
+    void drawUpgrades(Canvas c, int mask, float center, float top) {
         for (int i = 0; i < 5; ++i) {
             boolean found = (mask & (1 << i)) != 0;
-            float x = center + (i - 2) * 28;
+            float x = center + (i < 3 ? i - 1 : i - 3.5f) * 43;
+            float y = top + (i < 3 ? 0 : 42);
             pen.setStyle(Paint.Style.FILL);
-            pen.setColor(0xff111422);
-            c.drawCircle(x, 76, 12, pen);
-            if (mana != null) {
-                pen.setAlpha(found ? 255 : 60);
-                bounds.set(x - 11, 65, x + 11, 87);
+            pen.setColor(found ? 0xff5142aa : 0xff10111d);
+            c.drawCircle(x, y, 17, pen);
+            if (found && mana != null) {
+                pen.setColor(IVORY);
+                pen.setBlendMode(BlendMode.PLUS);
+                bounds.set(x - 17, y - 17, x + 17, y + 17);
                 c.drawBitmap(mana, null, bounds, pen);
+                pen.setBlendMode(null);
             }
             pen.setStyle(Paint.Style.STROKE);
-            pen.setStrokeWidth(1);
-            pen.setColor(found ? GLYPH : DIM);
-            c.drawCircle(x, 76, 12, pen);
+            pen.setStrokeWidth(found ? 2 : 1);
+            pen.setColor(found ? 0xffddd6ff : DIM);
+            c.drawCircle(x, y, 17, pen);
+            if (found) shiningDot(c, x + 10, y - 12, 9);
         }
         pen.setStyle(Paint.Style.FILL);
     }
@@ -235,18 +249,20 @@ final class SoulStatus extends View {
         }
     }
 
-    @Override protected void onDraw(Canvas c) {
-        super.onDraw(c);
-        float scale = Math.min(getWidth() / 500f, getHeight() / 210f);
+    @Override void tap(float x, float y) {
+        if (Math.hypot(x - 105, y - 75) < 83 && shift != null) shift.run();
+    }
+
+    @Override void drawPage(Canvas c) {
         c.save();
-        c.translate((getWidth() - 500 * scale) / 2, (getHeight() - 210 * scale) / 2);
-        c.scale(scale, scale);
-        int realm = state[0] == 1 ? MATERIAL : SPECTRAL;
-        c.save();
-        c.translate(0, 26);
-        drawHealth(c, realm);
-        drawEnergy(c);
+        c.translate(105, 75);
+        c.scale(1.33f, 1.33f);
+        c.translate(-76, -65);
+        drawHealth(c, state[0] == 1 ? MATERIAL : SPECTRAL);
         c.restore();
-        c.restore();
+        if (android.os.SystemClock.uptimeMillis() < blockedUntil)
+            label(c, "Shift unavailable", 105, 151, 14, GOLD, title);
+        else if (showPercentage)
+            label(c, health, 184, 134, 14, IVORY, title);
     }
 }

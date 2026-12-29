@@ -4,12 +4,15 @@ plugins {
     id 'com.android.application'
 }
 
+def dualScreen = project.findProperty('dualScreen')?.toBoolean() ?: false
+
 android {
     namespace 'org.rewraithed'
     compileSdk 35
 
     defaultConfig {
-        applicationId 'org.rewraithed'
+        applicationId = dualScreen ? 'org.rewraithed.ds' : 'org.rewraithed'
+        resValue 'string', 'app_name', dualScreen ? 'Rewraithed DS' : 'Rewraithed'
         minSdk 29
         targetSdk 34
         versionCode 1
