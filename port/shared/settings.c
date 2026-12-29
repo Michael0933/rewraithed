@@ -18,33 +18,55 @@ const char *const port_bind_names[BIND_COUNT] = {
     "Select", "Start",
 };
 
-/* Keyboard defaults, as SDL scancode names: WASD (or the arrows) to move,
- * Space jumps (Cross), F feeds (Circle), V attacks (Square), R is
- * telekinesis (Triangle), C crouches (L1), Q and E look around (L2, R2),
- * Left Shift is stealth (R1), Tab the glyph menu (Select), Escape pauses
- * (Start). Aiming is L2 + R2 + Triangle; the Ctrl keys are left out, as many
- * keyboards cannot report three keys with both of them. */
-static const char *const default_keys[BIND_COUNT] = {
-    "W", "S", "A", "D",
-    "Space", "F", "V", "R",
-    "C", "Q", "Left Shift", "E",
-    "Tab", "Escape",
+static const ControlLayout default_layouts[CONTROLS_COUNT] = {
+    /* Keyboard defaults, as SDL scancode names: WASD (or the arrows) to move,
+     * Space jumps (Cross), F feeds (Circle), V attacks (Square), R is
+     * telekinesis (Triangle), C crouches (L1), Q and E look around (L2, R2),
+     * Left Shift is stealth (R1), Tab the glyph menu (Select), Escape pauses
+     * (Start). Aiming is L2 + R2 + Triangle; the Ctrl keys are left out, as many
+     * keyboards cannot report three keys with both of them. */
+    [CONTROLS_CLASSIC] = {
+        .keys = {
+            "W", "S", "A", "D",
+            "Space", "F", "V", "R",
+            "C", "Q", "Left Shift", "E",
+            "Tab", "Escape",
+        },
+        .keys2 = { "Up", "Down", "Left", "Right" },
+        .mouse = { MOUSE_LEFT, MOUSE_MIDDLE, MOUSE_RIGHT },
+        /* joystick defaults: the PlayStation pad's layout on an Xbox-style pad */
+        .joy = {
+            "dpup", "dpdown", "dpleft", "dpright",
+            "a", "b", "x", "y",
+            "leftshoulder", "lefttrigger", "rightshoulder", "righttrigger",
+            "back", "start",
+        },
+    },
+    /* The right mouse button or the right trigger presses L2 and R2 together. */
+    [CONTROLS_MODERN] = {
+        .keys = {
+            "W", "S", "A", "D",
+            "Space", "E", "V", "Q",
+            "Left Ctrl", "", "Left Shift", "",
+            "Tab", "Escape",
+        },
+        .keys2 = {
+            "Up", "Down", "Left", "Right",
+            "", "F", "", "R",
+            "C",
+        },
+        .mouse = { MOUSE_LEFT, MOUSE_MIDDLE, MOUSE_RIGHT },
+        .joy = {
+            "dpup", "dpdown", "dpleft", "dpright",
+            "a", "b", "x", "y",
+            "lefttrigger", "righttrigger", "rightshoulder", "righttrigger",
+            "back", "start",
+        },
+    },
 };
 
-static const char *const default_keys2[BIND_COUNT] = {
-    "Up", "Down", "Left", "Right",
-    "", "", "", "",
-    "", "", "", "",
-    "", "",
-};
-
-/* joystick defaults: the PlayStation pad's layout on an Xbox-style pad */
-static const char *const default_joy[BIND_COUNT] = {
-    "dpup", "dpdown", "dpleft", "dpright",
-    "a", "b", "x", "y",
-    "leftshoulder", "lefttrigger", "rightshoulder", "righttrigger",
-    "back", "start",
-};
+/* The Modern layout has sections of its own, such as [Modern Keys]. */
+static const char *const layout_prefixes[CONTROLS_COUNT] = { "", "Modern " };
 
 const char *const port_joy_button_names[JOY_BUTTON_COUNT] = {
     "none", "a", "b", "x", "y", "leftshoulder", "rightshoulder", "lefttrigger", "righttrigger",
@@ -58,8 +80,6 @@ static const char *const display_names[] = { "Windowed", "Fullscreen", "Borderle
 
 void port_settings_defaults(PortSettings *s)
 {
-    int i;
-
     memset(s, 0, sizeof(*s));
 
     /* fullscreen at the desktop's own resolution and refresh rate */
@@ -108,22 +128,10 @@ void port_settings_defaults(PortSettings *s)
     s->noPuzzleRespawn = 1;
     s->fireReaverLight = 1;
 
-    for (i = 0; i < BIND_COUNT; i++)
-    {
-        strncpy(s->keys[i], default_keys[i], sizeof(s->keys[i]) - 1);
-        strncpy(s->keys2[i], default_keys2[i], sizeof(s->keys2[i]) - 1);
-    }
-
-    s->mouse[MOUSE_ATTACK] = MOUSE_LEFT;
-    s->mouse[MOUSE_TELEKINESIS] = MOUSE_MIDDLE;
-    s->mouse[MOUSE_AIM] = MOUSE_RIGHT;
-
+    s->controls = CONTROLS_MODERN;
+    memcpy(s->layouts, default_layouts, sizeof(s->layouts));
     s->joystick = 1;
-
-    for (i = 0; i < BIND_COUNT; i++)
-    {
-        strncpy(s->joy[i], default_joy[i], sizeof(s->joy[i]) - 1);
-    }
+    s->cameraSensitivity = 5;
 }
 
 void port_settings_path(char *out, size_t size)
@@ -176,6 +184,8 @@ int port_settings_load(PortSettings *s, const char *path)
 {
     char line[600];
     char section[32] = "";
+    const char *modern = layout_prefixes[CONTROLS_MODERN];
+    ControlLayout *layout = &s->layouts[CONTROLS_CLASSIC];
     FILE *f = fopen(path, "r");
 
     if (f == NULL)
@@ -203,7 +213,16 @@ int port_settings_load(PortSettings *s, const char *path)
             if (close != NULL)
             {
                 *close = '\0';
-                snprintf(section, sizeof(section), "%s", p + 1);
+                p++;
+                layout = &s->layouts[CONTROLS_CLASSIC];
+
+                if (_strnicmp(p, modern, strlen(modern)) == 0)
+                {
+                    p += strlen(modern);
+                    layout = &s->layouts[CONTROLS_MODERN];
+                }
+
+                snprintf(section, sizeof(section), "%s", p);
             }
 
             continue;
@@ -226,7 +245,7 @@ int port_settings_load(PortSettings *s, const char *path)
             {
                 if (_stricmp(key, port_bind_names[i]) == 0)
                 {
-                    snprintf(s->keys2[i], sizeof(s->keys2[i]), "%s", value);
+                    snprintf(layout->keys2[i], sizeof(layout->keys2[i]), "%s", value);
                 }
             }
 
@@ -254,7 +273,7 @@ int port_settings_load(PortSettings *s, const char *path)
                 {
                     if (_stricmp(value, port_mouse_button_names[b]) == 0)
                     {
-                        s->mouse[i] = b;
+                        layout->mouse[i] = b;
                     }
                 }
             }
@@ -273,7 +292,7 @@ int port_settings_load(PortSettings *s, const char *path)
             {
                 if ((_stricmp(key, port_bind_names[i]) == 0) && (*value != '\0'))
                 {
-                    snprintf(s->joy[i], sizeof(s->joy[i]), "%s", value);
+                    snprintf(layout->joy[i], sizeof(layout->joy[i]), "%s", value);
                 }
             }
 
@@ -328,9 +347,9 @@ int port_settings_load(PortSettings *s, const char *path)
                 snprintf(s->minimapKey, sizeof(s->minimapKey), "%s", value);
             for (i = 0; i < BIND_COUNT; i++)
             {
-                if ((_stricmp(key, port_bind_names[i]) == 0) && (*value != '\0'))
+                if (_stricmp(key, port_bind_names[i]) == 0)
                 {
-                    snprintf(s->keys[i], sizeof(s->keys[i]), "%s", value);
+                    snprintf(layout->keys[i], sizeof(layout->keys[i]), "%s", value);
                 }
             }
 
@@ -407,6 +426,9 @@ int port_settings_load(PortSettings *s, const char *path)
         }
         /* before Game Movies: Use PC Movies, Yes or No */
         else if (_stricmp(key, "PCMovies") == 0)        s->gameMovies = yes(value) ? MOVIES_PC : MOVIES_PSX;
+        else if (_stricmp(key, "ModernControls") == 0)  s->controls = yes(value) ? CONTROLS_MODERN : CONTROLS_CLASSIC;
+        else if (_stricmp(key, "CameraSensitivity") == 0) s->cameraSensitivity = atoi(value);
+        else if (_stricmp(key, "InvertCameraX") == 0)   s->invertCameraX = yes(value);
         else if (_stricmp(key, "Parameters") == 0)      snprintf(s->parameters, sizeof(s->parameters), "%s", value);
     }
 
@@ -422,7 +444,22 @@ int port_settings_load(PortSettings *s, const char *path)
         s->fpsLimit = 30;
     }
 
+    if ((s->cameraSensitivity < 1) || (s->cameraSensitivity > CAMERA_SENSITIVITY_MAX))
+    {
+        s->cameraSensitivity = 5;
+    }
+
     return 1;
+}
+
+static void save_names(FILE *f, const char names[BIND_COUNT][24])
+{
+    int i;
+
+    for (i = 0; i < BIND_COUNT; i++)
+    {
+        fprintf(f, "%s=%s\n", port_bind_names[i], names[i]);
+    }
 }
 
 int port_settings_save(const PortSettings *s, const char *path)
@@ -512,36 +549,44 @@ int port_settings_save(const PortSettings *s, const char *path)
         fprintf(f, "%s=Yes\n", s->folderMods[i]);
     }
 
-    fprintf(f, "\n[Keys]\n");
-    fprintf(f, "Minimap=%s\n", s->minimapKey);
+    fprintf(f, "\n[Controls]\n");
+    fprintf(f, "ModernControls=%s\n", (s->controls == CONTROLS_MODERN) ? "Yes" : "No");
+    fprintf(f, "CameraSensitivity=%d\n", s->cameraSensitivity);
+    fprintf(f, "InvertCameraX=%s\n", s->invertCameraX ? "Yes" : "No");
 
-    for (i = 0; i < BIND_COUNT; i++)
+    for (i = 0; i < CONTROLS_COUNT; i++)
     {
-        fprintf(f, "%s=%s\n", port_bind_names[i], s->keys[i]);
-    }
+        const ControlLayout *layout = &s->layouts[i];
+        int j;
 
-    fprintf(f, "\n[Alternate Keys]\n");
+        fprintf(f, "\n[%sKeys]\n", layout_prefixes[i]);
+        if (i == CONTROLS_CLASSIC) fprintf(f, "Minimap=%s\n", s->minimapKey);
+        save_names(f, layout->keys);
 
-    for (i = 0; i < BIND_COUNT; i++)
-    {
-        fprintf(f, "%s=%s\n", port_bind_names[i], s->keys2[i]);
-    }
+        fprintf(f, "\n[%sAlternate Keys]\n", layout_prefixes[i]);
+        save_names(f, layout->keys2);
 
-    fprintf(f, "\n[Mouse]\n");
+        fprintf(f, "\n[%sMouse]\n", layout_prefixes[i]);
 
-    for (i = 0; i < MOUSE_COUNT; i++)
-    {
-        fprintf(f, "%s=%s\n", port_mouse_action_names[i], port_mouse_button_names[s->mouse[i]]);
-    }
+        for (j = 0; j < MOUSE_COUNT; j++)
+        {
+            fprintf(f, "%s=%s\n", port_mouse_action_names[j], port_mouse_button_names[layout->mouse[j]]);
+        }
 
-    fprintf(f, "InvertAim=%s\n", s->invertAim ? "Yes" : "No");
+        /* InvertAim and Enabled are for both layouts. */
+        if (i == CONTROLS_CLASSIC)
+        {
+            fprintf(f, "InvertAim=%s\n", s->invertAim ? "Yes" : "No");
+        }
 
-    fprintf(f, "\n[Joystick]\n");
-    fprintf(f, "Enabled=%s\n", s->joystick ? "Yes" : "No");
+        fprintf(f, "\n[%sJoystick]\n", layout_prefixes[i]);
 
-    for (i = 0; i < BIND_COUNT; i++)
-    {
-        fprintf(f, "%s=%s\n", port_bind_names[i], s->joy[i]);
+        if (i == CONTROLS_CLASSIC)
+        {
+            fprintf(f, "Enabled=%s\n", s->joystick ? "Yes" : "No");
+        }
+
+        save_names(f, layout->joy);
     }
 
     fclose(f);

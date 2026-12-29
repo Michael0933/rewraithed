@@ -5,8 +5,6 @@ include("${PORT_DIR}/linux/fixups.cmake")
 game_fixup(Game/LIGHT3D.c FIND "void LIGHT_Restore()" REPLACE "void LIGHT_Restore(LightInfo *lightInfo)")
 game_fixup(Game/DEBUG.c FIND "RAZIEL_DebugHurtRaziel(cheat)" REPLACE "RAZIEL_DebugHurtRaziel()")
 game_fixup(Game/DEBUG.c FIND "RAZIEL_DebugManaFillUp(cheat)" REPLACE "RAZIEL_DebugManaFillUp()")
-# port/fixups.cmake declares an int result, but the function returns none.
-game_fixup(Game/STREAM.c FIND "extern int port_daylight_vertex(" REPLACE "extern void port_daylight_vertex(")
 # These have no return statement. On x86 the caller finds the inner call's result in EAX.
 game_fixup(Game/MCARD/MEMCARD.c
     FIND "    memcard->table->main(memcard->mcmenu, index);"

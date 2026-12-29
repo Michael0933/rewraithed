@@ -34,7 +34,7 @@
  * disc's go up to 6445, the prototypes' units' to 1433, and the instances
  * born in play start at 8192 (GlobalSave->CurrentBirthID). 6450 on (mod_files.c's
  * -uncut huba16 recharger has 6453, the Sunlight Forge's intros 6454 to 6461:
- * SUNLIGHT_IDS, uncut_forges.c). A save remembers the dead only up to 6655
+ * SUNLIGHT_IDS, uncut_sunlight_forge.c). A save remembers the dead only up to 6655
  * (SAVE_SetDeadDeadBit). */
 #define NEW_UNIQUE_ID   6450    /* undrct23's far gate pad; the Water Forge's recharger and portal 6451, 6452 */
 
@@ -131,7 +131,7 @@ static void append(char *report, size_t size, const char *format, ...)
     va_end(args);
 }
 
-static unsigned char *read_whole(const char *path, long *size)
+unsigned char *lost_levels_read_file(const char *path, long *size)
 {
     FILE *f = fopen(path, "rb");
     unsigned char *data;
@@ -709,7 +709,7 @@ static int load_unit(Group *g, const char *file)
 
     memcpy(u->name, base, len);
     _strlwr(u->name);
-    u->data = read_whole(file, &u->size);
+    u->data = lost_levels_read_file(file, &u->size);
 
     if ((u->data == NULL) || (u->size < 16))
     {
@@ -3416,7 +3416,7 @@ done:
 
 /* --- -uncut: the Sunlight Forge, in bonus1's place ---
  * With -uncut, the Remaster's Sunlight Forge (forge6) takes bonus1's place,
- * behind conecte1 (made at start-up: port/src/uncut_forges.c). Here, into
+ * behind conecte1 (made at start-up: port/src/uncut/uncut_sunlight_forge.c). Here, into
  * lost\sunlight (forge6.drm, and forge6.crm: the block for both):
  *  - a unit next to the main one is drawn with the main one's textures, so
  *    the forge's are laid out in conecte1's block, beside conecte1's and
@@ -3441,7 +3441,7 @@ done:
 #define SUNLIGHT_FILE   "FORGE\\BIN\\FORGE6.PCM"
 #define SUNLIGHT_HOST   "conecte1"
 #define SUNLIGHT_AS     "bonus1"
-#define SUNLIGHT_IDS    6460    /* the recharger's and portal's: the forge's intros are 6454 on (uncut_forges.c) */
+#define SUNLIGHT_IDS    6460    /* the recharger's and portal's: the forge's intros are 6454 on (uncut_sunlight_forge.c) */
 
 static const short sunlight_objects[2][4] = {
     { 4551, -120, -3, 2048 },   /* healthr (the Water Forge's at 704, 776) */
@@ -3574,7 +3574,7 @@ static int sunlight_camera(Unit *u, char *error, size_t errorSize)
     int k, i, mw[3], mu[3];
 
     snprintf(file, sizeof(file), "%s\\AREA\\" FORGE_FILE, remaster_dir);
-    w = read_whole(file, &ws);
+    w = lost_levels_read_file(file, &ws);
 
     if (w == NULL)
     {
@@ -4068,7 +4068,7 @@ static int add_objects(Group *g)
             if (o == g->objectCount)
             {
                 snprintf(file, sizeof(file), "%s\\OBJECT\\%s\\%s.PCM", remaster_dir, name, name);
-                d = read_whole(file, &size);
+                d = lost_levels_read_file(file, &size);
 
                 if (d == NULL)
                 {
@@ -4289,7 +4289,7 @@ static int copy_objects(const char *lost, int *copied)
 
         snprintf(name, sizeof(name), "%s", found.cFileName);
         snprintf(src, sizeof(src), "%s\\OBJECT\\%s\\%s.PCM", remaster_dir, name, name);
-        data = read_whole(src, &size);
+        data = lost_levels_read_file(src, &size);
 
         if (data == NULL)
         {
@@ -4432,7 +4432,7 @@ int lost_levels_extract(const char *remaster, LostLevelsProgress progress, void 
                 char from[MAX_PATH];
 
                 snprintf(from, sizeof(from), "%s\\%s.crm", lost, u->path);
-                block = read_whole(from, &blockSize);
+                block = lost_levels_read_file(from, &blockSize);
                 snprintf(path, sizeof(path), "%s\\uncut\\kain2\\area\\aluka\\bin\\%s.crm", lost, FORGE_HOST);
 
                 if ((block == NULL) || (blockSize != 36 + BLOCK_W * BLOCK_H * 2) ||

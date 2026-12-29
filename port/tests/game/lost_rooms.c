@@ -1,19 +1,33 @@
 /*
- * The files that the game loads with "Load Lost Levels" on (mod_files.c), with an
- * invented disc and an invented game folder. A room that the disc also has comes from
- * the disc, as its neighbours do. Each start of the game is a process, as the list of
- * served files is made once.
+ * The files that the game loads (mod_files.c) and the builders of -uncut that make some
+ * of them (uncut_files.c), for each choice of areas. The disc and the game folder are
+ * invented. With "Load Lost Levels" on, a room that the disc also has comes from the
+ * disc, as its neighbours do. Each start of the game is a process, as the list of served
+ * files is made once. The builders are stubs that note their turn and what they can read.
  */
 #include "common.h"
 #include "Game/LOAD3D.h"
 #include "port/cd_drive.h"
 #include "mod_folders.h"
 #include "proto_disc.h"
+#include "proto_areas.h"
 #include "settings.h"
-#include "uncut_ids.h"
-#include "uncut_lair_retreat.h"
+#include "achievement_pictures.h"
+#include "native/uncut_map_files.h"
 #include "uncut_boss_music.h"
+#include "uncut_forges.h"
+#include "uncut_glyphs.h"
+#include "uncut_huba16.h"
+#include "uncut_ids.h"
+#include "uncut_kain2.h"
+#include "uncut_lair_retreat.h"
 #include "uncut_lost_music.h"
+#include "uncut_monster_clip.h"
+#include "uncut_priestess_object.h"
+#include "uncut_ramp_clips.h"
+#include "uncut_reaver_icons.h"
+#include "uncut_routes.h"
+#include "uncut_spirit_cast.h"
 #include "uncut_turel_scene.h"
 #include "../common/check.h"
 
@@ -23,34 +37,87 @@
 
 #define MRLOCK  "\\kain2\\area\\mrlock\\bin\\"
 
-enum { SECTOR = 2048, BIGFILE = 40, SECTORS = 32, HEAD = 4, ENTRY = 16 };
+enum { SECTOR = 2048, BIGFILE = 40, SECTORS = 64, HEAD = 4, ENTRY = 16 };
 
 /* the first byte of a file says where it comes from */
-enum { NOWHERE = 0, DISC = 'd', LOST = 'l', EDIT = 'e', UNCUT = 'u', MODS = 'm' };
+enum { NOWHERE = '-', DISC = 'd', LOST_FOLDER = 'l', EDIT = 'e', UNCUT = 'u', SUNLIGHT = 's', MODS = 'm', BUILT = 'b' };
 
-typedef struct
+/* the builders in the order of their calls: the first file for a path is the one that the game gets */
+#define FORGES          "fire-forge sunlight-forge "
+#define DISC_WAYS       "pillars smokestack sound-glyph sunlight-glyph force-glyph sound-forge "
+#define TUREL           "turel priestess "
+#define UNDERCITY       "undercity spirit-forge "
+#define PROTO_FILES     "boss-music cast worshipper icons ramps "
+
+static const struct
+{
+    const char *what, *areas;
+    int lostReady, uncut, discs, made;      /* the prototypes' discs are there, the builders make their files */
+    const char *builders;
+} starts[] =
+{
+    { "the game", "", 1, 0, 1, 1, "" },
+    { "-uncut", "", 1, 1, 1, 1, FORGES "huba16 " DISC_WAYS "kain2 " TUREL "retreat " UNDERCITY "lost-music maps " PROTO_FILES },
+    { "-uncut without the Lost Levels", "", 0, 1, 1, 1, "fire-forge huba16 " DISC_WAYS "kain2 maps " PROTO_FILES },
+    { "the Lost Levels", "lost", 1, 0, 1, 1, "" },
+    { "the Lost Levels with -uncut", "lost", 1, 1, 1, 1, TUREL "retreat " UNDERCITY "lost-music " PROTO_FILES },
+    { "-uncut, no builder can make its files", "", 1, 1, 1, 0,
+        FORGES "huba16 " DISC_WAYS "kain2 " TUREL "retreat " UNDERCITY "lost-music maps " PROTO_FILES },
+    { "-uncut without the prototypes", "", 1, 1, 0, 1, FORGES "huba16 kain2 " TUREL "retreat lost-music maps " },
+    { "April's areas with -uncut", APRIL, 1, 1, 1, 1, TUREL "retreat lost-music " PROTO_FILES },
+};
+
+#define FIRST_FILE      "\\kain2\\object\\first\\first.drm"
+#define LOST_FILE       "\\kain2\\object\\second\\second.drm"
+#define THEME_FILE      "\\kain2\\object\\third\\third.drm"
+#define LAST_FILE       "\\kain2\\object\\last\\last.drm"
+
+static const struct
 {
     const char *what, *path;
     int onDisc;
-    const char *folders;        /* the folders that have it: LOST, EDIT, UNCUT, MODS */
-    int expected, withUncut;
-} Case;
-
-static const Case cases[] =
+    const char *folders;        /* the folders that have it: LOST_FOLDER, EDIT, UNCUT, SUNLIGHT, MODS */
+    char from[COUNT(starts) + 1];       /* where the game gets it, for each start */
+} cases[] =
 {
-    { "a room that the disc lacks", MRLOCK "mrlock12.drm", 0, "l", LOST, LOST },
-    { "a room that the disc has", MRLOCK "mrlock1.drm", 1, "l", DISC, DISC },
-    { "the pictures of a room that the disc has", MRLOCK "mrlock1.crm", 1, "l", DISC, DISC },
-    { "a starting place that the disc also has", "\\kain2\\area\\city\\bin\\city4.drm", 1, "l", LOST, LOST },
-    { "an object", "\\kain2\\object\\grate\\grate.drm", 0, "l", LOST, LOST },
-    { "the player's edit of a room that the disc has", MRLOCK "mrlock2.drm", 1, "le", EDIT, EDIT },
-    { "a room of the disc that -uncut changes", "\\kain2\\area\\aluka\\bin\\aluka47.drm", 1, "u", DISC, UNCUT },
-    { "a room of the disc in the mods folder", MRLOCK "mrlock7.drm", 1, "lm", MODS, MODS },
+    { "a room that the disc lacks", MRLOCK "mrlock12.drm", 0, "l", "-l-lllll" },
+    { "a room that the disc has", MRLOCK "mrlock1.drm", 1, "l", "dddddddd" },
+    { "the pictures of a room that the disc has", MRLOCK "mrlock1.crm", 1, "l", "dddddddd" },
+    { "a starting place that the disc also has", "\\kain2\\area\\city\\bin\\city4.drm", 1, "l", "dddllddd" },
+    { "an object", "\\kain2\\object\\grate\\grate.drm", 0, "l", "-l-lllll" },
+    { "the player's edit of a room that the disc has", MRLOCK "mrlock2.drm", 1, "le", "dddeeddd" },
+    { "a room of the disc that -uncut changes", "\\kain2\\area\\aluka\\bin\\aluka47.drm", 1, "u", "dudduuuu" },
+    { "a room of the disc in the mods folder", MRLOCK "mrlock7.drm", 1, "lm", "mmmmmmmm" },
+    { "the Lost Levels' forge, whose pictures move for -uncut", "\\kain2\\area\\forge\\bin\\forge6.drm", 0, "ls", "-l-lllll" },
+    { "a file of the builders that come first", FIRST_FILE, 0, "ulem", "mbbebubb" },
+    { "a file of the Lost Levels' builders", LOST_FILE, 0, "lem", "mbmebebb" },
+    { "a theme that the player has too", THEME_FILE, 0, "m", "mmmmmmmm" },
+    { "an object of April that the player has too", UNCUT_MORLOCK_DRM, 0, "m", "mmmmmmmm" },
+    { "an object of April", LAST_FILE, 0, "", "-bb-b--b" },
+    { "a room that lends its directory", "\\kain2\\area\\pillars\\bin\\pillars6.drm", 1, "", "dddddddd" },
+    { "a room that lends it to two rooms", "\\kain2\\area\\nightb\\bin\\nightb11.drm", 1, "", "dddddddd" },
+    { "the room that lends it to the Sound Glyph's", "\\kain2\\area\\soundg\\bin\\soundg3.drm", 1, "", "dddddddd" },
+    { "the room that lends it to the Sunlight Glyph's", "\\kain2\\area\\cathy\\bin\\cathy72.drm", 1, "", "dddddddd" },
+    { "the room that lends it to the Sound Forge's", "\\kain2\\area\\cathy\\bin\\cathy42.drm", 1, "", "dddddddd" },
+    { "the room that lends it to the Undercity's", "\\kain2\\area\\city\\bin\\city11.drm", 1, "", "dddddddd" },
 };
+
+/* the new rooms, whose directory each one borrows, and the builder that makes them */
+static const struct { const char *unit, *source, *builder; } borrowed[] =
+{
+    { "huba12", "aluka47", "fire-forge" }, { "pillars7", "pillars6", "pillars" }, { "adda1", "nightb11", "smokestack" },
+    { "adda2", "nightb11", "smokestack" }, { "soundg1", "soundg3", "sound-glyph" }, { "soundg2", "soundg3", "sound-glyph" },
+    { "train10", "cathy72", "sunlight-glyph" }, { "fill5", "cathy72", "sunlight-glyph" }, { "cathy43", "cathy42", "sound-forge" },
+    { "cathy44", "cathy42", "sound-forge" }, { "city12", "city11", "undercity" }, { "city16", "city11", "undercity" }
+};
+
+/* the sheet of the glyphs' icons: a row of 32 bytes for half a row of texels or a palette */
+#define SHEET   "\\kain2\\object\\glphicon\\glphicon.crm"
+enum { SHEET_HEAD = 36, SHEET_ROW = 32, SHEET_ROWS = 256, SHEET_SIZE = SHEET_HEAD + SHEET_ROWS * SHEET_ROW };
 
 PortSettings port_settings;
 
-static int uncut;
+static int now;             /* the start */
 static char root[] = "/tmp/lost_rooms.XXXXXX";
 static unsigned char disc[SECTORS][SECTOR];
 
@@ -61,30 +128,51 @@ static void put32(int at, long v)
     memcpy((unsigned char *)disc + at, &v, 4);
 }
 
+/* each row has its own number in April's sheet, and 1 in the disc's */
+static void make_sheet(unsigned char *sheet, int april)
+{
+    int row;
+
+    memset(sheet, 0, SHEET_HEAD);
+    sheet[SHEET_HEAD - 8] = 16;
+    sheet[SHEET_HEAD - 3] = 256 >> 8;
+
+    for (row = 0; row < SHEET_ROWS; row++)
+    {
+        memset(sheet + SHEET_HEAD + row * SHEET_ROW, april ? row : 1, SHEET_ROW);
+    }
+}
+
+static void put_directory(int dir, const char *path, int list, int file, long size)
+{
+    char unit[16];
+
+    snprintf(unit, sizeof(unit), "%s", strrchr(path, '\\') + 1);
+    *strchr(unit, '.') = '\0';
+    put32(HEAD + dir * 8, (LOAD_HashUnit(unit) & 0xFFFF) | (1 << 16));
+    put32(HEAD + dir * 8 + 4, list);
+    put32(list, 1);
+    put32(list + HEAD, LOAD_HashName((char *)path));
+    put32(list + HEAD + 4, size);
+    put32(list + HEAD + 8, file);
+}
+
 static void make_disc(void)
 {
-    int i, dirs = 0;
+    int i, dirs = 0, file = (2 + COUNT(cases)) * SECTOR;
 
-    for (i = 0; i < COUNT(cases); i++)
+    for (i = 0; i < COUNT(cases); i++, file += SECTOR)
     {
-        char unit[16];
-        int list = (1 + i) * SECTOR, file = (1 + COUNT(cases) + i) * SECTOR;
-
         if (cases[i].onDisc)
         {
-            snprintf(unit, sizeof(unit), "%s", strrchr(cases[i].path, '\\') + 1);
-            *strchr(unit, '.') = '\0';
-            put32(HEAD + dirs * 8, (LOAD_HashUnit(unit) & 0xFFFF) | (1 << 16));
-            put32(HEAD + dirs * 8 + 4, list);
-            put32(list, 1);
-            put32(list + HEAD, LOAD_HashName((char *)cases[i].path));
-            put32(list + HEAD + 4, 4);
-            put32(list + HEAD + 8, file);
+            put_directory(dirs++, cases[i].path, (1 + i) * SECTOR, file, 4);
             put32(file, DISC);
-            dirs++;
         }
     }
 
+    put_directory(dirs++, SHEET, (1 + i) * SECTOR, file, SHEET_SIZE);
+    CHECK(file + SHEET_SIZE <= (int)sizeof(disc));
+    make_sheet((unsigned char *)disc + file, 0);
     put32(0, dirs);
 }
 
@@ -108,48 +196,219 @@ CdlFILE *__wrap_CdSearchFile(CdlFILE *fp, char *name)
 void __wrap_LOAD_InitCdLoader_psx(char *bigFile, char *voiceFile) { (void)bigFile, (void)voiceFile; }
 BigFileEntry *__wrap_LOAD_GetBigFileEntryByHash_psx(long hash) { (void)hash; return NULL; }
 
-/* --- the settings, and -uncut's builders, which make nothing here --- */
+/* --- the settings and the prototypes' discs. The name of a disc's image is its number --- */
 
-const char *port_arg(const char *name) { return (strcmp(name, "-earlierareas") == 0) ? "lost" : NULL; }
-int port_has_flag(const char *name) { return uncut && (strcmp(name, "-uncut") == 0); }
-int __wrap_lost_levels_ready(void) { return 1; }
-
+const char *port_arg(const char *name) { return (strcmp(name, "-earlierareas") == 0) ? starts[now].areas : NULL; }
+int port_has_flag(const char *name) { return starts[now].uncut && (strcmp(name, "-uncut") == 0); }
+int __wrap_lost_levels_ready(void) { return starts[now].lostReady; }
 int mod_folders_list(FolderMod *out, int max) { (void)out, (void)max; return 0; }
+void proto_areas_folder(const char *date, char *out, size_t size) { (void)date; snprintf(out, size, "none"); }
 
-int uncut_new_ids(const char *path, unsigned char *data, long size) { (void)path, (void)data, (void)size; return 0; }
-void uncut_lost_music(UncutReadFile read, UncutAddFile add) { (void)read, (void)add; }
-
-int uncut_lair_retreat(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t size)
+int proto_areas_read(const char *date, ProtoAreasUnit unit, ProtoAreasFile file, void *ctx)
 {
-    (void)read, (void)add, (void)ctx;
-    snprintf(report, size, "not here");
-    return 0;
+    (void)unit, (void)file, (void)ctx;
+    CHECK(strcmp(date, APRIL) == 0);
+    return 1;
 }
 
 int proto_disc_locate(ProtoDisc disc, char *out, size_t size, char *problem, size_t problemSize)
 {
-    (void)disc, (void)out, (void)size;
+    snprintf(out, size, "%d", disc);
     snprintf(problem, problemSize, "not here");
-    return 0;
+    return starts[now].discs;
 }
 
-int uncut_boss_music(UncutReadFile readMain, UncutReadFile readMay, UncutAddFile add, void *ctx, char *report, size_t size)
+ProtoDisc proto_disc_by_date(const char *date)
 {
-    (void)readMain, (void)readMay, (void)add, (void)ctx, (void)report, (void)size;
-    CHECK(!"called without May's disc");
-    return 0;
+    return (strcmp(date, APRIL) == 0) ? PROTO_DISC_APRIL : (strcmp(date, FEBRUARY) == 0) ? PROTO_DISC_FEBRUARY : PROTO_DISC_COUNT;
 }
 
-int uncut_turel_scene(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t size)
+unsigned char *proto_disc_read(const char *image, const char *path, long *size)
 {
-    return uncut_lair_retreat(read, add, ctx, report, size);
+    unsigned char *data = malloc(SHEET_SIZE);
+
+    CHECK((data != NULL) && starts[now].discs);
+    *size = 1;
+    data[0] = image[0];
+
+    if (strcmp(path, SHEET) == 0)
+    {
+        CHECK(image[0] == '0' + PROTO_DISC_APRIL);
+        *size = SHEET_SIZE;
+        make_sheet(data, 1);
+    }
+
+    return data;
+}
+
+/* --- the builders --- */
+
+static char called[400], reports[400];
+
+/* where a reader that looks in the places of `order` finds file `i` */
+static int found_in(const char *order, int i)
+{
+    for (; *order != '\0'; order++)
+    {
+        if ((*order == DISC) ? cases[i].onDisc : (strchr(cases[i].folders, *order) != NULL))
+        {
+            return *order;
+        }
+    }
+
+    return NOWHERE;
+}
+
+static int origin(unsigned char *data)
+{
+    int from = (data != NULL) ? data[0] : NOWHERE;
+
+    free(data);
+
+    return from;
+}
+
+/* `adds` is the file that it makes. Each file that it can ask for comes from the first place in `order` that has it */
+static int build(const char *name, UncutReadFile read, const char *order, UncutAddFile add, const char *adds, void *ctx,
+    char *report, size_t size)
+{
+    static const unsigned char mark[] = { BUILT };
+    int i;
+
+    strcat(strcat(called, name), " ");
+    scenario = name;
+
+    for (i = 0; (read != NULL) && (i < COUNT(cases)); i++)
+    {
+        long length;
+
+        CHECK(origin(read(ctx, cases[i].path, &length)) == found_in(order, i));
+    }
+
+    if (starts[now].made && (add != NULL))
+    {
+        add(ctx, adds, mark, sizeof(mark));
+    }
+
+    if (report != NULL)
+    {
+        snprintf(report, size, "%s %s", name, starts[now].made ? "made" : "refused");
+        strcat(strcat(reports, report), "\n");
+    }
+
+    return starts[now].made;
+}
+
+#define BUILDER(function, name, order, adds) \
+    int function(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t size) \
+    { \
+        return build(name, read, order, add, adds, ctx, report, size); \
+    }
+
+BUILDER(uncut_fire_forge, "fire-forge", "d", FIRST_FILE)
+BUILDER(uncut_sunlight_forge, "sunlight-forge", "sd", FIRST_FILE)
+BUILDER(uncut_huba16, "huba16", "d", FIRST_FILE)
+BUILDER(uncut_kain2, "kain2", "d", FIRST_FILE)
+BUILDER(uncut_turel_scene, "turel", "ld", FIRST_FILE)
+BUILDER(uncut_priestess_object, "priestess", "ld", FIRST_FILE)
+BUILDER(uncut_lair_retreat, "retreat", "eld", LOST_FILE)
+
+void uncut_lost_music(UncutReadFile read, UncutAddFile add) { build("lost-music", read, "el", add, LOST_FILE, NULL, NULL, 0); }
+
+int uncut_way(UncutWay way, RouteRead read, UncutAddFile add, void *ctx, char *report, size_t size)
+{
+    static const char *const name[UNCUT_WAYS] =
+    {
+        [WAY_SMOKESTACK] = "smokestack", [WAY_UNDERCITY] = "undercity", [WAY_SPIRIT_FORGE] = "spirit-forge",
+        [WAY_SOUND_GLYPH] = "sound-glyph", [WAY_SUNLIGHT_GLYPH] = "sunlight-glyph", [WAY_FORCE_GLYPH] = "force-glyph",
+        [WAY_SOUND_FORGE] = "sound-forge", [WAY_PILLARS] = "pillars"
+    };
+    int i, made = build(name[way], NULL, "", add, ((way == WAY_UNDERCITY) || (way == WAY_SPIRIT_FORGE)) ? LOST_FILE : FIRST_FILE,
+        ctx, report, size);
+
+    for (i = 0; i < COUNT(cases); i++)
+    {
+        const char *path = cases[i].path;
+        long length;
+
+        CHECK(origin(read(ctx, NULL, path, &length)) == found_in("del", i));
+        CHECK(origin(read(ctx, LOST, path, &length)) == found_in("el", i));
+        CHECK(origin(read(ctx, APRIL, path, &length)) == '0' + PROTO_DISC_APRIL);
+        CHECK(origin(read(ctx, FEBRUARY, path, &length)) == '0' + PROTO_DISC_FEBRUARY);
+    }
+
+    return made;
+}
+
+static int build_from(int proto, const char *name, UncutReadFile read, UncutReadFile readProto, UncutAddFile add, const char *adds,
+    void *ctx, char *report, size_t size)
+{
+    long length;
+    int made = build(name, read, "d", add, adds, ctx, report, size);
+
+    CHECK(origin(readProto(ctx, LAST_FILE, &length)) == '0' + proto);
+
+    return made;
+}
+
+#define PROTO_BUILDER(function, proto, name, adds) \
+    int function(UncutReadFile read, UncutReadFile readProto, UncutAddFile add, void *ctx, char *report, size_t size) \
+    { \
+        return build_from(proto, name, read, readProto, add, adds, ctx, report, size); \
+    }
+
+PROTO_BUILDER(uncut_boss_music, PROTO_DISC_MAY, "boss-music", THEME_FILE)
+PROTO_BUILDER(uncut_spirit_cast_anim, PROTO_DISC_APRIL, "cast", LAST_FILE)
+PROTO_BUILDER(uncut_monster_clip, PROTO_DISC_APRIL, "morlock", LAST_FILE)
+PROTO_BUILDER(uncut_worshipper_clip, PROTO_DISC_APRIL, "worshipper", LAST_FILE)
+PROTO_BUILDER(uncut_reaver_icons, PROTO_DISC_APRIL, "icons", LAST_FILE)
+PROTO_BUILDER(uncut_ramp_clips, PROTO_DISC_APRIL, "ramps", LAST_FILE)
+
+int uncut_new_ids(const char *path, unsigned char *data, long size) { (void)path, (void)data, (void)size; return 0; }
+void uncut_map_files_add(const char *path, const unsigned char *data, long size) { (void)path, (void)data, (void)size; }
+int uncut_map_files_write(char *report, size_t size) { return build("maps", NULL, "", NULL, NULL, NULL, report, size); }
+
+static int glyphs_read;
+
+int port_uncut_glyph_pickups(UncutReadFile read, void *ctx)
+{
+    CHECK((read != NULL) && (ctx == NULL));
+    glyphs_read++;
+
+    return 1;
+}
+
+static int pictures_made;
+
+/* It reads the disc before the game does: each file that is there, and no other one */
+int port_achievement_pictures(UncutReadFile readMain, UncutReadFile readApril, void *april, unsigned char *rgba)
+{
+    int i;
+
+    (void)rgba;
+    pictures_made++;
+    CHECK((readApril != NULL) == (starts[now].uncut && starts[now].discs));
+    CHECK((readApril == NULL) || (origin(readApril(april, LAST_FILE, &(long){ 0 })) == '0' + PROTO_DISC_APRIL));
+
+    for (i = 0; i < COUNT(cases); i++)
+    {
+        long size = 0;
+        unsigned char *data = readMain(NULL, cases[i].path, &size);
+
+        CHECK((data != NULL) == (cases[i].onDisc != 0));
+        CHECK((data == NULL) || ((size == 4) && (data[0] == DISC)));
+        free(data);
+    }
+
+    return 0;
 }
 
 /* --- the game folder --- */
 
 static const char *folder_of(int from)
 {
-    return (from == LOST) ? "lost" : (from == EDIT) ? "lost/mods" : (from == UNCUT) ? "lost/uncut" : "mods";
+    return (from == LOST_FOLDER) ? "lost" : (from == EDIT) ? "lost/mods" : (from == UNCUT) ? "lost/uncut" :
+        (from == SUNLIGHT) ? "lost/sunlight" : "mods";
 }
 
 static void make_folder(void)
@@ -165,7 +424,8 @@ static void make_folder(void)
     {
         for (from = cases[i].folders; *from != '\0'; from++)
         {
-            snprintf(file, sizeof(file), "%s/%s%s", root, folder_of(*from), cases[i].path);
+            snprintf(file, sizeof(file), "%s/%s%s", root, folder_of(*from),
+                (*from == SUNLIGHT) ? strrchr(cases[i].path, '\\') : cases[i].path);
 
             for (c = file; *c != '\0'; c++)
             {
@@ -181,42 +441,141 @@ static void make_folder(void)
     }
 }
 
+/* a sector of the bigfile as the game gets it */
+static const unsigned char *sector(long pos)
+{
+    const unsigned char *data = port_mod_sector(BIGFILE + pos / SECTOR);
+
+    return (data != NULL) ? data : disc[pos / SECTOR];
+}
+
+static long get32(const unsigned char *at)
+{
+    long v;
+
+    memcpy(&v, at, 4);
+
+    return v;
+}
+
 /* the file as the game finds it: by its hash, then its first sector */
 static int loaded_from(const char *path)
 {
     BigFileEntry *entry = LOAD_GetBigFileEntryByHash(LOAD_HashName((char *)path));
-    const unsigned char *data;
-    int lba;
 
-    if (entry == NULL)
-    {
-        return NOWHERE;
-    }
-
-    lba = BIGFILE + entry->filePos / SECTOR;
-    data = port_mod_sector(lba);
-
-    return (data != NULL) ? data[0] : disc[lba - BIGFILE][0];
+    return (entry != NULL) ? sector(entry->filePos)[0] : NOWHERE;
 }
 
-static int start(int withUncut)
+/* the directory of `unit` starts with the file of `source`, or there is none */
+static int borrows(const char *unit, const char *source)
 {
+    unsigned char head[SECTOR];
+    int i;
+
+    memcpy(head, disc[0], SECTOR);
+    port_mod_patch_sector(BIGFILE, head);
+
+    for (i = 0; i < get32(head); i++)
+    {
+        if ((short)get32(head + HEAD + i * 8) == (short)LOAD_HashUnit((char *)unit))
+        {
+            char path[64];
+
+            snprintf(path, sizeof(path), "\\kain2\\area\\%.*s\\bin\\%s.drm", (int)strcspn(source, "0123456789"), source, source);
+            CHECK(get32(sector(get32(head + HEAD + i * 8 + 4)) + HEAD) == LOAD_HashName(path));
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+/* the eighth picture of the sheet and its palette are April's fifth, and the others stay */
+static void check_icon(int changed)
+{
+    BigFileEntry *entry = LOAD_GetBigFileEntryByHash(LOAD_HashName(SHEET));
+    int row;
+
+    CHECK((entry != NULL) && (entry->fileLen == SHEET_SIZE));
+
+    for (row = 0; row < SHEET_ROWS; row++)
+    {
+        int at = SHEET_HEAD + row * SHEET_ROW, last = at + SHEET_ROW - 1;
+        int expected = !changed ? 1 : ((row >= 7 * 31) && (row < 8 * 31)) ? row - 3 * 31 : (row == 255 - 7) ? 255 - 4 : 1;
+
+        CHECK(sector(entry->filePos + at)[at % SECTOR] == expected);
+        CHECK(sector(entry->filePos + last)[last % SECTOR] == expected);
+    }
+}
+
+/* each report is the end of one line of -uncut in the log */
+static void check_log(const char *file)
+{
+    static char text[60000];
+    char *report, *line, *next;
+    FILE *f = fopen(file, "rb");
+
+    CHECK(f != NULL);
+    text[fread(text, 1, sizeof(text) - 1, f)] = '\0';
+    fclose(f);
+
+    for (report = strtok_r(reports, "\n", &next); report != NULL; report = strtok_r(NULL, "\n", &next))
+    {
+        char end[64];
+
+        scenario = report;
+        snprintf(end, sizeof(end), "%s\n", report);
+        CHECK((line = strstr(text, end)) != NULL);
+        CHECK(strstr(line + 1, end) == NULL);
+
+        while ((line > text) && (line[-1] != '\n'))
+        {
+            line--;
+        }
+
+        CHECK(strncmp(line, "[rewraithed] -uncut: ", 21) == 0);
+    }
+}
+
+static int start(void)
+{
+    char log[64];
     int i, faults = 0;
 
-    uncut = withUncut;
+    snprintf(log, sizeof(log), "%s/log", root);
+    CHECK(freopen(log, "wb", stdout) != NULL);
     LOAD_InitCdLoader("\\BIGFILE.DAT;1", "\\VOICE.XA;1");
+    fflush(stdout);
+    scenario = starts[now].what;
+    CHECK(glyphs_read == starts[now].uncut);        /* the pickups of the disc, for an old save */
+    CHECK(pictures_made == PORT_RETAIL);
+
+    if (strcmp(called, starts[now].builders) != 0)
+    {
+        fprintf(stderr, "%s %s: the builders are %s, not %s\n", VARIANT, scenario, called, starts[now].builders);
+        faults++;
+    }
 
     for (i = 0; i < COUNT(cases); i++)
     {
-        int expected = uncut ? cases[i].withUncut : cases[i].expected, from = loaded_from(cases[i].path);
+        int expected = cases[i].from[now], from = loaded_from(cases[i].path);
 
         if (from != expected)
         {
-            fprintf(stderr, "%s%s: %s: from '%c', not '%c'\n", VARIANT, uncut ? " -uncut" : "", cases[i].what,
-                from ? from : '-', expected);
+            fprintf(stderr, "%s %s: %s: from '%c', not '%c'\n", VARIANT, scenario, cases[i].what, from, expected);
             faults++;
         }
     }
+
+    for (i = 0; i < COUNT(borrowed); i++)
+    {
+        int expected = starts[now].made && (strstr(starts[now].builders, borrowed[i].builder) != NULL);
+
+        CHECK(borrows(borrowed[i].unit, borrowed[i].source) == expected);
+    }
+
+    check_icon(starts[now].uncut && starts[now].discs);
+    check_log(log);
 
     return faults;
 }
@@ -224,7 +583,7 @@ static int start(int withUncut)
 int main(void)
 {
     char text[300];
-    int withUncut, status, faults = 0;
+    int status, faults = 0;
     ssize_t n;
 
     scenario = "lost rooms";
@@ -240,13 +599,13 @@ int main(void)
     snprintf(text, sizeof(text), "%s/Rewraithed", root);
     setenv("APPIMAGE", text, 1);
 
-    for (withUncut = 0; withUncut < 2; withUncut++)
+    for (now = 0; now < COUNT(starts); now++)
     {
         pid_t child = fork();
 
         if (child == 0)
         {
-            _exit(start(withUncut) != 0);
+            _exit(start() != 0);
         }
 
         CHECK((waitpid(child, &status, 0) == child) && WIFEXITED(status));

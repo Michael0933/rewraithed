@@ -85,15 +85,15 @@ static void read_area(char *value, FolderMod *mod)
 }
 
 /* "dust, sky.tga" */
-static void read_sky(char *value, FolderMod *mod)
+static void read_picture(char *value, char units[16], char picture[64])
 {
     char *comma = strchr(value, ',');
 
     if (comma != NULL)
     {
         *comma = '\0';
-        snprintf(mod->skyUnits, sizeof(mod->skyUnits), "%s", trim(value));
-        snprintf(mod->skyPicture, sizeof(mod->skyPicture), "%s", trim(comma + 1));
+        snprintf(units, 16, "%s", trim(value));
+        snprintf(picture, 64, "%s", trim(comma + 1));
     }
 }
 
@@ -135,9 +135,9 @@ static void read_mod_ini(const char *path, FolderMod *mod)
         else if (_stricmp(key, "requires") == 0)        snprintf(mod->requires, sizeof(mod->requires), "%s", value);
         else if (_stricmp(key, "missing") == 0)         snprintf(mod->missing, sizeof(mod->missing), "%s", value);
         else if (_stricmp(key, "area") == 0)            read_area(value, mod);
-        else if (_stricmp(key, "sky") == 0)             read_sky(value, mod);
+        else if (_stricmp(key, "sky") == 0)             read_picture(value, mod->skyUnits, mod->skyPicture);
         else if (_stricmp(key, "mist") == 0)            snprintf(mod->mistUnits, sizeof(mod->mistUnits), "%s", value);
-        else if (_stricmp(key, "textures") == 0)        snprintf(mod->texturePicture, sizeof(mod->texturePicture), "%s", value);
+        else if (_stricmp(key, "textures") == 0)        read_picture(value, mod->textureUnits, mod->texturePicture);
         else if (_stricmp(key, "depth") == 0)           snprintf(mod->depthUnits, sizeof(mod->depthUnits), "%s", value);
     }
 

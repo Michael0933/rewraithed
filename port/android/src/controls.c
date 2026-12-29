@@ -1,5 +1,6 @@
 /* Android controller options are fixed for the lifetime of the SDL game. */
 #include "common.h"
+#include "settings.h"
 
 extern ControllerPacket gpbuffer1;
 extern GameTracker gameTrackerX;
@@ -21,6 +22,8 @@ static int options(void)
  * only the left stick for locomotion. Rescale past the dead zone. */
 static int stick(int raw, int inverse)
 {
+    /* Modern controls already consume the right stick for orbit and aim. */
+    if (port_settings.controls == CONTROLS_MODERN) return 0;
     if (!(options() & CAMERA_STICK) || gpbuffer1.transStatus != 0 ||
         !gpbuffer1.dataFormat || gameTrackerX.gameMode == 4 || gameTrackerX.gameMode == 6 ||
         (gameTrackerX.gameFlags & 0x10)) return 0;

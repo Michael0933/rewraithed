@@ -17,6 +17,10 @@ enum { RENDERER_SOFTWARE, RENDERER_OPENGL, RENDERER_DIRECT3D };
 enum { SKIP_NONE, SKIP_TO_MENU, SKIP_TO_GAME };
 enum { MOVIES_PSX, MOVIES_PC, MOVIES_DC };
 
+/* the control layouts (port/src/modern_controls.c) */
+enum { CONTROLS_CLASSIC, CONTROLS_MODERN, CONTROLS_COUNT };
+
+#define CAMERA_SENSITIVITY_MAX 10
 
 /* which game the launcher starts: the US release (rewraithed.exe) or
  * the July 14 prototype (rewraithed-jly14.exe), in the launcher's order */
@@ -37,6 +41,23 @@ enum { MOUSE_ATTACK, MOUSE_TELEKINESIS, MOUSE_AIM, MOUSE_COUNT };
 
 /* mouse buttons, as SDL numbers them; 0 none */
 enum { MOUSE_NONE, MOUSE_LEFT, MOUSE_MIDDLE, MOUSE_RIGHT, MOUSE_X1, MOUSE_X2, MOUSE_BUTTON_COUNT };
+
+/* what presses each button in one of the control layouts */
+typedef struct
+{
+    /* keyboard: SDL scancode names; each button has a second, alternate key
+     * ("" for none) */
+    char keys[BIND_COUNT][24];
+    char keys2[BIND_COUNT][24];
+
+    /* mouse: MOUSE_* button for each MOUSE_* action */
+    int mouse[MOUSE_COUNT];
+
+    /* joystick (an SDL game controller): the controller button for each PSX
+     * button, by SDL's names ("a", "lefttrigger", "dpup", ...; "none" for
+     * none). The left stick also moves. */
+    char joy[BIND_COUNT][24];
+} ControlLayout;
 
 typedef struct
 {
@@ -100,25 +121,21 @@ typedef struct
                                PlayStation's */
     char parameters[256];   /* extra command-line options (-uncut, ...) */
 
-    /* keyboard: SDL scancode names; each button has a second, alternate key
-     * ("" for none) */
     int minimap;
     char minimapKey[24];
-    char keys[BIND_COUNT][24];
-    char keys2[BIND_COUNT][24];
 
-    /* mouse: MOUSE_* button for each MOUSE_* action */
-    int mouse[MOUSE_COUNT];
+    /* controls */
+    int controls;           /* CONTROLS_*: the layout in use */
+    ControlLayout layouts[CONTROLS_COUNT];
+    int cameraSensitivity;  /* CONTROLS_MODERN: 1 to CAMERA_SENSITIVITY_MAX */
+    int invertCameraX;      /* CONTROLS_MODERN: right turns the camera left */
 
     /* mouse look while aiming or looking around: 0 moving the mouse up looks
-     * up, 1 it looks down (as the analog stick does) */
+     * up, 1 it looks down (as the analog stick does). CONTROLS_MODERN: also
+     * the tilt of the camera */
     int invertAim;
 
-    /* joystick (an SDL game controller): on or off, and the controller
-     * button for each PSX button, by SDL's names ("a", "lefttrigger",
-     * "dpup", ...; "none" for none). The left stick also moves. */
-    int joystick;
-    char joy[BIND_COUNT][24];
+    int joystick;           /* the joystick on or off */
 } PortSettings;
 
 extern const char *const port_bind_names[BIND_COUNT];

@@ -24,11 +24,13 @@
 
 #include "common.h"
 #include "port/minimap.h"
+#include "achievement_list.h"
+#include "achievement_menu.h"
 #include "Game/CAMERA.h"
 #include "Game/STREAM.h"
 #include "Game/VOICEXA.h"
+#include "port_options.h"
 
-int port_has_flag(const char *name);
 unsigned short CINE_Pad(int pad);           /* CINEPSX.c: the pad's buttons, active-low */
 
 void GAMELOOP_Process_psx(GameTracker *gameTracker);
@@ -139,6 +141,7 @@ void GAMELOOP_DisplayFrame(GameTracker *gameTracker)
 #ifdef _WIN32
     port_minimap_update();
 #endif
+    port_achievement_menu_before_draw();
 
     /* the warp gates' swirls drawn behind their frames' edges (warpgate_hooks.c) */
     port_warpgate_push_covers();
@@ -153,6 +156,7 @@ void GAMELOOP_Process(GameTracker *gameTracker)
     int i;
 
     port_achievements_frame();
+    port_achievement_list_frame();
 
     if (!skip_active)
     {
@@ -199,6 +203,7 @@ void GAMELOOP_Process(GameTracker *gameTracker)
         }
 
         skip_end();
+        port_achievement_list_frame();      /* before the scene's room can go */
 
         if (skip_frames >= SKIP_LIMIT)
         {

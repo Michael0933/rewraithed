@@ -546,6 +546,7 @@ add_custom_command(TARGET ${GAME_TARGET} POST_BUILD
 target_include_directories(${GAME_TARGET} PRIVATE
     "${PORT_DIR}/include"
     "${PORT_DIR}/shared"
+    "${PORT_DIR}/src/uncut"
     "${SOULRE_DIR}/include"
     "${GAME_FIXED_DIR}"   # patched copies, for #include "Game/..."
     "${pl_mpeg_SOURCE_DIR}"   # pl_mpeg.h (dc_movies.c)

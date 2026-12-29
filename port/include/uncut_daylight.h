@@ -3,7 +3,7 @@
 
 #include "common.h"
 
-/* -uncut: the time of day (port/src/uncut_daylight.c) */
+/* -uncut: the time of day (port/src/uncut/uncut_daylight.c) */
 
 /* the world's light (GAMELOOP.c, STREAM.c, port/src/hasm/hasm_vm.c) */
 void port_daylight_load(StreamUnit *unit);
@@ -18,7 +18,7 @@ int port_daylight_sun(void);
 /* the night mixes (RAZIEL.c) */
 long port_daylight_music(Level *level);
 
-/* the memory card (SAVEINFO.c, port/src/uncut_saves.c): the minute of the day is
+/* the memory card (SAVEINFO.c, port/src/uncut/uncut_saves.c): the minute of the day is
  * in the save's flags from this bit on */
 #define SAVE_MINUTE_SHIFT   4
 

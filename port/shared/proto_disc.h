@@ -3,11 +3,11 @@
  * "proto" folder next to the executables, or in the folder that the user chose
  * for them. They have what the July build lacks.
  * The April 14, 1999 disc has the Spirit Glyph's cast and icon
- * (port/src/mod_files.c), the snow canyon and the way to the Oracle's Cave. The
+ * (port/src/uncut/uncut_files.c), the snow canyon and the way to the Oracle's Cave. The
  * February 4, 1999 disc has the canyon's entrance and the Undercity's pipe. The
  * February 16, 1999 disc has the two caves beside the canyon with their contents
- * (port/src/uncut_routes.c). The May 12, 1999 disc has Dumah's theme
- * (port/src/uncut_boss_music.c). The launcher only checks that they are there.
+ * (port/src/uncut/uncut_routes.c). The May 12, 1999 disc has Dumah's theme
+ * (port/src/uncut/uncut_boss_music.c). The launcher only checks that they are there.
  */
 #ifndef REWRAITHED_PROTO_DISC_H
 #define REWRAITHED_PROTO_DISC_H

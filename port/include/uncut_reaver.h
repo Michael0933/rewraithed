@@ -3,7 +3,7 @@
 
 #include "common.h"
 
-/* -uncut: the elements of the Soul Reaver (port/src/uncut_reaver.c) */
+/* -uncut: the elements of the Soul Reaver (port/src/uncut/uncut_reaver.c) */
 enum
 {
     REAVER_SUNLIGHT = 3,
@@ -14,6 +14,16 @@ enum
     REAVER_SOUND,
     REAVER_FIRST = REAVER_SUNLIGHT,
     REAVER_LAST = REAVER_SOUND
+};
+/* the power of a hit by an element, which is its bit in MonsterVars.damageType */
+enum
+{
+    DAMAGE_WATER = 0x10,
+    DAMAGE_FIRE = 0x20,
+    DAMAGE_SUNLIGHT = 0x40,
+    DAMAGE_SOUND = 0x200,
+    DAMAGE_STONE = 0x400,
+    DAMAGE_SPIRIT = 0x800
 };
 #define REAVER_BIT(n) (1UL << ((n) + 9)) /* of a reaver in Raziel's abilities and debugRazielFlags2 */
 /* April's bit of Raziel's abilities. The release has no use for it */
@@ -44,14 +54,14 @@ PhysObInteractProperties *port_uncut_source_reach(PhysObInteractProperties *sour
 
 void port_uncut_reaver_colors(Instance *reaver);
 
-/* elements from the world (port/src/uncut_imbue.c). port_uncut_imbue does nothing
+/* elements from the world (port/src/uncut/uncut_imbue.c). port_uncut_imbue does nothing
  * without the ability or a lit blade, or if the blade has the element. */
 void port_uncut_imbue(int element);
 void port_uncut_imbue_frame(Instance *player);
 void port_uncut_imbue_strike(Instance *target);
 int port_uncut_boulder_returns(const Intro *intro);
 
-/* the pictures in the pause screen (HUD_Draw, port/src/uncut_reaver_icons.c) */
+/* the pictures in the pause screen (HUD_Draw, port/src/uncut/uncut_reaver_icons.c) */
 void port_uncut_reaver_hud(void);
 
 #endif

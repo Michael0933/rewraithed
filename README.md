@@ -8,7 +8,7 @@
 
 While the [decompilation](https://github.com/fmil95/soul-re) that this port is based on wasn't done with AI and is in fact one of the oldest matching decomps for PSX, this project uses coding agents under an *"AI is the shield, humans are the spear"* motto. In this case, AI is used to expedite the porting and SDK development processes in order to allow more time for testing and devising strategies for reinserting cut content into the game without disrupting gameplay balance and filling any necessary gaps along the way for the stuff that remained incomplete in the early console prototypes. 
 
-The port currently works only with the **1999-07-14** build of the game, for which you'll have to provide your own dump of the prototype.
+The **1999-07-14** prototype build requires your own dump of the prototype. The [Android builds](#android) use the US PlayStation retail disc.
 
 # Building
 
@@ -20,7 +20,7 @@ The port currently works only with the **1999-07-14** build of the game, for whi
 - Python 3
 - Git
 
-*For [Linux](#linux) and [macOS](#macos), see below.
+*For [Linux](#linux), [macOS](#macos) and [Android](#android), see below.
 
 ## Steps
 
@@ -106,6 +106,41 @@ Build, then make the disk image:
 cmake --build build
 tools/make_release_macos.sh --no-build
 ```
+
+</details>
+
+## Android
+
+<details>
+<summary>Steps for Rewraithed and Rewraithed DS</summary>
+
+Both versions require Android 10 or later and OpenGL ES 3.0. Use **Rewraithed** for a single screen or **Rewraithed DS** for a dual-screen handheld such as the AYN Thor.
+
+Install the following tools on your build machine.
+
+- Git, Python 3, CMake 3.24 or newer, Ninja and a native C compiler
+- JDK 17 and Gradle 8.7 or a newer 8.x release
+- Android SDK Platform 35, SDK Build-Tools and the side-by-side NDK. Install SDK Platform-Tools for deployment over ADB.
+
+Set `ANDROID_HOME` to the Android SDK directory and `JAVA_HOME` to the JDK directory. Make sure `python`, `cmake`, `ninja` and `gradle` are on your `PATH`.
+
+Clone the repository with its submodules as shown above. From the repository root, run the command for your device. The first build downloads additional dependencies.
+
+| Target | Build command | Debug-signed APK |
+| --- | --- | --- |
+| Single screen (ARM64) | `python tools/build_android.py` | `build-android/rewraithed.apk` |
+| Dual screen (ARM64) | `python tools/build_android.py --ds` | `build-android/rewraithed-ds.apk` |
+| x86-64 emulator | `python tools/build_android.py --abi x86_64` | `build-android-x86_64/rewraithed.apk` |
+
+Install the APK manually or append `--install` to the build command to install it on a connected device with USB debugging enabled. For example, to build and install Rewraithed DS, run
+
+```
+python tools/build_android.py --ds --install
+```
+
+The APK contains no game data. On first launch, tap **Choose disc image** and select your own US PlayStation Soul Reaver disc image in raw `.bin` or `.img` format (2352-byte sectors). Allow about 700 MB of free space for the local copy.
+
+See [Android setup and controls](port/android/README.md) and [optional Uncut setup](port/android/UNCUT.md).
 
 </details>
 

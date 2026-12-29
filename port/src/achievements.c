@@ -44,14 +44,13 @@
 #include "Overlays/wallcr/wallcr.h"
 #include "port/cd_drive.h"
 #include "port/memory_map.h"
+#include "port_options.h"
 
 extern GameTracker gameTrackerX;
 extern MainTracker mainTrackerX;
 extern WarpGateLoadInformation WarpGateLoadInfo;
 
-int port_has_flag(const char *name);
 int port_option_count(void);            /* pc_main.c */
-const char *port_arg(const char *name);
 void port_osd_note(const char *fmt, ...);
 void port_memory_retail_heap(void);   /* memory.c */
 void *port_ra_raziel(void);           /* fixup: RAZIEL.c's static Raziel */

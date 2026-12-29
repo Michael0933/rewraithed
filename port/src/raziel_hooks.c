@@ -14,9 +14,7 @@
 
 #include "common.h"
 #include "Game/DEBUG.h"
-
-const char *port_arg(const char *name);
-int port_has_flag(const char *name);
+#include "port_options.h"
 
 void mdRazielProcess_psx(Instance *playerInstance, GameTracker *gameTracker, long *controlCommand);
 

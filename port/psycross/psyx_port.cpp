@@ -1496,23 +1496,29 @@ u_short PsyX_PortExtraButtons(void)
  * Dreamcast models' textures), drawn for primitives whose texture page has
  * bit 15 set (port/textures.h; fixup in PsyX_GPU.cpp, AddSplit). The
  * GL texture is made on first use, on the thread that draws. */
-#define PORT_EXT_TEXTURES (PORT_SHEET_SLOT + 1)
+#define PORT_EXT_TEXTURES (PORT_PICTURE_SLOT + 1)
+
+extern "C++" TextureID g_lastBoundTexture;    /* PsyX_render.cpp */
 
 static unsigned char *ext_rgba[PORT_EXT_TEXTURES];
 static int ext_width[PORT_EXT_TEXTURES];
 static int ext_height[PORT_EXT_TEXTURES];
 static TextureID ext_texture[PORT_EXT_TEXTURES];
+static bool ext_changed[PORT_EXT_TEXTURES];
 
+/* Between frames: a slot can get another texture (skybox.c). */
 void PsyX_PortSetExtTexture(int slot, const unsigned char *rgba, int width, int height)
 {
     size_t size = (size_t)width * height * 4;
 
-    if ((slot < 0) || (slot >= PORT_EXT_TEXTURES) || (ext_rgba[slot] != NULL))
+    if ((slot < 0) || (slot >= PORT_EXT_TEXTURES))
     {
         return;
     }
 
+    free(ext_rgba[slot]);
     ext_rgba[slot] = (unsigned char *)malloc(size);
+    ext_changed[slot] = true;
 
     if (ext_rgba[slot] != NULL)
     {
@@ -1544,9 +1550,17 @@ TextureID PsyX_PortExtTexture(int slot, int *width, int *height)
         return 0;
     }
 
-    if (ext_texture[slot] == 0)
+    if (ext_changed[slot])
     {
+        ext_changed[slot] = false;
+
+        if (ext_texture[slot] != 0)
+        {
+            GR_DestroyTexture(ext_texture[slot]);
+        }
+
         ext_texture[slot] = GR_CreateRGBATexture(ext_width[slot], ext_height[slot], ext_rgba[slot]);
+        g_lastBoundTexture = 0;     /* making one leaves none bound */
     }
 
     *width = ext_width[slot];

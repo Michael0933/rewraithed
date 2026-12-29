@@ -8,8 +8,9 @@
  *
  * for the units dust1, dust2...: a picture in the mod's folder, 256 x 1536,
  * with the six sides one above the other: +x, -x, +y, -y (z up), above, below;
- * each as seen from inside, laid out as in Quake and Half-Life. One of the mods
- * turned on can have one.
+ * each as seen from inside, laid out as in Quake and Half-Life. Each mod turned
+ * on can have its own, and its own terrain textures and mist: those of the units
+ * Raziel is in are used.
  *
  * Each side is a grid of textured polygons at the back of the ordering table,
  * drawn from the port's own textures (PsyX_PortSetExtTexture), so that it takes
@@ -23,6 +24,7 @@
 #include "Game/CAMERA.h"
 #include "Game/STREAM.h"
 
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,11 +43,22 @@ void PsyX_PortSetExtTexture(int slot, const unsigned char *rgba, int width, int 
 #define SPARE_PRIMS     1024    /* words of the polygon pool left for what comes later */
 #define BACK            3071    /* of the ordering table */
 
-static char sky_units[16];      /* the units' name without its number, "" with no sky */
-static char mist_units[16];
-static char depth_units[16];
+/* What a mod turned on has for its units: their names without their numbers, "" for none. */
+typedef struct
+{
+    char skyUnits[16];
+    char mistUnits[16];
+    char depthUnits[16];
+    char sheetUnits[16];
+    unsigned char *sky;         /* RGBA: the six sides */
+    unsigned char *sheet;       /* RGBA: the terrain's textures */
+    int sheetHeight;
+} Look;
 
-/* A .tga of 24 or 32 bits as RGBA, with all of it solid, or NULL. The caller frees it. */
+static Look looks[MAX_FOLDER_MODS];
+static int look_count;
+
+/* A .tga of 24 or 32 bits as RGBA, or NULL. One of 24 is solid. */
 static unsigned char *read_tga(const char *path, int width, int *height)
 {
     FILE *f = fopen(path, "rb");
@@ -79,7 +92,7 @@ static unsigned char *read_tga(const char *path, int width, int *height)
             rgba[(i * 4) + 0] = p[2];
             rgba[(i * 4) + 1] = p[1];
             rgba[(i * 4) + 2] = p[0];
-            rgba[(i * 4) + 3] = 255;
+            rgba[(i * 4) + 3] = (bytes == 4) ? p[3] : 255;
         }
     }
 
@@ -95,38 +108,41 @@ static unsigned char *read_tga(const char *path, int width, int *height)
     return rgba;
 }
 
-static int read_picture(const char *path)
+static unsigned char *read_sky(const char *path)
 {
-    int height, k, ok;
+    int height;
     unsigned char *rgba = read_tga(path, SIDE_SIZE, &height);
+    int i;
 
-    ok = (rgba != NULL) && (height == SIDE_SIZE * SIDES);
-
-    for (k = 0; ok && (k < SIDES); k++)
+    if ((rgba != NULL) && (height != SIDE_SIZE * SIDES))
     {
-        PsyX_PortSetExtTexture(FIRST_SLOT + k, rgba + ((size_t)k * SIDE_SIZE * SIDE_SIZE * 4), SIDE_SIZE, SIDE_SIZE);
+        free(rgba);
+        return NULL;
     }
 
-    free(rgba);
-    return ok;
+    /* nothing is behind it */
+    for (i = 0; (rgba != NULL) && (i < SIDE_SIZE * SIDE_SIZE * SIDES); i++)
+    {
+        rgba[(i * 4) + 3] = 255;
+    }
+
+    return rgba;
 }
 
 /* The textures of the mod's terrain, which its polygons take by the page (port/textures.h):
- * video memory has too little room for a large level's. 1024 wide, and up to 2048 high. */
-static int read_sheet(const char *path)
+ * video memory has too little room for a large level's. 1024 wide, and up to 2048 high. Where
+ * one has holes, the picture's alpha is 0. */
+static unsigned char *read_sheet(const char *path, int *height)
 {
-    int height, ok;
-    unsigned char *rgba = read_tga(path, PORT_SHEET_WIDTH, &height);
+    unsigned char *rgba = read_tga(path, PORT_SHEET_WIDTH, height);
 
-    ok = (rgba != NULL) && (height > 0) && (height <= PORT_SHEET_TILE * PORT_SHEET_MOST_ROWS);
-
-    if (ok)
+    if ((rgba != NULL) && ((*height <= 0) || (*height > PORT_SHEET_TILE * PORT_SHEET_MOST_ROWS)))
     {
-        PsyX_PortSetExtTexture(PORT_SHEET_SLOT, rgba, PORT_SHEET_WIDTH, height);
+        free(rgba);
+        return NULL;
     }
 
-    free(rgba);
-    return ok;
+    return rgba;
 }
 
 static void mod_path(char *path, size_t size, const FolderMod *mod, const char *file)
@@ -139,12 +155,12 @@ static void find_mods(void)
 {
     static FolderMod mods[MAX_FOLDER_MODS];
     int count = mod_folders_list(mods, MAX_FOLDER_MODS);
-    int haveSheet = 0;
     int i, k;
 
     for (i = 0; i < count; i++)
     {
         char path[1024];
+        Look *look;
 
         for (k = 0; (k < port_settings.folderModCount) && (_stricmp(port_settings.folderMods[k], mods[i].folder) != 0); k++)
         {
@@ -155,51 +171,58 @@ static void find_mods(void)
             continue;
         }
 
-        if (!haveSheet && (mods[i].texturePicture[0] != '\0'))
+        look = &looks[look_count++];
+        snprintf(look->mistUnits, sizeof(look->mistUnits), "%s", mods[i].mistUnits);
+        snprintf(look->depthUnits, sizeof(look->depthUnits), "%s", mods[i].depthUnits);
+
+        if (mods[i].textureUnits[0] != '\0')
         {
             mod_path(path, sizeof(path), &mods[i], mods[i].texturePicture);
-            haveSheet = read_sheet(path);
+            look->sheet = read_sheet(path, &look->sheetHeight);
 
-            if (!haveSheet)
+            if (look->sheet != NULL)
+            {
+                snprintf(look->sheetUnits, sizeof(look->sheetUnits), "%s", mods[i].textureUnits);
+            }
+            else
             {
                 printf("[rewraithed] textures: %s is not a .tga of 24 or 32 bits, 1024 wide and up to 2048 high\n", path);
             }
         }
 
-        if ((mist_units[0] == '\0') && (mods[i].mistUnits[0] != '\0'))
+        if (mods[i].skyUnits[0] != '\0')
         {
-            snprintf(mist_units, sizeof(mist_units), "%s", mods[i].mistUnits);
-        }
+            mod_path(path, sizeof(path), &mods[i], mods[i].skyPicture);
+            look->sky = read_sky(path);
 
-        if ((depth_units[0] == '\0') && (mods[i].depthUnits[0] != '\0'))
-        {
-            snprintf(depth_units, sizeof(depth_units), "%s", mods[i].depthUnits);
-        }
-
-        if ((sky_units[0] != '\0') || (mods[i].skyUnits[0] == '\0'))
-        {
-            continue;
-        }
-
-        mod_path(path, sizeof(path), &mods[i], mods[i].skyPicture);
-
-        if (read_picture(path))
-        {
-            snprintf(sky_units, sizeof(sky_units), "%s", mods[i].skyUnits);
-        }
-        else
-        {
-            printf("[rewraithed] sky: %s is not a 256 x 1536 .tga of 24 or 32 bits\n", path);
+            if (look->sky != NULL)
+            {
+                snprintf(look->skyUnits, sizeof(look->skyUnits), "%s", mods[i].skyUnits);
+            }
+            else
+            {
+                printf("[rewraithed] sky: %s is not a 256 x 1536 .tga of 24 or 32 bits\n", path);
+            }
         }
     }
 }
 
-/* the player is in a unit with one of these names */
-static int is_here(const char *units)
+static int is_one_of(const StreamUnit *unit, const char *units)
+{
+    size_t length = strlen(units);
+
+    return (length != 0) && (_strnicmp(unit->baseAreaName, units, length) == 0) &&
+           (unit->baseAreaName[length] >= '0') && (unit->baseAreaName[length] <= '9');
+}
+
+#define HERE(units)     here(offsetof(Look, units))
+
+/* What has the unit the player is in among these names of it, or NULL. */
+static const Look *here(size_t units)
 {
     static int looked;
     StreamUnit *unit;
-    size_t length;
+    int i;
 
     if (!looked)
     {
@@ -207,27 +230,56 @@ static int is_here(const char *units)
         find_mods();
     }
 
-    if ((units[0] == '\0') || (gameTrackerX.playerInstance == NULL))
+    if ((look_count == 0) || (gameTrackerX.playerInstance == NULL))
     {
-        return 0;
+        return NULL;
     }
 
     unit = STREAM_GetStreamUnitWithID(gameTrackerX.playerInstance->currentStreamUnitID);
-    length = strlen(units);
 
-    return (unit != NULL) && (_strnicmp(unit->baseAreaName, units, length) == 0) &&
-           (unit->baseAreaName[length] >= '0') && (unit->baseAreaName[length] <= '9');
+    for (i = 0; (unit != NULL) && (i < look_count); i++)
+    {
+        if (is_one_of(unit, (const char *)&looks[i] + units))
+        {
+            return &looks[i];
+        }
+    }
+
+    return NULL;
 }
 
 int port_sky_here(void)
 {
-    return is_here(sky_units);
+    return HERE(skyUnits) != NULL;
 }
 
 /* mist.c */
 int port_mist_here(void)
 {
-    return is_here(mist_units);
+    return HERE(mistUnits) != NULL;
+}
+
+/* The pictures of the place, before the frame that shows it is drawn. */
+static void set_pictures(const Look *sky, const Look *sheet)
+{
+    static const Look *lastSky, *lastSheet;
+    int k;
+
+    if ((sheet != NULL) && (sheet != lastSheet))
+    {
+        lastSheet = sheet;
+        PsyX_PortSetExtTexture(PORT_SHEET_SLOT, sheet->sheet, PORT_SHEET_WIDTH, sheet->sheetHeight);
+    }
+
+    if ((sky != NULL) && (sky != lastSky))
+    {
+        lastSky = sky;
+
+        for (k = 0; k < SIDES; k++)
+        {
+            PsyX_PortSetExtTexture(FIRST_SLOT + k, sky->sky + ((size_t)k * SIDE_SIZE * SIDE_SIZE * 4), SIDE_SIZE, SIDE_SIZE);
+        }
+    }
 }
 
 /* 128 leaves the picture as it is */
@@ -280,9 +332,12 @@ void port_sky_draw(unsigned long **table)
     unsigned int color;
     int side, i, j, k;
 
-    g_port_terrain_depth = is_here(depth_units);
+    const Look *sky = HERE(skyUnits);
 
-    if (!port_sky_here() || (theCamera.core.wcTransform == NULL))
+    set_pictures(sky, HERE(sheetUnits));
+    g_port_terrain_depth = HERE(depthUnits) != NULL;
+
+    if ((sky == NULL) || (theCamera.core.wcTransform == NULL))
     {
         return;
     }

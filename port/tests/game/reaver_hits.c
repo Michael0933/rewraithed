@@ -1,5 +1,5 @@
 /* One hit of each Reaver on each kind of enemy: the blade and the bolt (REAVER.c), the last blow of the execution,
- * and the Sound Glyph. The enemy's answer is the game's (MONMSG.c, MONSTER.c, MONLIB.c). The tables without -uncut come from the
+ * and the Sound and Sunlight Glyphs. The enemy's answer is the game's (MONMSG.c, MONSTER.c, MONLIB.c). The tables without -uncut come from the
  * original executable of the release. Those with -uncut come from the April 14, 1999 prototype's, with what -uncut changes on purpose. */
 #include "../common/check.h"
 #include "uncut_reaver.h"
@@ -28,7 +28,7 @@
 #include <string.h>
 
 enum { NOW = 100000, HIT_POINTS = 0x5000 };
-enum weapon { BLADE, BOLT, EXECUTION, GLYPH };
+enum weapon { BLADE, BOLT, EXECUTION, GLYPH, SUNLIGHT };
 enum enemy { VAMPIRE, ALUKA, HUMAN, BOSS, ENEMIES };
 enum before { FRESH, STUNNED, PETRIFIED, STATES };
 
@@ -361,6 +361,45 @@ static void check_swimming_aluka(void)
     }
 }
 
+/* its clips have no controllers here */
+G2Bool G2Anim_IsControllerActive(G2Anim *anim, int segment, int type)
+{
+    (void)anim;
+    (void)segment;
+    (void)type;
+
+    return G2FALSE;
+}
+
+/* open water, and nothing on the way. Where it swims is not checked */
+void COLLIDE_PointAndWorld(PCollideInfo *info, Level *level)
+{
+    (void)level;
+    info->type = 0;
+}
+
+MATRIX *port_RotMatrixX(long angle, MATRIX *matrix)
+{
+    (void)angle;
+
+    return matrix;
+}
+
+MATRIX *port_RotMatrixZ(long angle, MATRIX *matrix)
+{
+    (void)angle;
+
+    return matrix;
+}
+
+static int swim_clip;
+
+void __wrap_MON_PlayAnimFromList(Instance *instance, char *list, int anim, int mode)
+{
+    CHECK((instance == &victim) && (list == attributes.auxAnimList) && (mode == ((anim == ALUKA_ANIM_SWIMAGONY) ? 2 : 1)));
+    swim_clip = anim;
+}
+
 static void deliver(unsigned long id, intptr_t data)
 {
     if (victim.currentMainState == MONSTER_STATE_PETRIFIED)
@@ -388,9 +427,9 @@ static char hit(int number, enum weapon weapon, enum enemy who, enum before befo
     {
         deliver((number == 6) ? 0x100000C : 0x1000023, (number == 6) ? 0x20 : 0x1000);
     }
-    else if (weapon == GLYPH)
+    else if ((weapon == GLYPH) || (weapon == SUNLIGHT))
     {
-        deliver(0x80003, 0);
+        deliver((weapon == GLYPH) ? 0x80003 : 0x80006, 0);
     }
     else
     {
@@ -422,8 +461,16 @@ static char hit(int number, enum weapon weapon, enum enemy who, enum before befo
         CHECK(mv.hitPoints == HIT_POINTS - 0x3000);
         return 'h';
     case MONSTER_STATE_STUNNED:
-        CHECK(mv.hitPoints == 0);
+        CHECK(mv.hitPoints == (((weapon == SUNLIGHT) && (before == FRESH)) ? HIT_POINTS : 0));
         MON_StunnedEntry(&victim);
+
+        if (weapon == SUNLIGHT)
+        {
+            CHECK((before != FRESH) || ((clip == MONSTER_ANIM_BLIND) && (clip_mode == 2)));
+            CHECK(mv.stunTimer == NOW + 2 * 5000);
+            return 's';
+        }
+
         CHECK((weapon == GLYPH) || (clip == MONSTER_ANIM_HIT1));
         return 's';
     case MONSTER_STATE_PETRIFIED:
@@ -811,6 +858,120 @@ static void check_priestess(void)
     CHECK(victim.currentMainState == MONSTER_STATE_STUNNED);
 }
 
+/* In water the Aluka has a stun of its own. The release kills it before that, and its stun of this kind is over at once. */
+static void check_blind_swimmer(void)
+{
+    static AlukaVars swim;
+    static AlukaAttributes tune;
+
+    scenario = "a swimming Aluka that the sun blinds";
+    set_enemy(ALUKA, FRESH);
+    attributes.tunData = &tune;
+    mv.extraVars = &swim;
+    mv.mvFlags |= 0x400;
+    deliver(0x80006, 0);
+    CHECK(victim.currentMainState == (uncut ? MONSTER_STATE_STUNNED : MONSTER_STATE_GENERALDEATH));
+    victim.currentMainState = MONSTER_STATE_STUNNED;
+    ALUKA_StunnedEntry(&victim);
+    mv.mvFlags &= ~0x1;
+    ALUKA_Stunned(&victim);
+    CHECK(swim_clip == ALUKA_ANIM_SWIMAGONY);
+    CHECK(victim.currentMainState == (uncut ? MONSTER_STATE_STUNNED : MONSTER_STATE_PURSUE));
+
+    if (uncut)
+    {
+        mv.mvFlags &= ~0x100;                           /* the end of the stun (MON_DoCombatTimers) */
+        ALUKA_Stunned(&victim);
+        CHECK((victim.currentMainState == MONSTER_STATE_STUNNED) && (swim_clip == ALUKA_ANIM_SWIMRECOVER));
+        victim.flags2 |= 0x10;                          /* the end of the clip */
+        ALUKA_Stunned(&victim);
+        CHECK(victim.currentMainState == MONSTER_STATE_PURSUE);
+    }
+}
+
+/* The vampires that the game treats in another way. The release kills them all with its white flash. */
+static void check_other_vampires(void)
+{
+    static const struct { const char *name; int glyph, sun, fire, flags, burrow, before, state; } rows[] =
+    {
+        { "an older vampire, which the sun does not burn", 0x80006, 0, 2, 0, 0, MONSTER_STATE_COMBAT, MONSTER_STATE_STUNNED },
+        { "a skinner under the ground", 0x80006, 2, 2, 0x800, 0, MONSTER_STATE_HIDE, MONSTER_STATE_HIDE },
+        { "a skinner that digs itself in", 0x80006, 2, 2, 0, 1, MONSTER_STATE_HIDE, MONSTER_STATE_HIDE },
+        { "a skinner that something took out of its digging", 0x80006, 0, 2, 0, 1, MONSTER_STATE_COMBAT, MONSTER_STATE_STUNNED },
+        { "a skinner that comes out of the ground", 0x80006, 0, 2, 0, 1, MONSTER_STATE_SURPRISEATTACK, MONSTER_STATE_STUNNED },
+        { "the Fire Glyph on one that fire does not burn", 0x80005, 2, 0, 0, 0, MONSTER_STATE_COMBAT, MONSTER_STATE_GENERALDEATH }
+    };
+    int i;
+
+    for (i = 0; i < COUNT(rows); i++)
+    {
+        int state = uncut ? rows[i].state : MONSTER_STATE_GENERALDEATH;
+
+        scenario = rows[i].name;
+        set_enemy(VAMPIRE, FRESH);
+        mv.subAttr->sunVuln = rows[i].sun;
+        mv.subAttr->fireVuln = rows[i].fire;
+        victim.flags = rows[i].flags;
+        victim.halvePlane.flags = rows[i].burrow;
+        victim.currentMainState = rows[i].before;
+        deliver(rows[i].glyph, 0);
+        CHECK((victim.currentMainState == state) && (mv.damageType == ((state == rows[i].before) ? 0 : 0x40)));
+
+        if (state == MONSTER_STATE_STUNNED)
+        {
+            MON_StunnedEntry(&victim);
+            CHECK((clip == MONSTER_ANIM_BLIND) && (mv.stunTimer == NOW + 5000));        /* the usual time */
+        }
+    }
+}
+
+/* A blind enemy that fell, for example a wall crawler, lands. The release and the prototypes let it go. */
+static void check_blind_landing(void)
+{
+    static const struct { const char *name; int before, type, stunned, hit_points, blind; } rows[] =
+    {
+        { "a blind enemy lands", MONSTER_STATE_FALL, 0x40, 0x100, HIT_POINTS, 1 },
+        { "a blind enemy that Raziel threw lands", MONSTER_STATE_THROWN, 0x40, 0x100, HIT_POINTS, 0 },
+        { "an enemy lands after its blindness", MONSTER_STATE_FALL, 0x40, 0, HIT_POINTS, 0 },
+        { "a blind enemy that Raziel hit lands", MONSTER_STATE_FALL, 0x100, 0x100, HIT_POINTS, 0 },
+        { "an enemy without health lands", MONSTER_STATE_FALL, 0x100, 0x100, 0, 0 }
+    };
+    int i;
+
+    for (i = 0; i < COUNT(rows); i++)
+    {
+        int stunned = (uncut && rows[i].blind) || (rows[i].hit_points == 0);
+
+        scenario = rows[i].name;
+        set_enemy(VAMPIRE, FRESH);
+        victim.currentMainState = MONSTER_STATE_LANDONFEET;
+        victim.flags2 = 0x10;                           /* the end of the clip */
+        mv.previousMainState = rows[i].before;
+        mv.damageType = rows[i].type;
+        mv.mvFlags |= rows[i].stunned;
+        mv.hitPoints = rows[i].hit_points;
+        MON_LandOnFeet(&victim);
+        CHECK(victim.currentMainState == (stunned ? MONSTER_STATE_STUNNED : MONSTER_STATE_COMBAT));
+
+        if (stunned)
+        {
+            MON_StunnedEntry(&victim);
+            CHECK((clip == (rows[i].blind ? MONSTER_ANIM_BLIND : MONSTER_ANIM_STUNNED)) && (clip_mode == 2));
+        }
+    }
+}
+
+/* Raziel starts to circle an enemy: the clip of the glyph, for the usual time. The same in both modes. */
+static void check_circled(void)
+{
+    scenario = "an enemy that Raziel circles";
+    set_enemy(VAMPIRE, FRESH);
+    deliver(0x40009, 0);
+    CHECK(victim.currentMainState == MONSTER_STATE_STUNNED);
+    MON_StunnedEntry(&victim);
+    CHECK((clip == MONSTER_ANIM_BLIND) && (clip_mode == 2) && (mv.stunTimer == NOW + 5000));
+}
+
 /* The release has no death of its own for the damage type of Sound */
 static void check_plain_sound(void)
 {
@@ -834,6 +995,11 @@ int main(void)
     abilities = ABILITY_AMPLIFIED_REAVER;                       /* a save that had it */
     check_hits(release, COUNT(release));
     check_weapon(0, GLYPH, "ss.|ss.|...|...");
+    check_weapon(0, SUNLIGHT, "UU.|UU.|...|...");
+    check_other_vampires();
+    check_blind_landing();
+    check_circled();
+    check_blind_swimmer();
     check_plain_sound();
     check_colors();
 
@@ -842,6 +1008,11 @@ int main(void)
     scenario = "with -uncut";
     check_hits(elements, COUNT(elements));
     check_weapon(0, GLYPH, "NN.|NN.|...|...");
+    check_weapon(0, SUNLIGHT, "ss.|ss.|...|...");
+    check_other_vampires();
+    check_blind_landing();
+    check_circled();
+    check_blind_swimmer();
     check_priestess();
     abilities = ABILITY_AMPLIFIED_REAVER;
     scenario = "the amplified Reaver";

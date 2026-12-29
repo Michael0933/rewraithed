@@ -1,6 +1,6 @@
 /*
  * The launcher's Joystick window: the joystick on or off, and the
- * controller button of each action.
+ * controller button of each action, in the Modern or the Classic layout.
  */
 #ifndef REWRAITHED_LAUNCHER_JOYSTICK_H
 #define REWRAITHED_LAUNCHER_JOYSTICK_H
@@ -10,7 +10,7 @@
 
 #include "settings.h"
 
-/* Modal; returns 1 and updates s->joystick and s->joy on OK, 0 on Cancel. */
+/* Modal; returns 1 and updates s on OK, 0 on Cancel. */
 int joystick_dialog(HWND owner, PortSettings *s, HFONT font, int dpi);
 
 #endif

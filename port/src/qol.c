@@ -23,10 +23,10 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "mod_files.h"
 #include "port/terrain_light.h"
 #include "settings.h"
 
-int port_earlier_areas_on(void);   /* port/src/mod_files.c */
 void PHYSOB_EndLighting(Instance *instance, PhysObLight *pLight);
 long INSTANCE_Introduced(Intro *intro, short streamUnitID);   /* INSTANCE.c */
 
