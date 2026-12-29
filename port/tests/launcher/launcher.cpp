@@ -121,6 +121,8 @@ static void drive()
     }
     else if (step == 1 && qols)
     {
+        check(!option(qols, "Enable minimap", "Yes") && !option(qols, "Show collectibles on minimap", "Yes"),
+              "the Qt launcher omits Windows-only minimap options");
         press(option(qols, "Enable Reaver dynamic lighting", "No"), "Reaver lighting No");
         press(option(qols, "Faster music change between areas", "No"), "Faster music change No");
         press(button(qols, "OK"), "QoLs OK");

@@ -30,7 +30,13 @@ static const wchar_t *const mouse_button_labels[MOUSE_BUTTON_COUNT] = {
 };
 
 #define MAP_SLOT (BIND_COUNT * 2)
+#ifdef _WIN32
 #define SLOTS (MAP_SLOT + MAP_ACTIONS)
+#define MAP_HEIGHT 72
+#else
+#define SLOTS MAP_SLOT
+#define MAP_HEIGHT 0
+#endif
 
 enum { ID_KEY0 = 200, ID_MOUSE0 = 260, ID_INVERT_YES = 280, ID_INVERT_NO, ID_MODERN, ID_CLASSIC,
     ID_OK = 300, ID_CANCEL, ID_DEFAULTS };
@@ -291,7 +297,9 @@ static LRESULT CALLBACK controls_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             PortSettings d;
 
             port_settings_defaults(&d);
+#ifdef _WIN32
             memcpy(layout()->mapKeys, d.layouts[cs->work.controls].mapKeys, sizeof(layout()->mapKeys));
+#endif
             memcpy(layout()->keys, d.layouts[cs->work.controls].keys, sizeof(layout()->keys));
             memcpy(layout()->keys2, d.layouts[cs->work.controls].keys2, sizeof(layout()->keys2));
             memcpy(layout()->mouse, d.layouts[cs->work.controls].mouse, sizeof(layout()->mouse));
@@ -355,7 +363,7 @@ int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     r.left = 0;
     r.top = 0;
     r.right = S(584);
-    r.bottom = S(594);
+    r.bottom = S(522 + MAP_HEIGHT);
     AdjustWindowRect(&r, WS_CAPTION | WS_SYSMENU, FALSE);
 
     {
@@ -460,6 +468,7 @@ int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
         SendMessageW(state.invertNo, WM_SETFONT, (WPARAM)font, TRUE);
     }
 
+#ifdef _WIN32
     {
         static const wchar_t *const names[MAP_ACTIONS] = { L"Show / hide", L"Cycle size", L"Zoom in", L"Zoom out" };
         HWND group = CHILD(L"BUTTON", L"Minimap (enable in QoLs)", BS_GROUPBOX, 12, 472, 560, 72, 0);
@@ -473,11 +482,12 @@ int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
             SendMessageW(state.keyButtons[slot], WM_SETFONT, (WPARAM)font, TRUE);
         }
     }
+#endif
 
     show_all();
 
     /* --- buttons --- */
-    y = 552;
+    y = 480 + MAP_HEIGHT;
 
     {
         HWND b;
@@ -523,11 +533,13 @@ int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
                 continue;
             }
 
+#ifdef _WIN32
             if (slot >= MAP_SLOT && msg.wParam >= VK_F1 && msg.wParam <= VK_F9)
             {
                 MessageBeep(MB_ICONWARNING);
                 continue;
             }
+#endif
 
             name = sdl_key_name(msg.wParam, msg.lParam, buf, sizeof(buf));
 

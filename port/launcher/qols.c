@@ -14,7 +14,11 @@
 #define QOLS_SHOW_ABBEY 0
 
 /* the dialog's rows of options, and the height of each */
+#ifdef _WIN32
 #define QOLS_ROWS       (6 + QOLS_SHOW_ABBEY)
+#else
+#define QOLS_ROWS       (4 + QOLS_SHOW_ABBEY)
+#endif
 #define QOLS_ROW_HEIGHT 32
 
 enum { ID_CHARGERS_YES = 500, ID_CHARGERS_NO, ID_NOREGEN_YES, ID_NOREGEN_NO, ID_ABBEY_YES, ID_ABBEY_NO, ID_FIRELIGHT_YES, ID_FIRELIGHT_NO, ID_MUSIC_YES, ID_MUSIC_NO, ID_MINIMAP_YES, ID_MINIMAP_NO, ID_COLLECTIBLES_YES, ID_COLLECTIBLES_NO, ID_OK = 560, ID_CANCEL };
@@ -54,10 +58,12 @@ static void show_all(void)
     SendMessageW(qs->fireLightNo, BM_SETCHECK, qs->work.fireReaverLight ? BST_UNCHECKED : BST_CHECKED, 0);
     SendMessageW(qs->musicYes, BM_SETCHECK, qs->work.quickMusic ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(qs->musicNo, BM_SETCHECK, qs->work.quickMusic ? BST_UNCHECKED : BST_CHECKED, 0);
+#ifdef _WIN32
     SendMessageW(qs->minimapYes, BM_SETCHECK, qs->work.minimap ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(qs->minimapNo, BM_SETCHECK, qs->work.minimap ? BST_UNCHECKED : BST_CHECKED, 0);
     SendMessageW(qs->collectiblesYes, BM_SETCHECK, qs->work.minimapCollectibles ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(qs->collectiblesNo, BM_SETCHECK, qs->work.minimapCollectibles ? BST_UNCHECKED : BST_CHECKED, 0);
+#endif
     SendMessageW(qs->noRegenYes, BM_SETCHECK, qs->work.noPuzzleRespawn ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(qs->noRegenNo, BM_SETCHECK, qs->work.noPuzzleRespawn ? BST_UNCHECKED : BST_CHECKED, 0);
 }
@@ -205,12 +211,14 @@ int qols_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
             { L"Faster music change between areas",
               L"The new area's music starts after about 4 to 9 seconds, not 14 to 19. The old music ends at its "
               L"next bar, and the transition piece is shorter. The areas' own music stays the same.", ID_MUSIC_YES },
+#ifdef _WIN32
             { L"Enable minimap",
               L"Shows the minimap at the start of each game. Choose its toggle key in Keyboard and Mouse.",
               ID_MINIMAP_YES },
             { L"Show collectibles on minimap",
               L"Marks uncollected health pieces, Eldritch energy upgrades and glyphs when the minimap is enabled.",
               ID_COLLECTIBLES_YES },
+#endif
         };
         int row;
 
