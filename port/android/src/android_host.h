@@ -22,6 +22,8 @@ void android_swap_window(SDL_Window *window);
 #define SDL_GL_SwapWindow android_swap_window
 
 void host_player_status(const int *state, const char *room, const char *region);
+int host_map_requested(void);
+void host_map_geometry(const int *words, int count);
 int host_glyph_request(void);
 int host_control_options(void);
 int host_controller_binding(int action);

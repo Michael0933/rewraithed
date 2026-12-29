@@ -17,6 +17,9 @@ abstract class CompanionPage extends View {
     final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float scale, left, top, startX, startY;
 
+    final float pageX(float x) { return (x - left) / scale; }
+    final float pageY(float y) { return (y - top) / scale; }
+
     private int designHeight;
 
     void resizePage(int height) {
@@ -48,7 +51,7 @@ abstract class CompanionPage extends View {
 
     @Override public boolean onTouchEvent(MotionEvent event) {
         if (scale <= 0) return false;
-        float x = (event.getX() - left) / scale, y = (event.getY() - top) / scale;
+        float x = pageX(event.getX()), y = pageY(event.getY());
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
             startX = x;
             startY = y;

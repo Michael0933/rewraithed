@@ -20,7 +20,8 @@ extern int host_panel_icons(const unsigned short *vram, const void *textures, co
 extern unsigned short vram[];
 
 /* Same layout as the array read by ThorPanel. Costs occupy words 13-20. A positive Spirit cost enables the eighth slot. */
-static int state[36];
+static int state[41];
+extern void port_map_update(StreamUnit *unit, int *state);
 
 /* Journal identity follows the save contents, including when a slot is reused.
  * 21-22: fingerprint, 23: new-game/load generation, 24: save generation. */
@@ -340,5 +341,6 @@ void port_panel_publish(void)
         memset(&state[25], 0, 8 * sizeof(int));
         host_glyph_request();
     }
+    port_map_update(unit, state);
     host_player_status(state, room, region ? region : "Nosgoth");
 }

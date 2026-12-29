@@ -60,7 +60,8 @@ endif()
 
 function(inner_targets)
     if(REWRAITHED_ANDROID_GAME)
-        target_sources(rewraithed PRIVATE "${PORT_DIR}/android/src/companion.c" "${PORT_DIR}/android/src/controls.c")
+        target_sources(rewraithed PRIVATE "${PORT_DIR}/android/src/companion.c" "${PORT_DIR}/android/src/controls.c"
+            "${PORT_DIR}/android/src/room_map.c")
         set_source_files_properties("${PORT_DIR}/src/debug_player.c" PROPERTIES COMPILE_DEFINITIONS PORT_ANDROID_PANEL)
         set_source_files_properties("${PORT_DIR}/src/pc_main.c" PROPERTIES COMPILE_DEFINITIONS PORT_ANDROID_CONTROLS)
     endif()

@@ -20,6 +20,7 @@
 #include <pthread.h>
 #include <string>
 #include <unistd.h>
+#include <vector>
 
 int host_main(int argc, char **argv);
 
@@ -28,7 +29,7 @@ static std::string folder;     /* of the settings */
 static std::atomic<jlong> frames{0};
 
 static std::mutex playerLock;
-static jint playerStatus[36];
+static jint playerStatus[41];
 static std::string location;
 static std::atomic<int> glyphRequest{0};
 
@@ -202,6 +203,37 @@ Java_org_rewraithed_GlyphWheel_readIcons(JNIEnv *env, jclass, jintArray result)
     return JNI_TRUE;
 }
 
+// A single outstanding snapshot. No game pointers cross into the display thread.
+static std::atomic<bool> mapRequest{false};
+static std::mutex mapLock;
+static std::vector<jint> mapWords;
+
+int host_map_requested()
+{
+    return mapRequest.load(std::memory_order_relaxed) && mapRequest.exchange(false);
+}
+
+void host_map_geometry(const int *words, int count)
+{
+    std::lock_guard<std::mutex> guard(mapLock);
+    mapWords.assign(words, words + count);
+}
+
+extern "C" JNIEXPORT jintArray JNICALL
+Java_org_rewraithed_RoomMap_readGeometry(JNIEnv *env, jclass, jboolean request)
+{
+    std::lock_guard<std::mutex> guard(mapLock);
+    if (request) {
+        mapWords.clear();
+        mapRequest.store(true);
+    }
+    if (mapWords.empty()) return nullptr;
+    jintArray result = env->NewIntArray(mapWords.size());
+    if (result) env->SetIntArrayRegion(result, 0, mapWords.size(), mapWords.data());
+    mapWords.clear();
+    return result;
+}
+
 void host_player_status(const int *state, const char *room, const char *region)
 {
     std::lock_guard<std::mutex> guard(playerLock);
@@ -225,7 +257,7 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_org_rewraithed_ThorPanel_readPlayer(JNIEnv *env, jclass, jintArray result)
 {
     std::lock_guard<std::mutex> guard(playerLock);
-    env->SetIntArrayRegion(result, 0, 36, playerStatus);
+    env->SetIntArrayRegion(result, 0, sizeof(playerStatus) / sizeof(*playerStatus), playerStatus);
     return env->NewStringUTF(location.c_str());
 }
 

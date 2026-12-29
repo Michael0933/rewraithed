@@ -13,6 +13,7 @@ import java.util.ArrayList;
 final class Atlas extends CompanionPage {
     private static final String[] POWERS = {"Phase", "Climb", "Force", "Reaver", "Swim", "Constrict"};
     private final Journey journey;
+    private final Runnable openMap;
     private int back;
     private boolean showGates, showJournal;
     private final AbilityIcons icons = new AbilityIcons();
@@ -73,8 +74,9 @@ final class Atlas extends CompanionPage {
         c.restore();
     }
 
-    Atlas(Context context, Journey journey, View gauges, SoulStatus status, GlyphWheel wheel) {
+    Atlas(Context context, Journey journey, View gauges, SoulStatus status, GlyphWheel wheel, Runnable openMap) {
         super(context, 116);
+        this.openMap = openMap;
         this.gauges = gauges;
         this.status = status;
         this.wheel = wheel;
@@ -85,6 +87,7 @@ final class Atlas extends CompanionPage {
         if (journey.route.isEmpty()) return;
         if (showJournal) showJournal = false;
         else if (showGates || (y < 38 && x > 385)) showGates = !showGates;
+        else if (y < 38 && x < 125) { openMap.run(); return; }
         else if (y < 38) back = 0;
         else if (y < 84) {
             int steps = Math.round((250 - x) / 96);
@@ -245,7 +248,8 @@ final class Atlas extends CompanionPage {
         }
         text(c, room.region, 250, 23, 19, PAPER, TITLE);
         text(c, back == 0 ? "CURRENT ROOM" : "TAP TO RETURN", 250, 37, 10, MINT, Typeface.DEFAULT_BOLD);
-        text(c, count(journey.rooms.size(), "room"), 57, 27, 13, MUTED, Typeface.DEFAULT);
+        text(c, "Map  \u203a", 57, 21, 14, GOLD, TITLE);
+        text(c, count(journey.rooms.size(), "room"), 57, 36, 11, MUTED, Typeface.DEFAULT);
         text(c, count(gates, "gate") + "  ›", 443, 27, 14, GOLD, Typeface.DEFAULT_BOLD);
         for (int i = -2; i <= 2; i++) {
             int index = focus + i;

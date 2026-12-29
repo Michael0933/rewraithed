@@ -35,7 +35,9 @@ final class ThorPanel extends Presentation {
     private static native long frameCount();
     private static native String readPlayer(int[] state);
     static native void selectGlyph(int index);
-    private final int[] player = new int[36];
+    private final int[] player = new int[41];
+    private RoomMap map;
+    private LinearLayout dashboard;
     private SoulStatus status;
     private final Journey journey;
     private GlyphWheel wheel;
@@ -97,12 +99,18 @@ final class ThorPanel extends Presentation {
         FrameLayout gauges = new FrameLayout(getContext());
         status = new SoulStatus(getContext());
         wheel = new GlyphWheel(getContext(), status);
-        atlas = new Atlas(getContext(), journey, gauges, status, wheel);
+        dashboard = new LinearLayout(getContext());
+        dashboard.setOrientation(LinearLayout.VERTICAL);
+        map = new RoomMap(getContext(), () -> showMap(false));
+        atlas = new Atlas(getContext(), journey, gauges, status, wheel, () -> showMap(true));
         gauges.addView(status);
         gauges.addView(wheel);
-        game.addView(atlas, new LinearLayout.LayoutParams(-1, 0, 116));
-        game.addView(gauges, new LinearLayout.LayoutParams(-1, 0, 210));
-        game.addView(reaver, new LinearLayout.LayoutParams(-1, 0, 73));
+        dashboard.addView(atlas, new LinearLayout.LayoutParams(-1, 0, 116));
+        dashboard.addView(gauges, new LinearLayout.LayoutParams(-1, 0, 210));
+        dashboard.addView(reaver, new LinearLayout.LayoutParams(-1, 0, 73));
+        game.addView(dashboard, -1, -1);
+        game.addView(map, -1, -1);
+        showMap(false);
         root.addView(game, new LinearLayout.LayoutParams(-1, 0, 1));
         output = new TextView(getContext());
         output.setTypeface(Typeface.MONOSPACE);
@@ -118,6 +126,12 @@ final class ThorPanel extends Presentation {
         addKey(video, "Pillarbox", KeyEvent.KEYCODE_F8);
         root.addView(video);
         setContentView(root);
+    }
+
+    private void showMap(boolean open) {
+        dashboard.setVisibility(open ? View.GONE : View.VISIBLE);
+        map.setVisibility(open ? View.VISIBLE : View.GONE);
+        if (open) map.open();
     }
 
     private void showLogs(boolean logs) {
@@ -140,7 +154,9 @@ final class ThorPanel extends Presentation {
                 reaver.setForm(player[0] == 0 ? -2 : blade);
             }
             if (journey.record(player, location)) atlas.invalidate();
-            if (!logVisible) {
+            if (map.getVisibility() == View.VISIBLE && !logVisible) {
+                map.update(player, location);
+            } else if (!logVisible) {
                 reaver.combat(player);
                 if (status.isShown()) status.update(player);
                 wheel.update(player);
