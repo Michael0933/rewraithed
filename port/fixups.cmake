@@ -919,11 +919,21 @@ game_fixup(Game/GAMEPAD.c
     FIND    "    GAMEPAD_Commands((long(*)[5])gameTracker->controlCommand, (long(*)[5])gameTracker->controlData, 1);\n}\n"
     REPLACE "    GAMEPAD_Commands((long(*)[5])gameTracker->controlCommand, (long(*)[5])gameTracker->controlData, 1);\n\n    {\n        extern void port_uncut_frame(GameTracker *gameTracker);\n\n        port_uncut_frame(gameTracker);\n    }\n}\n")
 
-# NULL read: a monster attacking with no target (a controlled one, as with
-# -uncut possession) marked that target at the end of the swing.
+# NULL read: a possessed monster (-uncut) far from Raziel attacks with no enemy.
+# The game's own AI never does. The end of a swing marks the enemy, and a hit
+# asks if it hit the enemy. A sluagh or a vampire wraith asks if the enemy is a
+# soul to draw in.
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "        MON_TurnOffWeaponSpheres(instance);\n        enemy->mirConditions |= 0x200;\n"
     REPLACE "        MON_TurnOffWeaponSpheres(instance);\n\n        if (enemy != NULL)\n        {\n            enemy->mirConditions |= 0x200;\n        }\n")
+
+game_fixup(Game/MONSTER/MONAPI.c
+    FIND    "if (inst1 == mv->enemy->instance)"
+    REPLACE "if ((mv->enemy != NULL) && (inst1 == mv->enemy->instance))")
+
+game_fixup(Game/MONSTER/SLUAGH.c
+    FIND    "if (mv->enemy->mirFlags & 0x8)"
+    REPLACE "if ((mv->enemy != NULL) && (mv->enemy->mirFlags & 0x8))")
 
 # -uncut: a possessed monster's attack goes where it faces; the attack state
 # would turn it to its enemy (Raziel, standing by).

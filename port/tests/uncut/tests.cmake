@@ -96,6 +96,8 @@ if(TARGET rewraithed-jly14)
         WRAP G2EmulationInstanceSwitchAnimationAlpha G2EmulationInstanceSetAnimSpeed G2EmulationInstancePlayAnimation
             G2EmulationInstanceQueryPassedFrame)
     game_regression(possession uncut/game/possession.c "uncut_possession;uncut_possession_bolt;uncut_force;uncut_ramp;EVENT;MATH3D;PHYSOBS;VM" RETAIL HASM PARTIAL)
+    game_regression(possession_hit uncut/game/possession_hit.c "uncut_possession;MATH3D;MONAPI;MONLIB;MONMSG;MONSENSE;MONSTER;MONTABLE;PHYSICS;SLUAGH;STATE" RETAIL HASM PARTIAL
+        WRAP G2EmulationInstancePlayAnimation G2EmulationInstanceQueryPassedFrame G2EmulationInstanceSwitchAnimationAlpha MON_ChooseCombatMove)
     game_regression(possession_health uncut/game/possession_health.c "uncut_possession_bolt" RETAIL PARTIAL)
     game_regression(daylight uncut/game/daylight.c
         "uncut_daylight;GAMELOOP;STREAM;MONLIB;RAZIEL;RAZLIB;SOUND;AADLIB;music_change;SAVEINFO;VM;warpgate_hooks" HASM PARTIAL)
