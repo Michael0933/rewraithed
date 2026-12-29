@@ -26,6 +26,8 @@ enum
     DAMAGE_SPIRIT = 0x800
 };
 #define REAVER_BIT(n) (1UL << ((n) + 9)) /* of a reaver in Raziel's abilities and debugRazielFlags2 */
+/* MonsterAttributes.whatAmI: all bosses have it, and nobody else */
+#define WHAT_BOSS 0x10000
 /* April's bit of Raziel's abilities. The release has no use for it */
 #define ABILITY_AMPLIFIED_REAVER 0x200
 

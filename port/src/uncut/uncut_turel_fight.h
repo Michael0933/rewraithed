@@ -62,6 +62,7 @@ typedef struct TurelVars_
     unsigned long landTime;
     int slideX;
     int slideY;
+    unsigned long blindTime;    /* the Sunlight Glyph does nothing before it */
 } TurelVars;
 
 typedef struct TurelTune_

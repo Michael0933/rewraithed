@@ -1054,6 +1054,11 @@ game_fixup(Game/GLYPH.c
     FIND    "    case 7:\n        break;\n    }\n\n    if (fx_going != 0)\n    {\n"
     REPLACE "    case 7:\n        break;\n    case 8:\n    {\n        Position position = gameTrackerX.playerInstance->position;\n        SVector center = {position.x, position.y, position.z, 0};\n\n        fx_blastring = FX_DoBlastRing(NULL, &center, &mat, -1, blast_range, blast_range, blast_range * 2 / 3, 80, 160, 0, 0, 0, 512, 1024, PORT_SPIRIT_COLOR, 0, 0, -99, 0);\n\n        if (fx_blastring != NULL)\n        {\n            port_uncut_spirit_begin();\n            fx_going = 8;\n            fx_radius_old = fx_blastring->radius + 4096;\n        }\n\n        break;\n    }\n    }\n\n    if ((fx_going != 0) && (glyphnum != 8))\n    {\n")
 
+# A boss answers the Spirit Glyph as he answers the other glyphs.
+foreach(boss kain roninbss alukabss walboss walbosb skinbos)
+    game_fixup(Overlays/${boss}/${boss}.c FIND "    case 0x80006:\n" REPLACE "    case 0x80006:\n    case 0x80008:\n")
+endforeach()
+
 # The ring stays where Raziel cast it. Its radius comes from material time
 # (port_uncut_spirit_radius), and it ends when the radius reaches 0.
 game_fixup(Game/GLYPH.c

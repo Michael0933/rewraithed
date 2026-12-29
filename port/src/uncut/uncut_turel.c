@@ -59,7 +59,7 @@ int port_game_ticks(long *accumulator);     /* gpu_hooks.c */
 #define EVADE_START         3           /* the keys of the side jumps: their rows' first, */
 #define EVADE_END           24          /* and their end */
 #define EVADE_ROOM          350         /* his body (236) and a slide at 30 frames a second */
-#define HIT_INTERVAL        4950        /* ms between two reactions, as RONINBSS_Message */
+#define HIT_INTERVAL        4950        /* ms between two reactions, as RONINBSS_Message, and after a blindness */
 #define FALL_DISTANCE       300         /* less than a step of the arena (320) */
 #define DOWN_A_STEP         300         /* and the shared 100: more than a step */
 #define MARKER_RANGE        300         /* he is at a marker */
@@ -641,8 +641,15 @@ static void MORBOSS_Message(Instance *instance, unsigned long message, unsigned 
     case 0x80003:
     case 0x80004:
     case 0x80005:
+    case 0x80008:
         return;
     case 0x80006:
+        /* one cast after the other would keep him blind */
+        if (MON_GetTime(instance) < vars->blindTime)
+        {
+            return;
+        }
+
         /* he would stay in the air */
         if ((instance->currentMainState == MONSTER_STATE_THROWN) || (instance->currentMainState == MONSTER_STATE_IMPACT) ||
             (instance->currentMainState == MONSTER_STATE_FALL))
@@ -921,6 +928,8 @@ static void MORBOSS_StunnedEntry(Instance *instance)
     else
     {
         vars->stunEnd = MON_GetTime(instance) + (tune->blindFrames * FRAME_MS);
+
+        vars->blindTime = vars->stunEnd + HIT_INTERVAL;
 
         MON_PlayAnimFromList(instance, ma->auxAnimList, 0, 1);
 

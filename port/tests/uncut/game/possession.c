@@ -37,7 +37,7 @@ MainTracker mainTrackerX;
 Camera theCamera;
 
 static Instance raziel, monster, other, lever;
-static MonsterAttributes attributes = { .magicnum = 0xACE00065 };
+static MonsterAttributes attributes, otherAttributes;
 static MonsterVars vars;
 static PhysObSwitchProperties properties;
 static PhysObData leverData;
@@ -224,6 +224,7 @@ static void stand(const char *name, int class, int state)
     player.State.SectionList[0].Process = StateHandlerIdle;
     clips = clipLeft = idles = walks = stuck = 0;
 
+    attributes = otherAttributes = (MonsterAttributes){ .magicnum = 0xACE00065, .whatAmI = 0x402 };
     vars.subAttr = &subAttributes;
     monster.currentMainState = MONSTER_STATE_IDLE;
     monster.data = &attributes;
@@ -233,6 +234,7 @@ static void stand(const char *name, int class, int state)
     monster.position.y = 1000;
     monster.next = &lever;
     other = monster;            /* it joins the list in test_aim */
+    other.data = &otherAttributes;
     other.extraData = &otherVars;
     other.introUniqueID = 915;
     lever.object = &object;
@@ -427,7 +429,7 @@ static void test_hands(void)
     step(ATTACK);
     steps(120, 0);
     CHECK((clips == 1) && (abs(MATH3D_LengthXYZ(monster.position.x - lever.position.x, monster.position.y - lever.position.y, 0) - HUMAN_ARM) <= STEP));
-    ((MonsterAttributes *)monster.data)->whatAmI = 0;
+    ((MonsterAttributes *)monster.data)->whatAmI = 0x402;
 
     start_hands("a wall is in his way", ENABLED);
     lever.position.y = monster.position.y + 800;
@@ -648,13 +650,13 @@ static void test_cutscene(void)
     CHECK(raziel.position.x == 5000);
 }
 
-static int refuses;            /* the monster is the Priestess, or one of her servants */
+static int servant;            /* the Priestess holds the monster */
 
 /* Which monster he takes: the camera is at (0, 0), and he is 500 in front of it.
  * MATH3D_LengthXYZ gives 6% less than the distance along an axis. */
 static void test_aim(void)
 {
-    static const struct { const char *name; short at[2][2]; long held; int state, flags, flags2, takes; } aim[] =
+    static const struct { const char *name; short at[2][2]; long held; int state, flags, flags2, takes; long whatAmI; } aim[] =
     {
         { "a monster in range", { { 0, 8900 } }, AIM, MONSTER_STATE_IDLE, 0, 0, 1 },
         { "a monster too far away", { { 0, 9100 } }, AIM, MONSTER_STATE_IDLE, 0, 0, 0 },
@@ -667,7 +669,13 @@ static void test_aim(void)
         { "a hidden one", { { 0, 1000 } }, AIM, MONSTER_STATE_IDLE, 0x800, 0, 0 },
         { "one of the other realm", { { 0, 1000 } }, AIM, MONSTER_STATE_IDLE, 0, 0x4000000, 0 },
         { "the one nearer to the middle", { { 700, 1500 }, { 50, 2000 } }, AIM, MONSTER_STATE_IDLE, 0, 0, 2 },
-        { "the nearer one", { { 0, 1500 }, { 0, 2000 } }, AIM, MONSTER_STATE_IDLE, 0, 0, 1 }
+        { "the nearer one", { { 0, 1500 }, { 0, 2000 } }, AIM, MONSTER_STATE_IDLE, 0, 0, 1 },
+        { "a villager", { { 0, 1000 } }, AIM, MONSTER_STATE_IDLE, 0, 0, 1, 0x8008 },
+        { "a sluagh", { { 0, 1000 } }, AIM, MONSTER_STATE_IDLE, 0, 0, 1, 0x802 },
+        { "Kain", { { 0, 1000 } }, AIM, MONSTER_STATE_IDLE, 0, 0, 0, 0x10002 },
+        { "the Priestess", { { 0, 1000 } }, AIM, MONSTER_STATE_IDLE, 0, 0, 0, 0x12008 },
+        { "a Turelim behind Turel", { { 0, 1000 }, { 0, 2000 } }, AIM, MONSTER_STATE_IDLE, 0, 0, 2, 0x10402 },
+        { "a free soul", { { 0, 1000 } }, AIM, MONSTER_STATE_IDLE, 0, 0, 0, 0x4 }
     };
     int i;
 
@@ -679,6 +687,7 @@ static void test_aim(void)
         monster.currentMainState = aim[i].state;
         monster.flags = aim[i].flags;
         monster.flags2 = aim[i].flags2;
+        attributes.whatAmI = (aim[i].whatAmI != 0) ? aim[i].whatAmI : attributes.whatAmI;
 
         if (aim[i].at[1][1] != 0)
         {
@@ -699,14 +708,14 @@ static void test_aim(void)
         monster.currentMainState = MONSTER_STATE_IDLE;
     }
 
-    stand("the Priestess and her servants are not his", 6, ENABLED);
-    refuses = 1;
+    stand("a servant of the Priestess is not his", 6, ENABLED);
+    servant = 1;
     step(AIM);
     gameTrackerX.controlCommand[0][1] = FEED;
     step(AIM | FEED);
     steps(100, AIM);
     CHECK(theCamera.focusInstance == &raziel);
-    refuses = 0;
+    servant = 0;
 }
 
 /* The ability comes from the Priestess' soul. A save from before that has Turel's. */
@@ -1072,9 +1081,9 @@ void port_cut_content_frame(void)
 {
 }
 
-int port_uncut_priestess_refuses(Instance *instance)
+int port_uncut_priestess_servant(Instance *instance)
 {
-    return refuses && (instance == &monster);
+    return servant && (instance == &monster);
 }
 
 /* a wall between them, up to this height over their hips */
@@ -1279,6 +1288,11 @@ unsigned long INSTANCE_Query(Instance *instance, int query)
     if ((instance == &raziel) && (query == queryRazielAbilities))
     {
         return abilities;
+    }
+
+    if (((instance == &monster) || (instance == &other)) && (query == queryWhatAmI))
+    {
+        return ((MonsterAttributes *)instance->data)->whatAmI;
     }
 
     return (instance == &lever) ? PhysicalObjectQuery(instance, query) : 0;

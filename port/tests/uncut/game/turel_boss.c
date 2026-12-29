@@ -81,6 +81,7 @@ typedef struct
     unsigned long landTime;
     int slideX;
     int slideY;
+    unsigned long blindTime;
 } Vars;
 
 /* MonsterVars.mvFlags and .auxFlags, and Raziel's mode while he aims */
@@ -1915,6 +1916,24 @@ static void test_stunned(void)
     enter(MONSTER_STATE_STUNNED);
     expect("aux 0 1;");
     assert((vars->stunEnd == 2000 + BLIND_FRAMES * FRAME_MS) && (mv.auxFlags == 0));
+
+    /* It does nothing to a blind Turel, nor in the 4,950 ms after it, as long as between two of his flinches */
+    static const struct { int time, blinds; } casts[] = { {0, 0}, {BLIND_FRAMES * FRAME_MS, 0}, {BLIND_FRAMES * FRAME_MS + 4949, 0}, {BLIND_FRAMES * FRAME_MS + 4950, 1} };
+
+    for (int i = 0; i < COUNT(casts); i++)
+    {
+        now = 2000 + casts[i].time;
+        boss.messageFunc(&boss, 0x80006, 0);
+        expect(casts[i].blinds ? "glow ffffff 70 10 20;enter %d;" : "", MONSTER_STATE_STUNNED);
+        assert(mv.auxFlags == (casts[i].blinds ? 0x4 : 0));
+    }
+
+    /* his laugh is no blindness */
+    setup();
+    enter(MONSTER_STATE_STUNNED);
+    expect("aux 1 2;voice 231;");
+    boss.messageFunc(&boss, 0x80006, 0);
+    expect("glow ffffff 70 10 20;enter %d;", MONSTER_STATE_STUNNED);
 }
 
 static void test_hit(void)
@@ -2106,7 +2125,7 @@ static void test_flinch(void)
 
 static void test_messages(void)
 {
-    static const unsigned long swallowed[] = { 0x40009, 0x80001, 0x80002, 0x80003, 0x80004, 0x80005 };
+    static const unsigned long swallowed[] = { 0x40009, 0x80001, 0x80002, 0x80003, 0x80004, 0x80005, 0x80008 };
 
     /* the blade throws him away from the one who holds it */
     setup();
@@ -2182,7 +2201,7 @@ static void test_messages(void)
     expect("glow ffffff 70 10 20;enter %d;", MONSTER_STATE_STUNNED);
     assert(mv.auxFlags == 4);
 
-    for (int i = 0; i < 6; i++)
+    for (int i = 0; i < COUNT(swallowed); i++)
     {
         boss.messageFunc(&boss, swallowed[i], 1);
         expect("");

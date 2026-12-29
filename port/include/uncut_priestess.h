@@ -74,11 +74,8 @@ enum
 void port_uncut_priestess_bind(Object *object);
 
 /* MON_DamageEffect (MONSTER.c): 1 while she possesses this monster. It shows red
- * dots then. One that a wraith brought back shows blue ones. */
+ * dots then. One that a wraith brought back shows blue ones. Raziel cannot take her
+ * servant (uncut_possession.c). */
 int port_uncut_priestess_servant(Instance *instance);
-
-/* uncut_possession.c: 1 for the Priestess and for her servants. Raziel cannot
- * take them. */
-int port_uncut_priestess_refuses(Instance *instance);
 
 #endif

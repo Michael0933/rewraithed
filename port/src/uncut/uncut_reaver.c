@@ -38,7 +38,6 @@
 
 extern GameTracker gameTrackerX;
 
-#define WHAT_BOSS       0x10000
 #define PLAIN_POWER     4096
 #define SOURCE_ELEMENTS 0x1B8   /* 1 << number, without Fire (6) */
 /* an unused MonsterVars.auxFlags bit. A save keeps it, and a revival clears it */
@@ -192,12 +191,12 @@ int port_uncut_sound_death(Instance *instance)
     return 1;
 }
 
-/* The Sound Glyph kills a vampire, as in April (MON_DefaultMessageHandler). The
- * Priestess is weak to it too, but only stunned: humans have no clip for this death.
+/* The Sound Glyph kills each monster that is weak to it, as in April
+ * (MON_DefaultMessageHandler). Only vampires are, and the Priestess, who ignores it.
  * The glyph's own tones sound, so its victim has no hit, and thus no tones. */
 int port_uncut_sound_glyph(Instance *instance)
 {
-    if (!port_has_flag("-uncut") || !(((MonsterAttributes *)instance->data)->whatAmI & 0x2))
+    if (!port_has_flag("-uncut"))
     {
         return 0;
     }

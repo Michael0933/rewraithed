@@ -34,6 +34,7 @@
 #include "uncut_force.h"
 #include "uncut_possession.h"
 #include "uncut_priestess.h"
+#include "uncut_reaver.h"
 #include "uncut_turel.h"
 #include "common.h"
 #include "Game/INSTANCE.h"
@@ -343,7 +344,8 @@ static int in_sight(Instance *instance)
     return (instance->introUniqueID == PRIESTESS_GUARD) || !port_uncut_turel_line(STREAM_GetLevelWithID(raziel->currentStreamUnitID), &from, &to, 1);
 }
 
-/* the monster nearest the middle of the view, within range */
+/* The monster or human nearest the middle of the view, within range. A free soul is
+ * neither. Raziel cannot take a boss or a servant of the Priestess. */
 Instance *port_uncut_aimed_monster(void)
 {
     Instance *raziel = gameTrackerX.playerInstance;
@@ -355,10 +357,11 @@ Instance *port_uncut_aimed_monster(void)
 
     for (i = gameTrackerX.instanceList->first; i != NULL; i = i->next)
     {
+        long whatAmI = INSTANCE_Query(i, queryWhatAmI);
         long distance;
         int off;
 
-        if (!is_monster(i) || is_dead(i) || port_uncut_priestess_refuses(i))
+        if (!is_monster(i) || is_dead(i) || !(whatAmI & 0xA) || (whatAmI & WHAT_BOSS) || port_uncut_priestess_servant(i))
         {
             continue;
         }

@@ -848,16 +848,6 @@ static void check_colors(void)
     }
 }
 
-/* A human who is weak to Sound. She has no clip for the death by it */
-static void check_priestess(void)
-{
-    scenario = "the Sound Glyph only stuns the Priestess";
-    set_enemy(HUMAN, FRESH);
-    mv.subAttr->soundVuln = 1;
-    deliver(0x80003, 0);
-    CHECK(victim.currentMainState == MONSTER_STATE_STUNNED);
-}
-
 /* In water the Aluka has a stun of its own. The release kills it before that, and its stun of this kind is over at once. */
 static void check_blind_swimmer(void)
 {
@@ -1013,7 +1003,6 @@ int main(void)
     check_blind_landing();
     check_circled();
     check_blind_swimmer();
-    check_priestess();
     abilities = ABILITY_AMPLIFIED_REAVER;
     scenario = "the amplified Reaver";
     check_hits(amplified, COUNT(amplified));

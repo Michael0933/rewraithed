@@ -9,7 +9,7 @@
  * AGONY loop point, as in the February 4, 1999 prototype. When the ring passes a
  * victim, its soul flies to Raziel. The soul of a victim of the Spirit Reaver
  * (uncut_reaver.c) flies into the blade. So does a free soul that the blade touches
- * (uncut_imbue.c).
+ * (uncut_imbue.c). A boss answers the glyph in his own code, and gives no soul.
  *
  * Fixups call in from GLYPH.c (the menu and the ring), SENSES.c (the pickup)
  * and RAZIEL.c (the cast). MONMSG.c, MON_GeneralDeath and ALUKA_GeneralDeath (in

@@ -580,7 +580,7 @@ static void hurt(Instance *instance)
 
 /* She takes the hits, and what a script sends. Nothing else moves her: she would
  * fall off the balcony, and the script would wait for her. So no throw, no
- * grab, no glyph and no force has an effect. */
+ * grab and no force has an effect. */
 static void read_messages(Instance *instance)
 {
     MonsterVars *mv = (MonsterVars *)instance->extraData;
@@ -649,6 +649,20 @@ static void PRIESTS_Message(Instance *instance, unsigned long message, unsigned 
     static const short steps[] = { [PRIESTESS_SIGNAL] = SIGNALS, [PRIESTESS_CAST] = GATHERS, [PRIESTESS_WAKE] = STUNNED, [PRIESTESS_FLEE] = TURNS_TO_RUN };
     PriestessVars *vars = vars_of(instance);
 
+    /* The glyphs, and Raziel who circles her. On a walk she would read them (MON_Wander). */
+    switch (message)
+    {
+    case 0x40009:
+    case 0x80001:
+    case 0x80002:
+    case 0x80003:
+    case 0x80004:
+    case 0x80005:
+    case 0x80006:
+    case 0x80008:
+        return;
+    }
+
     if (message != 0x1000017)
     {
         MonsterMessage(instance, message, data);
@@ -699,13 +713,6 @@ static uintptr_t PRIESTS_Query(Instance *instance, unsigned long query)
     }
 
     return ret;
-}
-
-int port_uncut_priestess_refuses(Instance *instance)
-{
-    MonsterAttributes *attributes = (MonsterAttributes *)instance->data;
-
-    return (attributes->whatAmI == PRIESTESS_TYPE) || port_uncut_priestess_servant(instance);
 }
 
 /* --- her states --- */

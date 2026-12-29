@@ -630,7 +630,7 @@ static void test_spell(void)
 
         for (i = 0; i < count; i++)
         {
-            CHECK((foeVars[i].hitPoints == 2 * (1000 + i)) && port_uncut_priestess_refuses(&foes[i]));
+            CHECK((foeVars[i].hitPoints == 2 * (1000 + i)) && port_uncut_priestess_servant(&foes[i]));
         }
 
         /* the trance lasts as long as the last of them */
@@ -770,6 +770,7 @@ static void test_hits(void)
         { "the Fire Glyph", 0x80005, 0, 0 }, { "the Sunlight Glyph", 0x80006, 0, 0 }, { "a grab", 0x1000002, 1, 0 }, { "a stun", 0x1000023, 1, 0 },
         { "a feeding", 0x1000014, 1, 0 }, { "a fall", 0x100000B, 0, 0 }, { "an impalement", 0x100001C, 5, 0 }
     };
+    static const int ignored[] = { 0x40009, 0x80001, 0x80002, 0x80003, 0x80004, 0x80005, 0x80006, 0x80008 };
     int i, message;
 
     trance("her barrier takes the blows", 1);
@@ -843,6 +844,18 @@ static void test_hits(void)
     raziel.position = her.position;
     frames(200);
     CHECK((her.currentMainState == MONSTER_STATE_IDLE) && (vars.hitPoints == 1) && !field && (her.fadeValue == 0) && (sounds[PRIESTESS_VANISH_SFX] == 2) && (clip == IDLE_CLIP) && looks_at_home());
+
+    for (i = 0; i < COUNT(ignored); i++)
+    {
+        setup("a glyph, or Raziel who circles her, on the walk that a script orders");
+        INSTANCE_Post(&her, CONTROL, 1);
+        INSTANCE_Post(&her, 0x4000C, SetPositionData(3000, 0, 3000));
+        frame();
+        CHECK((her.currentMainState == MONSTER_STATE_WANDER) && (vars.mvFlags & 0x4));
+        INSTANCE_Post(&her, ignored[i], 0);
+        frame();
+        CHECK((her.currentMainState == MONSTER_STATE_WANDER) && (vars.hitPoints == HEALTH * 256) && (her.petrifyValue == 0));
+    }
 
     awake("he never finds her stunned");
     CHECK(INSTANCE_Query(&her, queryHitState) == 0);
@@ -1152,7 +1165,7 @@ static void test_dots(void)
     add_foe(1, 0x2);
     foeVars[1].mvFlags = WRAITH;
     dots_of(&foes[1]);
-    CHECK((dots == 1) && (dotColour == BLUE) && !port_uncut_priestess_refuses(&foes[1]));
+    CHECK((dots == 1) && (dotColour == BLUE) && !port_uncut_priestess_servant(&foes[1]));
 
     scenario = "a boost of the game's own shows nothing";
     foeVars[1].mvFlags = BOOSTED;
@@ -1162,7 +1175,7 @@ static void test_dots(void)
     scenario = "a dead servant is free";
     die(&foes[0]);
     dots_of(&foes[0]);
-    CHECK((dots == 0) && !port_uncut_priestess_refuses(&foes[0]) && port_uncut_priestess_refuses(&her));
+    CHECK((dots == 0) && !port_uncut_priestess_servant(&foes[0]));
 }
 
 int main(void)

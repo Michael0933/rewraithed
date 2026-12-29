@@ -87,6 +87,9 @@ if(TARGET rewraithed-jly14)
     game_regression(spirit_glyph uncut/game/spirit_glyph.c
         "uncut_spirit;uncut_glyphs;uncut_imbue;uncut_reaver;uncut_force;GLYPH;FX;COLLIDE;MONLIB;MONSTER;HUMAN;SOUL;ANIMG2;ANMG2ILF;MATH3D;STATE;POOLMMG2;aluka"
         WRAP _FX_BuildSplinters MON_MonsterGlow FX_DoInstanceTwoSegmentGlow)
+    game_regression(boss_glyphs uncut/game/boss_glyphs.c
+        "uncut_spirit;uncut_glyphs;uncut_reaver;uncut_priestess;uncut_turel;uncut_turel_death;uncut_turel_shot;uncut_turel_throw;GLYPH;MONAPI;MONLIB;MONMSG;MONTABLE;MATH3D;STATE;kain;roninbss;alukabss;walboss;walbosb;skinbos" RETAIL
+        PARTIAL WRAP MON_SwitchStateDoEntry)
     game_regression(ramp uncut/game/ramp.c "uncut_ramp;PHYSOBS;PHYSICS;COLLIDE;MATH3D;STATE" RETAIL HASM PARTIAL
         WRAP G2EmulationInstancePlayAnimation PHYSICS_CheckLineInWorldMask)
     game_regression(glyphs_release uncut/game/glyphs_release.c "uncut_glyphs;uncut_image" RETAIL)
