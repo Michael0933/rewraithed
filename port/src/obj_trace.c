@@ -21,6 +21,7 @@
 #include "common.h"
 #include "Game/GAMELOOP.h"
 #include "Game/PHYSOBS.h"
+#include "port_options.h"
 
 #define MAX_TRACED 32
 
@@ -51,9 +52,6 @@ typedef struct
 
 static TracedObject traced[MAX_TRACED];
 static int frame;
-
-int port_has_flag(const char *name);
-const char *port_arg(const char *name);   /* port/src/pc_main.c */
 
 /* on with REWRAITHED_OBJTRACE or -objtrace (which the launcher's
  * Parameters can pass) */

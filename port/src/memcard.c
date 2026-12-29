@@ -25,8 +25,8 @@
 
 #include "card_image.h"
 #include "uncut_saves.h"
+#include "port_options.h"
 
-const char *port_arg(const char *name);   /* port/src/pc_main.c */
 void port_exe_folder(char *out, size_t size);  /* port/src/native */
 
 typedef struct

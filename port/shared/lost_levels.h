@@ -41,6 +41,9 @@ const LostLevel *lost_level_by_unit(const char *unit);
 /* "<exe folder>\lost" */
 void lost_levels_folder(char *out, size_t size);
 
+/* the whole file: malloc'd, or NULL. An empty one has the size 0 */
+unsigned char *lost_levels_read_file(const char *path, long *size);
+
 /* 1 if the Lost Levels are converted already, by this version of the
  * conversion. -uncut requires it (port/src/pc_main.c). */
 int lost_levels_ready(void);

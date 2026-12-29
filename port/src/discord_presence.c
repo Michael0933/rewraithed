@@ -11,12 +11,12 @@
 
 #include "common.h"
 #include "settings.h"
+#include "port_options.h"
 
 extern GameTracker gameTrackerX;
 extern MainTracker mainTrackerX;
 
 void port_discord_start(void);   /* native/discord_rpc.c */
-int port_has_flag(const char *name);
 
 /* unit name prefix -> region, after the groups of the debug level select
  * (port/launcher/areas.h) */

@@ -17,6 +17,7 @@
 #include "common.h"
 #include "modern_controls.h"
 #include "settings.h"
+#include "port_options.h"
 
 extern GameTracker gameTrackerX;
 extern MainTracker mainTrackerX;
@@ -34,8 +35,6 @@ static int mouse_look_rest_z;
 /* frames left before the mouse is released: 2 when port_mouse_move ran
  * this frame, counted down at the start of each frame */
 static int mouse_look_frames;
-
-int port_has_flag(const char *name);
 
 /* GAMEPAD_Process, before the pad is read */
 void port_input_frame(void)

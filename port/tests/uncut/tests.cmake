@@ -1,0 +1,100 @@
+# The tests of what exists only for -uncut. CMakeLists.txt includes this file, so the paths start in port/tests.
+# A test of shared code, with and without -uncut, is in game/.
+add_executable(test_uncut_map_files uncut/native/uncut_map_files.c "${PORT_DIR}/src/native/uncut_map_files.c" "${PORT_DIR}/src/native/disc_folder_win32.c"
+    "${PORT_DIR}/shared/game_folders.c" "${PORT_DIR}/shared/proto_disc.c")
+target_compile_options(test_uncut_map_files PRIVATE -Wno-format-truncation "SHELL:-include '${LINUX_DIR}/include/port/linux_crt.h'")
+target_compile_definitions(test_uncut_map_files PRIVATE PORT_NATIVE _GNU_SOURCE PORT_RETAIL=1 VERSION_RETAIL)
+target_include_directories(test_uncut_map_files PRIVATE "${PORT_DIR}/src" "${PORT_DIR}/shared" common)
+target_link_libraries(test_uncut_map_files PRIVATE psycross winhttp)
+add_test(NAME uncut_map_files COMMAND ${PORT_TEST_RUNNER} $<TARGET_FILE:test_uncut_map_files>)
+
+if(TARGET rewraithed-jly14)
+    # these include files of soul-re, which call functions without a prototype
+    set_source_files_properties(uncut/game/possession_health.c uncut/game/reaver_element.c
+        PROPERTIES COMPILE_OPTIONS -Wno-implicit-function-declaration)
+
+    # the port's files that make level files
+    set(room_modules "uncut_link;uncut_place;uncut_textures;uncut_script;uncut_image;lost_levels;game_folders")
+    game_regression(kain2_chrono uncut/builders/kain2_chrono.c "uncut_kain2;uncut_pillars_story;uncut_script;uncut_image;EVENT;LOAD3D;RESOLVE;SPLINE" RETAIL)
+    game_regression(turel_scene uncut/builders/turel_scene.c
+        "uncut_turel_scene;uncut_turel_water;${room_modules};EVENT;LOAD3D;RESOLVE;SPLINE" RETAIL)
+    game_regression(lair_retreat uncut/builders/lair_retreat.c
+        "uncut_retreat_door;${room_modules};COLLIDE;EVENT;LOAD3D;RESOLVE;SIGNAL;SPLINE" RETAIL PARTIAL)
+    game_regression(forges uncut/builders/forges.c "uncut_fire_forge;uncut_sunlight_forge;uncut_huba16;${room_modules}" RETAIL)
+    # link.c, lair_retreat.c, smokestack.c and oracle_route.c include the file that they test
+    game_regression(link uncut/builders/link.c "proto_convert;${room_modules}" RETAIL)
+    game_regression(smokestack uncut/builders/smokestack.c
+        "uncut_morlock_caves;${room_modules};CAMERA;EVENT;LOAD3D;MATH3D;RESOLVE;SPLINE;VM" RETAIL HASM PARTIAL)
+    game_regression(lair_light uncut/builders/lair_light.c "uncut_lair_light;${room_modules}" RETAIL)
+    game_regression(oracle_route uncut/builders/oracle_route.c "uncut_morlock_caves;${room_modules}" RETAIL)
+    game_regression(morlock_caves uncut/builders/morlock_caves.c "uncut_morlock_caves;${room_modules}" RETAIL)
+    game_regression(spirit_forge uncut/builders/spirit_forge.c "${room_modules}" RETAIL)
+    game_regression(sound_forge uncut/builders/sound_forge.c "uncut_spirit_forge;${room_modules}" RETAIL)
+    game_regression(sound_bell uncut/builders/sound_bell.c "uncut_sound_bell;${room_modules}" RETAIL)
+    game_regression(stone_forge uncut/builders/stone_forge.c "uncut_stone_forge;uncut_spirit_forge;${room_modules}" RETAIL)
+    game_regression(sound_way uncut/builders/sound_way.c "${room_modules}" RETAIL)
+    game_regression(sunlight_way uncut/builders/sunlight_way.c "${room_modules}" RETAIL)
+    game_regression(force_altar uncut/builders/force_altar.c "uncut_pillars_story;${room_modules}" RETAIL)
+    game_regression(pillars_way uncut/builders/pillars_way.c "${room_modules}" RETAIL)
+    game_regression(pillars_story uncut/builders/pillars_story.c "uncut_pillars_story;${room_modules};EVENT;LOAD3D;RESOLVE;SIGNAL;SPLINE" RETAIL PARTIAL)
+    game_regression(morlock_water uncut/builders/morlock_water.c
+        "uncut_morlock_water;${room_modules};EVENT;LOAD3D;PIPE3D;RESOLVE;SAVEINFO;SPLINE" RETAIL PARTIAL)
+    # undercity.c includes uncut_undercity_rooms.c
+    game_regression(undercity uncut/builders/undercity.c
+        "uncut_undercity;uncut_undercity_water;uncut_routes;${room_modules};proto_convert;CAMERA;COLLIDE;EVENT;INSTANCE;LOAD3D;MATH3D;RESOLVE;SAVEINFO;SIGNAL;SPLINE" RETAIL HASM PARTIAL WRAP lost_levels_sixteen_colours)
+    set_tests_properties(undercity_retail PROPERTIES TIMEOUT 30)       # 5 s on a free machine
+    game_regression(priestess_story uncut/builders/priestess_story.c "uncut_priestess_story;${room_modules};EVENT;LOAD3D;RESOLVE;SPLINE" RETAIL)
+    game_regression(priestess_scene uncut/builders/priestess_scene.c "uncut_priestess_scene;${room_modules};EVENT;LOAD3D;RESOLVE;VM" RETAIL HASM PARTIAL)
+    game_regression(ids uncut/builders/ids.c "uncut_ids;uncut_script;uncut_image" RETAIL)
+    game_regression(lost_music uncut/builders/lost_music.c "uncut_lost_music;uncut_image;LOAD3D;RESOLVE;SOUND;music_change" RETAIL PARTIAL
+        WRAP LOAD_DoesFileExist)
+    game_regression(spirit_cast_anim uncut/builders/spirit_cast_anim.c
+        "uncut_spirit_cast;uncut_image;uncut_script;LOAD3D;RESOLVE;ANIMG2;ANMG2ILF;POOLMMG2" RETAIL)
+    game_regression(monster_clip uncut/builders/monster_clip.c
+        "uncut_monster_clip;uncut_spirit_cast;uncut_image;LOAD3D;RESOLVE;MONLIB" RETAIL PARTIAL)
+
+    game_regression(boss_music uncut/builders/boss_music.c "uncut_boss_music;AADLIB;AADSEQEV;AADSQCMD" RETAIL PARTIAL)
+    game_regression(ramp_clips uncut/builders/ramp_clips.c "uncut_ramp_clips;uncut_spirit_cast;uncut_image;LOAD3D;RESOLVE" RETAIL PARTIAL)
+
+    game_regression(reaver_icons uncut/builders/reaver_icons.c
+        "uncut_reaver_icons;uncut_image;LOAD3D;RESOLVE;VRAM;GLYPH;FX;CAMERA" RETAIL PARTIAL WRAP FX_DrawModel)
+
+    # all builders with the player's own files (REWRAITHED_TEST_FILES), or skipped
+    game_regression(disc uncut/disc/disc.c
+        "achievement_pictures;uncut_boss_music;uncut_force_altar;uncut_fire_forge;uncut_sunlight_forge;uncut_huba16;uncut_ids;uncut_kain2;uncut_lair_light;uncut_lair_retreat;uncut_lost_music;uncut_monster_clip;uncut_morlock_caves;uncut_morlock_water;uncut_oracle_route;uncut_pillars_story;uncut_pillars_way;uncut_priestess_scene;uncut_priestess_story;uncut_priestess_object;uncut_ramp_clips;uncut_reaver_icons;uncut_retreat_door;uncut_routes;uncut_smokestack;uncut_sound_bell;uncut_sound_forge;uncut_sound_way;uncut_spirit_cast;uncut_spirit_forge;uncut_stone_forge;uncut_sunlight_way;uncut_turel_scene;uncut_turel_water;uncut_undercity;uncut_undercity_rooms;uncut_undercity_water;${room_modules};proto_convert;proto_disc;LOAD3D;RESOLVE;STREAM;warpgate_hooks" RETAIL PARTIAL
+        WRAP lost_levels_folder)
+    set_tests_properties(disc_retail PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+
+    # code that runs in play
+    game_regression(turel_boss uncut/game/turel_boss.c "uncut_turel;uncut_force;uncut_reaver;MONAPI;MONTABLE;REAVER;MATH3D;STATE;ANIMG2;POOLMMG2" RETAIL
+        WRAP MonsterMessage MonsterCollide MonsterQuery MonsterProcess port_psx_rand
+            G2EmulationInstanceQueryPassedFrame G2EmulationInstanceSwitchAnimationAlpha
+            G2EmulationInstanceSetAnimSpeed G2EmulationInstanceQueryAnimation G2EmulationInstanceQueryFrame)
+    game_regression(turel_bolt uncut/game/turel_bolt.c "uncut_turel;uncut_force;uncut_reaver;uncut_ramp;COLLIDE;PHYSOBS;PHYSICS;REAVER;MATH3D;STATE" RETAIL HASM PARTIAL
+        WRAP G2EmulationInstanceQueryPassedFrame G2EmulationInstanceSetAnimation G2EmulationInstanceSetMode)
+    game_regression(force_projectile uncut/game/force_projectile.c "uncut_force;uncut_reaver;PHYSOBS;REAVER;EVENT;FX;MATH3D;MONMSG;STATE;roninbss" RETAIL
+        PARTIAL)
+    game_regression(force_throw uncut/game/force_throw.c "uncut_force;PHYSOBS;MONAPI;MONMSG;MONTABLE;MONLIB;MONSTER;PHYSICS;MATH3D;STATE;VM" RETAIL
+        HASM PARTIAL WRAP G2EmulationInstancePlayAnimation G2EmulationInstanceSwitchAnimationAlpha G2EmulationInstanceSetAnimSpeed)
+    game_regression(turel_evade uncut/game/turel_evade.c
+        "uncut_turel;uncut_turel_route;MONAPI;MONLIB;MONSTER;MATH3D;PHYSICS;STATE;ANIMG2;INSTNCG2;POOLMMG2;QUATVM;TIMERG2;VM" RETAIL
+        HASM PARTIAL)
+    game_regression(turel_route uncut/game/turel_route.c "uncut_turel_route;MATH3D" RETAIL)
+    game_regression(spirit_glyph uncut/game/spirit_glyph.c
+        "uncut_spirit;uncut_imbue;uncut_reaver;uncut_force;GLYPH;FX;COLLIDE;MONLIB;MONSTER;HUMAN;SOUL;ANIMG2;ANMG2ILF;MATH3D;STATE;POOLMMG2;aluka"
+        WRAP _FX_BuildSplinters MON_MonsterGlow FX_DoInstanceTwoSegmentGlow)
+    game_regression(ramp uncut/game/ramp.c "uncut_ramp;PHYSOBS;PHYSICS;COLLIDE;MATH3D;STATE" RETAIL HASM PARTIAL
+        WRAP G2EmulationInstancePlayAnimation PHYSICS_CheckLineInWorldMask)
+    game_regression(spirit_pickup uncut/game/spirit_pickup.c "uncut_spirit;RAZIEL;STATE" RETAIL HASM PARTIAL)
+    game_regression(forge_voices uncut/game/forge_voices.c "uncut_content" RETAIL PARTIAL)
+    game_regression(priestess uncut/game/priestess.c "uncut_priestess;uncut_force;HUMAN;MATH3D;MONAPI;MONLIB;MONMSG;MONSTER;MONTABLE;STATE;VM" RETAIL HASM PARTIAL
+        WRAP G2EmulationInstanceSwitchAnimationAlpha G2EmulationInstanceSetAnimSpeed G2EmulationInstancePlayAnimation
+            G2EmulationInstanceQueryPassedFrame)
+    game_regression(possession uncut/game/possession.c "uncut_possession;uncut_possession_bolt;uncut_force;uncut_ramp;EVENT;MATH3D;PHYSOBS;VM" RETAIL HASM PARTIAL)
+    game_regression(possession_health uncut/game/possession_health.c "uncut_possession_bolt" RETAIL PARTIAL)
+    game_regression(daylight uncut/game/daylight.c
+        "uncut_daylight;GAMELOOP;STREAM;MONLIB;RAZIEL;RAZLIB;SOUND;AADLIB;music_change;SAVEINFO;VM;warpgate_hooks" HASM PARTIAL)
+    game_regression(reaver_element uncut/game/reaver_element.c "uncut_content;uncut_imbue;uncut_reaver;uncut_spirit;STATE;MATH3D" RETAIL PARTIAL      # includes RAZIEL.c
+        WRAP StateSwitchStateData)
+    game_regression(imbue_ray uncut/game/imbue_ray.c "uncut_imbue" RETAIL)
+endif()

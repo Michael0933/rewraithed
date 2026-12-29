@@ -14,22 +14,12 @@
 #include "Game/LOAD3D.h"
 #include "port/cd_drive.h"
 #include "native/uncut_map_files.h"
-#include "uncut_boss_music.h"
-#include "uncut_forges.h"
-#include "uncut_huba16.h"
+#include "mod_files.h"
+#include "uncut_files.h"
 #include "uncut_ids.h"
-#include "uncut_kain2.h"
-#include "uncut_lair_retreat.h"
-#include "uncut_lost_music.h"
-#include "uncut_monster_clip.h"
-#include "uncut_priestess_object.h"
-#include "uncut_ramp_clips.h"
-#include "uncut_reaver_icons.h"
 #include "achievement_pictures.h"
 #include "port/textures.h"
-#include "uncut_routes.h"
-#include "uncut_spirit_cast.h"
-#include "uncut_turel_scene.h"
+#include "port_options.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -79,6 +69,16 @@ static int new_unit_count;
 static unsigned char *patched_header;
 static int patched_header_sectors;
 
+void port_mod_new_unit(const char *unit, const char *source)
+{
+    if (new_unit_count < MAX_NEW_UNITS)
+    {
+        snprintf(new_unit_name[new_unit_count], 16, "%s", unit);
+        snprintf(new_unit_source[new_unit_count], 16, "%s", source);
+        new_unit_count++;
+    }
+}
+
 static void read_units_txt(const char *disk_path)
 {
     FILE *f = fopen(disk_path, "r");
@@ -98,22 +98,13 @@ static void read_units_txt(const char *disk_path)
             continue;
         }
 
-        if (new_unit_count < MAX_NEW_UNITS)
-        {
-            snprintf(new_unit_name[new_unit_count], 16, "%s", a);
-            snprintf(new_unit_source[new_unit_count], 16, "%s", b);
-            new_unit_count++;
-        }
+        port_mod_new_unit(a, b);
     }
 
     fclose(f);
 }
 
-/* A file the port makes rather than reads from the mods folder (the
- * prototype assets): served as a mods file. */
-static void add_mod_data(const char *game_path, const unsigned char *bytes, long size, const char *from);
-
-static int have_mod_file(const char *game_path)
+int port_mod_has_file(const char *game_path)
 {
     int i;
 
@@ -126,12 +117,6 @@ static int have_mod_file(const char *game_path)
     }
 
     return 0;
-}
-
-/* for the port's own checks (warpgate_hooks.c): 1 if a mods file serves it */
-int port_mod_has_file(const char *game_path)
-{
-    return have_mod_file(game_path);
 }
 
 static void add_mod_file(const char *game_path, const char *disk_path, void *ctx)
@@ -172,11 +157,11 @@ static void add_mod_file(const char *game_path, const char *disk_path, void *ctx
 
     fclose(f);
 
-    add_mod_data(game_path, bytes, size, disk_path);
+    port_mod_add_data(game_path, bytes, size, disk_path);
     free(bytes);
 }
 
-static void add_mod_data(const char *game_path, const unsigned char *bytes, long size, const char *from)
+void port_mod_add_data(const char *game_path, const unsigned char *bytes, long size, const char *from)
 {
     ModFile *m;
 
@@ -405,35 +390,20 @@ static void build_unit_directories(void)
     }
 }
 
-/* --- the Spirit Glyph's icon (-uncut, uncut_spirit.c) ---
- * The menu draws it from the eighth cell of the glyph icon sheet, an unused
- * swirl. -uncut requires the April 14, 1999 prototype's disc in the proto
- * folder (port/shared/proto_disc.c, pc_main.c). That cell and its palette are
- * replaced by the Spirit Glyph's icon from April's sheet (its fifth cell), and
- * the sheet is served as a mods file. A glphicon.crm in the mods folder comes
- * first. The same as tools/uncut_spirit_icon.py. */
 #include "settings.h"
 #include "proto_disc.h"
 
-int port_has_flag(const char *name);  /* pc_main.c */
 void PsyX_PortSetExtTexture(int slot, const unsigned char *rgba, int width, int height);    /* port/psycross/psyx_port.cpp */
-
-#define ICON_SHEET          "\\kain2\\object\\glphicon\\glphicon.crm"
-#define ICON_SHEET_SIZE     8228
-#define ICON_HEADER         36      /* file header and the image block's */
-#define ICON_ROW            32      /* 64 4-bit texels, or a 16-colour palette */
-#define ICON_CELL_ROWS      31
-#define ICON_SWIRL          7
-#define ICON_APRIL_SPIRIT   4
 
 static BigFileEntry *disc_entry(long hash);
 
-/* a file of the running game's disc, before the loader reads its directories.
- * read_disc_directories comes first */
-static unsigned char *read_disc_file(long hash, long *size)
+/* read_disc_directories comes first */
+unsigned char *port_mod_read_disc(void *ctx, const char *path, long *size)
 {
-    const BigFileEntry *entry = disc_entry(hash);
+    const BigFileEntry *entry = disc_entry(LOAD_HashName((char *)path));
     unsigned char *data = (entry != NULL) ? (unsigned char *)malloc(entry->fileLen) : NULL;
+
+    (void)ctx;
 
     if ((data == NULL) || !read_bigfile(entry->filePos, data, entry->fileLen))
     {
@@ -446,52 +416,9 @@ static unsigned char *read_disc_file(long hash, long *size)
     return data;
 }
 
-static int icon_sheet_ok(const unsigned char *sheet, long size)
+unsigned char *port_mod_read_proto(void *image, const char *path, long *size)
 {
-    return (sheet != NULL) && (size == ICON_SHEET_SIZE) &&
-           ((sheet[ICON_HEADER - 8] | (sheet[ICON_HEADER - 7] << 8)) == 16) &&
-           ((sheet[ICON_HEADER - 4] | (sheet[ICON_HEADER - 3] << 8)) == 256);
-}
-
-static void add_proto_assets(void)
-{
-    char image[600];
-    char problem[700];
-    unsigned char *sheet;
-    unsigned char *april;
-    long sheetSize = 0;
-    long aprilSize = 0;
-
-    if (!port_has_flag("-uncut") || have_mod_file(ICON_SHEET))
-    {
-        return;
-    }
-
-    if (!proto_disc_locate(PROTO_DISC_APRIL, image, sizeof(image), problem, sizeof(problem)))
-    {
-        printf("[rewraithed] -uncut: no Spirit Glyph icon: %s\n", problem);
-        return;
-    }
-
-    sheet = read_disc_file(LOAD_HashName(ICON_SHEET), &sheetSize);
-    april = proto_disc_read(image, ICON_SHEET, &aprilSize);
-
-    if (icon_sheet_ok(sheet, sheetSize) && icon_sheet_ok(april, aprilSize))
-    {
-        memcpy(sheet + ICON_HEADER + ICON_SWIRL * ICON_CELL_ROWS * ICON_ROW,
-            april + ICON_HEADER + ICON_APRIL_SPIRIT * ICON_CELL_ROWS * ICON_ROW, ICON_CELL_ROWS * ICON_ROW);
-        memcpy(sheet + ICON_HEADER + (255 - ICON_SWIRL) * ICON_ROW,
-            april + ICON_HEADER + (255 - ICON_APRIL_SPIRIT) * ICON_ROW, ICON_ROW);
-
-        add_mod_data(ICON_SHEET, sheet, sheetSize, "the Spirit Glyph icon from the April prototype");
-    }
-    else
-    {
-        printf("[rewraithed] -uncut: no Spirit Glyph icon: the glyph icon sheets are not as expected\n");
-    }
-
-    free(sheet);
-    free(april);
+    return proto_disc_read((const char *)image, path, size);
 }
 
 /* --- earlier areas (Load Earlier Areas in the launcher, EarlierAreas in
@@ -508,8 +435,6 @@ static void add_proto_assets(void)
  * altogether comes from the prototype. */
 #include "proto_areas.h"
 #include "lost_levels.h"
-
-const char *port_arg(const char *name);   /* port/src/pc_main.c */
 
 #define MAX_EARLIER_UNITS 1024
 
@@ -538,12 +463,17 @@ static const char *chosen_areas(void)
     return (date != NULL) ? date : port_settings.earlierAreas;
 }
 
+int port_mod_disc_areas(void)
+{
+    return chosen_areas()[0] == '\0';
+}
+
 /* 1 with -uncut or with earlier areas chosen, also the Lost Levels, for which
  * port_earlier_areas_on is 0. Rooms from the mods folder do not count: the
  * player's own rooms load as on the disc. */
 int port_rooms_changed(void)
 {
-    return port_has_flag("-uncut") || (chosen_areas()[0] != '\0');
+    return port_has_flag("-uncut") || !port_mod_disc_areas();
 }
 
 static void earlier_unit(void *ctx, const char *unit, int startable)
@@ -714,100 +644,6 @@ static void scan_lost_mods(const char *lost, port_mod_file_cb cb)
     port_scan_folder(own_mods, cb, NULL);
 }
 
-static unsigned char *read_whole_file(const char *file, long *size)
-{
-    unsigned char *data;
-    FILE *f;
-    long n;
-
-    if ((f = fopen(file, "rb")) == NULL)
-    {
-        return NULL;
-    }
-
-    fseek(f, 0, SEEK_END);
-    n = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    data = (n > 0) ? (unsigned char *)malloc((size_t)n) : NULL;
-
-    if ((data == NULL) || (fread(data, 1, (size_t)n, f) != (size_t)n))
-    {
-        free(data);
-        data = NULL;
-    }
-
-    fclose(f);
-    *size = n;
-    return data;
-}
-
-/* -uncut: the music of the Lost Levels that name none (uncut_lost_music.c).
- * The first file added is the one served, so this comes right before the Lost
- * Levels' own files and reads the level editor's edits (lost\mods) first. */
-static unsigned char *lost_music_read(void *ctx, const char *path, long *size)
-{
-    char folder[MAX_PATH_LENGTH];
-    char file[MAX_PATH_LENGTH * 2];
-    unsigned char *data;
-
-    (void)ctx;
-
-    lost_levels_folder(folder, sizeof(folder));
-    snprintf(file, sizeof(file), "%s\\mods%s", folder, path);
-
-    if ((data = read_whole_file(file, size)) == NULL)
-    {
-        snprintf(file, sizeof(file), "%s%s", folder, path);
-        data = read_whole_file(file, size);
-    }
-
-    return data;
-}
-
-static void lost_music_add(void *ctx, const char *path, const unsigned char *data, long size)
-{
-    (void)ctx;
-    add_mod_data(path, data, size, "-uncut's music");
-}
-
-static void add_uncut_lost_music(void)
-{
-    if (port_has_flag("-uncut"))
-    {
-        uncut_lost_music(lost_music_read, lost_music_add);
-    }
-}
-
-/* -uncut: the way from the Smokestack to Kain's Retreat (uncut_lair_retreat.c).
- * Its rooms name their music, so this comes before add_uncut_lost_music. The
- * scenes come from the disc's cathedral. */
-static unsigned char *lair_retreat_read(void *ctx, const char *path, long *size)
-{
-    unsigned char *data = lost_music_read(ctx, path, size);
-
-    return (data != NULL) ? data : read_disc_file(LOAD_HashName((char *)path), size);
-}
-
-static void lair_retreat_add(void *ctx, const char *path, const unsigned char *data, long size)
-{
-    (void)ctx;
-    add_mod_data(path, data, size, "-uncut's way to the Retreat");
-}
-
-static void add_uncut_lair_retreat(void)
-{
-    char report[256];
-
-    if (port_has_flag("-uncut"))
-    {
-        printf("[rewraithed] -uncut: %s: %s\n",
-            uncut_lair_retreat(lair_retreat_read, lair_retreat_add, NULL, report, sizeof(report)) ?
-                "from the Smokestack to Kain's Retreat" : "no way from the Smokestack to Kain's Retreat", report);
-    }
-}
-
-static void add_uncut_undercity(void);
-
 static void add_earlier_areas(void)
 {
     const char *date = chosen_areas();
@@ -830,9 +666,7 @@ static void add_earlier_areas(void)
         }
 
         lost_levels_folder(earlier_folder, sizeof(earlier_folder));
-        add_uncut_lair_retreat();
-        add_uncut_undercity();
-        add_uncut_lost_music();
+        port_uncut_files_lost();
         scan_lost_mods(earlier_folder, add_mod_file);
         port_scan_folder(earlier_folder, add_lost_file, NULL);
         printf("[rewraithed] lost levels: from %s\n", earlier_folder);
@@ -934,290 +768,10 @@ static void add_uncut_lost_units(void)
     }
 
     read_disc_directories();
-    add_uncut_lair_retreat();
-    add_uncut_undercity();
-    add_uncut_lost_music();
+    port_uncut_files_lost();
     scan_lost_mods(folder, add_lost_new_unit_file);
     port_scan_folder(folder, add_lost_new_unit_file, NULL);
     printf("[rewraithed] -uncut: the Lost Levels' own units, from %s\n", folder);
-}
-
-/* 1 with -uncut and no earlier areas chosen. port_earlier_areas_on is not the
- * same: it is 0 when the Lost Levels are chosen. */
-static int uncut_disc_areas(void)
-{
-    return port_has_flag("-uncut") && (chosen_areas()[0] == '\0');
-}
-
-/* -uncut: the Fire Forge (the disc's aluka47, which the Water Forge
- * replaces) as huba12 behind huba11's doorway to huba18, made from the disc
- * (uncut_forges.c); it borrows aluka47's directory. Not with earlier
- * areas, which have their own huba11 (and the Lost Levels their own huba12). */
-static unsigned char *fire_forge_read(void *ctx, const char *path, long *size)
-{
-    (void)ctx;
-    return read_disc_file(LOAD_HashName((char *)path), size);
-}
-
-static void fire_forge_add(void *ctx, const char *path, const unsigned char *data, long size)
-{
-    (void)ctx;
-    add_mod_data(path, data, size, "-uncut's Fire Forge");
-}
-
-static void add_uncut_fire_forge(void)
-{
-    char report[256];
-
-    if (!uncut_disc_areas())
-    {
-        return;
-    }
-
-    if (!uncut_fire_forge(fire_forge_read, fire_forge_add, NULL, report, sizeof(report)))
-    {
-        printf("[rewraithed] -uncut: no Fire Forge: %s\n", report);
-        return;
-    }
-
-    if (new_unit_count < MAX_NEW_UNITS)
-    {
-        snprintf(new_unit_name[new_unit_count], 16, "%s", "huba12");
-        snprintf(new_unit_source[new_unit_count], 16, "%s", "aluka47");
-        new_unit_count++;
-    }
-
-    printf("[rewraithed] -uncut: the Fire Forge, %s\n", report);
-}
-
-/* -uncut: the Sunlight Forge as forge6 in bonus1's place, behind conecte1's
- * far doorway, made at start-up (uncut_forges.c) from the Lost Levels' forge6
- * as Load Lost Levels lays its textures out in conecte1's block
- * (lost\sunlight). Served before the Lost Levels' own forge6, so it is the
- * one loaded; it borrows the same directory (the Lost Levels' units.txt).
- * Not with earlier areas, as the Fire Forge. */
-static unsigned char *sunlight_forge_read(void *ctx, const char *path, long *size)
-{
-    static const char lost[] = "\\kain2\\area\\forge\\bin\\";
-    char file[MAX_PATH_LENGTH];
-
-    (void)ctx;
-
-    if (_strnicmp(path, lost, sizeof(lost) - 1) != 0)
-    {
-        return read_disc_file(LOAD_HashName((char *)path), size);
-    }
-
-    lost_levels_folder(file, sizeof(file));
-    snprintf(file + strlen(file), sizeof(file) - strlen(file), "\\sunlight\\%s", path + sizeof(lost) - 1);
-
-    return read_whole_file(file, size);
-}
-
-static void sunlight_forge_add(void *ctx, const char *path, const unsigned char *data, long size)
-{
-    (void)ctx;
-    add_mod_data(path, data, size, "-uncut's Sunlight Forge");
-}
-
-static void add_uncut_sunlight_forge(void)
-{
-    char report[256];
-
-    if (!uncut_disc_areas() || !lost_levels_ready())
-    {
-        return;
-    }
-
-    if (!uncut_sunlight_forge(sunlight_forge_read, sunlight_forge_add, NULL, report, sizeof(report)))
-    {
-        printf("[rewraithed] -uncut: no Sunlight Forge: %s\n", report);
-        return;
-    }
-
-    printf("[rewraithed] -uncut: the Sunlight Forge, %s\n", report);
-}
-
-/* -uncut: huba16's health upgrade on its ledge, with the scene every health
- * upgrade has (uncut_huba16.c), made from the disc. Not with earlier areas,
- * which have their own huba16. */
-static void huba16_add(void *ctx, const char *path, const unsigned char *data, long size)
-{
-    (void)ctx;
-    add_mod_data(path, data, size, "-uncut's huba16");
-}
-
-static void add_uncut_huba16(void)
-{
-    char report[256];
-
-    if (!uncut_disc_areas())
-    {
-        return;
-    }
-
-    if (!uncut_huba16(fire_forge_read, huba16_add, NULL, report, sizeof(report)))
-    {
-        printf("[rewraithed] -uncut: no health upgrade in huba16: %s\n", report);
-        return;
-    }
-
-    printf("[rewraithed] -uncut: huba16's %s\n", report);
-}
-
-/* -uncut: the game continues after the second Kain fight (uncut_kain2.c).
- * The builder makes chrono1 with its sounds, chrono18 and under1 from the
- * disc's files, and they come before a mods folder's, as huba16. Earlier
- * areas have their own units, so the builder does not run with them. */
-static void kain2_add(void *ctx, const char *path, const unsigned char *data, long size)
-{
-    (void)ctx;
-    add_mod_data(path, data, size, "-uncut's second Kain fight");
-}
-
-static void add_uncut_kain2(void)
-{
-    char report[256];
-
-    if (!uncut_disc_areas())
-    {
-        return;
-    }
-
-    if (!uncut_kain2(fire_forge_read, kain2_add, NULL, report, sizeof(report)))
-    {
-        printf("[rewraithed] -uncut: the second Kain fight ends the game: %s\n", report);
-        return;
-    }
-
-    printf("[rewraithed] -uncut: after the second Kain fight, %s\n", report);
-}
-
-/* -uncut: Turel's fight in the Lost Levels' Smokestack. The builder's files
- * (uncut_turel_scene.c) come before the Lost Levels' own. It runs with the
- * Lost Levels as the earlier areas too: the units are the same files. */
-static unsigned char *turel_read(void *ctx, const char *path, long *size)
-{
-    char file[MAX_PATH_LENGTH];
-    unsigned char *data;
-
-    (void)ctx;
-
-    lost_levels_folder(file, sizeof(file));
-    snprintf(file + strlen(file), sizeof(file) - strlen(file), "%s", path);
-
-    data = read_whole_file(file, size);
-
-    /* the sound banks and the units that give sounds are the disc's */
-    return (data != NULL) ? data : read_disc_file(LOAD_HashName((char *)path), size);
-}
-
-static void turel_add(void *ctx, const char *path, const unsigned char *data, long size)
-{
-    (void)ctx;
-    add_mod_data(path, data, size, "-uncut's Turel fight");
-}
-
-static void add_uncut_turel(void)
-{
-    char report[256];
-
-    if (!port_has_flag("-uncut") || !lost_levels_ready())
-    {
-        return;
-    }
-
-    if (!uncut_turel_scene(turel_read, turel_add, NULL, report, sizeof(report)))
-    {
-        printf("[rewraithed] -uncut: no Turel fight: %s\n", report);
-        return;
-    }
-
-    printf("[rewraithed] -uncut: Turel's fight, %s\n", report);
-}
-
-/* a file of a prototype's disc, whose image is `ctx` */
-static unsigned char *proto_read(void *ctx, const char *path, long *size)
-{
-    return proto_disc_read((const char *)ctx, path, size);
-}
-
-/* -uncut: the themes of Turel and Dumah (uncut_boss_music.c), from the disc and May's
- * disc. A music file in the mods folder comes first. */
-static void add_uncut_boss_music(void)
-{
-    char image[600];
-    char report[700];
-
-    if (port_has_flag("-uncut"))
-    {
-        if (proto_disc_locate(PROTO_DISC_MAY, image, sizeof(image), report, sizeof(report)))
-        {
-            uncut_boss_music(fire_forge_read, proto_read, lost_music_add, image, report, sizeof(report));
-        }
-
-        printf("[rewraithed] -uncut: the bosses' music: %s\n", report);
-    }
-}
-
-/* -uncut: the Priestess' object (uncut_priestess_object.c) */
-static void priestess_add(void *ctx, const char *path, const unsigned char *data, long size)
-{
-    (void)ctx;
-    add_mod_data(path, data, size, "-uncut's Priestess");
-}
-
-static void add_uncut_priestess(void)
-{
-    char report[128];
-
-    if (port_has_flag("-uncut") && lost_levels_ready())
-    {
-        uncut_priestess_object(turel_read, priestess_add, NULL, report, sizeof(report));
-        printf("[rewraithed] -uncut: %s\n", report);
-    }
-}
-
-/* -uncut: objects of the disc get something from the April disc. They are the
- * Spirit Glyph's cast (uncut_spirit_cast.c), the arms of a possessed Turelim or worshipper
- * at a lever (uncut_monster_clip.c), the pictures of the Reavers (uncut_reaver_icons.c)
- * and a block's way over a ramp (uncut_ramp_clips.c). An object in the mods folder
- * comes first. Without the cast, the Spirit Glyph is off (uncut_spirit.c). Without
- * the arms, he works a lever as he stands. */
-static void april_clip_add(void *ctx, const char *path, const unsigned char *data, long size)
-{
-    (void)ctx;
-    add_mod_data(path, data, size, "-uncut's object");
-}
-
-static void add_uncut_april_clips(void)
-{
-    static const struct
-    {
-        const char *path;
-        int (*build)(UncutReadFile readMain, UncutReadFile readApril, UncutAddFile add, void *ctx, char *report, size_t reportSize);
-        const char *made, *off;
-    } clip[] =
-    {
-        { UNCUT_RAZIEL_DRM, uncut_spirit_cast_anim, "the Spirit Glyph's cast, ", "the Spirit Glyph is off: " },
-        { UNCUT_MORLOCK_DRM, uncut_monster_clip, "", "" },
-        { UNCUT_WRSHP_DRM, uncut_worshipper_clip, "", "" },
-        { UNCUT_SREAVR_DRM, uncut_reaver_icons, "", "" },
-        { UNCUT_PATHS_DRM, uncut_ramp_clips, "", "ramps stop the blocks: " }
-    };
-    char image[600];
-    char report[700];
-    int i, made;
-
-    for (i = 0; port_has_flag("-uncut") && (i < (int)(sizeof(clip) / sizeof(clip[0]))); i++)
-    {
-        if (!have_mod_file(clip[i].path))
-        {
-            made = proto_disc_locate(PROTO_DISC_APRIL, image, sizeof(image), report, sizeof(report)) &&
-                clip[i].build(fire_forge_read, proto_read, april_clip_add, image, report, sizeof(report));
-            printf("[rewraithed] -uncut: %s%s\n", made ? clip[i].made : clip[i].off, report);
-        }
-    }
 }
 
 /* the pictures of the port's achievements (achievement_pictures.c) */
@@ -1228,7 +782,7 @@ static void add_achievement_pictures(void)
     char problem[700];
     int april = port_has_flag("-uncut") && proto_disc_locate(PROTO_DISC_APRIL, image, sizeof(image), problem, sizeof(problem));
 
-    printf("[rewraithed] achievements: %d pictures\n", port_achievement_pictures(fire_forge_read, april ? proto_read : NULL, image, rgba));
+    printf("[rewraithed] achievements: %d pictures\n", port_achievement_pictures(port_mod_read_disc, april ? port_mod_read_proto : NULL, image, rgba));
     PsyX_PortSetExtTexture(PORT_PICTURE_SLOT, rgba, PICTURE_TEXTURE, PICTURE_TEXTURE);
 }
 
@@ -1363,88 +917,6 @@ static int load_mod_file(ModFile *m)
     return 1;
 }
 
-/* -uncut: the ways between rooms as in the prototypes (uncut_routes.c). The files are
- * those of the disc, the Lost Levels and the three prototypes. */
-static unsigned char *routes_read(void *ctx, const char *build, const char *path, long *size)
-{
-    char (*image)[600] = ctx;
-    unsigned char *data;
-
-    if ((build != NULL) && (strcmp(build, LOST) != 0))
-    {
-        return proto_disc_read(image[proto_disc_by_date(build)], path, size);
-    }
-
-    data = (build != NULL) ? NULL : read_disc_file(LOAD_HashName((char *)path), size);
-
-    return (data != NULL) ? data : lost_music_read(NULL, path, size);
-}
-
-static void routes_add(void *ctx, const char *path, const unsigned char *data, long size)
-{
-    (void)ctx;
-    add_mod_data(path, data, size, "-uncut's ways between the areas");
-}
-
-/* The builder's rooms, from the player's discs. `unit` are the rooms that the disc
- * does not have, one or two: they borrow the directory of `source`. NULL: none. */
-static void add_uncut_way(UncutWay way, const char *made, const char *off, const char *const unit[2], const char *source)
-{
-    char report[700];
-    char image[PROTO_DISC_COUNT][600];
-    int i, found = 1;
-
-    for (i = 0; found && (i < PROTO_DISC_COUNT); i++)
-    {
-        found = proto_disc_locate(i, image[i], sizeof(image[i]), report, sizeof(report));
-    }
-
-    if (!found || !uncut_way(way, routes_read, routes_add, image, report, sizeof(report)))
-    {
-        printf("[rewraithed] -uncut: %s: %s\n", off, report);
-        return;
-    }
-
-    for (i = 0; (source != NULL) && (i < 2) && (unit[i] != NULL) && (new_unit_count < MAX_NEW_UNITS); i++, new_unit_count++)
-    {
-        snprintf(new_unit_name[new_unit_count], 16, "%s", unit[i]);
-        snprintf(new_unit_source[new_unit_count], 16, "%s", source);
-    }
-
-    printf("[rewraithed] -uncut: %s%s\n", made, report);
-}
-
-/* not with earlier areas, as the Fire Forge */
-static void add_uncut_routes(void)
-{
-    static const char *const unit[] = { "adda1", "adda2" }, *const tunnel[] = { "soundg1", "soundg2" };
-    static const char *const lake_tunnel[] = { "train10", "fill5" }, *const forge[] = { "cathy43", "cathy44" };
-    static const char *const canyon[] = { "pillars7", NULL };
-
-    if (uncut_disc_areas())
-    {
-        add_uncut_way(WAY_PILLARS, "", "Kain comes before Zephon", canyon, "pillars6");      /* first: others ask for it */
-        add_uncut_way(WAY_SMOKESTACK, "", "no way to the Smokestack", unit, "nightb11");      /* adda1 takes nightb11's place */
-        add_uncut_way(WAY_SOUND_GLYPH, "", "no way from the Pillars to the Sound Glyph", tunnel, "soundg3");
-        add_uncut_way(WAY_SUNLIGHT_GLYPH, "", "no way from the Underworld to the Sunlight Glyph", lake_tunnel, "cathy72");
-        add_uncut_way(WAY_FORCE_GLYPH, "", "no way from the Drowned Abbey to the Force Glyph", NULL, NULL);
-        add_uncut_way(WAY_SOUND_FORGE, "", "no Sound Forge", forge, "cathy42");
-    }
-}
-
-/* also with the Lost Levels chosen, whose Undercity and Spirit Forge it changes. A
- * prototype's areas have rooms of their own. */
-static void add_uncut_undercity(void)
-{
-    static const char *const unit[] = { "city12", "city16" };
-
-    if (port_has_flag("-uncut") && !port_earlier_areas_on())
-    {
-        add_uncut_way(WAY_UNDERCITY, "the Undercity in the Human Citadel: ", "no way to the Undercity", unit, "city11");
-        add_uncut_way(WAY_SPIRIT_FORGE, "", "no Spirit Forge", NULL, NULL);
-    }
-}
-
 /* -uncut: the uncut rooms' objects get UniqueIDs of their own (uncut_ids.c), also in
  * the mods folders of the Lost Levels and of a prototype. The player's own mods come
  * later and stay as they are. */
@@ -1472,13 +944,13 @@ static void add_uncut_ids(void)
 }
 
 /* -uncut's rooms go to files for the level viewer (native/uncut_map_files.c). Before
- * the mods, which are not a part of it. Not with earlier areas, as the Fire Forge. */
+ * the mods, which are not a part of it. Not with earlier areas, which have rooms of their own. */
 static void write_uncut_map_files(void)
 {
     char report[700];
     int i, written;
 
-    if (!uncut_disc_areas())
+    if (!port_has_flag("-uncut") || !port_mod_disc_areas())
     {
         return;
     }
@@ -1546,13 +1018,7 @@ void LOAD_InitCdLoader(char *bigFileName, char *voiceFileName)
          * rechargers, qol.c, use pillars1's objects while under1's
          * directory is the current one) */
         read_disc_directories();
-        add_uncut_fire_forge();
-        add_uncut_sunlight_forge();
-        add_uncut_huba16();
-        add_uncut_routes();
-        add_uncut_kain2();
-        add_uncut_turel();
-        add_uncut_priestess();
+        port_uncut_files_first();
         add_uncut_lost_files();
         add_earlier_areas();
         add_uncut_lost_units();
@@ -1560,9 +1026,7 @@ void LOAD_InitCdLoader(char *bigFileName, char *voiceFileName)
         write_uncut_map_files();
         add_mod_folders();
         port_scan_mods_folder(add_mod_file, NULL);
-        add_proto_assets();
-        add_uncut_boss_music();
-        add_uncut_april_clips();
+        port_uncut_files_last();
 
         if (PORT_RETAIL)
         {

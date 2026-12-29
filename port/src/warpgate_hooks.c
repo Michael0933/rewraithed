@@ -29,6 +29,8 @@
 #include "common.h"
 #include "Game/CAMERA.h"
 #include "Game/OBTABLE.h"
+#include "mod_files.h"
+#include "port_options.h"
 
 #include <math.h>
 
@@ -114,8 +116,6 @@ void port_warpgate_restore_covers(void)
  * undrct23 and retreat9, Lost Levels, are the table's last two rooms: with
  * -uncut, and the Lost Levels converted (the launcher's Load Lost Levels),
  * the gates step to them after the Chronoplast's (chrono17). */
-int port_has_flag(const char *name);
-int port_mod_has_file(const char *game_path);   /* mod_files.c */
 
 #define WARP_ROOMS          14      /* the disc's */
 

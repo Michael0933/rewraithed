@@ -3,17 +3,15 @@
 
 #include "common.h"
 
-/* -uncut: Raziel's possession ability (port/src/uncut_possession.c) */
+/* -uncut: Raziel's possession ability (port/src/uncut/uncut_possession.c) */
 
 /* The debug menus of both February 1999 prototypes have it (POSSESS), and no room gives
  * it. Here the Priestess' soul does (uncut_priestess_story.c). */
 #define ABILITY_POSSESSION 0x80
 
-/* game commands (GAMEPAD's translation of the pad) */
-#define CMD_TELEKINESIS 0x0010  /* Triangle */
-#define CMD_ATTACK      0x0020  /* Square */
-#define CMD_FEED        0x0040  /* Circle */
-#define CMD_AIM         0x0C00  /* L2 + R2 */
+#define CMD_FEED        0x0040  /* a game command (GAMEPAD's translation of the pad): Circle */
+
+#define MAGIC_MONSTER   0xACE00065  /* MonsterAttributes.magicnum */
 
 #define STAYS_AWAKE     0x80    /* flags2: also far from the camera (INSTANCE_DeactivateFarInstances) */
 
@@ -34,7 +32,20 @@ int port_uncut_is_possessed(Instance *instance);
 /* 1 while Raziel is out of his body */
 int port_uncut_raziel_away(void);
 
-/* His bolt (port/src/uncut_possession_bolt.c) */
+/* GAMEPAD_Process (GAMEPAD.c), after it reads the pad */
+void port_uncut_frame(GameTracker *gameTracker);
+
+/* RazielPost (RAZIEL.c): a cutscene takes Raziel (1), or gives him back to the player (0) */
+void port_uncut_cutscene(int on);
+
+/* MON_IdleMessageHandler (MONMSG.c): 1 when the message was a command for the monster that he
+ * controls */
+int port_uncut_monster_message(Instance *instance, Message *message);
+
+/* MON_Projectile (MONSTER.c): that monster fires straight ahead */
+void port_uncut_fire_missile(Instance *instance, MonsterMissile *missileDef);
+
+/* His bolt (port/src/uncut/uncut_possession_bolt.c) */
 
 enum
 {

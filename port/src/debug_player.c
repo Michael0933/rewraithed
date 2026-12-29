@@ -22,6 +22,7 @@
 #include "Game/CAMERA.h"
 #include "Game/STREAM.h"
 #include "Game/INSTANCE.h"
+#include "port_options.h"
 
 extern GameTracker gameTrackerX;
 
@@ -72,7 +73,6 @@ void port_player_state(char *buf, int size)
 #define MOST_MANA       52      /* where the game itself stops (SENSES.c) */
 
 extern unsigned long debugRazielFlags1;
-int port_has_flag(const char *name);
 void RAZIEL_DebugManaSetMax(long manaScale);
 
 static void all_glyphs(void)

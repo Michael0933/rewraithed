@@ -3,7 +3,7 @@
 
 #include "common.h"
 
-/* -uncut: the Spirit Glyph (port/src/uncut_spirit.c) */
+/* -uncut: the Spirit Glyph (port/src/uncut/uncut_spirit.c) */
 #define PORT_SPIRIT_RADIUS 10752
 /* April's ring colour (0x00BBGGRR), also the victims' flash */
 #define PORT_SPIRIT_COLOR 0x00FF00

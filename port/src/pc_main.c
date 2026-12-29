@@ -14,6 +14,7 @@
 #include "port/pgxp.h"
 #include "port/software.h"
 #include "port/direct3d.h"
+#include "port_options.h"
 
 extern void PsyX_CDFS_Init(const char *imageFileName, int track, int sectorSize);
 

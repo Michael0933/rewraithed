@@ -23,8 +23,7 @@
 #include "Game/VRAM.h"
 #include "Game/STREAM.h"
 #include "settings.h"
-
-int port_has_flag(const char *name);
+#include "port_options.h"
 
 long VRAM_GetObjectVramSpace_psx(VramSize *vramSize, ObjectTracker *objectTracker);
 #if PORT_RETAIL

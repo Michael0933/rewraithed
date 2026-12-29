@@ -28,8 +28,8 @@
 #include "Game/CAMERA.h"
 #include "Game/STREAM.h"
 #include "Game/VOICEXA.h"
+#include "port_options.h"
 
-int port_has_flag(const char *name);
 unsigned short CINE_Pad(int pad);           /* CINEPSX.c: the pad's buttons, active-low */
 
 void GAMELOOP_Process_psx(GameTracker *gameTracker);

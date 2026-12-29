@@ -3,7 +3,7 @@
 
 #include "common.h"
 
-/* -uncut: the Priestess' fight (port/src/uncut_priestess.c) */
+/* -uncut: the Priestess' fight (port/src/uncut/uncut_priestess.c) */
 
 /* The room's script (uncut_priestess_scene.c) leads her with SETPIECE and reads her
  * answer with SPECIALINFO. The numbers of the orders are those of the February 16, 1999
@@ -33,7 +33,6 @@ enum
 /* Plan markers of a gallery: where she appears (0), and then her way to its door. The last
  * one is the door. */
 #define PRIESTESS_PLACE(ledge, place)   ((ledge) + (place))
-#define PRIESTESS_PLACES                5
 
 /* Her sounds (uncut_priestess_object.c has the bank): Kain's barrier, his teleport, and the
  * cries of a village woman */

@@ -357,7 +357,7 @@ game_fixup(Game/SOUND.c
 # only 32 beats (about 19 s) into it: aluka music in huba11 and huba10.
 # Retail's forge only leads to "al" areas. A change away from "al" fades
 # it out and loads the new music, as a plane shift does
-# (port_uncut_music_change, port/src/uncut_content.c).
+# (port_uncut_music_change, port/src/uncut/uncut_content.c).
 # port_music_quick (port/src/music_change.c) shortens each change, as an option.
 game_fixup(Game/SOUND.c
     FIND    "    Level *level;\n\n    switch (musicInfo.state)\n    {\n    case MUSIC_STATE_IDLE:\n"
@@ -908,7 +908,7 @@ psycross_fixup(render/PsyX_render.cpp
     FIND    "\tvarying vec4 v_texcoord;\n"
     REPLACE "\tcentroid varying vec4 v_texcoord;\n")
 
-# -uncut: possession (port/src/uncut_possession.c). The possessed monster's
+# -uncut: possession (port/src/uncut/uncut_possession.c). The possessed monster's
 # commands go to MON_PossessedMessageHandler, as in the February prototype's
 # MON_IdleMessageHandler; the pad becomes those commands once it is read.
 game_fixup(Game/MONSTER/MONMSG.c
@@ -977,7 +977,7 @@ game_fixup(Game/FX.c
     FIND    "field->end_fade - 512;"
     REPLACE "field->end_fade - (512 * port_uncut_field_ticks());")
 
-# -uncut: the Spirit Glyph (port/src/uncut_spirit.c), glyph 8 of an eight
+# -uncut: the Spirit Glyph (port/src/uncut/uncut_spirit.c), glyph 8 of an eight
 # glyph menu. Its slot is between the Sunlight and plane shift glyphs. The
 # menu takes each slot's glyph from port_uncut_slot_glyph.
 game_fixup(Game/GLYPH.c
@@ -1246,7 +1246,7 @@ game_fixup(Game/DEBUG.c
     FIND    "eol[0] = 0;"
     REPLACE "if (c != 0)\n        {\n            eol[0] = 0;\n        }")
 
-# -uncut: the debug menu's Cut Content page (port/src/uncut_content.c). A
+# -uncut: the debug menu's Cut Content page (port/src/uncut/uncut_content.c). A
 # spare line after the main debug menu's end; with -uncut it becomes the
 # menu's last line.
 game_fixup(Game/DEBUG-JLY14.c
@@ -1346,7 +1346,7 @@ game_fixup(Game/EVENT.c
     FIND    "        case ATTR_VOICEPLAY:\n            if ((number >= 0) && ((gameTrackerX.debugFlags & 0x80000)))\n"
     REPLACE "        case ATTR_VOICEPLAY:\n        {\n            extern long port_uncut_forge_voice(long number);\n\n            number = port_uncut_forge_voice(number);\n        }\n\n            if ((number >= 0) && ((gameTrackerX.debugFlags & 0x80000)))\n")
 
-# -uncut: the elements of the Soul Reaver (port/src/uncut_reaver.c). The power of
+# -uncut: the elements of the Soul Reaver (port/src/uncut/uncut_reaver.c). The power of
 # a hit, from the blade (SoulReaverCollide) and from the bolt
 # (CollideReaverProjectile), and the colours in place of July's placeholders.
 game_fixup(Game/REAVER.c
@@ -1448,7 +1448,7 @@ game_fixup(Game/RAZIEL/SENSES.c
     FIND    "INSTANCE_Query(Ptr->instance, queryPhysicalInteractProperties);\n"
     REPLACE "INSTANCE_Query(Ptr->instance, queryPhysicalInteractProperties);\n\n            {\n                extern PhysObInteractProperties *port_uncut_source_reach(PhysObInteractProperties *source);\n\n                interactProp = port_uncut_source_reach(interactProp);\n            }\n")
 
-# -uncut: elements from the world (port/src/uncut_imbue.c). Each frame, after the
+# -uncut: elements from the world (port/src/uncut/uncut_imbue.c). Each frame, after the
 # water that puts Fire out: water, rays, boulders and souls. A bell counts when
 # the blade or the bolt marks it as struck.
 game_fixup(Game/RAZIEL/RAZIEL.c
@@ -1968,7 +1968,7 @@ game_fixup(Game/LIGHT3D.c
     FIND    "    if (li != NULL)\n    {\n        dist = li->radius - dist;"
     REPLACE "    {\n        extern LightInstance *port_qol_nearest_light(Instance *instance, LightInstance *light, long *distance);\n\n        li = port_qol_nearest_light(instance, li, &dist);\n    }\n\n    if (li != NULL)\n    {\n        dist = li->radius - dist;")
 
-# -uncut: day and night (port/src/uncut_daylight.c). Each hook does nothing
+# -uncut: day and night (port/src/uncut/uncut_daylight.c). Each hook does nothing
 # without -uncut.
 #
 # The light changes in the loaded units with the clock, and in a unit that
@@ -1984,7 +1984,7 @@ game_fixup(Game/STREAM.c
     REPLACE "                b1 = (mc->morphColor15 >> 7) & 0xF8;\n\n                {\n                    extern void port_daylight_tint(Level *level, long *r, long *g, long *b);\n\n                    port_daylight_tint(BaseLevel, &r0, &g0, &b0);\n                }\n")
 game_fixup(Game/STREAM.c
     FIND    "            v->b0 = (v->rgb15 >> 7) & 0xF8;\n"
-    REPLACE "            v->b0 = (v->rgb15 >> 7) & 0xF8;\n\n            {\n                extern int port_daylight_vertex(Level *level, TVertex *v);\n\n                port_daylight_vertex(BaseLevel, v);\n            }\n")
+    REPLACE "            v->b0 = (v->rgb15 >> 7) & 0xF8;\n\n            {\n                extern void port_daylight_vertex(Level *level, TVertex *v);\n\n                port_daylight_vertex(BaseLevel, v);\n            }\n")
 game_fixup(Game/STREAM.c
     FIND    "            MORPH_DoStep(&StreamTracker.StreamList[i], StreamTracker.StreamList[i].baseAreaName);\n"
     REPLACE "            MORPH_DoStep(&StreamTracker.StreamList[i], StreamTracker.StreamList[i].baseAreaName);\n\n            {\n                extern void port_daylight_shift(Level *level);\n\n                port_daylight_shift(StreamTracker.StreamList[i].level);\n            }\n")
@@ -2018,13 +2018,13 @@ game_fixup(Game/SAVEINFO.c
     REPLACE "    GlobalSave->CurrentBirthID = 8192;\n\n    {\n        extern void port_daylight_restore(void);\n\n        port_daylight_restore();\n    }\n")
 
 # -uncut: a save that began in retail has the Fire Forge as aluka47, which is the Water
-# Forge now (port/src/uncut_saves.c).
+# Forge now (port/src/uncut/uncut_saves.c).
 game_fixup(Game/SAVEINFO.c
     FIND    "    savedInfoTracker.InfoEnd = &savedInfoTracker.InfoStart[GlobalSave->sizeUsedInBlock];\n"
     REPLACE "    savedInfoTracker.InfoEnd = &savedInfoTracker.InfoStart[GlobalSave->sizeUsedInBlock];\n\n    {\n        extern void port_uncut_restore_forge(void);\n\n        port_uncut_restore_forge();\n    }\n")
 
 # -uncut: the menu lists and makes saves with another name, so a save of retail and one
-# of -uncut stay apart (port/src/uncut_saves.c).
+# of -uncut stay apart (port/src/uncut/uncut_saves.c).
 if(GAME_VERSION STREQUAL "RETAIL")
     game_fixup(Overlays/mcardx/mcardx.c
         FIND    "int func_88002164(char *name)\n{\n\treturn strncmp(D_88005824[localstr_get_language()], name, 12) == 0;\n"
@@ -2034,8 +2034,8 @@ if(GAME_VERSION STREQUAL "RETAIL")
         REPLACE "*(mcardx_id_t *)port_save_id(D_88005824[language]);")
 endif()
 
-# -uncut: the fights of Turel (port/src/uncut_turel.c) and the Priestess
-# (port/src/uncut_priestess.c). The Lost Levels' objects morboss and priests get their
+# -uncut: the fights of Turel (port/src/uncut/uncut_turel.c) and the Priestess
+# (port/src/uncut/uncut_priestess.c). The Lost Levels' objects morboss and priests get their
 # function tables before the game tests their modules.
 game_fixup(Game/MONSTER/MONAPI.c
     FIND    "    if (!(object->oflags2 & 0x10000000))\n    {\n"
@@ -2064,7 +2064,7 @@ game_fixup(Game/REAVER.c
     FIND    "                pData->birthInstance->collideFunc = CollideReaverProjectile;\n"
     REPLACE "                pData->birthInstance->collideFunc = CollideReaverProjectile;\n\n                if (reaverData->CurrentReaver == 9)\n                {\n                    reaverData->CurrentReaver = 2;\n                }\n")
 
-# -uncut: the plain and the amplified force (port/src/uncut_force.c). Raziel
+# -uncut: the plain and the amplified force (port/src/uncut/uncut_force.c). Raziel
 # always fires the plain projectile, because the amplified one has no data.
 # port_uncut_force_weapon gives its damage and its push.
 game_fixup(Game/RAZIEL/RAZLIB.c

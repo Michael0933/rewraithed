@@ -20,6 +20,7 @@
 #include "Game/INSTANCE.h"
 #include "Game/SAVEINFO.h"
 #include "Game/STREAM.h"
+#include "port_options.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -28,8 +29,6 @@
 
 extern GameTracker gameTrackerX;
 
-int port_has_flag(const char *name);            /* pc_main.c */
-const char *port_arg(const char *name);
 void port_exe_folder(char *out, size_t size);   /* port/src/native */
 int port_replace_file(const char *from, const char *to);
 void port_osd_note(const char *fmt, ...);       /* osd.c */
