@@ -29,7 +29,7 @@ final class ControlMenu extends ScrollView {
     private final TextView[] switches = new TextView[3];
     private final PadBindings pad;
 
-    private static SharedPreferences preferences(Context context) {
+    static SharedPreferences preferences(Context context) {
         return context.getSharedPreferences("launch", Context.MODE_PRIVATE);
     }
 
@@ -78,7 +78,15 @@ final class ControlMenu extends ScrollView {
         play.setFocusedByDefault(true);
         play.requestFocus();
 
-        label(right, "Controller", 23, PAPER);
+        label(right, BuildConfig.DUAL_SCREEN ? "Controller" : "Controls", 23, PAPER);
+        if (!BuildConfig.DUAL_SCREEN) {
+            TextView touch = button(right, "", v -> {
+                boolean enabled = !settings.getBoolean("touch", true);
+                settings.edit().putBoolean("touch", enabled).apply();
+                touchLabel((TextView)v, enabled);
+            });
+            touchLabel(touch, settings.getBoolean("touch", true));
+        }
         button(right, "Button bindings     \u203a", v -> editBindings()).setTextColor(GOLD);
         for (int i = 0; i < switches.length; ++i) {
             final int option = CAMERA << i;
@@ -89,6 +97,12 @@ final class ControlMenu extends ScrollView {
             });
         }
         updateControls();
+    }
+
+    private void touchLabel(TextView view, boolean enabled) {
+        view.setText((enabled ? "\u25c6   " : "\u25c7   ") + "Touch controls");
+        view.setTextColor(enabled ? MINT : PAPER);
+        view.setContentDescription("Touch controls, " + (enabled ? "on" : "off"));
     }
 
     private void mode(boolean value) {
@@ -179,7 +193,7 @@ final class ControlMenu extends ScrollView {
         }
         refresh.run();
         LinearLayout footer = row(body);
-        cell(footer, "Thor defaults", v -> { pad.reset(true); refresh.run(); });
+        if (BuildConfig.DUAL_SCREEN) cell(footer, "Thor defaults", v -> { pad.reset(true); refresh.run(); });
         cell(footer, "Original layout", v -> { pad.reset(false); refresh.run(); });
         cell(footer, "Done", v -> dialog.dismiss()).setTextColor(MINT);
         dialog.show();

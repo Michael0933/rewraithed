@@ -1876,6 +1876,9 @@ if(REWRAITHED_ANDROID_GAME AND GAME_VERSION STREQUAL "RETAIL")
     game_fixup(Game/RAZIEL/RAZIEL.c
         FIND "        port_mouse_look(rotx, rotz);"
         REPLACE "        extern void port_android_aim(short *, short *);\n        port_android_aim(rotx, rotz);\n        port_mouse_look(rotx, rotz);")
+endif()
+
+if(REWRAITHED_ANDROID_GAME AND REWRAITHED_ANDROID_DS AND GAME_VERSION STREQUAL "RETAIL")
     # Identify the serialized save before restore mutates it. No card format changes.
     game_fixup(Game/SAVEINFO.c
         FIND "    buffer = savedInfoTracker.MemoryCardBuffer;"

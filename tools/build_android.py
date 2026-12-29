@@ -75,6 +75,7 @@ def main():
     run('cmake', '-G', 'Ninja', '-S', ROOT, '-B', build, f'-DCMAKE_BUILD_TYPE={args.config}',
         f'-DCMAKE_TOOLCHAIN_FILE={(ndk / "build/cmake/android.toolchain.cmake").as_posix()}',
         f'-DANDROID_ABI={args.abi}', '-DANDROID_PLATFORM=android-29', '-DANDROID_STL=c++_static',
+        f'-DREWRAITHED_ANDROID_DS={"ON" if args.ds else "OFF"}',
         *(f'-D{define}' for define in args.defines))
     run('cmake', '--build', build, '--target', 'main')
 

@@ -9,9 +9,11 @@ def dualScreen = project.findProperty('dualScreen')?.toBoolean() ?: false
 android {
     namespace 'org.rewraithed'
     compileSdk 35
+    buildFeatures { buildConfig = true }
 
     defaultConfig {
         applicationId = dualScreen ? 'org.rewraithed.ds' : 'org.rewraithed'
+        buildConfigField 'boolean', 'DUAL_SCREEN', dualScreen.toString()
         resValue 'string', 'app_name', dualScreen ? 'Rewraithed DS' : 'Rewraithed'
         minSdk 29
         targetSdk 34
@@ -19,6 +21,7 @@ android {
         versionName project.property('version_name')
     }
     sourceSets.main {
+        java.srcDir(dualScreen ? 'src/ds/java' : 'src/mobile/java')
         java.srcDirs += "${project.property('sdl')}/android-project/app/src/main/java"
         jniLibs.srcDirs = ["${project.property('work')}/jniLibs"]
         res.srcDirs += "${project.property('work')}/res"

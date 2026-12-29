@@ -24,8 +24,9 @@ final class PadBindings {
 
     PadBindings(SharedPreferences preferences) {
         store = preferences;
+        int[] defaults = BuildConfig.DUAL_SCREEN ? THOR : ORIGINAL;
         for (int i = 0; i < mapping.length; ++i)
-            mapping[i] = store.getInt("button." + i, THOR[i]);
+            mapping[i] = store.getInt("button." + i, defaults[i]);
     }
 
     int get(int action) { return mapping[action]; }

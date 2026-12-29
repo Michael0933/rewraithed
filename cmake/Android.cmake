@@ -58,7 +58,7 @@ set(INNER "${CMAKE_BINARY_DIR}/wasm32")
 execute_process(COMMAND "${CMAKE_COMMAND}" -G "${CMAKE_GENERATOR}" -S "${PROJECT_SOURCE_DIR}" -B "${INNER}"
     --toolchain "${PROJECT_SOURCE_DIR}/cmake/MacOS-wasm32.cmake" -DWASI_SDK_PREFIX=${wasi_sdk_SOURCE_DIR}
     -DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM} -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
-    -DREWRAITHED_ANDROID_GAME=ON
+    -DREWRAITHED_ANDROID_GAME=ON -DREWRAITHED_ANDROID_DS=${REWRAITHED_ANDROID_DS}
     "-DWASM_C_LAUNCHER=${Python3_EXECUTABLE};-I;${ANDROID_PORT_DIR}/compile.py"
     -Dsdl2_SOURCE_DIR=${sdl2_SOURCE_DIR} -Dopenal_SOURCE_DIR=${openal_SOURCE_DIR} -Dpl_mpeg_SOURCE_DIR=${pl_mpeg_SOURCE_DIR}
     COMMAND_ERROR_IS_FATAL ANY)
@@ -93,6 +93,9 @@ target_include_directories(main SYSTEM PRIVATE "${w2c2_SOURCE_DIR}/w2c2" "${w2c2
 target_include_directories(main PRIVATE "${folder}" "${PORT_DIR}/include" "${MACOS_DIR}/src" "${ANDROID_PORT_DIR}/src"
     "${PSYCROSS_DIR}/include")
 target_compile_features(main PRIVATE cxx_std_17)
+if(REWRAITHED_ANDROID_DS)
+    target_compile_definitions(main PRIVATE PORT_ANDROID_PANEL)
+endif()
 # Without contraction, an ARM processor rounds as x86 does. Converted C is too slow to play at -O0.
 target_compile_options(main PRIVATE -ffp-contract=off
     "$<$<COMPILE_LANGUAGE:C>:SHELL:-include '${MACOS_DIR}/include/port/macos_arithmetic.h' -w $<$<CONFIG:Debug>:-O1>>")

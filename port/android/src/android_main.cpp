@@ -26,12 +26,36 @@ int host_main(int argc, char **argv);
 
 static std::string folder;     /* of the settings */
 
+#ifdef PORT_ANDROID_PANEL
 static std::atomic<jlong> frames{0};
 
 static std::mutex playerLock;
 static jint playerStatus[41];
 static std::string location;
 static std::atomic<int> glyphRequest{0};
+#else
+// Low bits hold the current touches. Latch new presses in the upper half
+// until a pad poll so even a brief tap reaches a game running at 30 FPS.
+static std::atomic<unsigned> touches{0};
+
+extern "C" JNIEXPORT void JNICALL
+Java_org_rewraithed_TouchPad_setActions(JNIEnv *, jclass, jint mask)
+{
+    if (mask < 0) {
+        touches.store(0);
+        return;
+    }
+    unsigned old = touches.load();
+    unsigned held = static_cast<unsigned>(mask) & 0x3fff;
+    while (!touches.compare_exchange_weak(old, (old & 0xffff0000u) | held | ((held & ~old) << 16))) {}
+}
+
+int host_touch_actions()
+{
+    unsigned state = touches.fetch_and(0xffff);
+    return (state | (state >> 16)) & 0x3fff;
+}
+#endif
 
 int host_controller_binding(int action)
 {
@@ -47,6 +71,7 @@ int host_control_options()
     return value;
 }
 
+#ifdef PORT_ANDROID_PANEL
 /* The PSX HUD is built on the game thread. Copy only its finished primitives
  * and decoded icons, never references into the game or its drawing pool. */
 static jint spiral[64 * 17];
@@ -272,6 +297,8 @@ Java_org_rewraithed_ThorPanel_frameCount(JNIEnv *, jclass)
 {
     return frames.load(std::memory_order_relaxed);
 }
+
+#endif
 
 /* The output goes to logcat and output.txt, until the game sends it to rewraithed.log. */
 static void *read_output(void *arg)
