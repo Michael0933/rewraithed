@@ -726,7 +726,8 @@ static int wrong_share(const Room *room, const Room *next)
 
 /* The doorways whose next room does not fit into the block, with the percent that
  * is wrong. A limit can only go down, unless faces with a right picture go (the ramps
- * of undrct12). */
+ * of undrct12). Or nobody sees the new faces: the strip that Raziel climbs in mrlock2 is
+ * behind the fog, 13,000 from the doorway of mrlock1. */
 static const struct
 {
     const char *next, *room;
@@ -738,7 +739,7 @@ static const struct
     { "lair9", "lair20", 14 }, { "lair17", "lair9", 14 }, { "lair21", "lair9", 14 }, { "lair9", "lair6", 11 },
     { "lair9", "lair7", 11 }, { "lair9", "lair16", 11 }, { "lair9", "lair17", 11 }, { "lair9", "lair21", 11 },
     { "lair9", "lair31", 11 }, { "nightb5", "adda1", 10 }, { "undrct12", "undrct11", 7 }, { "lair2", "lair24", 4 },
-    { "mrlock2", "mrlock1", 4 }, { "oracle1", "oracle23", 4 }, { "mrlock9", "lair4", 3 }, { "oracle2", "adda1", 3 },
+    { "mrlock2", "mrlock1", 5 }, { "oracle1", "oracle23", 4 }, { "mrlock9", "lair4", 3 }, { "oracle2", "adda1", 3 },
     { "adda1", "nightb5", 2 }, { "lair2", "lair23", 2 }, { "lair2", "lair25", 2 }, { "mrlock3", "lair9", 2 },
     { "mrlock7", "mrlock1", 6 }, { "treat11", "retreat1", 2 }, { "lair4", "lair11", 1 }, { "lair4", "lair12", 1 },
     { "mrlock6", "mrlock5", 1 }, { "mrlock7", "mrlock8", 1 }, { "oracle5", "oracle3", 1 },
@@ -923,6 +924,34 @@ static void test_blind_clips(void)
             }
         }
     }
+}
+
+/* The canyon's bank has each sound of its door. The door's script waits for one that is not loaded (EVENT.c). */
+static void test_door_sounds(void)
+{
+    const Object *door = NULL;
+    const unsigned char *data;
+    Bank bank = { 0 };
+    int i;
+
+    scenario = "the sounds of the canyon's door";
+
+    for (i = 0; i < count; i++)
+    {
+        door = ends_with(made[i].path, "\\mrdoorc.drm") ? (const Object *)made[i].data : door;     /* test_files loaded it */
+    }
+
+    CHECK(door != NULL);
+    data = door->soundData;
+    bank.snf = read_disc(NULL, "\\kain2\\area\\mrlock\\bin\\mrlock2.snf", &bank.snfSize);
+    CHECK((bank.snf != NULL) && (data != NULL) && (door->oflags2 & 4) && (data[0] == 190) && (data[1] == 239) && (data[2] == 2));
+
+    for (i = 0, data += 4; i < 2; i++, data += sizeof(ObjectEventSound) + 2)
+    {
+        CHECK((data[0] == 1) && (data[1] == 1) && bank_has(&bank, *(const unsigned short *)(data + sizeof(ObjectEventSound))));
+    }
+
+    free(bank.snf);
 }
 
 /* the block of a room before any builder */
@@ -1492,6 +1521,7 @@ int main(void)
     test_blocks(&worlds[UNCUT]);
     test_achievements(&worlds[UNCUT]);
     test_ids(&worlds[UNCUT]);
+    test_door_sounds();
     test_objects(&worlds[UNCUT]);
     test_gates(&worlds[UNCUT]);
 

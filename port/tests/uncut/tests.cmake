@@ -24,7 +24,8 @@ if(TARGET rewraithed-jly14)
     # link.c, lair_retreat.c, smokestack.c and oracle_route.c include the file that they test
     game_regression(link uncut/builders/link.c "proto_convert;${room_modules}" RETAIL)
     game_regression(smokestack uncut/builders/smokestack.c
-        "uncut_morlock_caves;${room_modules};CAMERA;EVENT;LOAD3D;MATH3D;RESOLVE;SPLINE;VM" RETAIL HASM PARTIAL)
+        "uncut_canyon_balcony;uncut_morlock_caves;${room_modules};CAMERA;EVENT;LOAD3D;MATH3D;RESOLVE;SPLINE;VM" RETAIL HASM PARTIAL)
+    game_regression(canyon_balcony uncut/builders/canyon_balcony.c "uncut_canyon_balcony;${room_modules}" RETAIL)
     game_regression(lair_light uncut/builders/lair_light.c "uncut_lair_light;${room_modules}" RETAIL)
     game_regression(oracle_route uncut/builders/oracle_route.c "uncut_morlock_caves;${room_modules}" RETAIL)
     game_regression(morlock_caves uncut/builders/morlock_caves.c "uncut_morlock_caves;${room_modules}" RETAIL)
@@ -61,7 +62,7 @@ if(TARGET rewraithed-jly14)
 
     # all builders with the player's own files (REWRAITHED_TEST_FILES), or skipped
     game_regression(disc uncut/disc/disc.c
-        "achievement_pictures;uncut_boss_music;uncut_force_altar;uncut_fire_forge;uncut_sunlight_forge;uncut_glyphs;uncut_huba16;uncut_ids;uncut_kain2;uncut_lair_light;uncut_lair_retreat;uncut_lost_music;uncut_monster_clip;uncut_morlock_caves;uncut_morlock_water;uncut_oracle_route;uncut_pillars_story;uncut_pillars_way;uncut_priestess_scene;uncut_priestess_story;uncut_priestess_object;uncut_ramp_clips;uncut_reaver_icons;uncut_retreat_door;uncut_routes;uncut_smokestack;uncut_sound_bell;uncut_sound_forge;uncut_sound_way;uncut_spirit_cast;uncut_spirit_forge;uncut_stone_forge;uncut_sunlight_way;uncut_turel_scene;uncut_turel_water;uncut_undercity;uncut_undercity_rooms;uncut_undercity_water;${room_modules};proto_convert;proto_disc;LOAD3D;RESOLVE;STREAM;warpgate_hooks" RETAIL PARTIAL
+        "achievement_pictures;uncut_boss_music;uncut_canyon_balcony;uncut_force_altar;uncut_fire_forge;uncut_sunlight_forge;uncut_glyphs;uncut_huba16;uncut_ids;uncut_kain2;uncut_lair_light;uncut_lair_retreat;uncut_lost_music;uncut_monster_clip;uncut_morlock_caves;uncut_morlock_water;uncut_oracle_route;uncut_pillars_story;uncut_pillars_way;uncut_priestess_scene;uncut_priestess_story;uncut_priestess_object;uncut_ramp_clips;uncut_reaver_icons;uncut_retreat_door;uncut_routes;uncut_smokestack;uncut_sound_bell;uncut_sound_forge;uncut_sound_way;uncut_spirit_cast;uncut_spirit_forge;uncut_stone_forge;uncut_sunlight_way;uncut_turel_scene;uncut_turel_water;uncut_undercity;uncut_undercity_rooms;uncut_undercity_water;${room_modules};proto_convert;proto_disc;LOAD3D;RESOLVE;STREAM;warpgate_hooks" RETAIL PARTIAL
         WRAP lost_levels_folder)
     set_tests_properties(disc_retail PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
 

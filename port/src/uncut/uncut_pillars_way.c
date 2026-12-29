@@ -169,48 +169,6 @@ static void thin_water(Drm *d)
     }
 }
 
-#define CLIMB           0x200   /* TextureFT3.attr */
-
-/* Face `i` gets a copy of its texture entry that he can climb. No other face has it. The place of the copy */
-static long climb_entry(Drm *d, long i)
-{
-    long face = ptr(d, T(d) + T_FACES) + i * FACE_SIZE, start = ptr(d, T(d) + T_TEXSTART), end = ptr(d, T(d) + T_TEXEND);
-    long entry = start + (g16(d, face + F_ENTRY) & 0xFFFF);
-
-    if (entry + ENTRY_SIZE > end)
-    {
-        d->bad = 1;
-        return end;
-    }
-
-    insert(d, end, ENTRY_SIZE);
-    memcpy(d->body + end, d->body + entry, d->bad ? 0 : ENTRY_SIZE);
-    p16(d, end + 10, g16(d, end + 10) | CLIMB);
-    p16(d, ptr(d, T(d) + T_FACES) + i * FACE_SIZE + 10, (int)(end - start));
-
-    return end;
-}
-
-/* he can climb the faces in the box, which keep their pictures: how many */
-static int let_climb(Drm *d, const short low[3], const short high[3])
-{
-    long i;
-    int made = 0;
-
-    for (i = 0; (i < g32(d, T(d) + T_NUMFACES)) && !d->bad; i++)
-    {
-        long face = ptr(d, T(d) + T_FACES) + i * FACE_SIZE;
-
-        if (is_drawn(d, face) && face_in_box(d, face, low, high))
-        {
-            climb_entry(d, i);
-            made++;
-        }
-    }
-
-    return made;
-}
-
 /* --- pillars9 --- */
 
 #define PLUG_FACES      4
@@ -229,14 +187,13 @@ static const short lowest[3] = { -0x8000, -0x8000, -0x8000 }, highest[3] = { 0x7
 static int rib_wall(Drm *d)
 {
     static const short low[3] = { -6826, WALL_Y, -3800 }, high[3] = { -5545, WALL_Y, -600 };
-    const ImageMove *m = &moves[RIBBED_STONE];
     long i;
     int c, made = 0;
 
     for (i = 0; (i < g32(d, T(d) + T_NUMFACES)) && !d->bad; i++)
     {
-        long face = ptr(d, T(d) + T_FACES) + i * FACE_SIZE, entry;
-        int at[3][3], left, right, down;
+        long face = ptr(d, T(d) + T_FACES) + i * FACE_SIZE;
+        int at[3][3], texel[3][2], left, right, down;
 
         if (!is_drawn(d, face) || !face_in_box(d, face, low, high))
         {
@@ -258,16 +215,13 @@ static int rib_wall(Drm *d)
             left -= (left - low[0]) % TILE;
         }
 
-        entry = climb_entry(d, i);
-
-        for (c = 0; (c < 3) && !d->bad; c++)
+        for (c = 0; c < 3; c++)
         {
-            d->body[entry + c * 4] = (unsigned char)((m->toX & 63) * 4 + 63 - MIN((at[c][0] - left) * 63 / TILE, 63));
-            d->body[entry + c * 4 + 1] = (unsigned char)(m->toY + 62 - (at[c][2] - down) * 62 / TILE);
+            texel[c][0] = 63 - MIN((at[c][0] - left) * 63 / TILE, 63);
+            texel[c][1] = 62 - (at[c][2] - down) * 62 / TILE;
         }
 
-        p16(d, entry + 2, ((m->toClutX + BLOCK_W) >> 4) | (m->toClutY << 6));
-        p16(d, entry + 6, (m->toX + BLOCK_W) >> 6);
+        climb_picture(d, i, &moves[RIBBED_STONE], texel);
         made++;
     }
 

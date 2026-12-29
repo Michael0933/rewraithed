@@ -6,10 +6,12 @@
  *  - The canyon (mrlock2) is that of the April prototype, the last one with the
  *    arch that fits the hall's doorway. It has the monsters, the objects, the
  *    fireplaces and the camera of the disc's canyon.
- *  - A door stands in the tunnel behind the arch. A wall switch beside the arch
- *    opens it, with the script of lair7's door. It stays open, because nothing
- *    inside could open it. The door is a copy of lair7's with the arch's shape,
- *    and has its textures in the canyon's block.
+ *  - A door stands in the tunnel behind the arch. The switch on the balcony over the
+ *    canyon (uncut_canyon_balcony.c) opens it, with the script of lair7's door. The
+ *    camera goes from the switch down to the door, which is open by then. The door
+ *    stays open, because nothing inside could open it. It is a copy of lair7's with the
+ *    arch's shape, and has its textures in the canyon's block. It grinds as the doors of
+ *    the disc's canyon do.
  *  - The Smokestack's doors of the same kind (lair7, lair17 and lair21) sink
  *    into the ground. Their scripts need a path to move them.
  *  - The room before the canyon and its two caves (uncut_morlock_caves.c) are
@@ -36,11 +38,14 @@ enum
 {
     MRLOCK2, MRLOCK3, LAIR9, MRLOCK1, MRLOCK7, MRLOCK8, HUBB3, DOOR, LAIR7, LAIR17, LAIR21, CITY20, MRLOCK4, MRLOCK5, MRLOCK6, MRLOCK10,
     LAIR6, LAIR16, LAIR20, LAIR31, RETAIL2, RETAIL1, RETAIL7, RETAIL8, NIGHTA5, PICKUP, FEBRUARY9, FEBRUARY7, FEBRUARY17, FEBRUARY21,
-    DEVICE, DIAL, FILES
+    CATHY52,                    /* up to here the files have textures */
+    DEVICE, DIAL, DISC_DOOR, FILES
 };
 
-#define DOOR_ID         6527    /* UniqueIDs (lost_levels.c, NEW_UNIQUE_ID): 6527, 6528 and 6530 to 6535 */
-#define SWITCH_ID       6528
+#define DOOR_ID         6527    /* UniqueIDs (lost_levels.c, NEW_UNIQUE_ID): 6527, 6530 to 6536, 6538 and 6539 */
+#define SWITCH_ID       6536    /* not 6528: older saves have that one beside the arch */
+#define CAMERA_ID       6538
+#define TARGET_ID       6539
 #define MARKER_ID       6530
 #define MARKERS         6
 #define NEW_DOOR        "mrdoorc"
@@ -64,7 +69,7 @@ static const Content contents[] =
     { "boldasd", 6, 0, 0, 121 }, { "blaze", 1 }, { "blaze", 2, -1759, -12947, -721 }, { "blaze", 3, -5599, -12947, -721 }
 };
 
-static const char *const objects[] = { "blaze", "boldasd", "ronin", "sluagh", "plswtch", NEW_DOOR };
+static const char *const objects[] = { "blaze", "boldasd", "ronin", "sluagh", "plswtch", NEW_DOOR, "morlock" };
 
 /* The dial, the porch's doors and their scene do not come along. */
 static const Contents canyon =
@@ -146,35 +151,63 @@ static int sink_door(Drm *d, int num)
     return 1;
 }
 
-enum { SWITCH, SCENE, DOOR_PROP, LOADED, SCENE_OBJECTS };
+enum { SWITCH, SCENE, DOOR_PROP, LOADED, PAN, PAN_TARGET, SCENE_OBJECTS };
 
-/* The door and its switch, with the script that opens lair7's door. After a
- * return the door is down again. */
+#define PAN_FRAMES      120     /* the retail game's take 60 to 200 */
+#define PAN_REST        45      /* then the camera stays on the open door */
+#define SECOND_SOUND    24      /* one sound is shorter than the door's way down */
+
+/* The door, its switch and the camera's two paths, in the places from `it` on. The script is that
+ * of lair7's door, with a pan as the retail game has it (mrlock7, skinnr5). The door grinds
+ * and sinks from the pull on, so it is down when the camera arrives. After a return it is
+ * down again. */
 static int add_door(Drm *d, long it, Drm *lair7)
 {
     /* The door is 460 inside the tunnel: from the canyon, the floor hides it
-     * well when it sinks. The switch is on the wall beside the arch. It faces
-     * -y, and works only for a Raziel on its own height. */
-    static const short door_at[3] = { -3688 - DOOR_MIDDLE, -13055, FLOOR_Z }, switch_at[3] = { -4980, -13364, FLOOR_Z };
+     * well when it sinks. The switch faces -y. */
+    static const short door_at[3] = { -3688 - DOOR_MIDDLE, -13055, FLOOR_Z }, switch_at[3] = { -3357, -7870, 2561 };
+    static const short from[3] = { -4300, -13500, 3300 }, target[3] = { -3357, -7900, 2900 };
+    static const PathKey pan[2] = { { PAN_FRAMES, { 0, 0, 0 } }, { 0, { -400, -3400, -7200 } } };
+    static const PathKey pan_target[2] = { { PAN_FRAMES, { 0, 0, 0 } }, { 0, { -331, -5155, -7200 } } };
     static const Part opens[] =
     {
         { EVENT_ID_INSTANCE, "plswtch", 0, SWITCH }, { EVENT_ID_EVENT, NULL, 2, SCENE }, { EVENT_ID_INSTANCE, "dndoor", 3, DOOR_PROP }
     };
     static const short loaded[] = { LOADED_WITH(LOADED, SCENE, 1, AND) };
     static const short down[] = { DO, OBJ(DOOR_PROP), ATTR(ATTR_SPLINE), ATTR(ATTR_FRAME), NUM(DOOR_FRAMES), SET, DONE };
-    long unit = hash_unit("mrlock2"), ev;
+    static const short start[] = { DO }, end[] = { DONE };
+    static const short shows[] =
+    {
+        /* The camera is first: STOPCONTROL ends the possession, and one frame would show Raziel */
+        DO, CAMERA_PATH(PAN), CAMERA_TARGET(PAN_TARGET), CAMERA_START, GAME, ATTR(ATTR_SCREENWIPE), 11, -15, END,
+        PLAYER, ATTR(ATTR_STOPCONTROL), END, GAME, ATTR(ATTR_STOPALLMONSTERCONTROL), END,
+        SOUND(DOOR_PROP, 0, ATTR_START), END
+    };
+    static const short back[] =
+    {
+        TIMER(SECOND_SOUND), SOUND(DOOR_PROP, 1, ATTR_START), END, TIMER(PAN_FRAMES - SECOND_SOUND + PAN_REST),
+        CAMERA(ATTR_RESTOREMODE), END, PLAYER, ATTR(ATTR_STARTCONTROL), END,
+        GAME, ATTR(ATTR_STARTALLMONSTERCONTROL), END, GAME, ATTR(ATTR_SCREENWIPE), 11, 15, END, DONE
+    };
+    static const Edit edit[] = { { start, COUNT(start), NULL, 0, shows, COUNT(shows) }, { end, COUNT(end), NULL, 0, back, COUNT(back) } };
+    /* In the order of the enum: the event is new, so `edit` has the right numbers */
+    static const Part object[SCENE_OBJECTS] =
+    {
+        { EVENT_ID_INSTANCE, "plswtch", 0, SWITCH }, { EVENT_ID_EVENT, NULL, 2, SCENE }, { EVENT_ID_INSTANCE, NEW_DOOR, 0, DOOR_PROP },
+        { EVENT_ID_SIGNAL, NULL, -4, LOADED }, { EVENT_ID_INSTANCE, "campath", 1, PAN }, { EVENT_ID_INSTANCE, "campath", 2, PAN_TARGET }
+    };
     int index[SCENE_OBJECTS];
+    long ev;
 
     put_path(d, it, NEW_DOOR, 0, DOOR_ID, door_at, door_path, 2);
     p16(d, it + I_TURN, DOOR_TURN);
     put_intro(d, it + INTRO_SIZE, "plswtch", 0, SWITCH_ID, switch_at);
-    ev = add_event(d, 2);
-    index[SWITCH] = event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, SWITCH_ID);
-    index[SCENE] = event_object(d, ev, EVENT_ID_EVENT, 2, unit, 0);
-    index[DOOR_PROP] = event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, DOOR_ID);
-    index[LOADED] = event_object(d, ev, EVENT_ID_SIGNAL, -4, unit, 0);
+    put_path(d, it + INTRO_SIZE * 2, "campath", 1, CAMERA_ID, from, pan, 2);
+    put_path(d, it + INTRO_SIZE * 3, "campath", 2, TARGET_ID, target, pan_target, 2);
+    ev = add_part_event(d, 2, object, SCENE_OBJECTS, index);
 
-    if (!add_disc_scene(d, ev, lair7, 2, 0, opens, COUNT(opens), index, NULL, 0))
+    if ((ev == 0) || !add_disc_scene(d, ev, lair7, 2, 0, opens, COUNT(opens), index, NULL, 0) ||
+        !edit_script(d, ev, E_ACTIONS, 0, edit, COUNT(edit)))
     {
         return 0;
     }
@@ -183,6 +216,8 @@ static int add_door(Drm *d, long it, Drm *lair7)
 
     return !d->bad;
 }
+
+#define DOOR_INTROS     4
 
 /* the door's copy has its own name */
 static int rename_door(Drm *d)
@@ -200,6 +235,29 @@ static int rename_door(Drm *d)
     }
 
     return n > 0;
+}
+
+#define OBJECT_SOUNDS   0x28    /* Object.soundData */
+#define OBJECT_FLAGS2   0x2C
+#define HAS_SOUNDS      4       /* the game looks at the sounds of an object with this flag */
+#define SOUND_SIZE      16      /* ObjectEventSound with one sfx ID */
+
+/* The door's copy gets the sounds of the disc's door `disc`: two that a script starts, each with
+ * one sfx ID. The canyon's bank has them. 1, or 0 for other sounds. */
+static int take_sounds(Drm *d, Drm *disc)
+{
+    long at = copy_in(d, disc, ptr(disc, OBJECT_SOUNDS), 4 + 2 * SOUND_SIZE);
+
+    if ((g32(d, at) != 0x02EFBE) || (g16(d, at + 4) != 0x0101) || (g16(d, at + 4 + SOUND_SIZE) != 0x0101))
+    {
+        return 0;
+    }
+
+    p32(d, OBJECT_SOUNDS, at);
+    add_reloc(d, OBJECT_SOUNDS);
+    p32(d, OBJECT_FLAGS2, g32(d, OBJECT_FLAGS2) | HAS_SOUNDS);
+
+    return !d->bad;
 }
 
 /* The arch and the tunnel behind it are 1920 wide at the floor and 960 at the
@@ -255,6 +313,7 @@ static int fit_arch(Drm *d)
 #define L21             (1 << LAIR21)
 #define L31             (1 << LAIR31)
 #define F9              (1 << FEBRUARY9)
+#define C52             (1 << CATHY52)
 
 /* Each image that moves goes from its place in the file to its last one. The
  * canyon, mrlock1 and mrlock7 have many images that hubb3 has too. So their
@@ -470,6 +529,7 @@ static const ImageMove moves[] =
     { 304, 192, 64, 64, 0, 432, 239, 128, 63, 320, 69, M1 | M2, R2, 63 },
     { 448, 0, 64, 63, 0, 448, 255, 32, 189, 192, 49, M4 | M5 | M6, M5 },
     { 256, 0, 64, 63, 0, 256, 255, 496, 190, 192, 50, M4 | M5 | M6, M5 },
+    { 128, 128, 64, 64, 0, 416, 251, 240, 64, 432, 64, M2 | M3, C52, 63 },
     { 416, 161, 64, 31, 0, 192, 240, 16, 193, 0, 191, L9 | M3 | L7 | L17 | L21 | L6 | L16 | L20 | L31, F9 }
 };
 
@@ -506,6 +566,7 @@ static const SharedImage copies[] =
 
 #define GRATE           (&moves[COUNT(moves) - 1])      /* the part of the picture that shows */
 #define GRATE_FACES     126
+#define RIBS            (GRATE - 1)     /* the wall that Raziel can climb */
 
 /* 1, or 0 for doors that are not as expected */
 static int take_grates(Drm *d, Drm *february)
@@ -698,15 +759,18 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
         return "the doorways between mrlock1, mrlock2, mrlock3 and lair9 are not as expected";
     }
 
-    if (((free = take_place(d, retail, "mrlock2", &canyon, 0, 2)) == 0) || !take_script(d, retail, 1) || !add_walk(d, retail) || !add_door(d, free, &level[LAIR7]))
+    if (((free = take_place(d, retail, "mrlock2", &canyon, 0, DOOR_INTROS + 1)) == 0) || !take_script(d, retail, 1) || !add_walk(d, retail) ||
+        !add_door(d, free, &level[LAIR7]))
     {
         return "the contents of mrlock2 are not as expected";
     }
 
+    balcony_guard(d, free + DOOR_INTROS * INTRO_SIZE);
+
     if (!sink_door(&level[LAIR7], 3) || !sink_door(&level[LAIR17], 0) || !sink_door(&level[LAIR21], 2) ||
-        !rename_door(&level[DOOR]) || !fit_arch(&level[DOOR]))
+        !rename_door(&level[DOOR]) || !fit_arch(&level[DOOR]) || !take_sounds(&level[DOOR], &level[DISC_DOOR]))
     {
-        return "the doors of lair7, lair17 and lair21 are not as expected";
+        return "the doors of lair7, lair17, lair21 and mrlock2 are not as expected";
     }
 
     /* The device's drum goes up to the top of its column, so that Raziel cannot climb into it. */
@@ -729,7 +793,7 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
     room[DOOR].image = room[LAIR17].image;      /* its textures are in the block of its room */
     room[MRLOCK1].base = room[MRLOCK2].base = room[MRLOCK7].base = room[HUBB3].image;
 
-    if (!move_images(room, FILES, moves, COUNT(moves)))
+    if (!move_images(room, DEVICE, moves, COUNT(moves)))
     {
         return "the textures are not as expected";
     }
@@ -739,6 +803,11 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
     if (!take_grates(chamber, &level[FEBRUARY9]))
     {
         return "the doors of lair9 are not as expected";
+    }
+
+    if (!canyon_balcony(d, RIBS))
+    {
+        return "the balcony of mrlock2 is not as expected";
     }
 
     return add_fireplaces(d, retail) ? NULL : "the fireplaces of mrlock2 are not as expected";
@@ -777,8 +846,10 @@ const Route smokestack_route =
         { "lair7", NULL, FEBRUARY_16, READ_LEVEL },     /* these have the paths of the dials */
         { "lair17", NULL, FEBRUARY_16, READ_LEVEL },
         { "lair21", NULL, FEBRUARY_16, READ_LEVEL },
+        { "cathy52", NULL, NULL, READ_LEVEL | READ_BLOCK | MOVE_PICTURES },     /* the disc's, for its ribbed wall */
         { "trifrca", "trifrca", NULL, NEW_LEVEL },
-        { "lrdial", "lrdial", NULL, NEW_LEVEL }
+        { "lrdial", "lrdial", NULL, NEW_LEVEL },
+        { "mrdoora", "mrdoora", NULL, READ_LEVEL }      /* the disc's door in the canyon, for its sounds */
     },
     FILES, change_rooms
 };

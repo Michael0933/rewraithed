@@ -35,8 +35,6 @@ static const short frame_like[3] = { -1968, -11276, 3680 };
 
 /* --- the monsters --- */
 
-#define INI_VALID_UNITS 14      /* INICommand: the units that a monster can be in */
-
 static const ObjectCopy monsters[] = { { "morlock", 1, 0, 0, { 2900, -6443, 2580 } }, { "morlock", 2, 0, 0, { -1000, -6443, 2610 } } };
 
 /* from nightb11 to adda1. nightb5's gate waits for them, and names their room. */

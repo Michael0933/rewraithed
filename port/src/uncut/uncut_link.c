@@ -1005,6 +1005,60 @@ int take_pictures(Drm *d, Drm *from, const ImageMove *picture, int pictures, con
     return made;
 }
 
+/* Face `i` gets its own copy of its texture entry, which he can climb. Returns the offset of the copy. */
+static long climb_entry(Drm *d, long i)
+{
+    long face = ptr(d, T(d) + T_FACES) + i * FACE_SIZE, start = ptr(d, T(d) + T_TEXSTART), end = ptr(d, T(d) + T_TEXEND);
+    long entry = start + (g16(d, face + F_ENTRY) & 0xFFFF);
+
+    if ((entry + ENTRY_SIZE > end) || (end - start > 0xFFFF))
+    {
+        d->bad = 1;
+        return end;
+    }
+
+    p16(d, face + F_ENTRY, (int)(end - start));
+    insert(d, end, ENTRY_SIZE);
+    memcpy(d->body + end, d->body + entry, d->bad ? 0 : ENTRY_SIZE);
+    p16(d, end + 10, g16(d, end + 10) | CLIMB);
+
+    return end;
+}
+
+int let_climb(Drm *d, const short low[3], const short high[3])
+{
+    long i;
+    int made = 0;
+
+    for (i = 0; (i < g32(d, T(d) + T_NUMFACES)) && !d->bad; i++)
+    {
+        long face = ptr(d, T(d) + T_FACES) + i * FACE_SIZE;
+
+        if (is_drawn(d, face) && face_in_box(d, face, low, high))
+        {
+            climb_entry(d, i);
+            made++;
+        }
+    }
+
+    return made;
+}
+
+void climb_picture(Drm *d, long i, const ImageMove *picture, int texel[3][2])
+{
+    long entry = climb_entry(d, i);
+    int c;
+
+    for (c = 0; (c < 3) && !d->bad; c++)
+    {
+        d->body[entry + c * 4] = (unsigned char)((picture->toX & 63) * 4 + texel[c][0]);
+        d->body[entry + c * 4 + 1] = (unsigned char)(picture->toY + texel[c][1]);
+    }
+
+    p16(d, entry + 2, ((picture->toClutX + BLOCK_W) >> 4) | (picture->toClutY << 6));
+    p16(d, entry + 6, (picture->toX + BLOCK_W) >> 6);
+}
+
 long signal_leaf(Drm *d)
 {
     long tree = find_tree(d, -1), leaf = (tree != 0) ? ptr(d, tree) : 0;

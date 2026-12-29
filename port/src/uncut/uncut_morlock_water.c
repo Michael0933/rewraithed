@@ -38,7 +38,6 @@ enum { LOCKED = 1, UNLOCKED, RAISED };
 #define LEVER_SCENE     3
 #define CRANK_SCENE     4
 
-#define COMES_BACK      9       /* an intro's command for a monster (MON_ProcessIntro) */
 #define SOUND_ID        6608    /* UniqueID (lost_levels.c, NEW_UNIQUE_ID) */
 
 /* the terrain groups */
@@ -304,7 +303,7 @@ static int move_camera(Drm *d, int num, int z)
 int morlock_water(Drm *d, unsigned char *const image[WATER_ROOMS], Bank *sounds, Drm *crank, const Bank *crankSounds)
 {
     static const short place[3] = { 4587, 23429, 5780 };        /* February's crank */
-    static const short comes_back[4] = { COMES_BACK };          /* the command, and the end of the list */
+    static const short comes_back[4] = { INI_COMES_BACK };      /* the command, and the end of the list */
     static const short middle[3] = { 1000, 22600, 4000 };       /* of the falling water: all the cameras hear it */
     long it = find_intro(d, "mmcrank", 1), morlock = find_intro(d, "morlock", 1);
     long load = find_event(d, LOAD), lever = find_event(d, LEVER_SCENE), scene = find_event(d, CRANK_SCENE);

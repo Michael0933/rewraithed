@@ -85,7 +85,7 @@ static void test_shape(void)
 /* --- the door's script --- */
 
 static const SmallObject lair_object[] = { { "plswtch", 0, 541, { 0 }, 0 }, { "dndoor", 3, 542, { 100, 200, 300 }, 0 } };
-static const SmallObject canyon_object[] = { { "raziel", 0, 1, { 0 }, 0 }, { "", 0, 0, { 0 }, 0 }, { "", 0, 0, { 0 }, 0 } };
+static const SmallObject canyon_object[] = { { "raziel", 0, 1, { 0 }, 0 }, { "", 0, 0, { 0 }, 0 }, { "", 0, 0, { 0 }, 0 }, { "", 0, 0, { 0 }, 0 }, { "", 0, 0, { 0 }, 0 } };
 static const SmallRoom lair = { "lair7", 0, NULL, 0, lair_object, COUNT(lair_object), 0, 0 };
 static const SmallRoom new_canyon = { "mrlock2", 0, NULL, 0, canyon_object, COUNT(canyon_object), 0, 1 };
 
@@ -110,11 +110,90 @@ static long object_of(Drm *d, int event, int i)
     return ptr(d, ptr(d, find_event(d, event) + E_OBJECTS) + i * 4);
 }
 
+/* where the statement is in the scene. It is there one time. */
+static int only_place(const short *w, int n, const short *statement, int words)
+{
+    int at = find_statement(w, n, 0, statement, words);
+
+    CHECK((at > 0) && (find_statement(w, n, statement_end(w, n, at), statement, words) < 0));
+
+    return at;
+}
+
+/* the end of the path of the object with that ID, from the first key (0) or the last one (1) */
+static void path_end(Drm *d, long id, int last, int at[3])
+{
+    long keys = ptr(d, ptr(d, ptr(d, intro_of(d, id) + I_PATH)));
+    int k;
+
+    CHECK(g16(d, keys) == 120);
+
+    for (k = 0; k < 3; k++)
+    {
+        at[k] = g16(d, keys + last * 0x20 + 2 + k * 2);
+    }
+}
+
+/* The frame of the scene in which the statement runs. It is there one time. */
+static int frame_of(const short *w, int n, const short *statement, int words)
+{
+    static const short timer[] = { GAME, ATTR(ATTR_TIMER) };
+    int place = only_place(w, n, statement, words), frame = 0, at = -1;
+
+    while (((at = find_statement(w, n, (at < 0) ? 0 : statement_end(w, n, at), timer, COUNT(timer))) >= 0) && (at < place))
+    {
+        frame += w[at + 3];
+    }
+
+    return frame;
+}
+
+/* The door opens and grinds from the pull on, while the camera goes from the switch to it. It is
+ * open when the camera arrives. Then he gets his controls back. */
+static void check_pan(Drm *d)
+{
+    static const short start[] = { CAMERA_START }, stop[] = { PLAYER, ATTR(ATTR_STOPCONTROL), END }, open[] = { OBJ(O_DOOR), ATTR(ATTR_SPLINE), ATTR(ATTR_PLAYTO), NUM(40), SET };
+    static const short grinds[] = { SOUND(O_DOOR, 0, ATTR_START), END }, again[] = { SOUND(O_DOOR, 1, ATTR_START), END };
+    static const short restore[] = { CAMERA(ATTR_RESTOREMODE), END }, control[] = { PLAYER, ATTR(ATTR_STARTCONTROL), END };
+    static const short halt[] = { GAME, ATTR(ATTR_STOPALLMONSTERCONTROL), END }, resume[] = { GAME, ATTR(ATTR_STARTALLMONSTERCONTROL), END };
+    static const short bars[] = { GAME, ATTR(ATTR_SCREENWIPE), 11, -15, END }, no_bars[] = { GAME, ATTR(ATTR_SCREENWIPE), 11, 15, END };
+    static const short path[] = { CAMERA(ATTR_SPLINE0), OBJ(ANY), SET }, target[] = { CAMERA(ATTR_SPLINE1), OBJ(ANY), SET };
+    short w[128];
+    int n = words_of(d, 2, E_ACTIONS, 0, w, COUNT(w)), at[4][3], second, k;
+
+    scenario = "the door opens and grinds as soon as the switch is on";
+    CHECK((frame_of(w, n, open, COUNT(open)) == 0) && (frame_of(w, n, grinds, COUNT(grinds)) == 0));
+    second = frame_of(w, n, again, COUNT(again));
+    CHECK((second > 0) && (second < DOOR_FRAMES));
+
+    scenario = "the camera goes from the switch to the open door";
+    CHECK(only_place(w, n, path, COUNT(path)) < only_place(w, n, start, COUNT(start)));
+    CHECK(only_place(w, n, start, COUNT(start)) < only_place(w, n, stop, COUNT(stop)));     /* or one frame shows Raziel */
+    CHECK((frame_of(w, n, start, COUNT(start)) == 0) && (frame_of(w, n, stop, COUNT(stop)) == 0) && (frame_of(w, n, halt, COUNT(halt)) == 0));
+    CHECK(frame_of(w, n, restore, COUNT(restore)) > 120);
+    CHECK(only_place(w, n, restore, COUNT(restore)) < only_place(w, n, control, COUNT(control)));
+    CHECK(only_place(w, n, halt, COUNT(halt)) < only_place(w, n, resume, COUNT(resume)));
+    CHECK(only_place(w, n, bars, COUNT(bars)) < only_place(w, n, no_bars, COUNT(no_bars)));
+    CHECK((w[0] == 8) && (w[n - 1] == DONE));
+
+    CHECK(g32(d, object_of(d, 2, w[only_place(w, n, path, COUNT(path)) + COUNT(path) - 3]) + 8) == 6538);
+    CHECK(g32(d, object_of(d, 2, w[only_place(w, n, target, COUNT(target)) + COUNT(target) - 3]) + 8) == 6539);
+
+    for (k = 0; k < 4; k++)
+    {
+        path_end(d, 6538 + k % 2, k / 2, at[k]);
+    }
+
+    /* The canyon's fog starts at 6500. He looks at the switch first, and at the middle of the door at the end */
+    CHECK((abs(at[1][0] + 3357) < 50) && (abs(at[1][1] + 7870) < 50) && (abs(at[1][2] - 2941) < 100) && (at[1][1] - at[0][1] < 6500));
+    CHECK((at[3][0] == -3688) && (at[3][1] == -13055) && (at[3][2] > FLOOR_Z) && (at[3][2] < FLOOR_Z + 1920) && (at[3][1] - at[2][1] < 6500) && (at[2][2] > FLOOR_Z));
+}
+
 static void test_door(void)
 {
     Drm d, lair7;
     long it, keys;
-    short w[64];
+    short w[128];
     int n, i;
 
     scenario = "the switch opens the door";
@@ -128,13 +207,13 @@ static void test_door(void)
     keys = ptr(&d, ptr(&d, ptr(&d, it + 0x38)));
     CHECK((g16(&d, keys) == DOOR_FRAMES) && (g16(&d, keys + 6) == FLOOR_Z) && (g16(&d, keys + 0x20 + 6) < FLOOR_Z - 1920));
     it = find_intro(&d, "plswtch", 0);
-    CHECK((it != 0) && (g32(&d, it + 0x14) == SWITCH_ID) && (g16(&d, it + 0x24) == FLOOR_Z));
+    CHECK((it != 0) && (g32(&d, it + 0x14) == 6536) && (g16(&d, it + 0x20) == -3357) && (g16(&d, it + 0x24) == 2561));
+    CHECK((g16(&d, it + 0x22) > -7893) && (g16(&d, it + 0x22) < -7846));       /* on the balcony's new wall, which leans back */
 
     CHECK(d.body[find_event(&d, 2) + 4] == 2);
     words_of(&d, 2, E_CONDITIONS, 0, w, COUNT(w));
     CHECK((g32(&d, object_of(&d, 2, w[3]) + 8) == SWITCH_ID) && (g32(&d, object_of(&d, 2, w[3]) + 4) == hash_unit("mrlock2")));
-    words_of(&d, 2, E_ACTIONS, 0, w, COUNT(w));
-    CHECK((g32(&d, object_of(&d, 2, w[12]) + 8) == DOOR_ID) && (w[18] == 40));
+    check_pan(&d);
 
     scenario = "an open door is open after a return";
     n = words_of(&d, 2, E_ACTIONS, 1, w, COUNT(w));
@@ -243,6 +322,79 @@ static void test_fireplaces(void)
     p32(&d, find_intro(&d, "blaze", 3) + 0x10, 9);
     CHECK(!add_fireplaces(&d, &disc));
     drm_free(&d);
+    drm_free(&disc);
+}
+
+/* An object's file with two sounds that a script starts, as in SOUND.c. Returns the offset of the sounds. */
+static long make_grinder(Drm *d)
+{
+    long at;
+    int i;
+
+    memset(d, 0, sizeof(*d));
+    append(d, 0x40);
+    at = append(d, 36);
+    point_at(d, 0x28, at);
+    p32(d, 0x2C, 4);
+    d->body[at] = 190;
+    d->body[at + 1] = 239;
+    d->body[at + 2] = 2;
+
+    for (i = 0; i < 2; i++)
+    {
+        p16(d, at + 4 + i * 16, 0x101);     /* an event's sound, with one ID */
+        p16(d, at + 10 + i * 16, -500 - i);
+        p16(d, at + 18 + i * 16, 31 + i);
+    }
+
+    return at;
+}
+
+/* the sounds of the door's copy */
+static void test_sounds(void)
+{
+    static const struct { const char *name; short at, value; } wrong[] =
+    {
+        { "no sound data", 0, 0 }, { "three sounds", 2, 3 }, { "a first sound that repeats", 4, 0x100 }, { "a second sound that repeats", 20, 0x100 },
+        { "a first sound with two IDs", 4, 0x201 }, { "a second sound with two IDs", 20, 0x201 }
+    };
+    Drm door, disc;
+    long at, from;
+    int i;
+
+    scenario = "the door has the two sounds of the disc's";
+    from = make_grinder(&disc);
+    make_model(&door, 1, 1);
+    p32(&door, 0x2C, 0x100);
+    CHECK(take_sounds(&door, &disc));
+    at = ptr(&door, 0x28);
+    CHECK((at > 0) && (memcmp(door.body + at, disc.body + from, 36) == 0) && (g32(&door, 0x2C) == 0x104));
+    drm_free(&door);
+    drm_free(&disc);
+
+    for (i = 0; i < COUNT(wrong); i++)
+    {
+        scenario = wrong[i].name;
+        from = make_grinder(&disc);
+        make_model(&door, 1, 1);
+        p16(&disc, from + wrong[i].at, wrong[i].value);
+        CHECK(!take_sounds(&door, &disc));
+        drm_free(&door);
+        drm_free(&disc);
+    }
+
+    scenario = "sounds that go past the end of the file";
+    make_grinder(&disc);
+    make_model(&door, 1, 1);
+    disc.size -= 4;
+    CHECK(!take_sounds(&door, &disc));
+    drm_free(&door);
+
+    scenario = "an object without sounds";
+    make_model(&door, 1, 1);
+    p32(&disc, 0x28, 0);
+    CHECK(!take_sounds(&door, &disc));
+    drm_free(&door);
     drm_free(&disc);
 }
 
@@ -844,6 +996,7 @@ int main(void)
     test_door();
     test_heights();
     test_fireplaces();
+    test_sounds();
     test_walk_and_name();
     test_grates();
     test_drum();

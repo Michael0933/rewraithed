@@ -388,6 +388,15 @@ int move_images(const LinkRoom *room, int rooms, const ImageMove *move, int move
  * which are at their new places in the block of `d`. */
 int take_pictures(Drm *d, Drm *from, const ImageMove *picture, int pictures, const short low[3], const short high[3]);
 
+#define CLIMB           0x200   /* TextureFT3.attr: a wall that Raziel can climb (PHYSICS_CheckFaceStick) */
+
+/* He can climb the faces in the box, which keep their pictures. Returns how many. */
+int let_climb(Drm *d, const short low[3], const short high[3]);
+
+/* He can climb face `i`, and it shows `picture`, which is at its new place in the block. Corner `c`
+ * shows the texel `texel[c]`, counted from the picture's top left. */
+void climb_picture(Drm *d, long i, const ImageMove *picture, int texel[3][2]);
+
 /* An image that stays at its place, which is free in the blocks of more rooms */
 typedef struct
 {

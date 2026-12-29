@@ -64,7 +64,7 @@ typedef struct
     const char *music;          /* the area's (name_music), or NULL: the file's own */
 } RouteFile;
 
-#define ROUTE_FILES     33      /* the first 31 have a bit in ImageMove.rooms */
+#define ROUTE_FILES     34      /* the first 31 have a bit in ImageMove.rooms */
 
 typedef struct
 {
@@ -126,6 +126,13 @@ int undercity_walls(Drm *level);
 /* The prototypes' rooms get their doorways and contents, and city20 its wall
  * (uncut_morlock_caves.c). The last three are the disc's rooms. 1, or 0. */
 int morlock_caves(Drm *mrlock1, Drm *mrlock7, Drm *mrlock8, Drm *city20, Drm *disc1, Drm *disc7, Drm *disc8);
+
+/* The free intro `it` is the Turelim on mrlock2's balcony now (uncut_canyon_balcony.c). */
+void balcony_guard(Drm *d, long it);
+
+/* The balcony gets a wall, and Raziel can climb the rock across from it. The pictures are at
+ * their new places. `ribs` is the one of the climbing wall. 1, or 0. */
+int canyon_balcony(Drm *d, const ImageMove *ribs);
 
 /* mrlock4's puzzle (uncut_morlock_water.c). `sounds` gets those of nighta5
  * (`crank`), whose crank moves water too. `image` has the blocks of mrlock4 and
