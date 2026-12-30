@@ -4,7 +4,8 @@
  * complete. The game's script code runs it (EVENT.c), and SPLINE.c reads the paths.
  *
  * Called from the scenes of the third Kain fight (uncut_kain3_*.c), of the door behind it
- * (uncut_retreat_seal.c) and of the Pinnacle (uncut_pinnacle_pipes.c).
+ * (uncut_retreat_seal.c), of the Pinnacle (uncut_pinnacle_pipes.c) and of the Spirit Glyph's
+ * altar (uncut_spirit_altar.c).
  */
 #define _USE_MATH_DEFINES       /* M_PI, with Visual Studio */
 #include <math.h>

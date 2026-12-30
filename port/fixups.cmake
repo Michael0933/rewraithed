@@ -1132,7 +1132,7 @@ game_fixup(Game/MONSTER/MONMSG.c
     REPLACE "    case 0x80008:\n    {\n        extern void port_uncut_spirit_hit(Instance *instance, long data);\n\n        port_uncut_spirit_hit(instance, message->Data);\n        break;\n    }\n    case 0x80002:\n        if (instance->petrifyValue == 0)")
 
 # A level script kills with .DESTROY and a number. 256 to 264 are the game's nine
-# deaths, and the five after them are the port's (port_uncut_spirit_script). They are
+# deaths, and the next ones are the port's (port_uncut_spirit_script). They are
 # no message, as a soul of the spectral realm gets none in the material one.
 game_fixup(Game/EVENT.c
     FIND    "            if (number >= 256)\n            {\n                INSTANCE_Post(instance, 0x40017, number - 256);\n"

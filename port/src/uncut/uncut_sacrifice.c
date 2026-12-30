@@ -3,7 +3,7 @@
  *
  * Raziel possesses the room's Skinner, or one of its hunters, and walks it to marker 1. There a
  * hint says that Attack sacrifices it. The press goes to a variable of the room's event 1, and the
- * room's script plays the scene (uncut_morlock_caves.c, uncut_spirit_forge.c). The scene takes
+ * room's script plays the scene (uncut_spirit_altar.c, uncut_spirit_forge.c). The scene takes
  * Raziel's controls, which gives him back his body (port_uncut_cutscene).
  *
  * No prototype has this. In February the Skinner only had to come to the altar.

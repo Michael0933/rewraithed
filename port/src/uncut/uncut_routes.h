@@ -70,7 +70,7 @@ typedef struct
     const char *music;          /* the area's (name_music), or NULL: the file's own */
 } RouteFile;
 
-#define ROUTE_FILES     37      /* the first 31 have a bit in ImageMove.rooms */
+#define ROUTE_FILES     38      /* the first 31 have a bit in ImageMove.rooms */
 
 typedef struct
 {
@@ -138,6 +138,10 @@ int undercity_walls(Drm *level);
 /* The prototypes' rooms get their doorways and contents, and city20 its wall
  * (uncut_morlock_caves.c). The last three are the disc's rooms. 1, or 0. */
 int morlock_caves(Drm *mrlock1, Drm *mrlock7, Drm *mrlock8, Drm *city20, Drm *disc1, Drm *disc7, Drm *disc8);
+
+/* The sacrifice at the altar of mrlock8, `d`, and how Raziel takes the Spirit Glyph (uncut_spirit_altar.c).
+ * morlock_caves is first. `sunlight` is the disc's sunrm1. `bank` gets the sound of its scene. 1, or 0. */
+int spirit_altar(Drm *d, Drm *sunlight, Bank *bank, const Bank *sunlightBank);
 
 /* The free intro `it` is the Turelim on mrlock2's balcony now (uncut_canyon_balcony.c). */
 void balcony_guard(Drm *d, long it);

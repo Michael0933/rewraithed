@@ -243,6 +243,9 @@ int renumber_intros(Drm *d, long first);
 /* the intro `name` with number `num`, or 0 */
 long find_intro(Drm *d, const char *name, int num);
 
+/* its UniqueID. A room without it is not as expected (`bad`). */
+long object_id(Drm *d, const char *name, int num);
+
 /* the place of the intro `it` */
 void intro_place(Drm *d, long it, short at[3]);
 

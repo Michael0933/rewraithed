@@ -676,14 +676,6 @@ static void start(const char *name, int amplified)
 /* the game marks what he stabs (RAZIEL.c) */
 static void he_stabs(void) { props[SWORD_PROP].flags |= 8; }
 
-/* the game does this when it has loaded the room */
-static void load_signal(void)
-{
-    levels[STAIRS_UNIT]->startUnitLoadedSignal->flags = 1;
-    run(1);
-    levels[STAIRS_UNIT]->startUnitLoadedSignal->flags = 0;
-}
-
 /* 1 if the leaves are neither drawn nor solid, 0 if both are, -1 for anything else */
 static int no_leaves(void)
 {
@@ -696,7 +688,7 @@ static int no_leaves(void)
 static void test_script(void)
 {
     start("the door stays shut for the plain Reaver, and the game goes on", 0);
-    load_signal();
+    room_loads(STAIRS_UNIT);
     run(60);
     he_stabs();
     run(200);
@@ -744,7 +736,7 @@ static void test_script(void)
 
     start("an open door is open after a load, without a scene", 0);
     *open_now() = 1;
-    load_signal();
+    room_loads(STAIRS_UNIT);
     run(200);
     CHECK((no_leaves() == 1) && (gameTrackerX.gameFlags == 0));
     expect("spline srdoor#1 frame 5\n");

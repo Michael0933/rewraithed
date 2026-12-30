@@ -41,8 +41,9 @@ int port_uncut_spirit_body_collected(Instance *instance);
 #define SPIRIT_DEATH    265     /* the enemy dies as by the glyph, but its glow has no end. It leaves no soul */
 #define SPIRIT_WAITS    266     /* the room's own soul stays in its place, in the material realm. Also in each frame */
 #define SPIRIT_TO_BLADE 267     /* it flies into the blade. It goes when the blade is not lit */
-#define SPIRIT_PRAYS    268     /* a human kneels and prays */
+#define SPIRIT_PRAYS    268     /* a human kneels and prays, the Skinner crouches */
 #define SPIRIT_GONE     269     /* the forge was used: its soul goes, but not the one that waits or flies. Also in each frame */
+#define SPIRIT_RINGS    270     /* two green rings close on the soul */
 
 /* EVENT.c: 1 when `number` was one of these */
 int port_uncut_spirit_script(Instance *instance, long number);

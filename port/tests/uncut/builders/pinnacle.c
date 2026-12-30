@@ -624,14 +624,6 @@ static void start(const char *name)
 
 static short *variable(int unit, int number, int v) { return &find_event(unit, number)->eventVariables[v]; }
 
-/* the game does this when it has loaded the room */
-static void load_signal(int unit)
-{
-    levels[unit]->startUnitLoadedSignal->flags = 1;
-    run(1);
-    levels[unit]->startUnitLoadedSignal->flags = 0;
-}
-
 static void webs_gone(void) { *variable(PEAK_UNIT, 1, 0) = *variable(PEAK_UNIT, 1, 1) = *variable(PEAK_UNIT, 1, 2) = 1; }
 
 static int hidden(int prop) { return (props[prop].flags & 0x800) != 0; }
@@ -672,7 +664,7 @@ static void save_and_load(void)
         memcpy(variable(PEAK_UNIT, i + 1, 0), kept[i], sizeof(kept[i]));
     }
 
-    load_signal(PEAK_UNIT);
+    room_loads(PEAK_UNIT);
 }
 
 static void test_saves(void)
@@ -682,7 +674,7 @@ static void test_saves(void)
     for (first = 0; first < 3; first++)
     {
         start("a save while a web burns does not lock the valves for ever");
-        load_signal(PEAK_UNIT);
+        room_loads(PEAK_UNIT);
         props[WEB_PROP + first].flags |= 8;
         run(30);
         save_and_load();
@@ -700,7 +692,7 @@ static void test_saves(void)
     {
         start("a save while a pipe sounds does not take the end away");
         webs_gone();
-        load_signal(PEAK_UNIT);
+        room_loads(PEAK_UNIT);
 
         for (i = 0; i < PIPES; i++)
         {
@@ -723,7 +715,7 @@ static void test_saves(void)
     {
         start("three pipes are not enough, and the end waits until the fourth one is up");
         webs_gone();
-        load_signal(PEAK_UNIT);
+        room_loads(PEAK_UNIT);
 
         for (i = 0; i < PIPES; i++)
         {
@@ -743,7 +735,7 @@ static void test_saves(void)
     start(scenario);
     *variable(PEAK_UNIT, 2, 0) = *variable(PEAK_UNIT, 2, 1) = *variable(PEAK_UNIT, 2, 2) = *variable(PEAK_UNIT, 2, 3) = 1;
     raziel.currentStreamUnitID = levels[NEST_UNIT]->streamUnitID;
-    load_signal(PEAK_UNIT);
+    room_loads(PEAK_UNIT);
     run(100);
     CHECK(!heard("camera"));
     raziel.currentStreamUnitID = levels[PEAK_UNIT]->streamUnitID;
@@ -778,7 +770,7 @@ static void test_wind(void)
     CHECK(!heard("voice"));
 
     start("at first there is no wind, and the valves are locked");
-    load_signal(PEAK_UNIT);
+    room_loads(PEAK_UNIT);
 
     for (i = 0; i < 3; i++)
     {
@@ -823,7 +815,7 @@ static void test_wind(void)
     }
 
     trace[0] = 0;
-    load_signal(PEAK_UNIT);
+    room_loads(PEAK_UNIT);
     run(3);
 
     for (i = 0; i < 3; i++)
@@ -839,7 +831,7 @@ static void open_all(int first)
     int i;
 
     webs_gone();
-    load_signal(PEAK_UNIT);
+    room_loads(PEAK_UNIT);
 
     for (i = 0; i < PIPES; i++)
     {
@@ -853,7 +845,7 @@ static void test_pipes(void)
 
     start("a valve lifts its own pipe, and he can move again");
     webs_gone();
-    load_signal(PEAK_UNIT);
+    room_loads(PEAK_UNIT);
     turn(2);
 
     for (i = 0; i < PIPES; i++)
@@ -875,7 +867,7 @@ static void test_pipes(void)
 
     scenario = "the pipe is still up when he comes back";
     levels[PEAK_UNIT]->terrain->BSPTreeArray[PIPE_GROUP + 2].localOffset.z = 0;
-    load_signal(PEAK_UNIT);
+    room_loads(PEAK_UNIT);
     run(3);
     CHECK((height(PIPE_GROUP + 2) == 1920) && (height(PIPE_GROUP + 1) == 0));
 }
@@ -905,7 +897,7 @@ static void test_end(void)
     scenario = "the door is still down when he comes back, and nobody plays the end again";
     levels[PEAK_UNIT]->terrain->BSPTreeArray[DOOR_GROUP].localOffset.z = 0;
     trace[0] = 0;
-    load_signal(PEAK_UNIT);
+    room_loads(PEAK_UNIT);
     run(900);
     CHECK((height(DOOR_GROUP) == -2474) && !heard("camera") && !heard("40017"));
 }
@@ -922,11 +914,11 @@ static void test_nest(void)
     CHECK(*variable(NEST_UNIT, 3, 0) == 1);
 
     start("the living door is shut until the pipes have sounded");
-    load_signal(NEST_UNIT);
+    room_loads(NEST_UNIT);
     CHECK(heard("pose sphincb#1 0 frame 30\n"));
     *variable(PEAK_UNIT, 3, 0) = 1;
     trace[0] = 0;
-    load_signal(NEST_UNIT);
+    room_loads(NEST_UNIT);
     CHECK(heard("sphincb#1 0") && !heard("frame 30"));
 }
 

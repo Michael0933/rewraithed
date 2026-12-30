@@ -156,6 +156,13 @@ static int devour_messages;
 static intptr_t devour_energy;
 static int force_posts;
 static int now;
+/* the blast rings since `made` was set to 0, other effects, and what was freed last */
+static struct
+{
+    FXBlastringEffect *ring[2];
+    int made, others, none;
+    void *freed;
+} rings;
 static const char *scenario;
 static struct
 {
@@ -232,6 +239,7 @@ static void switch_off(void)
 
 static void reset(const char *name)
 {
+    rings.others = 0;
     gameTrackerX.playerInstance = NULL;
     port_uncut_spirit_begin();  /* ends the last scenario's cast */
     if (fx_blastring != NULL)
@@ -1425,6 +1433,61 @@ MonsterState *MONTABLE_GetStateFuncs(Instance *instance, int state)
     return &funcs;
 }
 
+/* The frames until each of the two rings is gone, with `delta` of 4096 for one tick */
+static void close_rings(int delta, int frames[2])
+{
+    Target *t = dead_target(2, 700, 600);
+    FXBlastringEffect *ring[2];
+    int i;
+
+    t->soul.position.y = 50;
+    rings.made = 0;
+    gameTrackerX.timeMult = delta;
+    CHECK(port_uncut_spirit_script(&t->soul, 270) == 1);
+    CHECK(rings.made == 2 && rings.others == 0);
+    CHECK(t->soul.position.x == 700 && t->soul.currentMainState == MONSTER_STATE_IDLE && t->seen.absorbed == 0 && t->soul.fadeValue == 0);
+    ring[0] = rings.ring[0];
+    ring[1] = rings.ring[1];
+    CHECK(memcmp(ring[0]->matrix.m, ring[1]->matrix.m, sizeof(ring[0]->matrix.m)) != 0);       /* they cross */
+
+    for (i = 0; i < 2; i++)
+    {
+        int radius = ring[i]->radius;
+
+        CHECK(ring[i]->position.x == 700 && ring[i]->position.y == 50 && ring[i]->position.z == 600);
+        CHECK((ring[i]->matrix.m[0][0] != 0) && (ring[i]->matrix.m[0][1] != 0));
+        CHECK(((ring[i]->startColor >> 8) & 0xFF) > (ring[i]->startColor & 0xFF) && ((ring[i]->startColor >> 8) & 0xFF) > ((ring[i]->startColor >> 16) & 0xFF));
+        CHECK(radius > 200 * 4096 && radius < 600 * 4096);     /* larger than the soul, and not round the camera */
+
+        for (frames[i] = 0, rings.freed = NULL; rings.freed != ring[i]; frames[i]++)
+        {
+            CHECK(frames[i] < 300 && ring[i]->radius <= radius);
+            radius = ring[i]->radius;
+            FX_ContinueBlastRing(ring[i], NULL);
+        }
+    }
+}
+
+static void check_closing_rings(void)
+{
+    int slow[2], fast[2], i;
+
+    reset("two green rings close on the soul, and are gone");
+    close_rings(4096, slow);
+    reset("they take the same time at 60 FPS");
+    close_rings(2048, fast);
+
+    for (i = 0; i < 2; i++)
+    {
+        CHECK(slow[i] >= 20 && slow[i] <= 40 && abs(fast[i] - 2 * slow[i]) <= 2);       /* the scene shows the glyph 26 ticks later */
+    }
+
+    reset("no memory for them");
+    rings.none = 1;
+    CHECK(port_uncut_spirit_script(&dead_target(2, 700, 600)->soul, 270) == 1);
+    rings.none = 0;
+}
+
 /* What the scripts of the Spirit Glyph's altar and of the Spirit Forge ask for */
 static void check_scripts(void)
 {
@@ -1459,6 +1522,22 @@ static void check_scripts(void)
         CHECK(MON_AnimPlayingFromList(&t->body, kneels, 0));
     }
 
+    reset("a Skinner crouches before it: the third clip of his own idle list");
+    {
+        static MonsterIdle idle[] = { { .anim = 2 }, { .anim = 2 }, { .anim = 1 } };
+        static char crouch[] = { 1 };
+
+        t = dying_target(2, 4096, 0);           /* he has no list of the humans' clips */
+        t->attributes.idleList = idle;
+        t->body.currentMainState = MONSTER_STATE_COMBAT;
+        CHECK(port_uncut_spirit_script(&t->body, 268) == 1);
+        CHECK(MON_AnimPlayingFromList(&t->body, crouch, 0) && t->body.currentMainState == MONSTER_STATE_IDLE && t->seen.hit == 0);
+        frame(33);
+        CHECK(MON_AnimPlayingFromList(&t->body, crouch, 0));
+    }
+
+    check_closing_rings();
+
     reset("the victim died just before");
     t = dying_target(8, 4096, 0);
     t->body.currentMainState = MONSTER_STATE_DEAD;
@@ -1475,7 +1554,7 @@ static void check_scripts(void)
     reset("the game's own deaths, and the number after the port's");
     t = dying_target(2, 4096, 0);
 
-    for (i = 0; i <= 270; i += (i == 264) ? 6 : 1)
+    for (i = 0; i <= 271; i += (i == 264) ? 7 : 1)
     {
         CHECK(port_uncut_spirit_script(&t->body, i) == 0);
     }
@@ -2089,14 +2168,37 @@ int main(void)
 unsigned long debugRazielFlags2, debugRazielFlags3;
 GlobalSaveTracker *GlobalSave;
 
+/* HASM.c is not linked: the angles are enough to see that the rings cross */
+MATRIX *RotMatrix(SVECTOR *r, MATRIX *m)
+{
+    m->m[0][0] = r->vx;
+    m->m[0][1] = r->vy;
+
+    return m;
+}
+
 char *MEMPACK_Malloc(unsigned long size, unsigned char type)
 {
-    (void)type;
-    return calloc(1, size);
+    void *memory = ((size == sizeof(FXBlastringEffect)) && rings.none) ? NULL : calloc(1, size);
+
+    if (type == MEMORY_TYPE_FX)
+    {
+        if ((size == sizeof(FXBlastringEffect)) && (rings.made < 2))
+        {
+            rings.ring[rings.made++] = memory;
+        }
+        else
+        {
+            rings.others++;
+        }
+    }
+
+    return memory;
 }
 
 void MEMPACK_Free(char *address)
 {
+    rings.freed = address;
     free(address);
 }
 

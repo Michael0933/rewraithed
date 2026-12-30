@@ -22,7 +22,7 @@
 short gEndGameNow;                  /* GAMELOOP.c */
 GlobalSaveTracker *GlobalSave;      /* SAVEINFO.c */
 
-enum { EFFECTS = 16 };
+enum { EFFECTS = 32 };
 
 /* an instance of the scripts, by its intro */
 typedef struct { int unit; long id; } Prop;
@@ -277,6 +277,14 @@ static void run(int frames)
         voice_frames -= (voice_frames > 0);
         waited++;
     }
+}
+
+/* the game does this when it has loaded the room */
+static void room_loads(int unit)
+{
+    levels[unit]->startUnitLoadedSignal->flags |= 1;
+    run(1);
+    levels[unit]->startUnitLoadedSignal->flags &= ~1;
 }
 
 static void expect(const char *expected)
@@ -629,11 +637,19 @@ intptr_t SetPositionData(int x, int y, int z)
     return 0;
 }
 
-__attribute((weak)) int port_uncut_spirit_script(Instance *instance, long number)
+/* the numbers of the sacrifice (uncut_spirit.h). The game has its own below them */
+int port_uncut_spirit_script(Instance *instance, long number)
 {
-    CHECK((instance != NULL) && ((number < 265) || (number > 267)));     /* the sacrifice's: no scene here has them */
+    CHECK((instance != NULL) && (number <= 270));
 
-    return 0;
+    if (number < 265)
+    {
+        return 0;
+    }
+
+    note("spirit %s %ld", name_of(instance), number);
+
+    return 1;
 }
 
 long port_uncut_forge_voice(long number)

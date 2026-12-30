@@ -22,6 +22,7 @@
  */
 #include "uncut_spirit.h"
 #include "uncut_reaver.h"
+#include "Game/FX.h"
 #include "Game/G2/ANMG2ILF.h"
 #include "Game/G2/INSTNCG2.h"
 #include "Game/INSTANCE.h"
@@ -382,9 +383,21 @@ void port_uncut_spirit_touch(Instance *soul)
     }
 }
 
+/* A ring from `radius` that closes on the place, 14 units in each tick. The rings of the shared effects, which a
+ * script can start, are too large for a camera near the altar. */
+static void close_ring(const Position *place, int radius, short tilt_x, short tilt_y)
+{
+    SVECTOR tilt = { tilt_x, tilt_y, 0, 0 };
+    MATRIX turn = { 0 };
+
+    RotMatrix(&tilt, &turn);
+    FX_DoBlastRing(NULL, (SVector *)place, &turn, -1, radius, 0, 240, 12, 24, -14 * 4096, 0, 0, 14, 28, 0x40FF40, 0, 0, -1, 1);
+}
+
 int port_uncut_spirit_script(Instance *instance, long number)
 {
     MonsterVars *mv = (MonsterVars *)instance->extraData;
+    const MonsterAttributes *attributes = (const MonsterAttributes *)instance->data;
 
     if (!port_has_flag("-uncut"))
     {
@@ -445,9 +458,14 @@ int port_uncut_spirit_script(Instance *instance, long number)
 
         return 1;
     case SPIRIT_PRAYS:
-        /* as humans do near a Raziel whom they revere (HUMAN_Idle). His own idle clip starts first */
+        /* His own idle clip starts first. Then a human's is that of HUMAN_Idle near a Raziel whom he reveres.
+         * The third idle clip of the Skinner is a crouch. */
         MON_SwitchStateDoEntry(instance, MONSTER_STATE_IDLE);
-        MON_PlayAnimFromList(instance, ((MonsterAttributes *)instance->data)->auxAnimList, 0, 2);
+        MON_PlayAnimID(instance, spirit_human(instance) ? attributes->auxAnimList[0] : attributes->idleList[2].anim, 2);
+        return 1;
+    case SPIRIT_RINGS:
+        close_ring(&instance->position, 330, -260, 220);
+        close_ring(&instance->position, 420, 330, -120);
         return 1;
     }
 

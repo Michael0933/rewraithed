@@ -8,6 +8,7 @@
 #define PLACE_DONE      0       /* the glyph is there, or the forge was used */
 #define PLACE_VICTIM    1       /* VICTIM(number of the enemy's intro) from the press on */
 #define PLACE_SOUL      2       /* the victim's soul waits at the forge */
+#define PLACE_TAKEN     3       /* Raziel has taken the glyph. The music reads it too (music_change.c) */
 
 #define VICTIM(num)     ((num) + 1)
 

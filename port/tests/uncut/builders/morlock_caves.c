@@ -116,34 +116,6 @@ static void add_ends(Drm *d, int tilt)
     set_script(d, find_event(d, 1), E_ACTIONS, 0, view, COUNT(view));
 }
 
-enum { SKINNER, SCENE, SOUL, GLYPH, LIGHT };
-
-/* The altar's scene (event 1), and what hides its objects at a load (event 3) */
-static void add_altar(Drm *d, int pose)
-{
-    const short scene[] = { DO, OBJ(SKINNER), ATTR(ATTR_ANIMATE), ATTR(ATTR_ANIMATION), NUM(pose), SET, OBJ(SKINNER), ATTR(ATTR_ANIMATE), ATTR(ATTR_PLAYLOOP), END,
-        OBJ(LIGHT), ATTR(ATTR_UNHIDE), NUM(1), SET, TIMER(150), OBJ(SKINNER), ATTR(ATTR_DESTROY), NUM(5), SET, OBJ(SOUL), ATTR(ATTR_UNHIDE), NUM(1), SET, TIMER(45),
-        OBJ(GLYPH), ATTR(ATTR_UNHIDE), NUM(1), SET, VARIABLE(SCENE, 0), NUM(1), SET, DONE };
-    static const short near[] = { IF, VARIABLE(SCENE, 0), NUM(0), AND, ENDIF }, loaded[] = { IF, OBJ(0), ATTR(ATTR_CROSSED), NUM(1), AND, ENDIF };
-    static const short hide[] = { DO, OBJ(1), ATTR(ATTR_HIDE), NUM(1), SET, TIMER(2), OBJ(2), ATTR(ATTR_HIDE), NUM(1), SET, TIMER(3), OBJ(3), ATTR(ATTR_HIDE), NUM(1), SET, DONE };
-    long ev = add_event(d, 1), unit = g32(d, L_UNIT_ID);
-
-    event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, 9411);
-    event_object(d, ev, EVENT_ID_EVENT, 1, unit, 0);
-    event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, 9408);
-    event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, 9409);
-    event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, 9407);
-    add_action(d, ev, near, COUNT(near), scene, COUNT(scene), NULL);
-    ev = add_event(d, 3);
-    event_object(d, ev, EVENT_ID_SIGNAL, -4, unit, 0);
-    event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, 9407);
-    event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, 9408);
-    event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, 9409);
-    add_action(d, ev, loaded, COUNT(loaded), hide, COUNT(hide), NULL);
-}
-
-static int altar_pose = 29;
-
 /* each corner's light in both realms */
 static void add_light(Drm *d, int light)
 {
@@ -196,8 +168,8 @@ static void make_rooms(void)
     add_light(&room[M1], 50);
     add_light(&room[DISC1], 80);
     add_bends();
-    add_altar(&room[M8], altar_pose);
     add_event(&room[M7], 2);
+    event_object(&room[M8], add_event(&room[M8], 1), EVENT_ID_INSTANCE, 0, g32(&room[M8], L_UNIT_ID), 9411);
     p32(&room[M7], ptr(&room[M7], T(&room[M7]) + T_TREES) + TREE_SIZE + 0x1C, 9341);
 }
 
@@ -282,9 +254,9 @@ static void test_lists(void)
 static void test_caves(void)
 {
     Drm *d = &room[M8];
-    long it, ob, ev = find_event(d, 1), hidden = find_event(d, 3);
+    long it, ob, ev;
     short w[128];
-    int i, n;
+    int i;
 
     scenario = "the caves' objects have IDs of their own";
 
@@ -298,6 +270,8 @@ static void test_caves(void)
         CHECK(g32(d, find_intro(d, m8_object[i].name, 0) + 0x14) == 6627 + i);
     }
 
+    CHECK(g32(d, ptr(d, ptr(d, find_event(d, 1) + E_OBJECTS)) + 8) == 6628);      /* a script finds the Skinner */
+
     CHECK(g32(&room[M7], ptr(&room[M7], T(&room[M7]) + T_TREES) + TREE_SIZE + 0x1C) == 6620);
     CHECK(has_object(&room[M7], "spldum") && has_object(&room[M7], "plswtch") && has_object(d, "skinner") && has_object(d, "ISPIRIT") &&
           has_object(d, "hitme") && has_object(d, "soul") && has_object(d, "healthu"));
@@ -310,61 +284,11 @@ static void test_caves(void)
     CHECK((words_of(&room[M7], 2, E_ACTIONS, 0, w, COUNT(w)) == 8) && (w[5] == ATTR_UNHIDE));
     ob = ptr(&room[M7], ptr(&room[M7], ev + E_OBJECTS) + w[3] * 4);
     CHECK((g16(&room[M7], ob) == EVENT_ID_TGROUP) && (g16(&room[M7], ob + 2) == 1) && (g32(&room[M7], ob + 4) == hash_unit("mrlock7")));
-    ev = find_event(d, 1);
 
     scenario = "the disc's health upgrade is in the sanctuary, once for each save";
     it = find_intro(d, "healthu", 1);
     CHECK((it != 0) && (g32(d, it + 0x14) == 6263) && (g16(d, it + 0x24) > 2560) && (g16(d, it + 0x24) < 2560 + 400));
     CHECK((g16(d, it + 0x20) < -8500) && (g16(d, it + 0x22) > 8500));      /* behind the altar */
-
-    scenario = "only the sacrifice starts the scene";
-    {
-        /* variable 1 is the press, and variable 0 the scene's end. Where the Skinner stands does not count */
-        static const short want[] = { IF, VARIABLE(SCENE, 1), NUM(1), AND, VARIABLE(SCENE, 0), NUM(0), AND, ENDIF };
-
-        CHECK((words_of(d, 1, E_CONDITIONS, 0, w, COUNT(w)) == COUNT(want)) && (memcmp(w, want, sizeof(want)) == 0));
-    }
-
-    scenario = "the Skinner dies by the Spirit, its soul shows, and then the glyph with the solved music";
-    {
-        static const short want[] = { DO, OBJ(LIGHT), ATTR(ATTR_UNHIDE), NUM(1), SET, OBJ(SKINNER), ATTR(ATTR_DESTROY), NUM(265), SET, GAME, ATTR(ATTR_TIMER), ANY, END,
-            OBJ(SOUL), ATTR(ATTR_UNHIDE), NUM(1), SET, OBJ(SOUL), ATTR(ATTR_DESTROY), NUM(266), SET, TIMER(45), OBJ(SOUL), ATTR(ATTR_HIDE), NUM(1), SET,
-            OBJ(GLYPH), ATTR(ATTR_UNHIDE), NUM(1), SET, GAME, ATTR(ATTR_SETMUSICMODIFIER), NUM(13), SET, VARIABLE(SCENE, 0), NUM(1), SET, DONE };
-
-        CHECK(words_of(d, 1, E_ACTIONS, 0, w, COUNT(w)) == COUNT(want));
-
-        for (i = 0; i < COUNT(want); i++)
-        {
-            CHECK((want[i] == ANY) || (w[i] == want[i]));
-        }
-    }
-
-    CHECK(g32(d, 0xCC) & 0x200);        /* Level.unitFlags: a glyph's room */
-    CHECK(!(g32(&room[M7], 0xCC) & 0x200));
-    CHECK(g16(d, find_intro(d, "soul", 0) + 0x24) > g16(d, find_intro(d, "skinner", 0) + 0x24) + 400);
-
-    scenario = "a glyph that was left at the altar is still there after a return";
-    CHECK(d->body[hidden + 4] == 2);
-
-    for (i = 0; i < 2; i++)     /* before the scene all three hide, after it the light and the soul */
-    {
-        const long light = g32(d, find_intro(d, "hitme", 0) + 0x14);
-
-        n = words_of(d, 3, E_CONDITIONS, i, w, COUNT(w));
-        ob = ptr(d, ptr(d, hidden + E_OBJECTS) + w[3] * 4);
-        CHECK((n == 17) && (g16(d, ob) == EVENT_ID_SIGNAL) && (g16(d, ob + 2) == -4));
-        ob = ptr(d, ptr(d, hidden + E_OBJECTS) + w[8] * 4);
-        CHECK((g16(d, ob) == EVENT_ID_EVENT) && (g16(d, ob + 2) == 1) && (w[11] == 0) && (w[13] == i));
-        n = words_of(d, 3, E_ACTIONS, i, w, COUNT(w));
-        ob = ptr(d, ptr(d, hidden + E_OBJECTS) + w[3] * 4);
-        CHECK((n == ((i == 0) ? 37 : 19)) && (g32(d, ob + 8) == light) && (w[5] == ATTR_HIDE));
-
-        if (i == 1)
-        {
-            ob = ptr(d, ptr(d, hidden + E_OBJECTS) + w[11] * 4);
-            CHECK((g32(d, ob + 8) == g32(d, find_intro(d, "soul", 0) + 0x14)) && (w[13] == ATTR_HIDE));
-        }
-    }
 }
 
 /* mrlock1 has the disc's spectral light and cameras, and February's material light */
@@ -535,8 +459,6 @@ static void test_refusals(void)
         { "e", 1, 46, { 0 }, 0 }, { "f", 1, 47, { 0 }, 0 }, { "g", 1, 48, { 0 }, 0 }, { "h", 1, 49, { 0 }, 0 }, { "i", 1, 50, { 0 }, 0 }
     };
     static const SmallObject two[] = { { "raziel", 0, 207, { 0 }, 0 }, { "lSTAFF", 0, 2266, { 0 }, 1 } };
-    static const SmallObject no_skinner[COUNT(m8_object)] = { { "soul", 0, 9408, { 0 }, 0 }, { "sluagh", 0, 9411, { 0 }, 0 }, { "raziel", 0, 382, { 0 }, 0 },
-        { "ISPIRIT", 0, 9409, { 0 }, 0 }, { "hitme", 0, 9407, { 0 }, 0 } };
     SmallRoom old;
     int i;
 
@@ -550,7 +472,6 @@ static void test_refusals(void)
         { "another number of objects", DISC1, { .objects = COUNT(disc1_object) - 1 } },
         { "the disc's room has no start", DISC1, { .object = no_start, .objects = COUNT(no_start) } },
         { "the disc has no health upgrade", DISC8, { .objects = COUNT(disc8_object) - 1 } },
-        { "no Skinner", M8, { .object = no_skinner } },
         { "no cave mouth", M1, { .pieces = COUNT(m1_piece) - 1 } },
         { "the prototype's object has a path", M1, { .object = two } },
         { "fewer groups than February", DISC1, { .groups = -1 } },
@@ -596,17 +517,6 @@ static void test_refusals(void)
         cut_pointer(&room[i], L_EVENTS);
         CHECK(!build());
     }
-
-    scenario = "an altar whose load event has no list of conditions";
-    make_rooms();
-    cut_pointer(&room[M8], find_event(&room[M8], 3) + E_CONDITIONS);
-    CHECK(!build());
-
-    scenario = "a scene with another animation";
-    altar_pose = 30;
-    make_rooms();
-    altar_pose = 29;
-    CHECK(!build());
 
     scenario = "the disc's entrance does not bend";
     make_rooms();

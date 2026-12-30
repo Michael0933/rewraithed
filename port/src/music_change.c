@@ -120,7 +120,7 @@ static const struct
     { -27782, 0, 1, FORGE_SOLVED },     /* nightb10, the Stone Forge */
     { 1006, 4, 2, FORGE_SOLVED },       /* out15, the Force Glyph */
     { 1480, 2, 2, GLYPH_SOLVED },       /* fire4, the Fire Glyph */
-    { -10920, 0, 1, SMOKESTACK_SOLVED },    /* mrlock8, the Spirit Glyph */
+    { -10920, 3, 1, SMOKESTACK_SOLVED },    /* mrlock8, the Spirit Glyph: he has it */
     { 9100, 0, 3, SMOKESTACK_SOLVED }       /* sunrm1, the Sunlight Glyph */
 };
 

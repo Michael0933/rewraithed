@@ -235,7 +235,7 @@ int event_object(Drm *d, long ev, int type, int number, long unit, long id)
     return n;
 }
 
-short room_object(Drm *d, long ev, const char *name, int num)
+long object_id(Drm *d, const char *name, int num)
 {
     long it = find_intro(d, name, num);
 
@@ -245,7 +245,14 @@ short room_object(Drm *d, long ev, const char *name, int num)
         return 0;
     }
 
-    return (short)event_object(d, ev, EVENT_ID_INSTANCE, 0, g32(d, L_UNIT_ID), g32(d, it + I_ID));
+    return g32(d, it + I_ID);
+}
+
+short room_object(Drm *d, long ev, const char *name, int num)
+{
+    long id = object_id(d, name, num);
+
+    return d->bad ? 0 : (short)object_by_id(d, ev, id);
 }
 
 int object_by_id(Drm *d, long ev, long id)

@@ -8,12 +8,9 @@
  *    disc's light, cameras, monsters, objects and birds, and February's long staff. Its
  *    scaffold bends in the spectral realm, as the disc's does.
  *  - mrlock7 and mrlock8 are those of February 16, with their contents. A switch
- *    opens a grate, which shuts behind Raziel. When he sacrifices the Skinner of
- *    the sanctuary at the altar (uncut_sacrifice.c), it dies as by the Spirit
- *    Glyph, and the glyph appears (uncut_spirit.c). The light hurts Raziel too.
- *    In February the Skinner only had to come to the altar. The room has the
- *    glyph rooms' music, with the sounds of the Smokestack (uncut_smokestack.c).
- *    The first cave has that area's music too, so it is there before the altar.
+ *    opens a grate, which shuts behind Raziel. The altar in mrlock8, the
+ *    sanctuary, has its scenes from uncut_spirit_altar.c. Both caves have the
+ *    Smokestack's music (uncut_smokestack.c), so it is there before the altar.
  *  - The sanctuary also has the health upgrade of the disc's mrlock8.
  *  - A wall closes city20's opening to the disc's mrlock7.
  *
@@ -25,9 +22,7 @@
 #include <stdlib.h>
 
 #include "uncut_routes.h"
-#include "uncut_sacrifice.h"
 #include "uncut_script.h"
-#include "uncut_spirit.h"
 
 #define STAFF_ID        6589    /* UniqueIDs (lost_levels.c, NEW_UNIQUE_ID): 6589, 6590 and 6620 to 6636 */
 #define CAVE7_ID        6620
@@ -102,66 +97,6 @@ static int show_grate(Drm *d)
 
 /* --- the sanctuary --- */
 
-#define FEBRUARY_POSE   29      /* of the Skinner, for five seconds. Then it is gone */
-#define DEATH_TIME      110     /* until the Skinner lies on the altar */
-#define SOUL_HEIGHT     3130    /* over the body. February has it on the altar */
-
-/* The altar's objects wait out of sight until the scene (event 3). February's
- * script also hides them at each later load, and a glyph that Raziel left there
- * would be gone. So this happens only before the scene (event 1). The light and
- * the soul stay hidden.
- *
- * The scene (event 1) starts with the press, and the Skinner dies. */
-static int fit_altar(Drm *d)
-{
-    enum { LOADED, LIGHT, SOUL, SCENE, PARTS };
-    static const short gone[] = { DO, OBJ(LIGHT), ATTR(ATTR_HIDE), NUM(1), SET, OBJ(SOUL), ATTR(ATTR_HIDE), NUM(1), SET, DONE };
-    static const short before[] = { LOADED_WITH(LOADED, SCENE, 0, AND) }, after[] = { LOADED_WITH(LOADED, SCENE, 1, AND) };
-    long scene = find_event(d, 1), load = find_event(d, 3), unit = g32(d, L_UNIT_ID);
-    int index[PARTS];
-    short condition[COUNT(before)];
-
-    if ((scene == 0) || (load == 0) || (d->body[scene + E_NUMACTIONS] != 1) || (d->body[load + E_NUMACTIONS] != 1))
-    {
-        return 0;
-    }
-
-    index[LOADED] = event_object(d, load, EVENT_ID_SIGNAL, -4, unit, 0);
-    index[LIGHT] = room_object(d, load, "hitme", 0);
-    index[SOUL] = room_object(d, load, "soul", 0);
-    index[SCENE] = event_object(d, load, EVENT_ID_EVENT, 1, unit, 0);
-    copy_words(condition, before, COUNT(before), index);
-    set_script(d, load, E_CONDITIONS, 0, condition, COUNT(condition));
-    add_action(d, load, after, COUNT(after), gone, COUNT(gone), index);
-
-    {
-        const short skinner = room_object(d, scene, "skinner", 0), light = room_object(d, scene, "hitme", 0);
-        const short soul = room_object(d, scene, "soul", 0), glyph = room_object(d, scene, "ISPIRIT", 0);
-        const short own = (short)event_object(d, scene, EVENT_ID_EVENT, 1, unit, 0);
-        const short pressed[] = { IF, VARIABLE(own, PLACE_VICTIM), NUM(VICTIM(0)), AND, VARIABLE(own, PLACE_DONE), NUM(0), AND, ENDIF };
-        const short pose[] = { OBJ(skinner), ATTR(ATTR_ANIMATE), ATTR(ATTR_ANIMATION), NUM(FEBRUARY_POSE), SET };
-        const short shine[] = { OBJ(light), ATTR(ATTR_UNHIDE) }, posed[] = { TIMER(150) }, appears[] = { OBJ(soul), ATTR(ATTR_UNHIDE), NUM(1), SET };
-        const short death[] = { OBJ(skinner), ATTR(ATTR_DESTROY), NUM(SPIRIT_DEATH), SET, TIMER(DEATH_TIME) };
-        const short waits[] = { OBJ(soul), ATTR(ATTR_UNHIDE), NUM(1), SET, OBJ(soul), ATTR(ATTR_DESTROY), NUM(SPIRIT_WAITS), SET };
-        const short becomes[] = { OBJ(glyph), ATTR(ATTR_UNHIDE), NUM(1), SET };
-        const short solved[] =
-        {
-            OBJ(soul), ATTR(ATTR_HIDE), NUM(1), SET, OBJ(glyph), ATTR(ATTR_UNHIDE), NUM(1), SET, MUSIC_SOLVED
-        };
-        const Edit edit[] =
-        {
-            { pose, COUNT(pose), shine, COUNT(shine), NULL, 0 }, { posed, COUNT(posed), appears, COUNT(appears), death, COUNT(death) },
-            { appears, COUNT(appears), NULL, 0, waits, COUNT(waits) }, { becomes, COUNT(becomes), NULL, 0, solved, COUNT(solved) }
-        };
-
-        set_script(d, scene, E_CONDITIONS, 0, pressed, COUNT(pressed));
-        p16(d, find_intro(d, "soul", 0) + I_PLACE + 4, SOUL_HEIGHT);
-        p32(d, L_UNIT_FLAGS, g32(d, L_UNIT_FLAGS) | FLAG_GLYPH);
-
-        return edit_script(d, scene, E_ACTIONS, 0, edit, COUNT(edit)) && !d->bad;
-    }
-}
-
 /* The disc's health upgrade is behind the altar. It keeps its UniqueID, so a save
  * that has it already does not get it again. */
 static int add_upgrade(Drm *d, Drm *disc)
@@ -198,7 +133,7 @@ int morlock_caves(Drm *mrlock1, Drm *mrlock7, Drm *mrlock8, Drm *city20, Drm *di
 
     if (!keep_place(mrlock7, disc7, "mrlock7", CAVE7_ID, cave7_objects, COUNT(cave7_objects), 1) ||
         !keep_place(mrlock8, disc8, "mrlock8", CAVE8_ID, cave8_objects, COUNT(cave8_objects), 0) ||
-        !show_grate(mrlock7) || !fit_altar(mrlock8) || !add_upgrade(mrlock8, disc8))
+        !show_grate(mrlock7) || !add_upgrade(mrlock8, disc8))
     {
         return 0;
     }

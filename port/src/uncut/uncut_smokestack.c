@@ -16,6 +16,7 @@
  *    into the ground. Their scripts need a path to move them.
  *  - The room before the canyon and its two caves (uncut_morlock_caves.c) are
  *    part of this way, because they share texture blocks with the canyon.
+ *  - The scenes at the Spirit Glyph's altar (uncut_spirit_altar.c).
  *  - The Smokestack's puzzle with the water (uncut_morlock_water.c).
  *  - The Spirit Glyph's pickup at the altar (ispirit) is from April's disc. The
  *    retail disc lacks it.
@@ -43,7 +44,7 @@ enum
     CATHY52,                    /* up to here the files have textures */
     DEVICE, DIAL, DISC_DOOR,
     MRLOCK13,                   /* its pictures stay at their places */
-    FEBRUARY3, FEBRUARY4,
+    FEBRUARY3, FEBRUARY4, SUNLIGHT,
     FILES
 };
 
@@ -792,6 +793,11 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
         return "mrlock1, mrlock7, mrlock8 or city20 is not as expected";
     }
 
+    if (!spirit_altar(&level[MRLOCK8], &level[SUNLIGHT], &sounds[MRLOCK8], &sounds[SUNLIGHT]))
+    {
+        return "the altar of mrlock8 or the scene of sunrm1 is not as expected";
+    }
+
     if (!morlock_water(&level[MRLOCK4], water, &sounds[MRLOCK4], &level[NIGHTA5], &sounds[NIGHTA5]))
     {
         return "the water of mrlock4 is not as expected";
@@ -833,7 +839,7 @@ const Route smokestack_route =
         { "lair9", NULL, NULL, NEW_LEVEL | NEW_BLOCK, "ml" },
         { "mrlock1", NULL, FEBRUARY, NEW_LEVEL | NEW_BLOCK, "uw" },
         { "mrlock7", NULL, FEBRUARY_16, NEW_LEVEL | NEW_BLOCK, "ml" },
-        { "mrlock8", NULL, FEBRUARY_16, NEW_LEVEL | NEW_BLOCK, "ml" },
+        { "mrlock8", NULL, FEBRUARY_16, NEW_LEVEL | NEW_BLOCK | NEW_SOUNDS, "ml" },
         { "hubb3", NULL, NULL, NEW_LEVEL | NEW_BLOCK },       /* its entries tell where its images are */
         { "dndoor", NEW_DOOR, NULL, NEW_LEVEL },
         { "lair7", NULL, NULL, NEW_LEVEL | NEW_BLOCK, "ml" },
@@ -864,7 +870,8 @@ const Route smokestack_route =
         { "mrdoora", "mrdoora", NULL, READ_LEVEL },     /* the disc's door in the canyon, for its sounds */
         { "mrlock13", NULL, NULL, READ_BLOCK },     /* it has all of Turel's pictures */
         { "mrlock3", NULL, FEBRUARY, READ_LEVEL },  /* these have whole stones */
-        { "mrlock4", NULL, FEBRUARY_16, READ_LEVEL }
+        { "mrlock4", NULL, FEBRUARY_16, READ_LEVEL },
+        { "sunrm1", NULL, NULL, READ_LEVEL | READ_SOUNDS }      /* the disc's, for the scene with its glyph */
     },
     FILES, change_rooms
 };

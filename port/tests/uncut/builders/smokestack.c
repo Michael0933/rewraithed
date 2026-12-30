@@ -1004,6 +1004,10 @@ static void test_music(void)
 
         CHECK((k < smokestack_route.files) && (strcmp(smokestack_route.file[k].music, room[i].music) == 0));
     }
+
+    scenario = "the altar's room goes out with the sounds of its scene, which come from the Sunlight Glyph's room";
+    CHECK((smokestack_route.file[MRLOCK8].parts & NEW_SOUNDS) && (strcmp(smokestack_route.file[SUNLIGHT].name, "sunrm1") == 0) &&
+          (smokestack_route.file[SUNLIGHT].parts == (READ_LEVEL | READ_SOUNDS)));
 }
 
 int main(void)
