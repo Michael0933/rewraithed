@@ -1,19 +1,17 @@
-/* uncut_fire_forge.c, uncut_sunlight_forge.c and uncut_huba16.c with invented rooms:
- * the doorways of the two forges, their walls, names, numbers and textures. Also the
- * health upgrade with its scene. */
+/* uncut_sunlight_forge.c and uncut_huba16.c with invented rooms: the forge's
+ * doorway and its numbers, and the health upgrade with its scene. */
 #include "uncut_forges.h"
 #include "uncut_huba16.h"
 #include "../../common/check.h"
 #include "../common/small_room.h"
-#include "../common/image_moves.h"
 
 #include <math.h>
 
 /* --- the files --- */
 
-enum { FIRE, HOST, NEXT, SUN, OLD, CORRIDOR, LEDGE, DONOR, ROOMS };
+enum { SUN, OLD, CORRIDOR, LEDGE, DONOR, ROOMS };
 
-static const char *const room_name[ROOMS] = { "aluka47", "huba11", "huba10", "forge6", "bonus1", "conecte1", "huba16", "huba18" };
+static const char *const room_name[ROOMS] = { "forge6", "bonus1", "conecte1", "huba16", "huba18" };
 static Drm room[ROOMS];
 static unsigned short image[ROOMS][CRM_SIZE / 2];
 static char missing[16];                /* a file that is not there */
@@ -86,100 +84,6 @@ static void spectral_normals(Drm *d)
     {
         p16(d, at + i * 2, g16(d, ptr(d, T(d) + T_FACES) + i * FACE_SIZE + 8));
     }
-}
-
-/* piece `i` has the tile `tile[i]` of the block, 16 words wide, and its own 16 colours */
-static void place_tiles(Drm *d, const char *tile, int pieces)
-{
-    int i, k;
-
-    for (i = 0; i < pieces; i++)
-    {
-        unsigned char *e = d->body + ptr(d, T(d) + T_TEXSTART) + i * ENTRY_SIZE;
-        int clut = (BLOCK_W / 16) | ((200 + tile[i]) << 6);
-        for (k = 0; k < 3; k++)
-        {
-            e[k * 4] += (tile[i] % 4) * 64;
-            e[k * 4 + 1] += (tile[i] / 16) * 64;
-        }
-        e[2] = (unsigned char)clut;
-        e[3] = (unsigned char)(clut >> 8);
-        e[6] = (unsigned char)(8 + tile[i] % 16 / 4);
-    }
-}
-
-/* The Fire Forge's doorway is in the plane x = -3000, and the forge is on its +x side. The floor is at 50, with a higher step. */
-static const Piece4 fire_piece[] =
-{
-    { { { -3000, -400, 0 }, { -3000, 400, 0 }, { -3000, 400, 1000 }, { -3000, -400, 1000 } }, 5, "aluka14,9" },
-    { { { -3000, 900, 50 }, { -3000, -900, 50 }, { -1600, -900, 50 }, { -1600, 900, 50 } }, 0, NULL },
-    { { { -2900, 300, 400 }, { -2900, -300, 400 }, { -1800, -300, 400 }, { -1800, 300, 400 } }, 0, NULL },
-    { { { -1700, -900, 50 }, { -2900, -900, 50 }, { -2900, -900, 900 }, { -1700, -900, 900 } }, 0, NULL },
-    { { { -3000, 300, 0 }, { -3000, 900, 0 }, { -3000, 900, 1400 }, { -3000, 300, 1400 } }, 0, NULL },
-    { { { -3000, -900, 0 }, { -3000, -300, 0 }, { -3000, -300, 1400 }, { -3000, -900, 1400 } }, 0, NULL },
-    { { { -3000, -300, 800 }, { -3000, 300, 800 }, { -3000, 300, 1400 }, { -3000, -300, 1400 } }, 0, NULL },
-    { { { -3000, 900, 0 }, { -3000, 300, 0 }, { -3000, 300, 1400 }, { -3000, 900, 1400 } }, 0, NULL },
-};
-enum { SIDE = 3, FIRST_WALL, WALLS = 3, BACK = FIRST_WALL + WALLS };      /* a wall that looks to +y, those around the doorway, and the back of one */
-
-/* huba11's doorway is in the plane y = 5000. Its floor is at 200, and its opening is from 1100 to 1900 and up to 1200. */
-static const Piece4 host_piece[] =
-{
-    { { { 1000, 4999, 100 }, { 2000, 5000, 100 }, { 2000, 5000, 1300 }, { 1000, 4999, 1300 } }, 7, "huba18,3" },
-    { { { 1100, 5000, 200 }, { 1900, 5000, 200 }, { 1900, 4500, 200 }, { 1100, 4500, 200 } }, 0, NULL },
-    { { { 1200, 4900, 500 }, { 1800, 4900, 500 }, { 1800, 4600, 500 }, { 1200, 4600, 500 } }, 0, NULL },
-    { { { 1100, 4500, 200 }, { 1100, 5000, 200 }, { 1100, 5000, 1200 }, { 1100, 4500, 1200 } }, 0, NULL },
-};
-static const Piece4 next_piece[] = { { { { 0, 0, 0 }, { 500, 0, 0 }, { 500, 0, 500 }, { 0, 0, 500 } }, 0, NULL } };
-
-/* the places of the pictures: four of the forge's are those of huba11's, and huba10's is where the first one would go */
-static const char fire_tile[] = { 0, 1, 2, 3, 4, 5, 6, 7 }, host_tile[] = { 0, 1, 2, 3 }, next_tile[] = { 8 };
-enum { SAME_TILE = 3 };         /* the forge's picture and colours are huba11's, so they stay */
-
-static const SmallObject fire_object[] = { { "aluka", 1, 50, { 100, 200, 30 }, 1 } };
-
-static void make_fire_forge(void)
-{
-    static const short normal[12] = { 0, 0, 0, 4096, 0, 0, 0, 0, 4096, 1 << 13, 4096, 0 };     /* its walls look to +x */
-    static const SmallRoom forge = { "aluka47", 0, fire_piece, COUNT(fire_piece), fire_object, 1, 0, 1 };
-    static const SmallRoom host = { "huba11", 0, host_piece, COUNT(host_piece), NULL, 0, 0, 0 };
-    static const SmallRoom next = { "huba10", 0, next_piece, COUNT(next_piece), NULL, 0, 0, 0 };
-    Drm *d = &room[FIRE];
-    long at, i;
-
-    small_room(d, &forge);
-    name_doorway(d);
-    place_tiles(d, fire_tile, COUNT(fire_piece));
-    p32(d, T(d) + T_NUMNORMALS, 4);
-    point_at(d, T(d) + T_NORMALS, at = append(d, sizeof(normal)));
-    for (i = 0; i < 12; i++)
-    {
-        p16(d, at + i * 2, normal[i]);
-    }
-    p16(d, ptr(d, T(d) + T_FACES) + SIDE * 2 * FACE_SIZE + 8, 3);
-    p16(d, ptr(d, T(d) + T_FACES) + (SIDE * 2 + 1) * FACE_SIZE + 8, 3);
-    p16(d, ptr(d, T(d) + T_FACES) + BACK * 2 * FACE_SIZE + 8, -1);
-    p16(d, ptr(d, T(d) + T_FACES) + (BACK * 2 + 1) * FACE_SIZE + 8, -1);
-    copy_rect(image[FIRE] + CRM_HEADER / 2, SAME_TILE * 16, 0, image[HOST] + CRM_HEADER / 2, SAME_TILE * 16, 0, 16, 64);
-    copy_rect(image[FIRE] + CRM_HEADER / 2, 0, 200 + SAME_TILE, image[HOST] + CRM_HEADER / 2, 0, 200 + SAME_TILE, 16, 1);
-    point_at(d, 0x98, at = append(d, 8));
-    memcpy(d->body + at, "aluka47", 8);
-    point_at(d, T(d) + T_MORPHCOLOR, at = append(d, g32(d, T(d) + T_NUMVERTICES) * 2));
-    for (i = 0; i < g32(d, T(d) + T_NUMVERTICES); i++)
-    {
-        p16(d, at + i * 2, 100 + (int)i);
-    }
-    spectral_normals(d);
-    point_at(d, ptr(d, T(d) + 0x0C) + 0x30, at = append(d, 16));    /* the units that its monster can be in */
-    p16(d, at, 14);
-    p16(d, at + 2, 2);
-    p32(d, at + 4, 77);
-    p32(d, at + 8, hash_unit("aluka47"));
-    small_room(&room[HOST], &host);
-    name_doorway(&room[HOST]);
-    place_tiles(&room[HOST], host_tile, COUNT(host_piece));
-    small_room(&room[NEXT], &next);
-    place_tiles(&room[NEXT], next_tile, COUNT(next_piece));
 }
 
 /* The end of the forge's tunnel, in (y, z), as the builder knows it. The tunnel goes along x to the plane x = 4000. */
@@ -287,7 +191,6 @@ static void make_rooms(void)
     }
     files = 0;
     missing[0] = '\0';
-    make_fire_forge();
     make_sunlight_forge();
     make_upgrade();
 }
@@ -363,20 +266,6 @@ static long sides(Drm *a, long faceA, Drm *b, long faceB)
     return ((one < 0) == (two < 0)) ? sum : -sum;
 }
 
-/* the picture of a texture entry in its new block is that of the old one */
-static int same_picture(Drm *old, Drm *new, int entry, const unsigned short *from, const unsigned short *to)
-{
-    const unsigned char *a = old->body + ptr(old, T(old) + T_TEXSTART) + entry * ENTRY_SIZE;
-    const unsigned char *b = new->body + ptr(new, T(new) + T_TEXSTART) + entry * ENTRY_SIZE;
-    int i, same = 1;
-
-    for (i = 0; same && (i < 64 * 64); i++)     /* the first corner is the bottom left one */
-    {
-        same = (colour_at(a, from, i % 64, i / 64 - 63) == colour_at(b, to, i % 64, i / 64 - 63));
-    }
-    return same;
-}
-
 typedef int (*Builder)(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t size);
 
 /* the builder makes these files, in this order */
@@ -392,81 +281,6 @@ static void build(Builder builder, const char *const *path, int paths, const cha
         CHECK((strncmp(made[paths].path, "\\kain2\\area\\", 12) == 0) && (strcmp(made[paths].path + 12, path[paths]) == 0));
         CHECK((strstr(path[paths], ".crm") == NULL) || (made[paths].size == CRM_SIZE));
     }
-}
-
-static void test_fire_forge(void)
-{
-    static const char *const path[] =
-    {
-        "huba\\bin\\huba12.drm", "huba\\bin\\huba12.crm", "huba\\bin\\huba11.drm", "huba\\bin\\huba11.crm", "huba\\bin\\huba12.snf", "huba\\bin\\huba12.smf"
-    };
-    static const int wall_box[6] = { -400, -3000, 50, 400, -3000, 1050 };
-    const unsigned short *block;
-    Drm d, host;
-    long t, p, tree, leaf, faces, it, keys, area = 0;
-    int i, k, at[3][3];
-
-    scenario = "the Fire Forge";
-    build(uncut_fire_forge, path, COUNT(path), "huba12 (aluka47 turned, 6 wall faces at its doorway, 3 texture regions and 3 colour tables moved)");
-    CHECK(level_load(&d, made[0].data, made[0].size) && level_load(&host, made[2].data, made[2].size));
-    CHECK((memcmp(made[4].data, "snf", 4) == 0) && (memcmp(made[5].data, "smf", 4) == 0));
-
-    scenario = "its name and its number";
-    t = T(&d);
-    CHECK(name_is(&d, ptr(&d, 0x98), "huba12") && (g32(&d, L_UNIT_ID) == hash_unit("huba12")));
-    it = ptr(&d, t + 0x0C);
-    CHECK((g32(&d, ptr(&d, it + 0x30) + 4) == 77) && (g32(&d, ptr(&d, it + 0x30) + 8) == hash_unit("huba12")));
-    CHECK(g32(&d, ptr(&d, ptr(&d, find_event(&d, 1) + E_OBJECTS)) + 4) == hash_unit("huba12"));
-
-    scenario = "a quarter turn";
-    CHECK(place_is(&d, it + 0x20, -200, 100, 30) && (g16(&d, it + 0x1C) == 1024));
-    keys = ptr(&d, ptr(&d, ptr(&d, it + 0x38)));
-    CHECK(place_is(&d, keys + 2, -200, 100, 30) && place_is(&d, keys + 0x22, -300, 200, 130));
-    check_normals(&d, 2, COUNT(fire_piece) * 2 + 2 * WALLS, 1);
-
-    scenario = "the doorway has huba11's size, and its floor is at the same height";
-    p = ptr(&d, t + T_PORTALS) + 4;
-    CHECK(place_is(&d, p + 0x18, -500, -3001, -50) && place_is(&d, p + 0x20, 500, -3000, 1150));
-    CHECK(place_is(&d, p + 0x2C, 500, -3000, -50) && place_is(&d, p + 0x44, 500, -3000, 1150));
-    CHECK(leads_to(&d, 0, "huba11,7", "huba11") && (g32(&d, p + 0x10) == 5) && leads_to(&host, 0, "huba12,5", "huba12"));
-
-    scenario = "a wall is around the doorway, for the one who looks from huba11";
-    CHECK(g32(&d, t + T_NUMFACES) == (COUNT(fire_piece) + WALLS) * 2);
-    faces = ptr(&d, t + T_FACES) + COUNT(fire_piece) * 2 * FACE_SIZE;
-    for (i = 0; i < 2 * WALLS; i++)
-    {
-        long face = faces + i * FACE_SIZE, v = g16(&d, face), entry = g16(&d, face + 10);
-        const unsigned char *old = d.body + ptr(&d, t + T_TEXSTART) + (FIRST_WALL + i / 2) * ENTRY_SIZE, *e = d.body + ptr(&d, t + T_TEXSTART) + entry;
-
-        CHECK((g16(&d, ptr(&d, t + T_NORMALS) + abs(g16(&d, face + 8)) * 6 + 2) == 4096) && (g16(&d, face + 8) < 0));
-        for (k = 0; k < 3; k++)
-        {
-            corner(&d, face, k, at[k]);
-        }
-        area += labs((long)(at[1][0] - at[0][0]) * (at[2][2] - at[0][2]) - (long)(at[2][0] - at[0][0]) * (at[1][2] - at[0][2]));
-        CHECK((entry == (COUNT(fire_piece) + i) * ENTRY_SIZE) && (memcmp(e, old, 4) == 0) && (memcmp(e + 4, old + 8, 2) == 0) && (memcmp(e + 8, old + 4, 2) == 0));
-        CHECK(g16(&d, ptr(&d, t + T_MORPHCOLOR) + v * 2) == 100 + (FIRST_WALL + i / 2) * 4);      /* the light of the corner that it copies */
-    }
-    CHECK(area == 2 * (2 * 100 * 1000 + 600 * 250));    /* beside the doorway and above it, up to the edges of huba11's */
-
-    tree = ptr(&d, t + T_TREES) + 2 * TREE_SIZE;
-    leaf = ptr(&d, tree);
-    CHECK((g32(&d, t + T_NUMTREES) == 3) && (g16(&d, tree + 0x1A) == 1) && (ptr(&d, tree + 4) == leaf) && (ptr(&d, tree + 8) == leaf + LEAF_SIZE));
-    CHECK((ptr(&d, leaf + 8) == faces) && (g16(&d, leaf + 0xC) == 2 * WALLS) && (g16(&d, leaf + 0xE) & 2));
-    check_bounds(&d, leaf, wall_box, 642);
-
-    scenario = "one block has the pictures of the three rooms";
-    block = (const unsigned short *)(made[1].data + CRM_HEADER);
-    CHECK((memcmp(made[1].data, image[FIRE], CRM_HEADER) == 0) && (memcmp(made[3].data, image[HOST], CRM_HEADER) == 0));
-    CHECK(memcmp(block, made[3].data + CRM_HEADER, CRM_SIZE - CRM_HEADER) == 0);
-    for (i = 0; i < COUNT(fire_piece); i++)
-    {
-        CHECK(same_picture(&room[FIRE], &d, i, image[FIRE] + CRM_HEADER / 2, block));
-        CHECK((i >= COUNT(host_piece)) || same_picture(&room[HOST], &host, i, image[HOST] + CRM_HEADER / 2, block));
-    }
-    CHECK(same_picture(&room[NEXT], &room[NEXT], 0, image[HOST] + CRM_HEADER / 2, block));
-    drm_free(&d);
-    drm_free(&host);
 }
 
 static void test_sunlight_forge(void)
@@ -573,33 +387,12 @@ static void test_upgrade(void)
 static long terrain(int r) { return T(&room[r]); }
 static long portal(int r) { return ptr(&room[r], terrain(r) + T_PORTALS) + 4; }
 static void no_file(int r) { snprintf(missing, sizeof(missing), "%s.drm", room_name[r]); }
-static void other_way(int r) { room[r].body[portal(r)] = 'x'; }
-static void slope(int r) { int i; for (i = 0; i < 2; i++) p16(&room[r], ptr(&room[r], terrain(r) + T_VERTICES) + (4 + i * 4) * VERTEX_SIZE + 4, 900); }
-static void camera(int count) { p32(&room[FIRE], 0x58, count); }
-static void other_block(int size) { p16(&room[FIRE], 0x9C, size); }
-static void other_page(int page) { room[FIRE].body[ptr(&room[FIRE], terrain(FIRE) + T_TEXSTART) + 6] = page; }
-static void other_table(int row) { p16(&room[FIRE], ptr(&room[FIRE], terrain(FIRE) + T_TEXSTART) + 2, (row << 6) | 32); }
 static void other_corner(int y) { p16(&room[SUN], ptr(&room[SUN], terrain(SUN) + T_VERTICES) + (3 * 4 + 1) * VERTEX_SIZE + 2, y); }
 static void other_upgrade(int num) { p32(&room[DONOR], ptr(&room[DONOR], terrain(DONOR) + 0x0C) + 0x10, num); }
 static void other_kind(int type) { p16(&room[DONOR], ptr(&room[DONOR], ptr(&room[DONOR], find_event(&room[DONOR], 6) + E_OBJECTS)), type); }
 static void two_events(int number) { add_event(&room[DONOR], number); }
 static void more_objects(int count) { int i; for (i = 4; i < count; i++) event_object(&room[DONOR], find_event(&room[DONOR], 6), EVENT_ID_EVENT, i, 1, 0); }
 
-/* huba11 has a picture that moves over the whole block */
-static void full_block(int lines)
-{
-    Drm *d = &room[HOST];
-    long list = append(d, 8), at = append(d, ANI_SIZE);
-
-    point_at(d, terrain(HOST) + T_ANIMATED, list);
-    p32(d, list, 1);
-    point_at(d, list + 4, at);
-    p16(d, at, BLOCK_W);
-    p16(d, at + 4, BLOCK_W);
-    p16(d, at + 6, lines);
-}
-
-#define FIRE_IMAGES     "aluka47's textures don't fit beside huba11's"
 #define SCENE           "huba18's health upgrade scene isn't as expected"
 
 static const struct
@@ -611,15 +404,7 @@ static const struct
     const char *why;
 } refusals[] =
 {
-    { "no aluka47", uncut_fire_forge, no_file, FIRE, "aluka47, huba11 or huba10 isn't on the disc as expected" },
-    { "huba11 does not lead to huba18", uncut_fire_forge, other_way, HOST, "huba11 has no doorway to huba18, or aluka47 none to aluka14" },
-    { "huba11 has no floor at its doorway", uncut_fire_forge, slope, HOST, "huba11 has no floor at its doorway to huba18" },
-    { "the block is full", uncut_fire_forge, full_block, BLOCK_H, FIRE_IMAGES },
-    { "aluka47 has a camera", uncut_fire_forge, camera, 1, "aluka47 on the disc has cameras" },
-    { "a block of another size", uncut_fire_forge, other_block, 1, FIRE_IMAGES },
-    { "a texture with 256 colours", uncut_fire_forge, other_page, 0x88, FIRE_IMAGES },
-    { "a picture under the block", uncut_fire_forge, other_page, 0x18, FIRE_IMAGES },
-    { "a colour table under the block", uncut_fire_forge, other_table, BLOCK_H, FIRE_IMAGES },
+    { "no forge6", uncut_sunlight_forge, no_file, SUN, "the Lost Levels' forge6 for it isn't there (Load Lost Levels makes it)" },
     { "another corner at the tunnel's end", uncut_sunlight_forge, other_corner, 200, "forge6's doorway isn't as expected (vertex 13)" },
     { "huba18 has another upgrade", uncut_huba16, other_upgrade, 2, "huba18's health upgrade isn't as expected" },
     { "huba18's event does not have the upgrade", uncut_huba16, other_kind, EVENT_ID_EVENT, SCENE },
@@ -651,7 +436,6 @@ int main(void)
 {
     int r;
 
-    test_fire_forge();
     test_sunlight_forge();
     test_upgrade();
     test_refusals();

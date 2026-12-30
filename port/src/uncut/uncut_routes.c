@@ -1,5 +1,5 @@
 /*
- * -uncut: ways between rooms as in the prototypes, in ten groups:
+ * -uncut: ways between rooms as in the prototypes, in eleven groups:
  *
  *  - The snow canyon leads to the Smokestack (uncut_smokestack.c), with two
  *    caves beside it (uncut_morlock_caves.c). The Smokestack has light in the
@@ -12,6 +12,7 @@
  *  - The Human Citadel leads to the Undercity (uncut_undercity.c). In the
  *    retail game nothing does.
  *  - The Spirit Forge is in the Human Citadel (uncut_spirit_forge.c).
+ *  - The Fire Forge is behind huba11, in place of the dead end huba18 (uncut_fire_forge.c).
  *  - The tomb at the Pillars leads to the Sound Glyph (uncut_sound_way.c).
  *  - The bars in the road from the Underworld lead to the Sunlight Glyph
  *    (uncut_sunlight_way.c).
@@ -165,6 +166,7 @@ static const struct
     [WAY_SMOKESTACK] = { { &oracle_route, &smokestack_route, &lair_light_route }, "the canyon leads to the Smokestack, and Dumah's area to the Oracle's Cave" },
     [WAY_UNDERCITY] = { { &undercity_route }, "through the cistern and the pipe, and out by April's city9" },
     [WAY_SPIRIT_FORGE] = { { &spirit_forge_route }, "city4 is the Spirit Forge" },
+    [WAY_FIRE_FORGE] = { { &fire_forge_route }, "huba12 is the Fire Forge" },
     [WAY_SOUND_GLYPH] = { { &sound_way_route }, "the tomb at the Pillars leads to the Sound Glyph" },
     [WAY_SUNLIGHT_GLYPH] = { { &sunlight_way_route }, "the bars in train9 lead to the Sunlight Glyph" },
     [WAY_FORCE_GLYPH] = { { &force_altar_route }, "the pipe behind aluka7 leads to the Force Glyph" },

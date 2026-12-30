@@ -132,7 +132,6 @@ typedef void (*UncutAddFile)(void *ctx, const char *path, const unsigned char *d
 #define L_ANIMATED      FIELD(Level, bgAniList)         /* pictures that move, as T_ANIMATED */
 #define L_OBJECTS       FIELD(Level, objectNameList)    /* the names of the objects that the room loads */
 #define L_NAME          FIELD(Level, worldName)
-#define L_VRAM_SIZE     FIELD(Level, vramSize)          /* of its texture block */
 #define L_LOADED_SIGNAL FIELD(Level, startUnitLoadedSignal) /* signal -4 of the scripts */
 #define L_UNIT_FLAGS    FIELD(Level, unitFlags)         /* under water (1), outdoors, and the music */
 #define FLAG_FORGE      0x100   /* the forges' part of the music (ProcessInteractiveMusic) */
@@ -240,10 +239,8 @@ void add_unit_file(UncutAddFile add, void *ctx, const char *unit, const char *ex
 /* what a texture entry reads of the unit's texture block. A block's x is the entry's less BLOCK_W */
 typedef struct
 {
-    long off;               /* in the unit's body */
     int x0, y0, x1, y1;     /* its texels in the block, inclusive */
     int clutX, clutY, clutW;
-    int region;
 } Tex;
 
 void read_tex(const unsigned char *e, Tex *x);

@@ -207,11 +207,7 @@ typedef struct
     UncutReadFile read;
     int needs;
     const char *from, *made, *off;      /* for the log */
-    const char *unit, *source;          /* a room that the disc lacks, and the one whose directory it borrows */
 } Builder;
-
-static const Builder fire_forge = { uncut_fire_forge, port_mod_read_disc, DISC_AREAS,
-    "-uncut's Fire Forge", "the Fire Forge, ", "no Fire Forge: ", "huba12", "aluka47" };
 
 /* before the Lost Levels' own forge6, whose directory it uses (their units.txt) */
 static const Builder sunlight_forge = { uncut_sunlight_forge, read_sunlight, DISC_AREAS | LOST_READY,
@@ -241,12 +237,6 @@ static void start(const Builder *b)
 
     served_from = b->from;
     made = b->build(b->read, add, NULL, report, sizeof(report));
-
-    if (made && (b->unit != NULL))
-    {
-        port_mod_new_unit(b->unit, b->source);
-    }
-
     printf("[rewraithed] -uncut: %s%s\n", made ? b->made : b->off, report);
 }
 
@@ -270,11 +260,12 @@ static const Way disc_ways[] =
     { WAY_SOUND_FORGE, "", "no Sound Forge", { "cathy43", "cathy44" }, "cathy42" }
 };
 
-/* these two also change the Lost Levels' own rooms */
+/* these also change the Lost Levels' own rooms */
 static const Way lost_ways[] =
 {
     { WAY_UNDERCITY, "the Undercity in the Human Citadel: ", "no way to the Undercity", { "city12", "city16" }, "city11" },
-    { WAY_SPIRIT_FORGE, "", "no Spirit Forge" }
+    { WAY_SPIRIT_FORGE, "", "no Spirit Forge" },
+    { WAY_FIRE_FORGE, "", "no Fire Forge", { "huba12" }, "aluka47" }
 };
 
 /* also with a prototype's areas chosen */
@@ -432,7 +423,6 @@ void port_uncut_files_first(void)
         return;
     }
 
-    start(&fire_forge);
     start(&sunlight_forge);
     start(&huba16);
 

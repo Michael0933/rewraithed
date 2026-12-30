@@ -1,6 +1,6 @@
 /*
  * -uncut: the ways between rooms as in the prototypes (uncut_routes.c). They lead to
- * the Oracle's Cave, the Smokestack, the Undercity, three glyphs, three forges, the Pillars and Kain's Retreat.
+ * the Oracle's Cave, the Smokestack, the Undercity, three glyphs, four forges, the Pillars and Kain's Retreat.
  */
 #ifndef REWRAITHED_UNCUT_ROUTES_H
 #define REWRAITHED_UNCUT_ROUTES_H
@@ -19,6 +19,7 @@ typedef enum
     WAY_SMOKESTACK,             /* with the Oracle's Cave and the Stone Forge */
     WAY_UNDERCITY,
     WAY_SPIRIT_FORGE,
+    WAY_FIRE_FORGE,
     WAY_SOUND_GLYPH,
     WAY_SUNLIGHT_GLYPH,
     WAY_FORCE_GLYPH,
@@ -84,6 +85,7 @@ extern const Route smokestack_route;    /* uncut_smokestack.c */
 extern const Route lair_light_route;    /* uncut_lair_light.c */
 extern const Route undercity_route;     /* uncut_undercity.c */
 extern const Route spirit_forge_route;  /* uncut_spirit_forge.c */
+extern const Route fire_forge_route;    /* uncut_fire_forge.c */
 extern const Route sound_way_route;     /* uncut_sound_way.c */
 extern const Route sunlight_way_route;  /* uncut_sunlight_way.c */
 extern const Route force_altar_route;   /* uncut_force_altar.c */

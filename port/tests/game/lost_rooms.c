@@ -42,10 +42,9 @@ enum { SECTOR = 2048, BIGFILE = 40, SECTORS = 64, HEAD = 4, ENTRY = 16 };
 enum { NOWHERE = '-', DISC = 'd', LOST_FOLDER = 'l', EDIT = 'e', UNCUT = 'u', SUNLIGHT = 's', VISION = 'v', MODS = 'm', BUILT = 'b', FIGHT = 'f' };
 
 /* the builders in the order of their calls: the first file for a path is the one that the game gets */
-#define FORGES          "fire-forge sunlight-forge "
 #define DISC_WAYS       "pillars smokestack sound-glyph sunlight-glyph force-glyph sound-forge "
 #define TUREL           "turel priestess "
-#define UNDERCITY       "undercity spirit-forge "
+#define UNDERCITY       "undercity spirit-forge fire-forge "
 #define PROTO_FILES     "boss-music cast worshipper icons ramps "
 
 #define NO_FIGHT        2
@@ -58,16 +57,16 @@ static const struct
 } starts[] =
 {
     { "the game", "", 1, 0, 1, 1, "" },
-    { "-uncut", "", 1, 1, 1, 1, FORGES "huba16 " DISC_WAYS "kain2 " TUREL "retreat " UNDERCITY "kain3 lost-music maps " PROTO_FILES },
-    { "-uncut without the Lost Levels", "", 0, 1, 1, 1, "fire-forge huba16 " DISC_WAYS "kain2 maps " PROTO_FILES },
+    { "-uncut", "", 1, 1, 1, 1, "sunlight-forge huba16 " DISC_WAYS "kain2 " TUREL "retreat " UNDERCITY "kain3 lost-music maps " PROTO_FILES },
+    { "-uncut without the Lost Levels", "", 0, 1, 1, 1, "huba16 " DISC_WAYS "kain2 maps " PROTO_FILES },
     { "the Lost Levels", "lost", 1, 0, 1, 1, "" },
     { "the Lost Levels with -uncut", "lost", 1, 1, 1, 1, TUREL "retreat " UNDERCITY "kain3 lost-music " PROTO_FILES },
     { "-uncut, no builder can make its files", "", 1, 1, 1, 0,
-        FORGES "huba16 " DISC_WAYS "kain2 " TUREL "retreat " UNDERCITY "kain3 lost-music maps " PROTO_FILES },
-    { "-uncut without the prototypes", "", 1, 1, 0, 1, FORGES "huba16 kain2 " TUREL "retreat kain3 lost-music maps " },
+        "sunlight-forge huba16 " DISC_WAYS "kain2 " TUREL "retreat " UNDERCITY "kain3 lost-music maps " PROTO_FILES },
+    { "-uncut without the prototypes", "", 1, 1, 0, 1, "sunlight-forge huba16 kain2 " TUREL "retreat kain3 lost-music maps " },
     { "April's areas with -uncut", APRIL, 1, 1, 1, 1, TUREL "retreat kain3 lost-music " PROTO_FILES },
     { "-uncut, the third Kain fight is refused", "", 1, 1, 1, NO_FIGHT,
-        FORGES "huba16 " DISC_WAYS "kain2 " TUREL "retreat " UNDERCITY "kain3 lost-music maps " PROTO_FILES },
+        "sunlight-forge huba16 " DISC_WAYS "kain2 " TUREL "retreat " UNDERCITY "kain3 lost-music maps " PROTO_FILES },
 };
 
 #define FIRST_FILE      "\\kain2\\object\\first\\first.drm"
@@ -318,7 +317,6 @@ static int build(const char *name, UncutReadFile read, const char *order, UncutA
         return build(name, read, order, add, adds, ctx, report, size); \
     }
 
-BUILDER(uncut_fire_forge, "fire-forge", "d", FIRST_FILE)
 BUILDER(uncut_sunlight_forge, "sunlight-forge", "sd", FIRST_FILE)
 BUILDER(uncut_huba16, "huba16", "d", FIRST_FILE)
 BUILDER(uncut_kain2, "kain2", "d", FIRST_FILE)
@@ -331,12 +329,12 @@ int uncut_way(UncutWay way, RouteRead read, UncutAddFile add, void *ctx, char *r
 {
     static const char *const name[UNCUT_WAYS] =
     {
-        [WAY_SMOKESTACK] = "smokestack", [WAY_UNDERCITY] = "undercity", [WAY_SPIRIT_FORGE] = "spirit-forge",
+        [WAY_SMOKESTACK] = "smokestack", [WAY_UNDERCITY] = "undercity", [WAY_SPIRIT_FORGE] = "spirit-forge", [WAY_FIRE_FORGE] = "fire-forge",
         [WAY_SOUND_GLYPH] = "sound-glyph", [WAY_SUNLIGHT_GLYPH] = "sunlight-glyph", [WAY_FORCE_GLYPH] = "force-glyph",
         [WAY_SOUND_FORGE] = "sound-forge", [WAY_PILLARS] = "pillars", [WAY_RETREAT] = "retreat", [WAY_KAIN3] = "kain3"
     };
     static const unsigned char retreat[] = { BUILT }, fight[] = { FIGHT };
-    int retreats = (way == WAY_RETREAT) || (way == WAY_KAIN3), first = !retreats && (way != WAY_UNDERCITY) && (way != WAY_SPIRIT_FORGE);
+    int retreats = (way == WAY_RETREAT) || (way == WAY_KAIN3), first = !retreats && (way != WAY_UNDERCITY) && (way != WAY_SPIRIT_FORGE) && (way != WAY_FIRE_FORGE);
     int i, made = build(name[way], NULL, "", add, first ? FIRST_FILE : LOST_FILE, ctx, report, size);
 
     for (i = 0; i < COUNT(cases); i++)

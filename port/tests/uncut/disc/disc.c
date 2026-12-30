@@ -196,7 +196,6 @@ static const struct
     UncutWay way;               /* without `build` */
 } builder[] =
 {
-    { "the Fire Forge", uncut_fire_forge, read_disc },
     { "the Sunlight Forge", uncut_sunlight_forge, read_sunlight },
     { "huba16's health upgrade", uncut_huba16, read_disc },
     { "the way into the Pillars", NULL, NULL, WAY_PILLARS },
@@ -213,6 +212,7 @@ static const struct
     { "the third Kain fight", NULL, NULL, WAY_KAIN3 },      /* it changes the rooms of the way before it (take_over) */
     { "the Undercity", NULL, NULL, WAY_UNDERCITY },
     { "the Spirit Forge", NULL, NULL, WAY_SPIRIT_FORGE },
+    { "the Fire Forge", NULL, NULL, WAY_FIRE_FORGE },
     { "the Lost Levels' music", lost_music, read_lost },
     { "the Spirit Glyph's cast", spirit_cast, read_disc },
     { "a possessed Turelim's arms", monster_clip, read_disc },
