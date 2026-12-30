@@ -95,7 +95,7 @@ static long add_contents(Drm *d, Drm *disc, const Contents *c, int more)
     for (i = 0; (i < count) && !d->bad && !disc->bad; i++, it += INTRO_SIZE, intro += INTRO_SIZE)
     {
         const Content *content = NULL;
-        Turn turn = { { 0, 0, 0 }, { 0, 0, 0 }, 0, 0 };
+        Turn turn = { { 0, 0, 0 }, { 0, 0, 0 }, 0 };
         short at[3];
 
         for (k = 0; k < c->contents; k++)

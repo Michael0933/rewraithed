@@ -61,7 +61,7 @@ static Setup from_chrono(Stage *s, Drm *chrono, int eye, int target, int besideK
     static const short *const here[2] = { raziel, kain };
     long there[2] = { find_intro(chrono, "marker", 12), find_intro(chrono, "marker", 11) };
     short at[2][3];
-    Turn turn = { .far = 0 };
+    Turn turn = { 0 };
     int k;
 
     intro_place(chrono, there[0], at[0]);
@@ -88,7 +88,7 @@ static void circle(Stage *s, Drm *vision)
 {
     static const PathKey target[] = STILL(5019, 2594, 379);
     long spot = find_intro(vision, "marker", 1);
-    const Turn turn = { { g16(vision, spot + I_PLACE), g16(vision, spot + I_PLACE + 2), 0 }, { raziel[0], raziel[1], 0 }, -922, 0 };
+    const Turn turn = { { g16(vision, spot + I_PLACE), g16(vision, spot + I_PLACE + 2), 0 }, { raziel[0], raziel[1], 0 }, -922 };
     PathKey key[PATH_KEYS];
     int i;
 

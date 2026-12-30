@@ -1,0 +1,634 @@
+/* uncut_cathedral_pipes.c: April's sounding pipes in the retail rooms of the Silenced Cathedral. The rooms are
+ * the test's own. Only the places, the numbers and the picture table that the builder looks for are the game's.
+ * The game's loader then reads the built rooms, and its event code (EVENT.c) runs their scripts. The builder's
+ * file is included, for its tables. */
+#include "../../../src/uncut/uncut_cathedral_pipes.c"
+#include "../../common/check.h"
+#include "../common/small_room.h"
+#include "../common/image_moves.h"
+
+enum { FILES = CATHEDRAL_FILES };
+#include "../common/way_rooms.h"
+#include "../common/room_sounds.h"
+#include "../common/way_checks.h"
+#define level           image_level     /* a function there, and the rooms here */
+#include "../common/level_image.h"
+#undef level
+
+enum { STEAM_SFX = 71 };
+
+/* --- the rooms --- */
+
+enum { WIDE = 600, DEEP = 700 };
+
+/* A pipe that goes from (x, y, z) along y. The retail room has a wall in its mouth, and April's has two pieces of floor behind that.
+ * Both have the floor in front of it */
+#define SHUT(x, y, z, by)   { UPRIGHT(x, y, (x) + WIDE, y, z, (z) + WIDE), 0, NULL }, SLAB(x, y, z, -(by) / 2)
+#define SLAB(x, y, z, by)   QUAD(x, y, z, (x) + WIDE, y, z, (x) + WIDE, (y) + (by), z, x, (y) + (by), z)
+#define PIPE(x, y, z, by)   SLAB(x, y, z, by), SLAB(x, (y) + (by), z, by), SLAB(x, y, z, -(by) / 2)
+#define TOUCH(x, y, z, num) { UPRIGHT(x, y, (x) + WIDE, y, z, (z) + WIDE), num, NULL }
+#define ELSEWHERE(i)        FLOOR(20000 + (i) * 200, 0, 0)        /* outside each box, for a picture of the table */
+#define DOOR(num, to)       { UPRIGHT(30000, 0, 30600, 0, 0, 600), num, to }
+
+enum { WALL, FRONT, STAYS };                     /* the pieces of a retail room */
+enum { NEAR_PIPE, FAR_PIPE, APRIL_FRONT };  /* and April's */
+
+static const Piece4 nave[] = { ELSEWHERE(0), ELSEWHERE(1), DOOR(14, "cathy7,13") };
+static const Piece4 april_nave[] = { ELSEWHERE(0) };
+
+static const Piece4 organ[] = { SHUT(-3000, 17000, 5300, -DEEP), FLOOR(-3000, 18000, 5290), DOOR(67, "cathy37,66") };
+static const Piece4 april_organ[] = { PIPE(-3000, 17000, 5300, -DEEP), FLOOR(-3000, 18000, 5290), TOUCH(-3000, 16500, 5400, 315), TOUCH(-3000, 16800, 5400, 314) };
+
+/* In the box and before the wall with the mouth is a piece that only the retail room has */
+static const Piece4 nest[] = { SHUT(-10000, -6000, 1000, DEEP), FLOOR(-4000, -8000, 1000), DOOR(71, "cathy39,70") };
+static const Piece4 april_nest[] = { PIPE(-10000 + 2708, -6000 + 27403, 1000 + 9598, DEEP), TOUCH(-7000, 22000, 10700, 313), TOUCH(-7000, 21500, 10700, 312) };
+
+/* The wall beside the glass has corners in nine rows. The pipe along the wall is nearer to the middle */
+#define ROW(z, h)           { UPRIGHT(-4360, 4517, -3895, 4939, z, (z) + (h)), 0, NULL }
+static const Piece4 hall67[] =
+{
+    SHUT(-2500, 6500, 0, DEEP), FLOOR(-2500, 5000, 0), ROW(-1781, 640), ROW(-1141, 640), ROW(-501, 639), ROW(138, 640), ROW(778, 640), ROW(1418, 640),
+    ROW(2058, 640), ROW(2698, 640), DOOR(103, "cathy68,104")
+};
+enum { PAST_GLASS = APRIL_FRONT + 1 };      /* the pipe goes on behind the glass wall */
+static const Piece4 april_hall67[] = { PIPE(-2500, 6500, 0, DEEP), FLOOR(-5000, 12000, 600), TOUCH(-2500, 7000, 100, 307), TOUCH(-2500, 6800, 100, 306) };
+
+static const Piece4 hall68[] = { SHUT(9000, 0, 200, DEEP), FLOOR(7000, 0, 138), DOOR(104, "cathy67,103") };
+static const Piece4 april_hall68[] =
+{
+    PIPE(9000, 0, 200, DEEP), ELSEWHERE(0), ELSEWHERE(1), ELSEWHERE(2), ELSEWHERE(3), TOUCH(9000, 500, 300, 303), TOUCH(9000, 200, 300, 302)
+};
+
+/* April has a crack over the mouth: the last piece ends 24 before the wall */
+static const Piece4 hall69[] = { SHUT(-3000, -6000, 1400, -DEEP), FLOOR(0, -5000, 800), DOOR(106, "cathy68,105") };
+static const Piece4 april_hall69[] =
+{
+    PIPE(-3000 + 14711, -6000 + 27, 1400 + 1554, -DEEP),
+    QUAD(-2285 + 14711, -5944 + 27, 4190 + 1554, -1785 + 14711, -6100 + 27, 4190 + 1554, -1785 + 14711, -6500 + 27, 4400 + 1554, -2285 + 14711, -6500 + 27, 4400 + 1554),
+    TOUCH(12000, -6500, 3000, 301), TOUCH(12000, -6200, 3000, 300)
+};
+
+/* The ring: the north pipe is April's, and the south one is on the other side of y = 12800. A wall of the fans' room is in the south box */
+enum { SOUTH_WALL = STAYS, FANS = SOUTH_WALL + 2 };
+static const Piece4 vault[] = { SHUT(1000, 18600, 6700, DEEP), SHUT(1000, 7000, 6700, -DEEP), { UPRIGHT(-1700, 10700, -1100, 10700, 6200, 6800), 0, NULL }, DOOR(201, "cathy65,204") };
+#define TABLE_PIECES        ELSEWHERE(0), ELSEWHERE(1), ELSEWHERE(2), ELSEWHERE(3), ELSEWHERE(4), ELSEWHERE(5), ELSEWHERE(6), ELSEWHERE(7), ELSEWHERE(8), ELSEWHERE(9), \
+    ELSEWHERE(10), ELSEWHERE(11)
+static const Piece4 april_vault[] =
+{
+    PIPE(1000, 18600, 6700, DEEP), TABLE_PIECES, TOUCH(1000, 19000, 6800, 308), TOUCH(1000, 18800, 6800, 309)
+};
+static const Piece4 south_vault[] =
+{
+    PIPE(1000, 7000, 6700, -DEEP), TABLE_PIECES, TOUCH(1000, 6400, 6800, 311), TOUCH(1000, 6700, 6800, 310), { UPRIGHT(-2400, 6000, -2400, 9000, 6140, 9900), 200, NULL }
+};
+
+/* cathy65: a corner of its floor is beside April's place */
+enum { SEAM = STAYS, CELLAR_FLOOR, APRIL_FLOOR = APRIL_FRONT + 1 };
+static const Piece4 cellar[] =
+{
+    SHUT(-8000, 9000, 6200, -DEEP), QUAD(-8900, 12500, 6140, -8330, 11259, 6140, -8300, 12500, 6140, -8600, 12600, 6140), FLOOR(-10000, 11000, 6140), { UPRIGHT(-2400, 16000, -2400, 19000, 6140, 9900), 204, "cathy19,201" }
+};
+static const Piece4 april_cellar[] =
+{
+    PIPE(-8000, 9000, 6200, -DEEP), FLOOR(-10000, 11200, 6140), ELSEWHERE(0), ELSEWHERE(1), ELSEWHERE(2), ELSEWHERE(3), ELSEWHERE(4), { UPRIGHT(-2400, 9000, -2400, 6000, 6140, 9900), 203, NULL }
+};
+
+static const SmallObject nave_web[] = { { "WEB", 1, 100, { 1, 2, 3 }, 0 }, { "WEB", 2, 101, { 4, 5, 6 }, 0 } }, one_web[] = { { "WEB", 1, 102, { 14711, 27403, 9598 }, 0 } };
+static const SmallObject brick_web[] = { { "WEB", 1, 103, { 7, 8, 9 }, 0 }, { "scbrick", 1, 104, { -2300, 6900, 100 }, 0 } };
+static const SmallObject torch_web[] = { { "WEB", 1, 105, { 7, 8, 9 }, 0 }, { "hndtrch", 0, 106, { 15000, 7000, 3000 }, 0 } };
+static const SmallObject old_object[] = { { "raziel", 0, 200, { 0, 0, 0 }, 0 } };
+
+#define RETAIL_ROOM(name, piece)            { name, 0, piece, COUNT(piece), old_object, 1, 0, 0 }
+#define APRIL_ROOM_OF(name, piece, object)  { name, 0, piece, COUNT(piece), object, COUNT(object), 0, 0 }
+
+static const SmallRoom plan[FILES] =
+{
+    [CATHY8] = RETAIL_ROOM("cathy8", nave), [CATHY38] = RETAIL_ROOM("cathy38", organ), [CATHY40] = RETAIL_ROOM("cathy40", nest), [CATHY67] = RETAIL_ROOM("cathy67", hall67),
+    [CATHY68] = RETAIL_ROOM("cathy68", hall68), [CATHY69] = RETAIL_ROOM("cathy69", hall69), [CATHY19] = RETAIL_ROOM("cathy19", vault), [CATHY65] = RETAIL_ROOM("cathy65", cellar),
+    [APRIL_CATHY8] = APRIL_ROOM_OF("cathy8", april_nave, nave_web), [APRIL_CATHY38] = APRIL_ROOM_OF("cathy38", april_organ, one_web),
+    [APRIL_CATHY40] = APRIL_ROOM_OF("cathy40", april_nest, one_web), [APRIL_CATHY67] = APRIL_ROOM_OF("cathy67", april_hall67, brick_web),
+    [APRIL_CATHY68] = APRIL_ROOM_OF("cathy68", april_hall68, torch_web), [APRIL_CATHY69] = APRIL_ROOM_OF("cathy69", april_hall69, one_web),
+    [APRIL_CATHY19] = APRIL_ROOM_OF("cathy19", april_vault, nave_web), [SOUTH_CATHY19] = APRIL_ROOM_OF("cathy19", south_vault, nave_web),
+    [APRIL_CATHY65] = APRIL_ROOM_OF("cathy65", april_cellar, one_web)
+};
+
+/* the piece's corners `from` to `to` have this light: the material realm's, and the spectral one's in each colour */
+static void give_light(int file, int piece, int from, int to, int red, int green, int blue, int spectral)
+{
+    const int light[6] = { red, green, blue, spectral, spectral, spectral };
+    int c;
+
+    for (c = from; c <= to; c++)
+    {
+        put_light(&level[file], piece * 4 + c, light);
+    }
+}
+
+static void make_rooms(void)
+{
+    static const long steam[] = { 3250, 3253, 3256 }, old[] = { 900 };
+    int i;
+
+    empty_rooms(&cathedral_route);
+
+    for (i = 0; i < FILES; i++)
+    {
+        free(sounds[i].snf);
+        free(sounds[i].smf);
+        sounds[i] = (Bank){ 0 };
+
+        if (plan[i].name != NULL)
+        {
+            paint(i, 0);
+        }
+    }
+
+    for (i = CATHY8; i <= CATHY65; i++)
+    {
+        give_loaded_signal(i);
+    }
+
+    give_sounds(CATHY38, steam, COUNT(steam), STEAM_SFX, 1);
+    give_sounds(CATHY8, old, 1, 5, 1);
+}
+
+/* --- the walls --- */
+
+static int has_face(Drm *d, const Piece4 *piece, const int shift[3])
+{
+    Piece4 there = *piece;
+    long face = ptr(d, T(d) + T_FACES), end = face + g32(d, T(d) + T_NUMFACES) * FACE_SIZE;
+    int found = 0, at[3], c, k;
+
+    for (; face < end; face += FACE_SIZE)
+    {
+        int same = is_drawn(d, face);
+
+        for (c = 0; (c < 3) && same; c++)
+        {
+            corner(d, face, c, at);
+
+            for (k = 0; k < 3; k++)
+            {
+                same = same && (at[k] == there.at[c][k] + shift[k]);
+            }
+        }
+
+        found += same;
+    }
+
+    return found;
+}
+
+/* the first face of the pipe behind the mouth, at its place in the retail room */
+static long mouth_face(Drm *d, const PipeWall *w)
+{
+    Piece4 pipe = plan[w->april].piece[NEAR_PIPE];
+    int c, k;
+
+    for (c = 0; c < 4; c++)
+    {
+        for (k = 0; k < 3; k++)
+        {
+            pipe.at[c][k] = (short)(pipe.at[c][k] + w->shift[k]);
+        }
+    }
+
+    return face_of(d, &pipe, 0);
+}
+
+static void test_walls(void)
+{
+    static const int none[3];
+    int i;
+
+    scenario = "each mouth is open, and April's pipe is behind it one time";
+    CHECK(make_way() == NULL);
+
+    for (i = 0; i < COUNT(walls); i++)
+    {
+        const PipeWall *w = &walls[i];
+        const Piece4 *april = plan[w->april].piece;
+        int wall = (w->april == SOUTH_CATHY19) ? SOUTH_WALL : WALL;
+
+        CHECK(!has_face(&level[w->room], &plan[w->room].piece[wall], none));
+        CHECK(has_face(&level[w->room], &plan[w->room].piece[wall + FRONT], none) == 1);
+        CHECK((has_face(&level[w->room], &april[NEAR_PIPE], w->shift) == 1) && (has_face(&level[w->room], &april[FAR_PIPE], w->shift) == 1));
+    }
+
+    scenario = "what is beside a pipe stays as in the retail room";
+    CHECK(has_face(&level[CATHY38], &organ[STAYS], none) == 1);
+    CHECK(has_face(&level[CATHY40], &nest[STAYS], none) && has_face(&level[CATHY67], &hall67[STAYS], none) && has_face(&level[CATHY68], &hall68[STAYS], none));
+    CHECK(has_face(&level[CATHY19], &vault[FANS], none) && has_face(&level[CATHY65], &cellar[CELLAR_FLOOR], none) && !has_face(&level[CATHY65], &april_cellar[APRIL_FLOOR], none));
+
+    scenario = "a pipe starts at the retail room's own corners, so both move alike after a shift";
+
+    for (i = 0; i < COUNT(walls); i++)
+    {
+        const PipeWall *w = &walls[i];
+        Drm *d = &level[w->room];
+
+        CHECK(g16(d, mouth_face(d, w)) < plan[w->room].pieces * 4);
+    }
+
+    scenario = "the alcove of cathy67 ends at the glass wall, and the crack in cathy69 is shut";
+
+    for (i = STAYS + 1; i < COUNT(hall67) - 1; i++)
+    {
+        CHECK(is_at(&level[CATHY67], i * 4 + 1, -3718, 5070, hall67[i].at[1][2]) && is_at(&level[CATHY67], i * 4 + 2, -3718, 5070, hall67[i].at[2][2]));
+        CHECK(is_at(&level[CATHY67], i * 4, -4360, 4517, hall67[i].at[0][2]));
+    }
+
+    {
+        const int place[3] = { -2285, -5920, 4201 };
+        double far;
+
+        nearest_corner(&level[CATHY69], g32(&level[CATHY69], T(&level[CATHY69]) + T_NUMFACES), place, &far);
+        CHECK(far == 0);
+    }
+
+    CHECK(has_face(&level[CATHY67], &april_hall67[PAST_GLASS], none));
+
+    scenario = "the floor of cathy65 meets April's";
+    CHECK(is_at(&level[CATHY65], SEAM * 4 + 1, -8433, 11413, 6140));
+
+    scenario = "April's triggers are in the mouth, also in a room that has moved since";
+
+    for (i = 0; i < COUNT(walls); i++)
+    {
+        const PipeWall *w = &walls[i];
+        long face = signal_face(&level[w->room], w->touch[0]), april = signal_face(&level[w->april], w->touch[0]);
+        int here[3][3], there[6][3], c, k, found = 0;
+        double way[3], old[3];
+
+        if (w->touch[0] == 0)
+        {
+            continue;
+        }
+
+        for (c = 0; c < 6; c++)             /* take_some_faces has moved April's room to its place here */
+        {
+            corner(&level[w->april], april + c / 3 * FACE_SIZE, c % 3, there[c]);
+        }
+
+        for (c = 0; c < 3; c++)
+        {
+            corner(&level[w->room], face, c, here[c]);
+
+            for (k = 0; (k < 6) && (memcmp(here[c], there[k], sizeof(here[c])) != 0); k++)
+            {
+            }
+
+            found += (k < 6);
+        }
+
+        corners_normal(here, way);
+        corners_normal(there, old);
+        CHECK((found == 3) && (way[0] * old[0] + way[1] * old[1] + way[2] * old[2] > 0));     /* he crosses it the same way */
+    }
+
+    scenario = "a save has a place for each terrain group";
+
+    for (i = CATHY8; i <= CATHY65; i++)
+    {
+        CHECK(g32(&level[i], T(&level[i]) + T_NUMTREES) == 2);
+    }
+
+    scenario = "the ring goes on from cathy19 into cathy65, and back";
+    CHECK(leads(&level[CATHY19], 200, "cathy65,203") && leads(&level[CATHY65], 203, "cathy19,200"));
+    CHECK(g32(&level[CATHY19], ptr(&level[CATHY19], T(&level[CATHY19]) + T_SIGNALS) + g16(&level[CATHY19], signal_face(&level[CATHY19], 200) + F_ENTRY) + SIGNAL_LIST) == SIGNAL_STREAM);
+    CHECK(leads(&level[CATHY19], 201, "cathy65,204") && leads(&level[CATHY65], 204, "cathy19,201"));
+}
+
+/* --- the light --- */
+
+/* the light of the drawn corner there */
+static void light_there(int file, int x, int y, int z, int light[6])
+{
+    const int place[3] = { x, y, z };
+    double far;
+    long v = nearest_corner(&level[file], g32(&level[file], T(&level[file]) + T_NUMFACES), place, &far);
+
+    CHECK(far == 0);
+    get_light(&level[file], v, light);
+}
+
+static void light_mouth(void)
+{
+    give_light(CATHY38, WALL, 0, 3, 200, 100, 50, 20);
+    give_light(CATHY38, FRONT, 0, 1, 200, 100, 50, 20);
+    give_light(APRIL_CATHY38, NEAR_PIPE, 0, 1, 80, 80, 80, 3);
+    give_light(APRIL_CATHY38, APRIL_FRONT, 0, 1, 80, 80, 80, 3);
+}
+
+static void test_light(void)
+{
+    int light[6], south[6], i;
+
+    scenario = "a pipe starts with the light of the retail wall, and gets darker as April's does";
+    make_rooms();
+    light_mouth();
+    give_light(APRIL_CATHY38, NEAR_PIPE, 2, 3, 40, 40, 40, 3);
+    give_light(APRIL_CATHY38, FAR_PIPE, 0, 1, 40, 40, 40, 3);
+    give_light(APRIL_CATHY38, FAR_PIPE, 2, 3, 0, 0, 0, 3);
+    CHECK(change_rooms(level, room, sounds) == NULL);
+    light_there(CATHY38, -3000, 17000, 5300, light);
+    CHECK((light[0] == 200) && (light[1] == 100) && (light[2] == 50) && (light[3] == 20));
+    light_there(CATHY38, -3000, 17000 - DEEP, 5300, light);
+    CHECK((light[0] == 140) && (light[1] == 70) && (light[2] == 35));
+
+    scenario = "it does not get black, and in the spectral realm not darker";
+    light_there(CATHY38, -3000, 17000 - 2 * DEEP, 5300, light);
+    CHECK((light[0] == 80) && (light[1] == 40) && (light[2] == 20) && (light[3] == 20));
+
+    scenario = "a place that April lit more than the mouth is not lighter than the retail wall";
+    make_rooms();
+    light_mouth();
+    give_light(APRIL_CATHY38, FAR_PIPE, 2, 3, 250, 250, 250, 3);
+    CHECK(change_rooms(level, room, sounds) == NULL);
+    light_there(CATHY38, -3000, 17000 - 2 * DEEP, 5300, light);
+    CHECK(light[0] == 200);
+
+    scenario = "the south half of the ring has the light of the north half";
+
+    for (i = 0; i <= 2; i++)
+    {
+        light_there(CATHY19, 1000, 18600 + i * DEEP, 6700, light);
+        light_there(CATHY19, 1000, 7000 - i * DEEP, 6700, south);
+        CHECK(memcmp(light, south, sizeof(light)) == 0);
+    }
+}
+
+/* --- the pictures --- */
+
+static void test_pictures(void)
+{
+    static const Picture own = { 32, 64, 64, 64, 0, 96, 200, 0 }, twin = { 480, 128, 64, 64, 0, 64, 250, 0 }, other = { 16, 0, 64, 64, 0, 96, 201, 0 }, outside = { 16, 0, 64, 64, 0, 96, 300, 0 };
+    unsigned short *april = (unsigned short *)(room[APRIL_CATHY38].image + CRM_HEADER), *retail = (unsigned short *)(room[CATHY38].image + CRM_HEADER);
+    unsigned char want[ENTRY_SIZE] = { 0 }, stays[ENTRY_SIZE] = { 0 }, *entry;
+    int last;
+
+    test_blocks();
+
+    scenario = "a picture that the retail room has too is not copied: the pipe shows the room's own";
+
+    for (last = 0; last < 2; last++)            /* 1: they are different in the last texel */
+    {
+        int i;
+
+        make_rooms();
+        april = (unsigned short *)(room[APRIL_CATHY38].image + CRM_HEADER);
+        retail = (unsigned short *)(room[CATHY38].image + CRM_HEADER);
+
+        for (i = 0; i < 64 * 16; i++)
+        {
+            /* the same colours, in tables of another order */
+            april[(own.y + i / 16) * BLOCK_W + own.x + i % 16] = (unsigned short)((i & 1) ? 0x1212 : 0x2121);
+            retail[(twin.y + i / 16) * BLOCK_W + twin.x + i % 16] = (unsigned short)((i & 1) ? 0x2121 : 0x1212);
+        }
+
+        april[own.clutY * BLOCK_W + own.clutX + 1] = retail[twin.clutY * BLOCK_W + twin.clutX + 2] = 0x111;
+        april[own.clutY * BLOCK_W + own.clutX + 2] = retail[twin.clutY * BLOCK_W + twin.clutX + 1] = 0x222;
+        retail[(twin.y + 63) * BLOCK_W + twin.x + 15] ^= (unsigned short)(last * 0x3000);
+        put_picture(entry_at(&level[APRIL_CATHY38], NEAR_PIPE), &own, 64);
+        put_picture(entry_at(&level[CATHY38], STAYS), &twin, 64);
+        put_picture(entry_at(&level[APRIL_CATHY38], FAR_PIPE), &other, 64);
+        april[other.clutY * BLOCK_W + other.clutX] = 0x333;
+        put_picture(want, last ? &own : &twin, 64);
+        put_picture(stays, &other, 64);
+        CHECK(change_rooms(level, room, sounds) == NULL);
+        entry = entry_of_face(&level[CATHY38], face_of(&level[CATHY38], &april_organ[NEAR_PIPE], 0));
+        CHECK(memcmp(entry, want, 11) == 0);
+        CHECK(memcmp(entry_of_face(&level[CATHY38], face_of(&level[CATHY38], &april_organ[FAR_PIPE], 0)), stays, 11) == 0);
+    }
+
+    scenario = "a picture whose colours are not in the block stays as it is";
+    make_rooms();
+    put_picture(entry_at(&level[APRIL_CATHY38], NEAR_PIPE), &outside, 64);
+    put_picture(entry_at(&level[CATHY38], STAYS), &outside, 64);
+    put_picture(want, &outside, 64);
+    CHECK(change_rooms(level, room, sounds) == NULL);
+    CHECK(memcmp(entry_of_face(&level[CATHY38], face_of(&level[CATHY38], &april_organ[NEAR_PIPE], 0)), want, 11) == 0);
+
+    scenario = "cathy33 shows the new pictures of the ring in one colour";
+    CHECK(make_way() == NULL);
+
+    for (last = 0; last < COUNT(plain); last++)
+    {
+        const unsigned short *table = (const unsigned short *)(room[CATHY33].image + CRM_HEADER) + plain[last].clutY * BLOCK_W + plain[last].clutX;
+        int k;
+
+        for (k = 1; k < 16; k++)
+        {
+            CHECK((table[k] == table[0]) && (table[0] != 0));
+        }
+    }
+}
+
+/* --- the webs, in the game's event code --- */
+
+enum { VAULT_UNIT, HALL_UNIT, ORGAN_UNIT, NEST_UNIT, GATE_UNIT, GLASS_UNIT, UNIT_COUNT };
+enum { NORTH_WEB, SOUTH_WEB, HALL_WEB, BRICK, INSTANCES };
+
+static int added;
+
+static int build(char *report, size_t size) { (void)report; (void)size; return 0; }
+static void make_images(void) { }
+
+#define find_intro  find_game_intro
+#define find_event  find_game_event
+#include "../common/event_game.h"
+
+static int voice_length(int number) { (void)number; return 0; }
+
+static void start(const char *name)
+{
+    static const int file[UNIT_COUNT] = { CATHY19, CATHY67, CATHY38, CATHY40, CATHY68, CATHY69 };
+    static const Prop prop[INSTANCES] = { { VAULT_UNIT, 7487 }, { VAULT_UNIT, 7488 }, { HALL_UNIT, 7484 }, { HALL_UNIT, 7489 } };
+    int u;
+
+    CHECK(make_way() == NULL);
+    scenario = name;
+
+    for (u = 0; u < UNIT_COUNT; u++)
+    {
+        load_built(u, file[u]);
+    }
+
+    start_units(prop);
+}
+
+static short *variable(int unit, int v) { return &find_event(unit, 9)->eventVariables[v]; }
+static int hidden(int prop) { return (props[prop].flags & 0x800) != 0; }
+static int heard(const char *line) { return strstr(trace, line) != NULL; }
+
+/* he goes over the trigger (COLLIDE_HandleSignal) */
+static void cross(int unit, int number)
+{
+    Terrain *t = levels[unit]->terrain;
+    int i, found = 0;
+
+    for (i = 0; i < t->numFaces; i++)
+    {
+        MultiSignal *signal = (MultiSignal *)((char *)t->signals + (unsigned short)t->faceList[i].textoff);
+
+        if ((t->faceList[i].attr & 0xC0) && (t->faceList[i].textoff != -1) && (signal->signalNum == number))
+        {
+            CHECK((signal->numSignals == 0) && (signal->signalList[0].id == SIGNAL_END));        /* for scripts only: the game loads no room */
+            signal->flags = 1;
+            run(1);
+            signal->flags = 0;
+            found = 1;
+            break;
+        }
+    }
+
+    CHECK(found);
+}
+
+static void test_webs(void)
+{
+    /* April's numbers */
+    static const struct { int unit, in, out; } way[] =
+    {
+        { ORGAN_UNIT, 315, 314 }, { NEST_UNIT, 313, 312 }, { HALL_UNIT, 307, 306 }, { GATE_UNIT, 303, 302 }, { GLASS_UNIT, 301, 300 }, { VAULT_UNIT, 308, 309 }, { VAULT_UNIT, 311, 310 }
+    };
+    int i;
+
+    start("fire burns a web, which goes away after its clip, and its pipe sounds for a while");
+    room_loads(VAULT_UNIT);
+    CHECK(!hidden(NORTH_WEB) && !hidden(SOUTH_WEB) && (trace[0] == 0));
+    props[SOUTH_WEB].flags |= 8;                /* the engine marks it (InteractPhysOb) */
+    run(50);
+    CHECK((*variable(VAULT_UNIT, 1) == 1) && !hidden(SOUTH_WEB));
+    run(30);
+    CHECK(hidden(SOUTH_WEB) && !hidden(NORTH_WEB) && (*variable(VAULT_UNIT, 0) == 0));
+    CHECK(heard("sound 7499 0 start\n") && heard("pitch -380 0\n") && !heard("stop"));
+    run(150);
+    CHECK(heard("sound 7499 0 stop\n") && !heard("sound 7498"));
+
+    scenario = "it does not burn again";
+    trace[0] = 0;
+    props[SOUTH_WEB].flags |= 8;
+    run(100);
+    CHECK(!heard("sound"));
+
+    scenario = "it is gone when he comes back, and the other one is there";
+    props[SOUTH_WEB].flags = 0;
+    room_loads(VAULT_UNIT);
+    CHECK(hidden(SOUTH_WEB) && !hidden(NORTH_WEB));
+
+    start("each kind of Force breaks the bricks");
+    room_loads(HALL_UNIT);
+    CHECK(!hidden(BRICK));
+    props[BRICK].flags |= 0x80000000;
+    run(2);
+    CHECK((*variable(HALL_UNIT, 2) == 1) && heard("scbrick#1"));
+    room_loads(HALL_UNIT);
+    CHECK(hidden(BRICK) && !hidden(HALL_WEB));
+    start("each kind of Force breaks the bricks");
+    props[BRICK].flags2 |= 0x10000;
+    run(2);
+    CHECK(*variable(HALL_UNIT, 2) == 1);
+
+    start("the camera goes near to him in each pipe, and back when he leaves it");
+
+    for (i = 0; i < COUNT(way); i++)
+    {
+        trace[0] = 0;
+        cross(way[i].unit, way[i].in);
+        CHECK(heard("camera mode 13\n") && !heard("restore"));
+        trace[0] = 0;
+        cross(way[i].unit, way[i].out);
+        CHECK(heard("camera restore\n") && !heard("mode 13"));
+    }
+}
+
+#undef find_intro
+#undef find_event
+
+/* --- what the rooms load --- */
+
+static void test_objects(void)
+{
+    static const int web_room[CATHEDRAL_WEBS] = { CATHY8, CATHY8, CATHY38, CATHY40, CATHY67, CATHY68, CATHY69, CATHY19, CATHY19 };
+    int i, k, variable, other;
+    short at[3];
+
+    CHECK(make_way() == NULL);
+    scenario = "each web is in its room, and has a sound that the room's bank has";
+
+    for (i = 0; i < CATHEDRAL_WEBS; i++)
+    {
+        Drm *d = &level[web_room[i]];
+
+        CHECK((intro_of(d, 7480 + i) != 0) && has_object(d, "WEB") && bank_has(&sounds[web_room[i]], STEAM_SFX));
+        CHECK(g32(d, L_SOUNDS) == ((web_room[i] == CATHY38) ? 4 : (web_room[i] == CATHY8) ? 3 : (web_room[i] == CATHY19) ? 2 : 1));
+    }
+
+    CHECK(bank_has(&sounds[CATHY8], 5));        /* its own stay */
+
+    scenario = "a web of a room that has moved since April moves with it";
+    intro_place(&level[CATHY40], intro_of(&level[CATHY40], 7483), at);
+    CHECK((at[0] == 14711 - 2708) && (at[1] == 0) && (at[2] == 0));
+    intro_place(&level[CATHY69], intro_of(&level[CATHY69], 7486), at);
+    CHECK((at[0] == 0) && (at[1] == 27403 - 27) && (at[2] == 9598 - 1554));
+
+    scenario = "the bricks and the torch are there";
+    CHECK(has_object(&level[CATHY67], "scbrick") && (intro_of(&level[CATHY67], 7489) != 0) && has_object(&level[CATHY68], "hndtrch") && (intro_of(&level[CATHY68], 7490) != 0));
+
+    scenario = "the Pinnacle finds the variable of each web, and no two webs have one";
+
+    for (i = 0; i < CATHEDRAL_WEBS; i++)
+    {
+        const char *name = cathedral_web(i, &variable);
+
+        CHECK((strcmp(name, plan[web_room[i]].name) == 0) && (variable >= 0) && (variable < 5));
+
+        for (k = 0; k < i; k++)
+        {
+            CHECK((strcmp(cathedral_web(k, &other), name) != 0) || (other != variable));
+        }
+    }
+}
+
+/* --- rooms that are not as expected --- */
+
+static void no_wall(void) { move_corner(APRIL_CATHY38, NEAR_PIPE, 9000); move_corner(APRIL_CATHY38, FAR_PIPE, 9000); }
+static void no_touch(void) { other_number(APRIL_CATHY69, 301); }
+static void no_ring(void) { other_number(APRIL_CATHY65, 203); }
+static void no_corner(void) { p16(&level[CATHY67], ptr(&level[CATHY67], T(&level[CATHY67]) + T_VERTICES) + ((COUNT(hall67) - 2) * 4 + 2) * VERTEX_SIZE, 1); }
+static void other_floor(void) { p16(&level[CATHY65], ptr(&level[CATHY65], T(&level[CATHY65]) + T_VERTICES) + (SEAM * 4 + 1) * VERTEX_SIZE, 1); }
+static void no_web(void) { rename_object(APRIL_CATHY19, "WEB", 2); }
+static void no_steam(void) { p32(&level[CATHY38], ptr(&level[CATHY38], L_SOUND_LIST) + SFXMKR_ID, 1); }
+static void no_brick(void) { rename_object(APRIL_CATHY67, "scbrick", 1); }
+static void no_torch(void) { rename_object(APRIL_CATHY68, "hndtrch", 0); }
+static void no_gate(void) { memcpy(entry_at(&level[APRIL_CATHY68], 4), entry_at(&level[APRIL_CATHY68], 0), ENTRY_SIZE); }
+
+static void test_refusals(void)
+{
+    static const Spoiled row[] =
+    {
+        { "no pipe", no_wall, "wall" }, { "no trigger in a pipe", no_touch, "triggers" }, { "no doorway in the ring", no_ring, "doorway" }, { "another glass wall", no_corner, "walls round" },
+        { "another floor", other_floor, "floor" }, { "a web less", no_web, "web" }, { "no steam", no_steam, "sounds" }, { "no bricks", no_brick, "bricks" }, { "no torch", no_torch, "torch" },
+        { "another gate", no_gate, "textures" }
+    };
+
+    check_spoiled(row, COUNT(row));
+}
+
+int main(void)
+{
+    test_walls();
+    test_light();
+    CHECK(make_way() == NULL);
+    test_pictures();
+    test_webs();
+    test_objects();
+    test_refusals();
+    free_units();
+    free_rooms();
+    printf("PASS cathedral pipes\n");
+
+    return 0;
+}

@@ -18,7 +18,6 @@
 #include "uncut_forge_music.h"
 #include "uncut_forges.h"
 #include "uncut_glyphs.h"
-#include "uncut_huba16.h"
 #include "uncut_ids.h"
 #include "uncut_kain2.h"
 #include "uncut_lost_music.h"
@@ -37,18 +36,18 @@
 
 #define MRLOCK  "\\kain2\\area\\mrlock\\bin\\"
 
-enum { SECTOR = 2048, BIGFILE = 40, SECTORS = 64, HEAD = 4, ENTRY = 16 };
+enum { SECTOR = 2048, BIGFILE = 40, SECTORS = 80, HEAD = 4, ENTRY = 16 };
 
 /* the first byte of a file says where it comes from */
 enum
 {
     NOWHERE = '-', DISC = 'd', LOST_FOLDER = 'l', EDIT = 'e', UNCUT = 'u', SUNLIGHT = 's', VISION = 'v', MODS = 'm', BUILT = 'b', FIGHT = 'f',
-    BRIDGE = 'p', MUSIC = 'n', DOOR = 'a'
+    BRIDGE = 'p', MUSIC = 'n', DOOR = 'a', REED = 'r'
 };
 
 /* the builders in the order of their calls: the first file for a path is the one that the game gets */
 #define FORGES          "sunlight-forge water-forge "
-#define DISC_WAYS       "pillars smokestack sound-glyph sunlight-glyph force-glyph sound-forge "
+#define DISC_WAYS       "pillars smokestack sound-glyph sunlight-glyph force-glyph sound-forge cathedral reed "
 #define TUREL           "turel priestess "
 #define UNDERCITY       "undercity spirit-forge fire-forge pinnacle "
 #define PROTO_FILES     "boss-music forge-music cast worshipper icons ramps "
@@ -64,18 +63,18 @@ static const struct
 } starts[] =
 {
     { "the game", "", 1, 0, 1, 1, "" },
-    { "-uncut", "", 1, 1, 1, 1, FORGES "huba16 " DISC_WAYS "kain2 " TUREL "retreat " UNDERCITY "kain3 seal lost-music maps " PROTO_FILES },
-    { "-uncut without the Lost Levels", "", 0, 1, 1, 1, "huba16 " DISC_WAYS "kain2 maps " PROTO_FILES },
+    { "-uncut", "", 1, 1, 1, 1, FORGES DISC_WAYS "kain2 " TUREL "retreat " UNDERCITY "kain3 seal lost-music maps " PROTO_FILES },
+    { "-uncut without the Lost Levels", "", 0, 1, 1, 1, DISC_WAYS "kain2 maps " PROTO_FILES },
     { "the Lost Levels", "lost", 1, 0, 1, 1, "" },
     { "the Lost Levels with -uncut", "lost", 1, 1, 1, 1, TUREL "retreat " UNDERCITY "kain3 seal lost-music " PROTO_FILES },
     { "-uncut, no builder can make its files", "", 1, 1, 1, 0,
-        FORGES "huba16 " DISC_WAYS "kain2 " TUREL "retreat " UNDERCITY "kain3 lost-music maps " PROTO_FILES },
-    { "-uncut without the prototypes", "", 1, 1, 0, 1, FORGES "huba16 kain2 " TUREL "retreat kain3 seal lost-music maps forge-music " },
+        FORGES DISC_WAYS "kain2 " TUREL "retreat " UNDERCITY "kain3 lost-music maps " PROTO_FILES },
+    { "-uncut without the prototypes", "", 1, 1, 0, 1, FORGES "kain2 " TUREL "retreat kain3 seal lost-music maps forge-music " },
     { "April's areas with -uncut", APRIL, 1, 1, 1, 1, TUREL "retreat kain3 seal lost-music " PROTO_FILES },
     { "-uncut, the third Kain fight is refused", "", 1, 1, 1, NO_FIGHT,
-        FORGES "huba16 " DISC_WAYS "kain2 " TUREL "retreat " UNDERCITY "kain3 lost-music maps " PROTO_FILES },
+        FORGES DISC_WAYS "kain2 " TUREL "retreat " UNDERCITY "kain3 lost-music maps " PROTO_FILES },
     { "-uncut without Defiance", "", 1, 1, 1, NO_PINNACLE,
-        FORGES "huba16 " DISC_WAYS "kain2 " TUREL "retreat " UNDERCITY "kain3 seal lost-music maps " PROTO_FILES },
+        FORGES DISC_WAYS "kain2 " TUREL "retreat " UNDERCITY "kain3 seal lost-music maps " PROTO_FILES },
 };
 
 #define FIRST_FILE      "\\kain2\\object\\first\\first.drm"
@@ -84,6 +83,7 @@ static const struct
 #define BRIDGE_FILE     "\\kain2\\area\\treat\\bin\\treat14.drm"
 #define NEST_FILE       "\\kain2\\area\\cathy\\bin\\cathy55.drm"
 #define DOOR_FILE       "\\kain2\\area\\treat\\bin\\treat11.drm"
+#define REED_ROOM(file) "\\kain2\\area\\cathy\\bin\\" file     /* what the reed changes after the pipes */
 #define LAST_FILE       "\\kain2\\object\\last\\last.drm"
 #define WAITS           "\\kain2\\area\\retreat\\bin\\retreat3.drm"
 #define WAITS_TOO       "\\kain2\\area\\retreat\\bin\\retreat6.drm"
@@ -122,6 +122,11 @@ static const struct
     { "the room that lends it to the Undercity's", "\\kain2\\area\\city\\bin\\city11.drm", 1, "", "dddddddddd" },
     { "the bridge, which the way over it changes after another builder", BRIDGE_FILE, 0, "l", "-p-lpnbbpb" },
     { "Zephon's room, which it changes too", NEST_FILE, 1, "m", "mpbmpmmmpb" },
+    { "the reed's room, which has the ring before that", REED_ROOM("cathy65.drm"), 1, "", "drrdddddrr" },
+    { "its pictures", REED_ROOM("cathy65.crm"), 1, "", "drrdddddrr" },
+    { "the fans' room, which has a pipe before that", REED_ROOM("cathy19.drm"), 1, "", "drrdddddrr" },
+    { "the fans' pictures", REED_ROOM("cathy19.crm"), 1, "", "drrdddddrr" },
+    { "the pictures of a room that shows both", REED_ROOM("cathy21.crm"), 1, "", "drrdddddrr" },
 };
 
 /* the new rooms, whose directory each one borrows, and the builder that makes them */
@@ -337,7 +342,6 @@ static int build(const char *name, UncutReadFile read, const char *order, UncutA
 
 BUILDER(uncut_sunlight_forge, "sunlight-forge", "sd", FIRST_FILE)
 BUILDER(uncut_water_forge, "water-forge", "u", FIRST_FILE)
-BUILDER(uncut_huba16, "huba16", "d", FIRST_FILE)
 BUILDER(uncut_kain2, "kain2", "d", FIRST_FILE)
 BUILDER(uncut_turel_scene, "turel", "ld", FIRST_FILE)
 BUILDER(uncut_priestess_object, "priestess", "ld", FIRST_FILE)
@@ -370,13 +374,18 @@ int uncut_way(UncutWay way, RouteRead read, UncutAddFile add, void *ctx, char *r
     {
         [WAY_SMOKESTACK] = "smokestack", [WAY_UNDERCITY] = "undercity", [WAY_SPIRIT_FORGE] = "spirit-forge", [WAY_FIRE_FORGE] = "fire-forge",
         [WAY_SOUND_GLYPH] = "sound-glyph", [WAY_SUNLIGHT_GLYPH] = "sunlight-glyph", [WAY_FORCE_GLYPH] = "force-glyph",
-        [WAY_SOUND_FORGE] = "sound-forge", [WAY_PILLARS] = "pillars", [WAY_RETREAT] = "retreat", [WAY_KAIN3] = "kain3", [WAY_RETREAT_SEAL] = "seal", [WAY_PINNACLE] = "pinnacle"
+        [WAY_SOUND_FORGE] = "sound-forge", [WAY_PILLARS] = "pillars", [WAY_RETREAT] = "retreat", [WAY_KAIN3] = "kain3", [WAY_RETREAT_SEAL] = "seal",
+        [WAY_CATHEDRAL] = "cathedral", [WAY_REED] = "reed", [WAY_PINNACLE] = "pinnacle"
     };
     /* the files that wait until all ways have run, and what each way makes of them */
     static const struct { UncutWay way; const char *path; int from; } changes[] =
     {
         { WAY_PILLARS, NEST_FILE, BUILT }, { WAY_RETREAT, WAITS, BUILT }, { WAY_RETREAT, WAITS_TOO, BUILT }, { WAY_RETREAT, BRIDGE_FILE, BUILT }, { WAY_RETREAT, DOOR_FILE, BUILT },
-        { WAY_KAIN3, WAITS, FIGHT }, { WAY_RETREAT_SEAL, DOOR_FILE, DOOR }, { WAY_PINNACLE, BRIDGE_FILE, BRIDGE }, { WAY_PINNACLE, NEST_FILE, BRIDGE }
+        { WAY_KAIN3, WAITS, FIGHT }, { WAY_RETREAT_SEAL, DOOR_FILE, DOOR }, { WAY_PINNACLE, BRIDGE_FILE, BRIDGE }, { WAY_PINNACLE, NEST_FILE, BRIDGE },
+        { WAY_CATHEDRAL, REED_ROOM("cathy65.drm"), BUILT }, { WAY_CATHEDRAL, REED_ROOM("cathy65.crm"), BUILT }, { WAY_CATHEDRAL, REED_ROOM("cathy19.drm"), BUILT },
+        { WAY_CATHEDRAL, REED_ROOM("cathy19.crm"), BUILT }, { WAY_CATHEDRAL, REED_ROOM("cathy21.crm"), BUILT },
+        { WAY_REED, REED_ROOM("cathy65.drm"), REED }, { WAY_REED, REED_ROOM("cathy65.crm"), REED }, { WAY_REED, REED_ROOM("cathy19.drm"), REED },
+        { WAY_REED, REED_ROOM("cathy19.crm"), REED }, { WAY_REED, REED_ROOM("cathy21.crm"), REED }
     };
     static int waiting[COUNT(cases)];
     int retreats = (way == WAY_RETREAT) || (way == WAY_KAIN3) || (way == WAY_RETREAT_SEAL);

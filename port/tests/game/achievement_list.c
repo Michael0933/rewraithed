@@ -544,7 +544,7 @@ static void large_variable(int unused)
     CHECK(is_unlocked("Become Manifest") == 1);
 }
 
-/* huba16 has huba18's piece with -uncut, and an old save can have taken the other one */
+/* cathy65 has huba18's piece with -uncut, and an old save can have taken the other one */
 static void moved_piece(int piece)
 {
     int i;

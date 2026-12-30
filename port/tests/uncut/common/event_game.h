@@ -39,6 +39,7 @@ static ObjectEffect effects[EFFECTS];
 static G2AnimKeylist *no_keylist;
 static InstanceList instance_list;
 static SplineDef spline_def;
+static int spline_frame;        /* what the scripts read as the frame of each path */
 static int asleep = -1;         /* a unit whose events do not run */
 static int voice_frames;
 static int waited;
@@ -590,7 +591,7 @@ int SCRIPT_GetSplineFrameNumber(Instance *instance, SplineDef *splineDef)
 {
     (void)instance;
     (void)splineDef;
-    return 0;
+    return spline_frame;
 }
 
 /* the doors have no keys in the test's levels */
@@ -686,8 +687,10 @@ UNUSED(void GAMELOOP_SetGameTime(long timeOfDay))
 UNUSED_VALUE(char *localstr_get(localstr_t id))
 UNUSED_VALUE(int PHYSOBS_CheckObjectAxisAlignment(MATRIX *m0, MATRIX *m1, SVector *axis))
 UNUSED(void SAVE_DeleteSavedEvent(long areaID, long eventNumber))
+#ifndef SAVED_EVENTS                /* a test that has its own save defines it */
 UNUSED_VALUE(void *SAVE_GetSavedBlock(long saveType, long extraSize))
 UNUSED_VALUE(SavedBasic *SAVE_GetSavedEvent(long areaID, long eventNumber))
+#endif
 UNUSED_VALUE(SavedBasic *SAVE_GetSavedNextEvent(long areaID, SavedBasic *curSave))
 UNUSED(void SAVE_SetDeadDeadBit(int uniqueID, long set))
 UNUSED_VALUE(intptr_t SetMonsterAlarmData(Instance *sender, Position *position, int type))

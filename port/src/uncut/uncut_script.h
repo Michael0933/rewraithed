@@ -286,7 +286,6 @@ typedef struct
 {
     int from[3], to[3];
     int angle;                  /* of 4096 */
-    int far;                    /* what is over 2000 away is put this far away. 0: it keeps its distance */
 } Turn;
 
 /* A copy at `it` of an intro of another room, with its data and its path. 1, or

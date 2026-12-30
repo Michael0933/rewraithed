@@ -32,8 +32,8 @@
 /* UniqueIDs are the whole game's: a script finds an instance by it in every
  * loaded unit, so an intro this conversion adds takes one no unit uses. The
  * disc's go up to 6445, the prototypes' units' to 1433, and the instances
- * born in play start at 8192 (GlobalSave->CurrentBirthID). 6450 on (mod_files.c's
- * -uncut huba16 recharger has 6453, the Sunlight Forge's intros 6454 to 6461:
+ * born in play start at 8192 (GlobalSave->CurrentBirthID). 6450 on (the health
+ * upgrade in the reed has 6453, the Sunlight Forge's intros 6454 to 6461:
  * SUNLIGHT_IDS, uncut_sunlight_forge.c). A save remembers the dead only up to 6655
  * (SAVE_SetDeadDeadBit). */
 #define NEW_UNIQUE_ID   6450    /* undrct23's far gate pad; the Water Forge's recharger and portal 6451, 6452 */

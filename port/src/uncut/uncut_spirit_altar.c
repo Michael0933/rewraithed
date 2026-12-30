@@ -151,7 +151,7 @@ static Setup taking_setup(Altar *a)
 {
     Drm *sunlight = a->sunlight;
     const long from = a->stand + I_PLACE;
-    const Turn turn = { { g16(sunlight, from), g16(sunlight, from + 2), g16(sunlight, from + 4) }, { a->at[0], a->at[1], a->at[2] }, TURN, 0 };
+    const Turn turn = { { g16(sunlight, from), g16(sunlight, from + 2), g16(sunlight, from + 4) }, { a->at[0], a->at[1], a->at[2] }, TURN };
     PathKey eye[PATH_KEYS], target[PATH_KEYS], *last = eye;
     int k;
 

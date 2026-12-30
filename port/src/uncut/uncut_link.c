@@ -232,7 +232,34 @@ int number_trigger(Drm *d, const short corner[3], int num)
     return 0;
 }
 
-int add_trigger(Drm *d, const short corner[4][3], int num)
+void end_signals(Drm *d)
+{
+    long leaf = signal_leaf(d), nf = g32(d, T(d) + T_NUMFACES), old, i;
+    const int count = (leaf != 0) ? g16(d, leaf + LEAF_COUNT) : 0;
+
+    if (count <= 0)
+    {
+        return;
+    }
+
+    grow_terrain(d, 0, count, 0);
+    leaf = signal_leaf(d);
+    old = ptr(d, leaf + LEAF_FACES);
+
+    for (i = 0; (i < count) && !d->bad; i++)
+    {
+        const long from = old + i * FACE_SIZE;
+
+        memcpy(d->body + ptr(d, T(d) + T_FACES) + (nf + i) * FACE_SIZE, d->body + from, FACE_SIZE);
+        p16(d, from + F_ENTRY, 0xFFFF);        /* signal_face finds the new one */
+        set_normal(d, nf + i);
+    }
+
+    p32(d, leaf + LEAF_FACES, ptr(d, T(d) + T_FACES) + nf * FACE_SIZE);
+}
+
+/* add_trigger. Without `stream` its signal is for scripts alone. */
+static int put_trigger(Drm *d, const short corner[4][3], int num, int stream)
 {
     long leaf = signal_leaf(d), nv = g32(d, T(d) + T_NUMVERTICES), nf = g32(d, T(d) + T_NUMFACES);
     int off, i, k;
@@ -242,7 +269,7 @@ int add_trigger(Drm *d, const short corner[4][3], int num)
         return 0;
     }
 
-    off = add_signal(d, num, 1);
+    off = add_signal(d, num, stream);
     grow_terrain(d, 4, 2, 0);
 
     for (i = 0; i < 12; i++)
@@ -277,6 +304,45 @@ int add_trigger(Drm *d, const short corner[4][3], int num)
     fit_bounds(d, leaf);
 
     return !d->bad;
+}
+
+int add_trigger(Drm *d, const short corner[4][3], int num)
+{
+    return put_trigger(d, corner, num, 1);
+}
+
+/* 1 if the face has the vertex `v` */
+static int has_corner(Drm *d, long face, int v)
+{
+    return (g16(d, face) == v) || (g16(d, face + 2) == v) || (g16(d, face + 4) == v);
+}
+
+int copy_trigger(Drm *d, Drm *from, int num, const int shift[3])
+{
+    const long face = signal_face(from, num);
+    short corner[4][3];
+    int alone, other, i, k, at[3];
+
+    /* the corner that only the first face has, and the one that only the second has */
+    for (alone = 0; (alone < 2) && has_corner(from, face + FACE_SIZE, g16(from, face + alone * 2)); alone++)
+    {
+    }
+
+    for (other = 0; (other < 2) && has_corner(from, face, g16(from, face + FACE_SIZE + other * 2)); other++)
+    {
+    }
+
+    for (i = 0; i < 4; i++)
+    {
+        face_corner(from, face + ((i == 2) ? FACE_SIZE : 0), (i == 2) ? other : (alone + ((i == 3) ? 2 : i)) % 3, at);
+
+        for (k = 0; k < 3; k++)
+        {
+            corner[i][k] = (short)(at[k] + shift[k]);
+        }
+    }
+
+    return (face != 0) && !from->bad && put_trigger(d, corner, num, 0);
 }
 
 int turn_portal(Drm *d, int num)
@@ -542,8 +608,7 @@ static double distance(const int a[3], const int b[3])
     return sqrt(x * x + y * y + z * z);
 }
 
-/* The corner of the first `faces` faces that is nearest to `at`: its vertex, or -1. `far` gets its distance. */
-static long nearest_corner(Drm *d, long faces, const int at[3], double *far)
+long nearest_corner(Drm *d, long faces, const int at[3], double *far)
 {
     long i, best = -1;
 
@@ -3516,8 +3581,13 @@ static int drop_twin(Drm *d, Drm *other, long face)
     return 0;
 }
 
-/* only the upright faces of the first terrain group stay in it */
-static void drop_level(Drm *d)
+static int is_upright(Drm *d, long face)
+{
+    return abs(normal_z(d, face)) < UPRIGHT;
+}
+
+/* only the faces of the first terrain group for which `stays` is not 0 stay in it */
+static void keep_some(Drm *d, int (*stays)(Drm *d, long face))
 {
     long tree = ptr(d, T(d) + T_TREES), leaf;
     int i;
@@ -3526,7 +3596,7 @@ static void drop_level(Drm *d)
     {
         for (i = g16(d, leaf + LEAF_COUNT) - 1; (i >= 0) && !d->bad; i--)
         {
-            if (abs(normal_z(d, ptr(d, leaf + LEAF_FACES) + i * FACE_SIZE)) >= UPRIGHT)
+            if (!stays(d, ptr(d, leaf + LEAF_FACES) + i * FACE_SIZE))
             {
                 drop_face(d, leaf, i);
             }
@@ -3550,8 +3620,11 @@ static void share_corner(Drm *d, long first, long v, long old)
     }
 }
 
-/* take_faces, or with `rail` add_rail */
-static int take_box(Drm *d, Drm *from, const short low[3], const short high[3], const int shift[3], int rail)
+/* what take_box makes: a new corner that is on an old one is only at the same place, or is the same corner */
+enum { TAKE_FACES, TAKE_SHARED, TAKE_RAIL };
+
+/* take_faces, take_some_faces or add_rail. `goes` chooses the faces, or is NULL for all */
+static int take_box(Drm *d, Drm *from, const short low[3], const short high[3], const int shift[3], int kind, int (*goes)(Drm *d, long face))
 {
     static const short all[3] = { 0, 0, 0 };
     long nv = g32(d, T(d) + T_NUMVERTICES), nf = g32(d, T(d) + T_NUMFACES), leaf, i;
@@ -3576,23 +3649,23 @@ static int take_box(Drm *d, Drm *from, const short low[3], const short high[3], 
 
     drop_side(from, ptr(from, T(from) + T_TREES), low, high, 0, NULL);
 
-    if (rail)
+    if (goes != NULL)
     {
-        drop_level(from);
+        keep_some(from, goes);
     }
 
     for (i = 0; (i < nf) && !d->bad && !from->bad; i++)
     {
         long face = ptr(d, T(d) + T_FACES) + i * FACE_SIZE;
 
-        leaves[i] = is_drawn(d, face) && face_in_box(d, face, low, high) && !drop_twin(from, d, face) && !rail;
+        leaves[i] = is_chosen(d, face, low, high, goes) && !drop_twin(from, d, face) && (kind != TAKE_RAIL);
     }
 
     ok = add_part(d, 0, &p);
 
     /* The light is that of all old faces, also of those that go. A new corner that is on an
-     * old one is exactly there, so no gap shows. One of a railing becomes the old one, so
-     * both bend alike. */
+     * old one is exactly there, so no gap shows. A shared one becomes the old
+     * one, so both bend alike. */
     for (i = nv; ok && (i < g32(d, T(d) + T_NUMVERTICES)); i++)
     {
         long to = ptr(d, T(d) + T_VERTICES) + i * VERTEX_SIZE, near;
@@ -3608,7 +3681,7 @@ static int take_box(Drm *d, Drm *from, const short low[3], const short high[3], 
             put_light(d, i, light);
         }
 
-        if (ok && rail && (far <= TWIN_FAR))
+        if (ok && (kind != TAKE_FACES) && (far <= TWIN_FAR))
         {
             share_corner(d, nf, i, near);
         }
@@ -3638,12 +3711,17 @@ static int take_box(Drm *d, Drm *from, const short low[3], const short high[3], 
 
 int take_faces(Drm *d, Drm *from, const short low[3], const short high[3], const int shift[3])
 {
-    return take_box(d, from, low, high, shift, 0);
+    return take_box(d, from, low, high, shift, TAKE_FACES, NULL);
+}
+
+int take_some_faces(Drm *d, Drm *from, const short low[3], const short high[3], const int shift[3], int (*goes)(Drm *d, long face))
+{
+    return take_box(d, from, low, high, shift, TAKE_SHARED, goes);
 }
 
 int add_rail(Drm *d, Drm *from, const short low[3], const short high[3], const int shift[3])
 {
-    return take_box(d, from, low, high, shift, 1);
+    return take_box(d, from, low, high, shift, TAKE_RAIL, is_upright);
 }
 
 #define L_SPECTRAL_COLOR FIELD(Level, specturalColorR)  /* what is behind the fog in the spectral realm */

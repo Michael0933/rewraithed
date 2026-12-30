@@ -12,7 +12,7 @@
 #define SOULS           4
 
 /* The new objects of mrlock6. lost_levels.c, NEW_UNIQUE_ID: 6450 to 6482 are taken
- * (the two forges, uncut_huba16.c, defiance_level.c, uncut_kain2.c) */
+ * (the two forges, defiance_level.c, uncut_kain2.c) */
 enum
 {
     OPEN_ID = 6484, DROWN_ID, LINE_CAMERA_ID, LINE_TARGET_ID, HOLE_CAMERA_ID, HOLE_TARGET_ID, FALL_CAMERA_ID,

@@ -1,8 +1,6 @@
-/* uncut_sunlight_forge.c, uncut_water_forge.c and uncut_huba16.c with invented rooms: the
- * Sunlight Forge's doorway and its numbers, the wait of the forges' scenes, and the health
- * upgrade with its scene. */
+/* uncut_sunlight_forge.c and uncut_water_forge.c with invented rooms: the Sunlight Forge's doorway
+ * and its numbers, and the wait of the forges' scenes. */
 #include "uncut_forges.h"
-#include "uncut_huba16.h"
 #include "../../common/check.h"
 #include "../common/small_room.h"
 
@@ -10,9 +8,9 @@
 
 /* --- the files --- */
 
-enum { SUN, OLD, CORRIDOR, LEDGE, DONOR, WATER, ROOMS };
+enum { SUN, OLD, CORRIDOR, WATER, ROOMS };
 
-static const char *const room_name[ROOMS] = { "forge6", "bonus1", "conecte1", "huba16", "huba18", "aluka47" };
+static const char *const room_name[ROOMS] = { "forge6", "bonus1", "conecte1", "aluka47" };
 static Drm room[ROOMS];
 static unsigned short image[ROOMS][CRM_SIZE / 2];
 static char missing[16];                /* a file that is not there */
@@ -145,35 +143,6 @@ static void make_sunlight_forge(void)
     name_doorway(&room[CORRIDOR]);
 }
 
-static const short scene_if[] = { IF, OBJ(3), ATTR(ATTR_CROSSED), NUM(1), AND, ENDIF };
-static const short scene_do[] = { DO, CAMERA_PATH(1), OBJ(0), ATTR(ATTR_CALL), END, VOICE(402), DONE };
-static const PathKey swing[] = { { 30, { 0, 0, 0 } }, { 0, { 100, 0, 50 } } };
-
-static void make_upgrade(void)
-{
-    static const SmallObject ledge_object[] = { { "raziel", 0, 3280, { 0, 0, 0 }, 0 }, { "EAGGOTS", 0, 3290, { -500, -500, 0 }, 0 } };
-    static const SmallObject donor_object[] =
-    {
-        { "healthu", 1, 90, { 3000, 2000, 700 }, 0 }, { "campath", 1, 91, { 4000, 2000, 900 }, 0 }, { "marker", 1, 92, { 3000, 7000, 458 }, 0 },
-    };
-    static const SmallRoom ledge = { "huba16", 0, NULL, 0, ledge_object, COUNT(ledge_object), 0, 1 };
-    static const SmallRoom donor = { "huba18", 0, NULL, 0, donor_object, COUNT(donor_object), 0, 0 };
-    Drm *d = &room[DONOR];
-    long unit = hash_unit("huba18"), camera, ev;
-    int i;
-    small_room(&room[LEDGE], &ledge);
-    small_room(d, &donor);
-    camera = ptr(d, T(d) + 0x0C) + INTRO_SIZE;
-    put_path(d, camera, "campath", 1, 91, donor_object[1].at, swing, COUNT(swing));
-    ev = add_event(d, 6);
-    for (i = 0; i < 3; i++)
-    {
-        event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, 90 + i);
-    }
-    event_object(d, ev, EVENT_ID_EVENT, 1, -9233, 0);
-    add_action(d, ev, scene_if, COUNT(scene_if), scene_do, COUNT(scene_do), NULL);
-}
-
 /* fresh rooms, each with its own noise as the block */
 static void make_water_forge(void)
 {
@@ -206,7 +175,6 @@ static void make_rooms(void)
     files = 0;
     missing[0] = '\0';
     make_sunlight_forge();
-    make_upgrade();
     make_water_forge();
 }
 
@@ -377,47 +345,6 @@ static void test_water_forge(void)
     drm_free(&d);
 }
 
-static void test_upgrade(void)
-{
-    static const char *const path[] = { "huba\\bin\\huba16.drm" };
-    short w[64];
-    Drm d;
-    long it, ev, list, keys;
-    int i;
-
-    scenario = "the health upgrade is on huba16's ledge";
-    build(uncut_huba16, path, COUNT(path), "EAGGOTS is a health upgrade (healthu), with huba18's scene as event 2");
-    CHECK(level_load(&d, made[0].data, made[0].size));
-    it = find_intro(&d, "healthu", 0);
-    CHECK((it != 0) && place_is(&d, it + 0x20, 11712, -8463, 4800) && (g16(&d, it + 0x1C) == 512) && (g32(&d, it + 0x14) == 6453));
-    CHECK(has_object(&d, "healthu") && (find_intro(&d, "raziel", 0) != 0) && (find_intro(&d, "EAGGOTS", 0) == 0));
-
-    /* 225 degrees around the upgrade. 242 is its height over huba18's floor. What is 5000 away comes to 2800. */
-    scenario = "its scene is around it";
-    it = find_intro(&d, "campath", 1);
-    keys = ptr(&d, ptr(&d, ptr(&d, it + 0x38)));
-    CHECK((g32(&d, it + 0x14) == 6462) && place_is(&d, it + 0x20, 11712 - 707, -8463 - 707, 4800 + 242 + 200));
-    CHECK(place_is(&d, keys + 2, 11712 - 707, -8463 - 707, 4800 + 242 + 200) && place_is(&d, keys + 0x22, 11712 - 778, -8463 - 778, 4800 + 242 + 250));
-    it = find_intro(&d, "marker", 1);
-    CHECK((g32(&d, it + 0x14) == 6463) && place_is(&d, it + 0x20, 11712 + 1980, -8463 - 1980, 4800));
-
-    scenario = "its event";
-    ev = find_event(&d, 2);
-    CHECK((g32(&d, ptr(&d, L_EVENTS)) == 2) && (find_event(&d, 1) != 0) && (g16(&d, ev + 2) == 4) && (d.body[ev + 4] == 1));
-    list = ptr(&d, ev + E_OBJECTS);
-    for (i = 0; i < 4; i++)
-    {
-        static const long id[4] = { 6453, 6462, 6463, 0 };
-        long ob = ptr(&d, list + i * 4);
-
-        CHECK((g16(&d, ob) == ((i < 3) ? EVENT_ID_INSTANCE : EVENT_ID_EVENT)) && (g32(&d, ob + 8) == id[i]));
-        CHECK(g32(&d, ob + 4) == ((i < 3) ? hash_unit("huba16") : -9233));
-    }
-    CHECK((words_of(&d, 2, E_CONDITIONS, 0, w, COUNT(w)) == COUNT(scene_if)) && (memcmp(w, scene_if, sizeof(scene_if)) == 0));
-    CHECK((words_of(&d, 2, E_ACTIONS, 0, w, COUNT(w)) == COUNT(scene_do)) && (memcmp(w, scene_do, sizeof(scene_do)) == 0));
-    drm_free(&d);
-}
-
 /* --- rooms that are not as expected --- */
 
 static long terrain(int r) { return T(&room[r]); }
@@ -425,13 +352,7 @@ static long portal(int r) { return ptr(&room[r], terrain(r) + T_PORTALS) + 4; }
 static void no_file(int r) { snprintf(missing, sizeof(missing), "%s.drm", room_name[r]); }
 static void other_corner(int y) { p16(&room[SUN], ptr(&room[SUN], terrain(SUN) + T_VERTICES) + (3 * 4 + 1) * VERTEX_SIZE + 2, y); }
 static void no_scene(int r) { p16(&room[r], find_event(&room[r], -1), 7); }
-static void other_upgrade(int num) { p32(&room[DONOR], ptr(&room[DONOR], terrain(DONOR) + 0x0C) + 0x10, num); }
-static void other_kind(int type) { p16(&room[DONOR], ptr(&room[DONOR], ptr(&room[DONOR], find_event(&room[DONOR], 6) + E_OBJECTS)), type); }
-static void two_events(int number) { add_event(&room[DONOR], number); }
-static void more_objects(int count) { int i; for (i = 4; i < count; i++) event_object(&room[DONOR], find_event(&room[DONOR], 6), EVENT_ID_EVENT, i, 1, 0); }
-
 #define WATER_SCENE     "the Lost Levels' aluka47 is not as expected (Load Lost Levels makes it)"
-#define SCENE           "huba18's health upgrade scene isn't as expected"
 
 static const struct
 {
@@ -447,10 +368,6 @@ static const struct
     { "the Sunlight Forge without its scene", uncut_sunlight_forge, no_scene, SUN, "forge6 isn't laid out as expected" },
     { "no Water Forge", uncut_water_forge, no_file, WATER, WATER_SCENE },
     { "a Water Forge without its scene", uncut_water_forge, no_scene, WATER, WATER_SCENE },
-    { "huba18 has another upgrade", uncut_huba16, other_upgrade, 2, "huba18's health upgrade isn't as expected" },
-    { "huba18's event does not have the upgrade", uncut_huba16, other_kind, EVENT_ID_EVENT, SCENE },
-    { "huba18 has two events", uncut_huba16, two_events, 7, SCENE },
-    { "huba18's event has 9 objects", uncut_huba16, more_objects, 9, SCENE },
 };
 
 static void test_refusals(void)
@@ -466,11 +383,6 @@ static void test_refusals(void)
         CHECK(!refusals[i].build(give, take, NULL, report, sizeof(report)) && (files == 0));
         CHECK(strcmp(report, refusals[i].why) == 0);
     }
-
-    scenario = "8 objects are not too many";
-    make_rooms();
-    more_objects(8);
-    CHECK(uncut_huba16(give, take, NULL, report, sizeof(report)));
 }
 
 int main(void)
@@ -479,7 +391,6 @@ int main(void)
 
     test_sunlight_forge();
     test_water_forge();
-    test_upgrade();
     test_refusals();
     make_rooms();
     for (r = 0; r < ROOMS; r++)

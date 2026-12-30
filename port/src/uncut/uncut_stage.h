@@ -144,8 +144,10 @@ void stage_stand(Stage *s, int who, int marker);
 #define IS_LESS(var, n)     var, NUM(n), LESS
 
 /* conditions */
+#define HE_IS_HERE          PLAYER, ATTR(ATTR_INUNIT), OBJ(THIS_ROOM), AND
 #define IN_BOX(o, x, y, z)  OBJ(o), ATTR(ATTR_POSITION), ATTR(ATTR_BOX), x, y, z
 #define RAZIEL_IN(o, x, y, z)   IN_BOX(o, x, y, z), PLAYER, ATTR(ATTR_POSITION), AND
+#define ANSWERS(o, a)   OBJ(o), ATTR(a), NUM(1), AND
 #define HAS_ABILITY(n)  PLAYER, ATTR(ATTR_ABILITY), NUM(n), AND
 
 #endif

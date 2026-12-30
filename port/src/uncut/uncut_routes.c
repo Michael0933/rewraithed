@@ -1,5 +1,5 @@
 /*
- * -uncut: ways between rooms as in the prototypes, in thirteen groups:
+ * -uncut: ways between rooms as in the prototypes, in fifteen groups:
  *
  *  - The snow canyon leads to the Smokestack (uncut_smokestack.c), with two
  *    caves beside it (uncut_morlock_caves.c). The Smokestack has light in the
@@ -22,6 +22,8 @@
  *  - The Smokestack leads up to Kain's Retreat (uncut_lair_retreat.c).
  *  - Kain waits in the Retreat for the third fight (uncut_kain3.c).
  *  - A door on the way from there to the bridge is shut until he is beaten (uncut_retreat_seal.c).
+ *  - The big pipes of the Cathedral are open again, with webs in them (uncut_cathedral_pipes.c).
+ *  - The great reed is in the ring round its fans (uncut_cathedral_reed.c).
  *  - The bridge behind Kain's Retreat leads to the Cathedral's Pinnacle. Its pipes open the way
  *    down behind Zephon (uncut_pinnacle.c).
  *
@@ -178,6 +180,8 @@ static const struct
     [WAY_RETREAT] = { { &lair_retreat_route }, "two doorways, the ride up and the way down, lair2's fan, and retreat7's door" },
     [WAY_KAIN3] = { { &kain3_route }, "the third Kain fight, in the Retreat" },
     [WAY_RETREAT_SEAL] = { { &retreat_seal_route }, "a door before the bridge opens for the Reaver after the third Kain fight" },
+    [WAY_CATHEDRAL] = { { &cathedral_route }, "the sounding pipes of the Cathedral are open, with webs" },
+    [WAY_REED] = { { &cathedral_reed_route }, "the reed in cathy65 opens a column" },
     [WAY_PINNACLE] = { { &pinnacle_route }, "the bridge behind Kain's Retreat leads to the Cathedral's Pinnacle, and down behind Zephon" }
 };
 

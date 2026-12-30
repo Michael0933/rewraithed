@@ -12,6 +12,7 @@
 #include "../common/level_image.h"
 #undef level
 #include "../common/room_sounds.h"
+#include "../common/way_checks.h"
 
 /* --- the rooms --- */
 
@@ -167,13 +168,6 @@ static void make_rooms(void)
     p16(d, leaf + LEAF_COUNT, 2);
     give_scene();
     give_loaded_signal(TREAT11);
-}
-
-static const char *make_way(void)
-{
-    make_rooms();
-
-    return change_rooms(level, room, sounds);
 }
 
 /* --- the door --- */
@@ -659,15 +653,10 @@ static short *open_now(void) { return &find_event(STAIRS_UNIT, 1)->eventVariable
 static void start(const char *name, int amplified)
 {
     static const Prop prop[INSTANCES] = { { STAIRS_UNIT, SWORD }, { STAIRS_UNIT, BLAST }, { STAIRS_UNIT, LEAF }, { STAIRS_UNIT, LEAF + 1 } };
-    unsigned char *built;
-    long size;
 
     CHECK(make_way() == NULL);
     scenario = name;
-    built = drm_save(&level[TREAT11], &size);
-    CHECK(built != NULL);
-    load_unit(STAIRS_UNIT, built, size);
-    free(built);
+    load_built(STAIRS_UNIT, TREAT11);
     start_units(prop);
     answer_of = answer;
     abilities = amplified ? 0xEFF : 0xCFF;
@@ -818,25 +807,15 @@ static void no_sound(void) { p32(&level[CATHY3], ptr(&level[CATHY3], L_SOUND_LIS
 
 static void test_refusals(void)
 {
-    static const struct { const char *name; void (*change)(void); const char *why; } row[] =
+    static const Spoiled row[] =
     {
         { "a treat11 with scripts", has_scripts, "scripts already" }, { "a treat11 without a signal", no_signal, "no signal" }, { "one more group", more_groups, "arch" },
         { "another wall picture", other_stone, "arch" }, { "a landing that does not go past the door", short_landing, "arch" }, { "another corner of a leaf", other_leaf, "door" },
         { "a leaf with two pieces", less_door, "door" }, { "another picture of the door", other_picture, "pictures" }, { "no place for the stab", no_sword, "scene" },
         { "no effect", no_blast, "scene" }, { "no scene", no_scene, "scene" }, { "no sound", no_sound, "sounds" }
     };
-    int i;
 
-    for (i = 0; i < COUNT(row); i++)
-    {
-        const char *why;
-
-        scenario = row[i].name;
-        make_rooms();
-        row[i].change();
-        why = change_rooms(level, room, sounds);
-        CHECK((why != NULL) && (strstr(why, row[i].why) != NULL));
-    }
+    check_spoiled(row, COUNT(row));
 }
 
 int main(void)

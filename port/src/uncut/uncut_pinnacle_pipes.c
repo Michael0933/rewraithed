@@ -9,12 +9,15 @@
  *    It is the disc's, and it is louder with each web (cathy36).
  *  - With all three, the valves at the feet of the four big pipes turn. A pipe lifts off its socket and
  *    sounds. The socket's lid and the pipe's rim are in the room.
+ *  - A pipe gets its air from the whole Cathedral. While one of the nine webs of its sounding pipes is left
+ *    (uncut_cathedral_pipes.c), a pipe only chokes, and its valve goes back.
  *  - The fourth one makes all of them sound. The vampires in the room die, and the round door sinks.
  *
  * The room's variables keep all of it. Called from uncut_pinnacle.c.
  */
 #include "Libs/SDK.h"
 
+#include "uncut_cathedral.h"
 #include "uncut_pinnacle.h"
 #include "uncut_stage.h"
 
@@ -52,17 +55,10 @@ static const short pipe_at[PIPES][2] = { { 5230, 3724 }, { 5221, -3752 }, { -224
 /* The socket's lid and the ceiling round the pipe are flat, and they stay */
 static int moves_up(Drm *d, long face)
 {
-    enum { LID = -2232, CEILING = 2233 };
-    int at[3], k, lid = 1, ceiling = 1;
+    static const short lid[2][3] = { { -0x8000, -0x8000, -2232 }, { 0x7FFF, 0x7FFF, -2232 } };
+    static const short ceiling[2][3] = { { -0x8000, -0x8000, 2233 }, { 0x7FFF, 0x7FFF, 2233 } };
 
-    for (k = 0; k < 3; k++)
-    {
-        face_corner(d, face, k, at);
-        lid = lid && (at[2] == LID);
-        ceiling = ceiling && (at[2] == CEILING);
-    }
-
-    return !lid && !ceiling;
+    return !face_in_box(d, face, lid[0], lid[1]) && !face_in_box(d, face, ceiling[0], ceiling[1]);
 }
 
 /* The door is two flat layers, each of two faces. The frame between them has small ones */
@@ -214,9 +210,10 @@ enum { WIND = 1, ORGAN = 2 };                   /* events, before ENDING */
 #define PIPE_OPEN(i)    VARIABLE(EVENT_NO(ORGAN), i)
 #define MOVING          VARIABLE(EVENT_NO(ORGAN), PIPES)
 #define SOUNDED         VARIABLE(EVENT_NO(ENDING), 0)
-#define UNLOCKED        VARIABLE(EVENT_NO(ENDING), 1)       /* this one and the next two are for this visit only */
+#define UNLOCKED        VARIABLE(EVENT_NO(ENDING), 1)       /* this one and the next three are for this visit only */
 #define HEARD           VARIABLE(EVENT_NO(ENDING), 2)       /* the strength that the wind blows with */
 #define DEADLY          VARIABLE(EVENT_NO(ENDING), 3)
+#define AIR             VARIABLE(EVENT_NO(ENDING), 4)       /* how many webs of the Cathedral are gone: no web can burn while he is here */
 
 #define OTHER_TONE      -190    /* of the fourth pipe, which has the first one's sound */
 #define CHANNEL_TIME    6       /* frames. A sound has no pitch before it has a channel */
@@ -224,11 +221,10 @@ enum { WIND = 1, ORGAN = 2 };                   /* events, before ENDING */
 #define BURN_TIME       60      /* the frames of the web's clip, and a little more */
 #define NOTE_TIME       70      /* after the scene */
 #define LOADING_TIME    120
+#define CHOKE_WAIT      30      /* the valve turns for 23, and it can go back only after that */
+#define CHOKE_TONE      -600    /* the note falls so far */
+#define CHOKE_TIME      20
 #define BURNED          259     /* the disc's vampires die so when the pipes of cathy38 sound */
-
-/* conditions */
-#define ANSWERS(o, a)   OBJ(o), ATTR(a), NUM(1), AND
-#define HE_IS_HERE      PLAYER, ATTR(ATTR_INUNIT), OBJ(THIS_ROOM), AND
 
 #define TONE(pipe)      SOUND(NOTE_ID + (pipe), 0, ATTR_SET_PITCH), ((pipe) == PIPES - 1) ? OTHER_TONE : 0, 0, END      /* at once */
 #define BOTH_SOUNDS(o, a)       SOUND(o, 0, a), END, SOUND(o, 1, a), END
@@ -289,6 +285,9 @@ static void add_organ(Stage *s)
 
         WORDS(s, MOVES(PIPE_GROUP + i, PIPE_LIFT, 1));
         ACTION_IF(s, ROOM_LOADED, IS(PIPE_OPEN(i), 1));
+        /* a save in a choke leaves it on. This comes before ENDING locks the valves: a locked one does not turn */
+        WORDS(s, OBJ(VALVE_ID + i), ATTR(ATTR_SWITCHOFF), END);
+        ACTION_IF(s, ROOM_LOADED, IS(PIPE_OPEN(i), 0));
 
         WORDS(s, BECOMES(PIPE_OPEN(i), 1), BECOMES(MOVING, 1), TIMER(20), HOLDS_ALL);
         stage_shot(s, eye, target);
@@ -298,7 +297,27 @@ static void add_organ(Stage *s)
         WORDS(s, SOUND(NOTE_ID + i, 0, ATTR_START), END, TIMER(CHANNEL_TIME), TONE(i));
         WAIT(s, PIPE_TIME / 2 + 30 - CHANNEL_TIME);
         WORDS(s, FREES_ALL, TIMER(NOTE_TIME), SOUND(NOTE_ID + i, 0, ATTR_STOP), END, BECOMES(MOVING, 0));
-        ACTION_IF(s, ANSWERS(VALVE_ID + i, ATTR_SWITCHTURNINGON), IS(PIPE_OPEN(i), 0));
+        ACTION_IF(s, ANSWERS(VALVE_ID + i, ATTR_SWITCHTURNINGON), IS(PIPE_OPEN(i), 0), IS(AIR, CATHEDRAL_WEBS));
+
+        WAIT(s, CHOKE_WAIT);
+        WORDS(s, SOUND(NOTE_ID + i, 0, ATTR_START), END, TIMER(CHANNEL_TIME), SOUND(NOTE_ID + i, 0, ATTR_SET_PITCH), CHOKE_TONE, CHOKE_TIME, END);
+        WAIT(s, CHOKE_TIME);
+        WORDS(s, SOUND(NOTE_ID + i, 0, ATTR_STOP), END, OBJ(VALVE_ID + i), ATTR(ATTR_SWITCHOFF), END);
+        ACTION_IF(s, ANSWERS(VALVE_ID + i, ATTR_SWITCHTURNINGON), IS(PIPE_OPEN(i), 0), IS_LESS(AIR, CATHEDRAL_WEBS));
+    }
+}
+
+/* Without the pipes of the Cathedral nothing is missing here */
+static void count_air(Stage *s)
+{
+    int i, variable;
+
+    WORDS(s, BECOMES(AIR, uncut_way_made(WAY_CATHEDRAL) ? 0 : CATHEDRAL_WEBS));
+
+    for (i = 0; uncut_way_made(WAY_CATHEDRAL) && (i < CATHEDRAL_WEBS); i++)
+    {
+        s->there = hash_unit(cathedral_web(i, &variable));
+        WORDS(s, AIR, AIR, VARIABLE(EVENT_THERE(CATHEDRAL_EVENT), variable), PLUS, SET);
     }
 }
 
@@ -330,6 +349,7 @@ static void add_ending(Stage *s)
 
     stage_event(s, ENDING);
     WORDS(s, BECOMES(UNLOCKED, 0), BECOMES(HEARD, 0), BECOMES(DEADLY, 0));
+    count_air(s);
     ACTION_IF(s, ROOM_LOADED);
     all_valves(s, ATTR_DISABLE);
     ACTION_IF(s, ROOM_LOADED, IS_LESS(STRENGTH, WEBS));

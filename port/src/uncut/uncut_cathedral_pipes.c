@@ -1,0 +1,516 @@
+/*
+ * -uncut: the big sounding pipes of the Silenced Cathedral, and the webs in them. April's Cathedral
+ * has them in seven rooms. The retail game has the two of cathy8, with no web, and walls in the others.
+ *
+ *  - The retail room stays. Only the pipe is April's: its mouth, the tunnel, and the shaft that ends it.
+ *    The retail rooms have nearly all of its pictures.
+ *  - cathy19 and cathy65 are a ring round the great fans. The retail game has its north half only. April's
+ *    south half has the second pipe of cathy19.
+ *  - cathy68's pipe is behind a gate that Raziel passes in the spectral realm, and a hand torch is in a
+ *    corridor beside it. The wall before cathy67's pipe has loose bricks, which the Force breaks.
+ *  - A lit torch or the Fire Reaver burns a web (SENSES.c). April's scripts wait for an event that the
+ *    game does not send. Then the pipe sounds.
+ *  - In a pipe the camera goes near to Raziel, as in April.
+ *
+ * The last room of the way, the Cathedral's Pinnacle, asks if all webs are gone (uncut_pinnacle_pipes.c).
+ * Called from uncut_routes.c.
+ */
+#include <math.h>
+
+#include "Libs/SDK.h"
+
+#include "uncut_cathedral.h"
+#include "uncut_routes.h"
+#include "uncut_stage.h"
+
+/* the files of the way, in the order of its list */
+enum
+{
+    CATHY8, CATHY38, CATHY40, CATHY67, CATHY68, CATHY69, CATHY19, CATHY65,
+    CATHY70, CATHY15, CATHY49,  /* they show cathy68's gate, */
+    CATHY21, CATHY24, CATHY33,  /* and these the ring */
+    APRIL_CATHY8, APRIL_CATHY38, APRIL_CATHY40, APRIL_CATHY67, APRIL_CATHY68, APRIL_CATHY69, APRIL_CATHY19,
+    SOUTH_CATHY19,              /* April's cathy19 again, as take_some_faces changes it */
+    APRIL_CATHY65,
+    WEB, SCBRICK,               /* April's objects */
+    CATHEDRAL_FILES
+};
+
+/* --- textures ---
+ * share_pictures finds those that the retail rooms have. The rest: */
+
+#define RING_FLOOR(room, x, y, clutY, toX, toY, toClutX, toClutY)  { x, y, 64, 64, 0, 384, clutY, toX, toY, toClutX, toClutY, 0, room }
+#define APRIL_VAULT     ((1 << APRIL_CATHY19) | (1 << SOUTH_CATHY19))
+#define APRIL_RING      (APRIL_VAULT | (1 << APRIL_CATHY65))
+#define APRIL_HALLS     ((1 << APRIL_CATHY67) | (1 << APRIL_CATHY68) | (1 << APRIL_CATHY69))
+#define HALLS           ((1 << CATHY67) | (1 << CATHY68) | (1 << CATHY69) | (1 << CATHY70) | (1 << CATHY15) | (1 << CATHY49))
+#define RING            ((1 << CATHY19) | (1 << CATHY65) | (1 << CATHY21) | (1 << CATHY24))
+
+static const ImageMove moves[] =
+{
+    /* the retail game's floor of the ring in place of April's */
+    RING_FLOOR(APRIL_RING, 272, 128, 135, 336, 64, 432, 247),
+    RING_FLOOR(APRIL_RING, 272, 64, 136, 16, 128, 432, 242),
+    RING_FLOOR(APRIL_RING, 272, 0, 137, 48, 0, 416, 216),
+    RING_FLOOR(APRIL_RING, 432, 128, 138, 80, 0, 80, 195),
+    RING_FLOOR(APRIL_RING, 432, 64, 139, 16, 192, 432, 241),
+    RING_FLOOR(APRIL_RING, 432, 0, 140, 48, 64, 416, 215),
+    RING_FLOOR(APRIL_RING, 496, 192, 141, 448, 128, 432, 250),
+    RING_FLOOR(APRIL_RING, 496, 128, 142, 336, 0, 432, 248),
+    /* the retail game's plaster in place of April's, in the three halls */
+    { 112, 0, 64, 64, 0, 384, 132, 176, 128, 416, 201, 0, APRIL_HALLS },
+    /* the bricks and the frame of cathy19's pipes, at places that nothing shows in the rooms beside them */
+    { 0, 0, 64, 64, 0, 384, 232, 0, 0, 80, 244, RING, APRIL_VAULT },
+    { 304, 192, 64, 64, 0, 384, 233, 320, 192, 80, 245, RING, APRIL_VAULT },
+    { 400, 192, 64, 64, 0, 384, 235, 368, 64, 80, 246, RING, APRIL_VAULT },
+    { 400, 128, 64, 64, 0, 384, 236, 368, 128, 80, 247, RING, APRIL_VAULT },
+    { 64, 64, 64, 64, 0, 384, 237, 368, 192, 80, 248, RING, APRIL_VAULT },
+    { 176, 0, 64, 64, 0, 384, 238, 384, 0, 80, 249, RING, APRIL_VAULT },
+    /* cathy68's gate, which the rooms beside it show */
+    { 400, 192, 64, 64, 0, 336, 255, 112, 192, 432, 133, HALLS, 1 << APRIL_CATHY68 },
+    { 320, 0, 64, 64, 0, 336, 254, 192, 128, 432, 134, HALLS, 1 << APRIL_CATHY68 },
+    { 320, 64, 64, 64, 0, 336, 253, 336, 0, 432, 135, HALLS, 1 << APRIL_CATHY68 },
+    { 320, 128, 64, 64, 0, 96, 231, 336, 64, 432, 136, HALLS, 1 << APRIL_CATHY68 }
+};
+
+/* cathy33 is over the ring. Its block has no place for them, so there they show in one colour */
+#define PLAIN(x, y, clutY)  { CATHY19, 1 << CATHY33, x, y, 16, 64, 80, clutY, 16 }
+static const SharedImage plain[] =
+{
+    PLAIN(0, 0, 244), PLAIN(320, 192, 245), PLAIN(368, 64, 246), PLAIN(368, 128, 247), PLAIN(368, 192, 248), PLAIN(384, 0, 249)
+};
+
+/* --- April's walls --- */
+
+#define RING_MIDDLE     12800   /* in y, of cathy19 and cathy65 */
+
+/* cathy40: what is in the plane of the wall with the mouth, or behind it */
+static int behind_nest(Drm *d, long face)
+{
+    static const double look[2] = { 0.737, -0.676 };
+    enum { AT = -20, SLACK = 40 };
+    int at[3], k, behind = 1;
+
+    for (k = 0; k < 3; k++)
+    {
+        face_corner(d, face, k, at);
+        behind = behind && (at[0] * look[0] + at[1] * look[1] < AT + SLACK);
+    }
+
+    return behind;
+}
+
+/* cathy67: the round wall and what is behind it, up to the glass wall. The pipes along the wall and the door beside the mouth are nearer to the middle. */
+static int behind_ring(Drm *d, long face)
+{
+    static const short lowest[3] = { -0x8000, -0x8000, -0x8000 }, glass[3] = { -3890, 4945, 0x7FFF };
+    enum { WALL = 6270 };
+    int at[3], k, behind = 1;
+
+    for (k = 0; k < 3; k++)
+    {
+        face_corner(d, face, k, at);
+        behind = behind && (hypot(at[0], at[1]) >= WALL);
+    }
+
+    return behind && !face_in_box(d, face, lowest, glass);
+}
+
+/* cathy19: the fans' room is in the middle of the ring. April has it in another terrain group. */
+static int outside_fans(Drm *d, long face)
+{
+    enum { MIDDLE_X = -2118, ROOM = 2700 };
+    int at[3], k, inside = 1;
+
+    for (k = 0; k < 3; k++)
+    {
+        face_corner(d, face, k, at);
+        inside = inside && (hypot(at[0] - MIDDLE_X, at[1] - RING_MIDDLE) < ROOM);
+    }
+
+    return !inside;
+}
+
+/* cathy65: the floor round the middle is the retail game's */
+static int not_floor(Drm *d, long face)
+{
+    static const short low[3] = { -0x8000, -0x8000, -0x8000 }, high[3] = { -9515, 0x7FFF, 6465 };
+
+    return !face_in_box(d, face, low, high);
+}
+
+typedef struct
+{
+    short room, april;
+    int shift[3];               /* from April's place to this one */
+    short low[3], high[3];
+    int (*goes)(Drm *d, long face);
+    short touch[2];             /* April's triggers in the mouth: into the pipe, and out of it */
+    short like;                 /* 1: the light of the north half, on the other side of the ring */
+} PipeWall;
+
+/* A pipe comes before the ring that has its light */
+static const PipeWall walls[] =
+{
+    { CATHY38, APRIL_CATHY38, { 0, 0, 0 }, { -4230, 11080, 5280 }, { 2450, 18590, 14460 }, NULL, { 315, 314 } },
+    { CATHY40, APRIL_CATHY40, { -2708, -27403, -9598 }, { -12450, -8680, 640 }, { -2490, -1830, 9760 }, behind_nest, { 313, 312 } },
+    { CATHY67, APRIL_CATHY67, { 0, 0, 0 }, { -6640, 4090, -1790 }, { -300, 14620, 7460 }, behind_ring, { 307, 306 } },
+    { CATHY68, APRIL_CATHY68, { 0, 0, 0 }, { 7840, -1510, 130 }, { 16350, 7850, 9380 }, NULL, { 303, 302 } },
+    { CATHY69, APRIL_CATHY69, { -14711, -27, -1554 }, { -5900, -12870, 1360 }, { -1080, -5320, 10020 }, NULL, { 301, 300 } },
+    { CATHY19, APRIL_CATHY19, { 0, 0, 0 }, { -1760, 17910, 6675 }, { 4370, 26000, 15210 }, NULL, { 308, 309 } },
+    { CATHY19, SOUTH_CATHY19, { 0, 0, 0 }, { -2620, -400, 6130 }, { 4370, 11070, 15210 }, outside_fans, { 311, 310 }, 1 },
+    { CATHY65, APRIL_CATHY65, { 0, 0, 0 }, { -12100, 5600, 4700 }, { -1600, 12150, 10600 }, not_floor, { 0 }, 1 }
+};
+
+/* The new corners from `first` on have the light of the retail wall that is nearest. A pipe gets darker from its mouth on, as in
+ * April. Its mouth is where the two builds have the same corner. */
+#define LEAST           0.4     /* of the light at the mouth */
+static int darken_pipe(Drm *d, Drm *april, long first, long faces)
+{
+    const long corners = ptr(d, T(d) + T_VERTICES), last = g32(d, T(d) + T_NUMVERTICES);
+    double mouth = 0, far, share;
+    int at[3], light[6], theirs[6], rim = 0, pass, k;
+    long v;
+
+    for (pass = 0; pass < 2; pass++)
+    {
+        for (v = first; (v < last) && !d->bad; v++)
+        {
+            read_place(d, corners + v * VERTEX_SIZE, at);
+            get_light(april, nearest_corner(april, g32(april, T(april) + T_NUMFACES), at, &far), theirs);
+            share = theirs[0] + theirs[1] + theirs[2];
+
+            if (pass == 0)
+            {
+                nearest_corner(d, faces, at, &far);
+                mouth += (far == 0) ? share : 0;
+                rim += (far == 0);
+                continue;
+            }
+
+            share = LEAST + (1 - LEAST) * MIN(share * rim / mouth, 1);
+            get_light(d, v, light);
+
+            for (k = 0; k < 3; k++)         /* not in the spectral realm: the fog there is lighter than a dark pipe */
+            {
+                light[k] = stage_round(light[k] * share);
+            }
+
+            put_light(d, v, light);
+        }
+
+        if (mouth <= 0)
+        {
+            return 0;
+        }
+    }
+
+    return !d->bad && !april->bad;
+}
+
+/* The corners in the box have the light of the ring's north half, also the old ones: it was dark where the retail wall was */
+static int light_ring(Drm *d, const short low[3], const short high[3], long faces)
+{
+    long v;
+
+    for (v = 0; (v < g32(d, T(d) + T_NUMVERTICES)) && !d->bad; v++)
+    {
+        int at[3], light[6], k, in = 1;
+        double far;
+
+        read_place(d, ptr(d, T(d) + T_VERTICES) + v * VERTEX_SIZE, at);
+
+        for (k = 0; k < 3; k++)
+        {
+            in = in && (at[k] >= low[k]) && (at[k] <= high[k]);
+        }
+
+        at[1] = 2 * RING_MIDDLE - at[1];
+
+        if (in)
+        {
+            get_light(d, nearest_corner(d, faces, at, &far), light);
+            put_light(d, v, light);
+        }
+    }
+
+    return !d->bad;
+}
+
+static int copy_touches(Drm *level, const PipeWall *w)
+{
+    Drm *d = &level[w->room], *april = &level[w->april];
+
+    return (w->touch[0] == 0) || (copy_trigger(d, april, w->touch[0], w->shift) && copy_trigger(d, april, w->touch[1], w->shift));
+}
+
+/* The south half goes on from cathy19 into cathy65. 1, or 0. */
+static int join_ring(Drm *level)
+{
+    enum { SOUTH = 200, THERE = 203 };    /* cathy19's doorways, and cathy65's. */
+    static const int same_place[3];
+    Drm *a = &level[CATHY19], *b = &level[CATHY65];
+
+    return copy_trigger(a, &level[SOUTH_CATHY19], SOUTH, same_place) && copy_trigger(b, &level[APRIL_CATHY65], THERE, same_place) &&
+        link_doorway(a, SOUTH, "cathy65", THERE) && link_doorway(b, THERE, "cathy19", SOUTH);
+}
+
+static int open_wall(Drm *level, const PipeWall *w)
+{
+    Drm *d = &level[w->room], *april = &level[w->april];
+    const long first = g32(d, T(d) + T_NUMVERTICES), faces = g32(d, T(d) + T_NUMFACES);
+
+    return take_some_faces(d, april, w->low, w->high, w->shift, w->goes) &&
+        (w->like ? light_ring(d, w->low, w->high, faces) : darken_pipe(d, april, first, faces));
+}
+
+/* Corners that go to their place for April's walls. 1, or 0. */
+static int fit_walls(Drm *level)
+{
+    /* April has a crack over the mouth in cathy69 */
+    static const CornerMove crack = { { -2285, -5944, 4190 }, { 0, 24, 11 } };
+    enum { ROWS = 9, FLOOR = -1781 };
+    CornerMove end[ROWS];
+    int i;
+
+    /* April's alcove in cathy67 reaches 220 past the glass wall that the retail game has beside it. Its end goes to the
+     * glass, and with it the old wall on the other side. */
+    for (i = 0; i < ROWS; i++)
+    {
+        end[i] = (CornerMove){ { -3895, 4939, (short)(FLOOR + i * 640 - (i > 2)) }, { 177, 131, 0 } };
+    }
+
+    return move_corners(&level[CATHY69], 0, &crack, 1, 0) && move_corners(&level[CATHY67], 0, end, ROWS, 0);
+}
+
+/* --- the webs --- */
+
+enum { WEB_ID = 7480, BRICK_ID = WEB_ID + CATHEDRAL_WEBS, TORCH_ID, SOUND_ID };
+
+#define BURN_TIME       60      /* the frames of the web's clip, and a little more */
+#define CHANNEL_TIME    6       /* a sound has no pitch before it has a channel */
+#define NOTE_TIME       120
+
+typedef struct
+{
+    short room, april, num;     /* the web's number there */
+    short wall;                 /* its place in walls[], or -1: the pipe is the retail game's */
+    short steam, tone;          /* the sound marker of cathy38, and its pitch */
+} Web;
+
+/* The webs of one room are beside each other. No two pipes have one tone. */
+static const Web webs[CATHEDRAL_WEBS] =
+{
+    { CATHY8, APRIL_CATHY8, 1, -1, 3250, 0 }, { CATHY8, APRIL_CATHY8, 2, -1, 3250, -190 }, { CATHY38, APRIL_CATHY38, 1, 0, 3253, -190 },
+    { CATHY40, APRIL_CATHY40, 1, 1, 3253, 0 }, { CATHY67, APRIL_CATHY67, 1, 2, 3256, 0 }, { CATHY68, APRIL_CATHY68, 1, 3, 3256, -190 },
+    { CATHY69, APRIL_CATHY69, 1, 4, 3250, -380 }, { CATHY19, APRIL_CATHY19, 1, 5, 3256, -380 }, { CATHY19, APRIL_CATHY19, 2, 6, 3253, -380 }
+};
+
+#define BRICKS_GONE     VARIABLE(EVENT_NO(CATHEDRAL_EVENT), 2)
+
+static int is_second(int i)
+{
+    return (i > 0) && (webs[i - 1].room == webs[i].room);
+}
+
+const char *cathedral_web(int i, int *variable)
+{
+    *variable = is_second(i);
+
+    return cathedral_route.file[webs[i].room].name;
+}
+
+/* The web is gone for ever, and its pipe sounds */
+static void add_web(Stage *s, int i)
+{
+    const int var = is_second(i), sound = SOUND_ID + i;
+
+    WORDS(s, GONE(WEB_ID + i));
+    ACTION_IF(s, ROOM_LOADED, IS(VARIABLE(EVENT_NO(CATHEDRAL_EVENT), var), 1));
+    WORDS(s, BECOMES(VARIABLE(EVENT_NO(CATHEDRAL_EVENT), var), 1), TIMER(BURN_TIME), GONE(WEB_ID + i),
+        SOUND(sound, 0, ATTR_START), END, TIMER(CHANNEL_TIME), SOUND(sound, 0, ATTR_SET_PITCH), webs[i].tone, 0, END);
+    WAIT(s, NOTE_TIME);
+    WORDS(s, SOUND(sound, 0, ATTR_STOP), END);
+    ACTION_IF(s, ANSWERS(WEB_ID + i, ATTR_INTERACTED), IS(VARIABLE(EVENT_NO(CATHEDRAL_EVENT), var), 0));
+}
+
+/* April's camera of the pipes */
+static void add_camera(Stage *s, const short touch[2])
+{
+    enum { NEAR_HIM = 13, TILT = -20 };
+
+    WORDS(s, CAMERA(ATTR_MODE), NUM(NEAR_HIM), SET, CAMERA(ATTR_TILT), NUM(TILT), SET);
+    ACTION_IF(s, ANSWERS(SIGNAL_NO(touch[0]), ATTR_CROSSED));
+    WORDS(s, CAMERA(ATTR_RESTOREMODE), END, CAMERA(ATTR_TILT), NUM(0), SET);
+    ACTION_IF(s, ANSWERS(SIGNAL_NO(touch[1]), ATTR_CROSSED));
+}
+
+/* 1, or 0 */
+static int fill_pipe(Drm *level, Bank *sounds, int i)
+{
+    const Web *w = &webs[i];
+    const int *shift = (w->wall >= 0) ? walls[w->wall].shift : NULL;
+    const ObjectCopy web = { "WEB", w->num, 0, WEB_ID + i };
+    Drm *d = &level[w->room];
+    Bank *bank = &sounds[w->room];
+    short at[3];
+    Stage s;
+
+    if (((bank->snf == NULL) && !bank_seed(bank, &sounds[CATHY38])) || !copy_objects(d, &level[w->april], &web, 1, shift))
+    {
+        return 0;
+    }
+
+    intro_place(d, intro_of(d, WEB_ID + i), at);
+
+    if (!add_sounds(d, SOUND_ID + i, at, &level[CATHY38], w->steam, bank, &sounds[CATHY38]))
+    {
+        return 0;
+    }
+
+    if (!is_second(i))
+    {
+        add_object_name(d, "WEB");         /* as April's rooms have it */
+    }
+
+    stage_open(&s, d, 0, 0, 0);
+    stage_event(&s, CATHEDRAL_EVENT);
+    add_web(&s, i);
+
+    if (w->wall >= 0)
+    {
+        add_camera(&s, walls[w->wall].touch);
+    }
+
+    return stage_close(&s);
+}
+
+/* cathy67's loose bricks, and the torch behind cathy68's gate. 1, or 0. */
+static int add_things(Drm *level)
+{
+    static const ObjectCopy brick = { "scbrick", 1, 0, BRICK_ID }, torch = { "hndtrch", 0, 0, TORCH_ID };
+    static const short force[] = { ATTR_FORCED, ATTR_AMPLIFIEDFORCED };     /* before the Force Glyph, and after it */
+    enum { TO_PIECES = 5 };
+    Drm *d = &level[CATHY67];
+    Stage s;
+    int i;
+
+    if (!copy_objects(d, &level[APRIL_CATHY67], &brick, 1, NULL) || !copy_objects(&level[CATHY68], &level[APRIL_CATHY68], &torch, 1, NULL))
+    {
+        return 0;
+    }
+
+    add_object_name(d, "scbrick");
+    add_object_name(&level[CATHY68], "hndtrch");
+    stage_open(&s, d, 0, 0, 0);
+    stage_event(&s, CATHEDRAL_EVENT);
+    WORDS(&s, GONE(BRICK_ID));
+    ACTION_IF(&s, ROOM_LOADED, IS(BRICKS_GONE, 1));
+
+    for (i = 0; i < COUNT(force); i++)
+    {
+        WORDS(&s, BECOMES(BRICKS_GONE, 1), OBJ(BRICK_ID), ATTR(ATTR_DESTROY), NUM(TO_PIECES), SET);
+        ACTION_IF(&s, ANSWERS(BRICK_ID, force[i]));
+    }
+
+    return stage_close(&s) && !level[CATHY68].bad;
+}
+
+/* --- all of it --- */
+
+static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
+{
+    /* a corner of cathy65's floor goes to its place in April, where the south half starts */
+    static const CornerMove floor = { { -8330, 11259, 6140 }, { -103, 154, 0 } };
+    int i;
+
+    for (i = 0; i < COUNT(walls); i++)
+    {
+        share_pictures(&room[walls[i].april], &room[walls[i].room]);
+    }
+
+    if (!move_images(room, CATHEDRAL_FILES, moves, COUNT(moves)))
+    {
+        return "the textures are not as expected";
+    }
+
+    flat_images(room, plain, COUNT(plain));
+
+    /* before the walls: the signals' faces must be the last ones */
+    for (i = 0; i < COUNT(walls); i++)
+    {
+        if (!copy_touches(level, &walls[i]))
+        {
+            return "April's triggers in the pipes are not as expected";
+        }
+    }
+
+    if (!join_ring(level))
+    {
+        return "the doorway between cathy19 and cathy65 is not as expected";
+    }
+
+    if (!move_corners(&level[CATHY65], 0, &floor, 1, 0))
+    {
+        return "the floor of cathy65 is not as expected";
+    }
+
+    for (i = 0; i < COUNT(walls); i++)
+    {
+        if (!open_wall(level, &walls[i]))
+        {
+            return "the wall in front of a pipe is not as expected";
+        }
+    }
+
+    if (!fit_walls(level))
+    {
+        return "the walls round a pipe are not as expected";
+    }
+
+    for (i = 0; i < CATHEDRAL_WEBS; i++)
+    {
+        if (!fill_pipe(level, sounds, i))
+        {
+            return "a web, or the sounds of cathy38, are not as expected";
+        }
+    }
+
+    return add_things(level) ? NULL : "April's bricks or torch are not as expected";
+}
+
+#define SILENT_ROOM     NEW_LEVEL | NEW_BLOCK | NEW_SOUNDS      /* it has no sounds of its own */
+#define PIPE_ROOM       NEW_LEVEL | READ_BLOCK | READ_SOUNDS | NEW_SOUNDS
+#define APRIL_ROOM      READ_LEVEL | READ_BLOCK | MOVE_PICTURES
+
+const Route cathedral_route =
+{
+    {
+        { "cathy8", NULL, NULL, PIPE_ROOM },
+        { "cathy38", NULL, NULL, PIPE_ROOM },
+        { "cathy40", NULL, NULL, PIPE_ROOM },
+        { "cathy67", NULL, NULL, SILENT_ROOM },
+        { "cathy68", NULL, NULL, SILENT_ROOM },
+        { "cathy69", NULL, NULL, SILENT_ROOM },
+        { "cathy19", NULL, NULL, PIPE_ROOM | NEW_BLOCK },
+        { "cathy65", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
+        { "cathy70", NULL, NULL, NEW_BLOCK },
+        { "cathy15", NULL, NULL, NEW_BLOCK },
+        { "cathy49", NULL, NULL, NEW_BLOCK },
+        { "cathy21", NULL, NULL, NEW_BLOCK },
+        { "cathy24", NULL, NULL, NEW_BLOCK },
+        { "cathy33", NULL, NULL, NEW_BLOCK },
+        { "cathy8", NULL, APRIL, APRIL_ROOM },
+        { "cathy38", NULL, APRIL, APRIL_ROOM },
+        { "cathy40", NULL, APRIL, APRIL_ROOM },
+        { "cathy67", NULL, APRIL, APRIL_ROOM },
+        { "cathy68", NULL, APRIL, APRIL_ROOM },
+        { "cathy69", NULL, APRIL, APRIL_ROOM },
+        { "cathy19", NULL, APRIL, APRIL_ROOM },
+        { "cathy19", NULL, APRIL, APRIL_ROOM },
+        { "cathy65", NULL, APRIL, APRIL_ROOM },
+        { "web", "web", APRIL, NEW_LEVEL | NEW_BLOCK },
+        { "scbrick", "scbrick", APRIL, NEW_LEVEL | NEW_BLOCK }
+    },
+    CATHEDRAL_FILES, change_rooms
+};

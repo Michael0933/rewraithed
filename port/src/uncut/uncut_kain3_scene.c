@@ -345,7 +345,7 @@ static int blow_scene(Stage *s, Drm *vision, int light)
 {
     /* the vision's camera, with Ariel's place for that of its marker 2 */
     long spot = find_intro(vision, "marker", 2);
-    const Turn turn = { { g16(vision, spot + I_PLACE), g16(vision, spot + I_PLACE + 2), 0 }, { ariel_at[0], ariel_at[1], 2552 }, -989, 0 };
+    const Turn turn = { { g16(vision, spot + I_PLACE), g16(vision, spot + I_PLACE + 2), 0 }, { ariel_at[0], ariel_at[1], 2552 }, -989 };
     const Setup camera = stage_setup_of(s, vision, 1, 2, &turn);
     const Part part[] =
     {

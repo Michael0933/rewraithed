@@ -265,7 +265,7 @@ static const short health_pieces[] = { 4817, 1492, 6022, 4552, 789, 4194, 1605, 
 static const short energy_pieces[] = { 2598, 5211, 2218, 4202, 2334 };
 
 #define HEALTH_HUBA18   4194
-#define HEALTH_HUBA16   6453    /* the same piece with -uncut (uncut_huba16.c). An old save can have either */
+#define HEALTH_REED     6453    /* the same piece with -uncut (uncut_cathedral_reed.c). An old save can have either */
 
 static unsigned char unlocked[ROW_COUNT];
 
@@ -593,7 +593,7 @@ static int pieces_taken(const short *piece, int count)
 
     for (i = 0; i < count; i++)
     {
-        taken += SAVE_IsUniqueIDDeadDead(piece[i]) || ((piece[i] == HEALTH_HUBA18) && SAVE_IsUniqueIDDeadDead(HEALTH_HUBA16));
+        taken += SAVE_IsUniqueIDDeadDead(piece[i]) || ((piece[i] == HEALTH_HUBA18) && SAVE_IsUniqueIDDeadDead(HEALTH_REED));
     }
 
     return taken;

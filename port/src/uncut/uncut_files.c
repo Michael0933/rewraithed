@@ -17,7 +17,6 @@
 #include "uncut_forge_music.h"
 #include "uncut_forges.h"
 #include "uncut_glyphs.h"
-#include "uncut_huba16.h"
 #include "uncut_kain2.h"
 #include "uncut_lost_music.h"
 #include "uncut_monster_clip.h"
@@ -100,9 +99,10 @@ static unsigned char *read_sunlight(void *ctx, const char *path, long *size)
     return read_own("forge", "sunlight", path, size, port_mod_read_disc);
 }
 
-/* Three ways change rooms that earlier builders make: the third Kain fight, the door behind it, and the
- * way over the bridge. The first file for a path is the one that the game gets. So these files wait until
- * all ways have run. A way reads the one that waits in place of the disc's, and a later file replaces it. */
+/* Four ways change rooms of earlier builders: the third Kain fight, the door behind it, the way over the
+ * bridge, and the reed of the Cathedral. The first file for a path is the one that the game
+ * gets. So these files wait until all ways have run. A way reads the one that waits in place of the
+ * disc's, and a later file replaces it. */
 static struct
 {
     const char *path, *from;
@@ -114,7 +114,9 @@ static struct
     { "\\kain2\\area\\retreat\\bin\\retreat6.drm" }, { "\\kain2\\area\\retreat\\bin\\retreat7.drm" },
     { "\\kain2\\area\\retreat\\bin\\retreat1.crm" }, { "\\kain2\\area\\treat\\bin\\treat11.drm" }, { "\\kain2\\area\\treat\\bin\\treat11.crm" },
     { "\\kain2\\area\\treat\\bin\\treat12.crm" },
-    { "\\kain2\\area\\treat\\bin\\treat14.drm" }, { "\\kain2\\area\\treat\\bin\\treat14.crm" }, { "\\kain2\\area\\cathy\\bin\\cathy55.drm" }
+    { "\\kain2\\area\\treat\\bin\\treat14.drm" }, { "\\kain2\\area\\treat\\bin\\treat14.crm" }, { "\\kain2\\area\\cathy\\bin\\cathy55.drm" },
+    { "\\kain2\\area\\cathy\\bin\\cathy65.drm" }, { "\\kain2\\area\\cathy\\bin\\cathy65.crm" }, { "\\kain2\\area\\cathy\\bin\\cathy19.drm" },
+    { "\\kain2\\area\\cathy\\bin\\cathy19.crm" }, { "\\kain2\\area\\cathy\\bin\\cathy21.crm" }
 };
 
 #define WAITING     ((int)(sizeof(waiting) / sizeof(waiting[0])))
@@ -232,9 +234,6 @@ static const Builder sunlight_forge = { uncut_sunlight_forge, read_sunlight, DIS
 static const Builder water_forge = { uncut_water_forge, read_water, DISC_AREAS | LOST_READY,
     "-uncut's Water Forge", "the Water Forge's scene, ", "the Water Forge's scene has its old length: " };
 
-static const Builder huba16 = { uncut_huba16, port_mod_read_disc, DISC_AREAS,
-    "-uncut's huba16", "huba16's ", "no health upgrade in huba16: " };
-
 static const Builder kain2 = { uncut_kain2, port_mod_read_disc, DISC_AREAS,
     "-uncut's second Kain fight", "after the second Kain fight, ", "the second Kain fight ends the game: " };
 
@@ -279,7 +278,9 @@ static const Way disc_ways[] =
     { WAY_SOUND_GLYPH, "", "no way from the Pillars to the Sound Glyph", { "soundg1", "soundg2" }, "soundg3" },
     { WAY_SUNLIGHT_GLYPH, "", "no way from the Underworld to the Sunlight Glyph", { "train10", "fill5" }, "cathy72" },
     { WAY_FORCE_GLYPH, "", "no way from the Drowned Abbey to the Force Glyph" },
-    { WAY_SOUND_FORGE, "", "no Sound Forge", { "cathy43", "cathy44" }, "cathy42" }
+    { WAY_SOUND_FORGE, "", "no Sound Forge", { "cathy43", "cathy44" }, "cathy42" },
+    { WAY_CATHEDRAL, "", "the sounding pipes of the Cathedral stay shut" },    /* before the Pinnacle, which asks for its webs */
+    { WAY_REED, "", "no reed in the Cathedral" }              /* after them (waiting) */
 };
 
 /* these also change the Lost Levels' own rooms */
@@ -451,7 +452,6 @@ void port_uncut_files_first(void)
 
     start(&sunlight_forge);
     start(&water_forge);
-    start(&huba16);
 
     if (port_mod_disc_areas())
     {

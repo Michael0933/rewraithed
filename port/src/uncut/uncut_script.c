@@ -923,13 +923,13 @@ static double turn_angle(const Turn *turn)
     return turn->angle * (3.14159265358979 * 2 / 4096);
 }
 
-static void turn_place(Drm *d, long off, const Turn *turn, int far)
+static void turn_place(Drm *d, long off, const Turn *turn)
 {
     double c = cos(turn_angle(turn)), s = sin(turn_angle(turn));
-    double dx = g16(d, off) - turn->from[0], dy = g16(d, off + 2) - turn->from[1], k = far ? turn->far / sqrt(dx * dx + dy * dy) : 1;
+    double dx = g16(d, off) - turn->from[0], dy = g16(d, off + 2) - turn->from[1];
 
-    p16(d, off, turn->to[0] + (int)floor((dx * c - dy * s) * k + 0.5));
-    p16(d, off + 2, turn->to[1] + (int)floor((dx * s + dy * c) * k + 0.5));
+    p16(d, off, turn->to[0] + (int)floor(dx * c - dy * s + 0.5));
+    p16(d, off + 2, turn->to[1] + (int)floor(dx * s + dy * c + 0.5));
     p16(d, off + 4, turn->to[2] + g16(d, off + 4) - turn->from[2]);
 }
 
@@ -964,12 +964,11 @@ int copy_intro(Drm *d, long it, Drm *s, long intro, const Turn *turn)
 {
     long data = ptr(s, intro + I_DATA), multi = ptr(s, intro + I_PATH), spline = (multi != 0) ? ptr(s, multi) : 0, at[3], keys;
     long turns = (multi != 0) ? ptr(s, multi + FIELD(MultiSpline, rotational)) : 0;
-    int dx = g16(s, intro + I_PLACE) - turn->from[0], dy = g16(s, intro + I_PLACE + 2) - turn->from[1], i;
-    int far = (turn->far != 0) && (dx * dx + dy * dy > 2000 * 2000);
+    int i;
 
     if ((g32(s, intro + I_SIGNAL) != 0) || (intro + INTRO_SIZE > s->size) || d->bad ||
         ((turns != 0) && (turn->angle != 0)) ||
-        ((multi != 0) && ((spline == 0) || (g32(s, multi + FIELD(MultiSpline, scaling)) != 0) || (g32(s, multi + FIELD(MultiSpline, color)) != 0))))
+        ((multi != 0) && (((spline == 0) && (turns == 0)) || (g32(s, multi + FIELD(MultiSpline, scaling)) != 0) || (g32(s, multi + FIELD(MultiSpline, color)) != 0))))
     {
         return 0;
     }
@@ -977,7 +976,7 @@ int copy_intro(Drm *d, long it, Drm *s, long intro, const Turn *turn)
     memcpy(d->body + it, s->body + intro, INTRO_SIZE);
     p32(d, it + I_DATA, 0);
     p32(d, it + I_PATH, 0);
-    turn_place(d, it + I_PLACE, turn, far);
+    turn_place(d, it + I_PLACE, turn);
     p16(d, it + I_TURN, g16(s, intro + I_TURN) + turn->angle);
 
     if (data != 0)
@@ -988,35 +987,39 @@ int copy_intro(Drm *d, long it, Drm *s, long intro, const Turn *turn)
 
     if (multi != 0)
     {
-        keys = g16(s, spline + SPLINE_COUNT);
         at[0] = copy_in(d, s, multi, 0x50);
+        p32(d, it + I_PATH, at[0]);
+        add_reloc(d, it + I_PATH);
+    }
+
+    if (spline != 0)
+    {
+        keys = g16(s, spline + SPLINE_COUNT);
         at[1] = copy_in(d, s, spline, 8);
         at[2] = copy_in(d, s, ptr(s, spline), keys * KEY_SIZE);
 
-        for (i = 0; i < 3; i++)
+        for (i = 1; i < 3; i++)
         {
-            long field = (i == 0) ? it + I_PATH : at[i - 1];
-
-            p32(d, field, at[i]);
-            add_reloc(d, field);
+            p32(d, at[i - 1], at[i]);
+            add_reloc(d, at[i - 1]);
         }
 
         for (i = 0; (i < keys) && !d->bad; i++)
         {
-            turn_place(d, at[2] + i * KEY_SIZE + KEY_AT, turn, far);
+            turn_place(d, at[2] + i * KEY_SIZE + KEY_AT, turn);
             turn_vector(d, at[2] + i * KEY_SIZE + KEY_OUT, turn);
             turn_vector(d, at[2] + i * KEY_SIZE + KEY_IN, turn);
         }
+    }
 
-        if (turns != 0)
-        {
-            long copy = copy_in(d, s, turns, 8), turnKeys = copy_in(d, s, ptr(s, turns), g16(s, turns + SPLINE_COUNT) * ROT_KEY_SIZE);
+    if (turns != 0)
+    {
+        long copy = copy_in(d, s, turns, 8), turnKeys = copy_in(d, s, ptr(s, turns), g16(s, turns + SPLINE_COUNT) * ROT_KEY_SIZE);
 
-            p32(d, at[0] + 4, copy);
-            add_reloc(d, at[0] + 4);
-            p32(d, copy, turnKeys);
-            add_reloc(d, copy);
-        }
+        p32(d, at[0] + 4, copy);
+        add_reloc(d, at[0] + 4);
+        p32(d, copy, turnKeys);
+        add_reloc(d, copy);
     }
 
     return !d->bad && !s->bad;
@@ -1026,7 +1029,7 @@ int copy_intro(Drm *d, long it, Drm *s, long intro, const Turn *turn)
 static int copy_shifted(Drm *d, long it, Drm *s, const char *name, int num, const short at[3], const int shift[3])
 {
     long intro = find_intro(s, name, num);
-    Turn turn = { { 0, 0, 0 }, { 0, 0, 0 }, 0, 0 };
+    Turn turn = { { 0, 0, 0 }, { 0, 0, 0 }, 0 };
     int k;
 
     read_place(s, intro + I_PLACE, turn.from);

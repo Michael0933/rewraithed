@@ -92,7 +92,7 @@ static int move_monsters(Drm *d, Drm *from, Drm *gate)
 
 static int move_upgrade(Drm *d, Drm *from)
 {
-    Turn turn = { { 0, 0, 0 }, ALTAR, 1024, 0 };    /* nightb11 goes to +y, adda2 to -x */
+    Turn turn = { { 0, 0, 0 }, ALTAR, 1024 };    /* nightb11 goes to +y, adda2 to -x */
     long it = g32(d, T(d) + T_NUMINTROS) * INTRO_SIZE, ev, upgrade = find_intro(from, "healthu", 1);
     int index[UPGRADE_PARTS], i;
 

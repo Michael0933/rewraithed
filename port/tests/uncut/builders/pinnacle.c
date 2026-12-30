@@ -4,16 +4,18 @@
  * reads the built rooms, and its event code (EVENT.c) runs their scripts. The builder's first file is
  * included, for the tables. */
 #include "../../../src/uncut/uncut_pinnacle.c"
+#include "uncut_cathedral.h"
 #include "../../common/check.h"
 #include "../common/small_room.h"
 #include "../common/image_moves.h"
 
 enum { FILES = PINNACLE_FILES };
 #include "../common/way_rooms.h"
+#include "../common/room_sounds.h"
+#include "../common/way_checks.h"
 #define level           image_level     /* a function there, and the rooms here */
 #include "../common/level_image.h"
 #undef level
-#include "../common/room_sounds.h"
 
 /* --- the rooms --- */
 
@@ -226,14 +228,62 @@ static void make_rooms(void)
     give_sounds(SKINNR14, stone, COUNT(stone), STONE_SFX, 2);
 }
 
-/* --- the ways --- */
+/* --- the webs of the Cathedral, in rooms of the test --- */
 
-static const char *make_way(void)
+static int open_pipes;                              /* 1: the game got those rooms */
+#define SAVED_EVENTS
+static SavedEventSmallVars hall[CATHEDRAL_WEBS];    /* what a save has of them, with a savedID of 0 for nothing. Two webs share a room */
+static int asked;               /* the hall that the scripts asked for last */
+
+int uncut_way_made(UncutWay way)
 {
-    make_rooms();
+    CHECK(way == WAY_CATHEDRAL);
 
-    return change_rooms(level, room, sounds);
+    return open_pipes;
 }
+
+static const char *hall_name(int i)
+{
+    static char name[CATHEDRAL_WEBS][8];
+
+    snprintf(name[i], sizeof(name[i]), "hall%d", i + 1);
+
+    return name[i];
+}
+
+const char *cathedral_web(int i, int *variable)
+{
+    *variable = i & 1;
+
+    return hall_name(i / 2);
+}
+
+SavedBasic *SAVE_GetSavedEvent(long areaID, long eventNumber)
+{
+    int i = 0;
+
+    CHECK(eventNumber == CATHEDRAL_EVENT);
+
+    while (hash_unit(hall_name(i)) != areaID)
+    {
+        CHECK(++i < CATHEDRAL_WEBS);
+    }
+
+    asked = i;
+
+    return (hall[i].savedID != 0) ? (SavedBasic *)&hall[i] : NULL;
+}
+
+/* a new record, for a hall that he has never entered. It has old bytes */
+void *SAVE_GetSavedBlock(long saveType, long extraSize)
+{
+    CHECK((saveType == SAVED_ID_EVENT_SMALL_VARS) && (extraSize == 0));
+    memset(&hall[asked], 1, sizeof(hall[asked]));
+
+    return &hall[asked];
+}
+
+/* --- the ways --- */
 
 /* the faces of a terrain group */
 static int group_faces(Drm *d, int id)
@@ -577,6 +627,7 @@ static void make_images(void) { }
 static int voice_length(int number) { (void)number; return 900; }
 
 static int turned;          /* the valve that he turns, or -1 */
+static int left_on;         /* the valve that he has turned, or -1. The script can turn it back */
 static int dead;            /* the vampire that is dead already, or -1 */
 
 static uintptr_t answer(Instance *instance, int number)
@@ -585,7 +636,7 @@ static uintptr_t answer(Instance *instance, int number)
 
     if (number == queryPhysicalStatus)
     {
-        return (i == VALVE_PROP + turned) ? 5 : 0;      /* on, and turning */
+        return (i == VALVE_PROP + turned) ? 5 : (i == VALVE_PROP + left_on);        /* on, and turning */
     }
 
     return ((number == queryHitState) && (i == VAMPIRE_PROP + dead)) ? 0x40000000 : 0;
@@ -607,17 +658,12 @@ static void start(const char *name)
 
     for (u = 0; u < UNIT_COUNT; u++)
     {
-        long size;
-        unsigned char *built = drm_save(&level[file[u]], &size);
-
-        CHECK(built != NULL);
-        load_unit(u, built, size);
-        free(built);
+        load_built(u, file[u]);
     }
 
     start_units(prop);
     answer_of = answer;
-    turned = dead = -1;
+    turned = left_on = dead = -1;
     *(short *)&find_event(PEAK_UNIT, 1)->eventVariables[4] = 1;     /* the line has been said */
     raziel.position.x = 5000;       /* the bridge is further along x than Zephon's marker */
 }
@@ -872,6 +918,67 @@ static void test_pipes(void)
     CHECK((height(PIPE_GROUP + 2) == 1920) && (height(PIPE_GROUP + 1) == 0));
 }
 
+static void test_lock(void)
+{
+    int left, i;
+
+    open_pipes = 1;
+
+    for (left = 0; left < CATHEDRAL_WEBS; left++)
+    {
+        start("while one web of the Cathedral is left, a pipe chokes and its valve goes back");
+
+        for (i = 0; i < CATHEDRAL_WEBS; i++)
+        {
+            hall[i / 2].savedID = SAVED_ID_EVENT_SMALL_VARS;
+            hall[i / 2].eventVariables[i & 1] = (i != left);
+        }
+
+        webs_gone();
+        room_loads(PEAK_UNIT);
+        CHECK(heard("post valve#1 800021 0\n"));     /* he can turn it */
+        trace[0] = 0;
+        left_on = 1;
+        turn(1);
+        CHECK((height(PIPE_GROUP + 1) == 0) && (*variable(PEAK_UNIT, 2, 1) == 0) && !heard("camera") && (gameTrackerX.gameFlags == 0));
+        CHECK(heard(" 0 start") && heard("pitch -600 20\n") && heard(" 0 stop") && heard("post valve#2 800020 0\n"));
+        left_on = -1;
+        trace[0] = 0;
+        turn(1);
+        CHECK(heard(" 0 start"));
+    }
+
+    scenario = "a valve that a save left on in the choke is off when he comes back";
+    left_on = 1;
+    trace[0] = 0;
+    room_loads(PEAK_UNIT);
+    CHECK(heard("post valve#2 800020 0\n") && !heard("post valve#1 800020"));
+    left_on = -1;
+
+    scenario = "with the last one gone, the pipes open when he comes back";
+    hall[(CATHEDRAL_WEBS - 1) / 2].eventVariables[(CATHEDRAL_WEBS - 1) & 1] = 1;
+    room_loads(PEAK_UNIT);
+    turn(1);
+    CHECK(height(PIPE_GROUP + 1) == 1920);
+
+    start("he has never been in a hall with a web");
+    hall[2].savedID = 0;
+    webs_gone();
+    room_loads(PEAK_UNIT);
+    turn(1);
+    CHECK((height(PIPE_GROUP + 1) == 0) && heard("pitch -600 20\n"));
+
+    start("a Pinnacle that is finished in an old save stays open");
+    memset(hall, 0, sizeof(hall));
+    webs_gone();
+    *variable(PEAK_UNIT, 2, 0) = *variable(PEAK_UNIT, 2, 1) = *variable(PEAK_UNIT, 2, 2) = *variable(PEAK_UNIT, 2, 3) = *variable(PEAK_UNIT, 3, 0) = 1;
+    room_loads(PEAK_UNIT);
+    run(3);
+    CHECK((height(DOOR_GROUP) == -2474) && (height(PIPE_GROUP) == 1920));
+
+    open_pipes = 0;
+}
+
 static void test_end(void)
 {
     int first, i;
@@ -996,7 +1103,7 @@ static void no_brick(void) { memcpy(entry_at(&level[CATHY8], 1), entry_at(&level
 
 static void test_refusals(void)
 {
-    static const struct { const char *name; void (*change)(void); const char *why; } row[] =
+    static const Spoiled row[] =
     {
         { "without the way to the Retreat", no_retreat, "the way to Kain's Retreat" }, { "another picture", no_picture, "textures" }, { "another nave", no_brick, "textures" },
         { "another arch", other_arch, "arch" }, { "another pipe", less_pipe, "pipes" }, { "another door", other_layer, "round door" },
@@ -1004,18 +1111,8 @@ static void test_refusals(void)
         { "a Zephon without his scene", no_meeting, "cathy55" }, { "no living door", no_seal, "sphincb" }, { "no vampire", no_vampire, "cathy38" },
         { "no steam", no_steam, "sounds" }
     };
-    int i;
 
-    for (i = 0; i < COUNT(row); i++)
-    {
-        const char *why;
-
-        scenario = row[i].name;
-        make_rooms();
-        row[i].change();
-        why = change_rooms(level, room, sounds);
-        CHECK((why != NULL) && (strstr(why, row[i].why) != NULL));
-    }
+    check_spoiled(row, COUNT(row));
 }
 
 int main(void)
@@ -1029,6 +1126,7 @@ int main(void)
     test_saves();
     test_wind();
     test_pipes();
+    test_lock();
     test_end();
     test_nest();
     test_objects();

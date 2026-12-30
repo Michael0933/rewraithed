@@ -38,6 +38,13 @@ int number_trigger(Drm *d, const short corner[3], int num);
  * signals must be the last ones, if it has some. */
 int add_trigger(Drm *d, const short corner[4][3], int num);
 
+/* The faces of the unit's signals go to the end of the list, for add_trigger in a room that a builder has given walls */
+void end_signals(Drm *d);
+
+/* The trigger `num` of another build of the room, `from`. `shift` is from its place to this one. Its signal is for
+ * scripts alone, until link_doorway gives it a room. 1, or 0 as in add_trigger. */
+int copy_trigger(Drm *d, Drm *from, int num, const int shift[3]);
+
 /* The portal of doorway `num` faces the other way: 1, or 0 for no such portal.
  * The game draws the next room only through a portal that faces the camera
  * (STREAM_GetClipRect). */
@@ -92,6 +99,9 @@ void face_corner(Drm *d, long face, int k, int at[3]);
 
 /* the first corner of the terrain's list at that place, or -1 */
 long find_corner(Drm *d, const short place[3]);
+
+/* The corner of the first `faces` faces, those that are drawn, that is nearest to `at`: its vertex, or -1. `far` gets its distance. */
+long nearest_corner(Drm *d, long faces, const int at[3], double *far);
 
 /* 1 for a face that shows a picture. A trigger's shows none. */
 int is_drawn(Drm *d, long face);
@@ -162,6 +172,10 @@ int list_corners(Drm *d, const short low[3], const short high[3], short (*corner
  * the nearest old corners, and their pictures are at their places in the block of `d`.
  * 1, or 0 for a box with nothing new. */
 int take_faces(Drm *d, Drm *from, const short low[3], const short high[3], const int shift[3]);
+
+/* The same for the faces in the box for which `goes` is not 0 (NULL: all). It sees the faces of both builds, at their places in `d`.
+ * A new corner that is on an old one is that same corner, so both move alike in the spectral realm. */
+int take_some_faces(Drm *d, Drm *from, const short low[3], const short high[3], const int shift[3], int (*goes)(Drm *d, long face));
 
 /* An earlier build's railing comes back. The upright faces in the box that only `from` has
  * join the first terrain group, with light as in take_faces. All faces of `d` stay.
@@ -448,6 +462,10 @@ typedef struct
 /* Moves the images of the rooms with a level. 1, or 0 for an image that `move` lacks.
  * Also 0 for a move without an image. */
 int move_images(const LinkRoom *room, int rooms, const ImageMove *move, int moves);
+
+/* Where the block of `room` has a picture of `from` too, the entries of `from` go to that place. A picture is 64 lines of 64
+ * texels with 16 colours. The other entries stay, for move_images. Call it before the blocks change. */
+void share_pictures(const LinkRoom *from, const LinkRoom *room);
 
 /* The faces of `d` in the box get the pictures that an earlier build of the room,
  * `from`, has on the same corners: how many faces. `picture` has the pictures,

@@ -10,6 +10,7 @@
  *  - Unmarked: a save of -uncut without the time of day, which retail still lists.
  *  - Lost Levels: they were on, and now they are off, or the other way around. The
  *    canyon's doors have other IDs then.
+ *  - A restored room is missing: its builder made it for the save, and refuses now.
  */
 #include "common.h"
 #include "Game/INSTANCE.h"
@@ -238,6 +239,49 @@ static void test_water(void)
     }
 }
 
+/* The record of a terrain group has the group's place in the room's list. A room that had more groups when the
+ * game was saved is one that -uncut makes and that is missing now */
+static void test_groups(void)
+{
+    enum { FIRST, DOOR_GROUP, TRIGGERS, GROUPS, BEHIND = GROUPS };
+    static const struct { const char *name; int group, moves; } row[] =
+    {
+        /* one mode */
+        { "a group that moved", DOOR_GROUP, 1 },
+        /* a restored room is missing */
+        { "the triggers' group is at the place of a restored one", TRIGGERS, 0 }, { "the restored group is past the list", BEHIND, 0 },
+        { "the room itself is no group that moves", FIRST, 0 }
+    };
+    int i, k;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        BSPTree tree[GROUPS + 1] = { [DOOR_GROUP] = { .ID = 1, .flags = 0x100 }, [TRIGGERS] = { .ID = -1, .flags = 0x102 }, [BEHIND] = { .ID = 1 } }, old[GROUPS + 1];
+        Terrain terrain = { .BSPTreeArray = tree, .numBSPTrees = GROUPS };
+        Level level = { .terrain = &terrain };
+        StreamUnit unit = { .StreamUnitID = ALTAR, .level = &level };
+        ActualSavedLevel *saved;
+
+        scenario = row[i].name;
+        memcpy(old, tree, sizeof(old));
+        SAVE_Init_psx(&gameTrackerX);
+        saved = SAVE_GetSavedBlock(SAVED_ID_LEVEL, 2 * sizeof(SavedBspTree));
+        saved->areaID = ALTAR;
+        saved->numberBSPTreesSaved = 2;
+        saved->bspTreeArray[0] = (SavedBspTree){ { 10, 20, 30 }, 3, (unsigned char)row[i].group };
+        saved->bspTreeArray[1] = (SavedBspTree){ { 0, 0, 7 }, 0, DOOR_GROUP };
+        SAVE_UpdateLevelWithSave(&unit);
+
+        for (k = 0; k <= GROUPS; k++)
+        {
+            CHECK((k == DOOR_GROUP) || (memcmp(&tree[k], &old[k], sizeof(old[k])) == 0));
+        }
+
+        /* the record after it still counts */
+        CHECK((tree[DOOR_GROUP].localOffset.z == 7) && (tree[DOOR_GROUP].globalOffset.z == (row[i].moves ? 37 : 7)) && (tree[DOOR_GROUP].flags == 0x100));
+    }
+}
+
 /* The game makes the object when the room loads. Its path goes from x 0 to x 360. */
 static Instance *introduce(const char *name)
 {
@@ -400,6 +444,7 @@ int main(void)
     test_broken();
     test_victims();
     test_water();
+    test_groups();
     test_doors();
 
     return 0;

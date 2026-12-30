@@ -1338,6 +1338,13 @@ game_fixup(Game/SAVEINFO.c
     FIND    "        else\n        {\n            streamUnit->level->waterZLevel = savedLevel->waterZ;\n"
     REPLACE "        else if ((savedLevel->waterZ == 32767) == (streamUnit->level->unitFlags & 0x1))\n        {\n            streamUnit->level->waterZLevel = savedLevel->waterZ;\n")
 
+# A save has a room's groups of terrain by their place in its list. A room that -uncut makes can have more groups
+# than the disc's, which is there when the builder refuses later. So the game takes only a group that it also saves
+# (SAVE_CreatedSavedLevel).
+game_fixup(Game/SAVEINFO.c
+    FIND    "            bspTree = &terrain->BSPTreeArray[savedLevel->bspTreeArray[i].bspIndex];\n"
+    REPLACE "            bspTree = &terrain->BSPTreeArray[savedLevel->bspTreeArray[i].bspIndex];\n\n            if ((savedLevel->bspTreeArray[i].bspIndex >= terrain->numBSPTrees) || ((unsigned short)(bspTree->ID + 1) <= 1))\n            {\n                continue;\n            }\n")
+
 # A room can be unloaded while its water moves (WATERMOVEZ, up to 8 seconds).
 # The game keeps it in the list of moving water, writes to the freed room and
 # crashes. So the water ends its move when the room's timers go. The game saves

@@ -197,6 +197,73 @@ int move_images(const LinkRoom *room, int rooms, const ImageMove *move, int move
     return ok;
 }
 
+/* 1 for an entry with 16 colours whose picture and colours are in the block. Some of the game's are not */
+static int has_colours(const unsigned char *entry, Tex *x)
+{
+    read_tex(entry, x);
+
+    return (((page_of(entry) >> 7) & 3) == 0) && (x->x0 >= 0) && (x->x1 < BLOCK_W) && (x->y1 < BLOCK_H) && (x->clutX >= 0) && (x->clutX < BLOCK_W) && (x->clutY < BLOCK_H);
+}
+
+/* 1 for one that shows a whole picture of 64 x 64 texels */
+static int whole_picture(const unsigned char *entry, Tex *x)
+{
+    return has_colours(entry, x) && (x->x1 - x->x0 == 15) && (x->y1 - x->y0 == 63);
+}
+
+/* 1 if the 64 x 64 texels at the old place of `m` look as those at its new place, in another block */
+static int same_picture(const unsigned short *block, const unsigned short *other, const ImageMove *m)
+{
+    const unsigned short *clut = block + m->clutY * BLOCK_W + m->clutX, *clut2 = other + m->toClutY * BLOCK_W + m->toClutX;
+    int same = 1, i;
+
+    for (i = 0; same && (i < 64 * 64); i++)
+    {
+        const int at = i / 64 * BLOCK_W + i % 64 / 4, shift = i % 4 * 4;
+
+        same = (clut[(block[m->y * BLOCK_W + m->x + at] >> shift) & 15] == clut2[(other[m->toY * BLOCK_W + m->toX + at] >> shift) & 15]);
+    }
+
+    return same;
+}
+
+void share_pictures(const LinkRoom *from, const LinkRoom *room)
+{
+    long end, last, size = ENTRY_SIZE, o, r;
+    int step;
+
+    for (o = first_entry(from, &end, &step); (o != 0) && (o + size <= end); o += size)
+    {
+        unsigned char *entry = from->level->body + o;
+        Tex x, there;
+        ImageMove m;
+
+        if (!has_colours(entry, &x) || (x.x1 > (x.x0 | 15)) || (x.y1 > (x.y0 | 63)))      /* more than one picture's place */
+        {
+            continue;
+        }
+
+        m = (ImageMove){ (short)(x.x0 & ~15), (short)(x.y0 & ~63), 64, 64, 0, (short)x.clutX, (short)x.clutY };
+
+        for (r = first_entry(room, &last, &step); (r != 0) && (r + size <= last); r += size)
+        {
+            if (whole_picture(room->level->body + r, &there))
+            {
+                m.toX = (short)there.x0;
+                m.toY = (short)there.y0;
+                m.toClutX = (short)there.clutX;
+                m.toClutY = (short)there.clutY;
+
+                if (same_picture(block_of(from->image), block_of(room->image), &m))
+                {
+                    move_entry(entry, &m);
+                    break;
+                }
+            }
+        }
+    }
+}
+
 void share_images(const LinkRoom *room, const SharedImage *image, int images)
 {
     int i, r;

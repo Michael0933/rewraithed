@@ -1,7 +1,7 @@
 /*
  * -uncut: the ways between rooms as in the prototypes (uncut_routes.c). They lead to
- * the Oracle's Cave, the Smokestack, the Undercity, three glyphs, four forges, the Pillars, Kain's Retreat and
- * the Pinnacle.
+ * the Oracle's Cave, the Smokestack, the Undercity, three glyphs, four forges, the Pillars, Kain's Retreat,
+ * the sounding pipes of the Cathedral and the Pinnacle.
  */
 #ifndef REWRAITHED_UNCUT_ROUTES_H
 #define REWRAITHED_UNCUT_ROUTES_H
@@ -29,6 +29,8 @@ typedef enum
     WAY_RETREAT,                /* from the Smokestack up to Kain's Retreat */
     WAY_KAIN3,                  /* the third Kain fight, in the rooms that WAY_RETREAT made */
     WAY_RETREAT_SEAL,           /* the door for the amplified Reaver on the way to the bridge, when WAY_KAIN3 is made */
+    WAY_CATHEDRAL,              /* into the sounding pipes of the Cathedral */
+    WAY_REED,                   /* the reed in the ring round its fans, in the rooms that WAY_CATHEDRAL made */
     WAY_PINNACLE,               /* over the bridge to the Cathedral's Pinnacle, and down behind Zephon */
     UNCUT_WAYS
 } UncutWay;
@@ -98,6 +100,8 @@ extern const Route pillars_way_route;   /* uncut_pillars_way.c */
 extern const Route lair_retreat_route;  /* uncut_lair_retreat.c */
 extern const Route kain3_route;         /* uncut_kain3.c */
 extern const Route retreat_seal_route;  /* uncut_retreat_seal.c */
+extern const Route cathedral_route;     /* uncut_cathedral_pipes.c */
+extern const Route cathedral_reed_route; /* uncut_cathedral_reed.c */
 extern const Route pinnacle_route;      /* uncut_pinnacle.c */
 
 /* The files of the Undercity: a place in its list, and a bit of ImageMove.rooms for those with textures */

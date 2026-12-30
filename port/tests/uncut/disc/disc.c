@@ -12,7 +12,6 @@
 #include "uncut_boss_music.h"
 #include "uncut_forge_music.h"
 #include "uncut_forges.h"
-#include "uncut_huba16.h"
 #include "uncut_ids.h"
 #include "uncut_kain2.h"
 #include "uncut_lost_music.h"
@@ -37,7 +36,7 @@
 #include <math.h>
 #include <string.h>
 
-enum { SKIPPED = 77, MAX_FILES = 400, NO_SIGNAL = 0xFFFF, SIGNAL_FACE = 0xC0 };
+enum { SKIPPED = 77, MAX_FILES = 500, NO_SIGNAL = 0xFFFF, SIGNAL_FACE = 0xC0 };
 enum { DISC = PROTO_DISC_COUNT, DISCS };      /* the prototypes' have the numbers of ProtoDisc */
 
 static const char *root;
@@ -188,13 +187,14 @@ static const struct
 {
     { "the Sunlight Forge", uncut_sunlight_forge, read_sunlight },
     { "the Water Forge's scene", uncut_water_forge, read_water },
-    { "huba16's health upgrade", uncut_huba16, read_disc },
     { "the way into the Pillars", NULL, NULL, WAY_PILLARS },
     { "the ways to the Smokestack and the Oracle's Cave", NULL, NULL, WAY_SMOKESTACK },
     { "the way to the Sound Glyph", NULL, NULL, WAY_SOUND_GLYPH },
     { "the way to the Sunlight Glyph", NULL, NULL, WAY_SUNLIGHT_GLYPH },
     { "the way to the Force Glyph", NULL, NULL, WAY_FORCE_GLYPH },
     { "the Sound Forge", NULL, NULL, WAY_SOUND_FORGE },
+    { "the sounding pipes", NULL, NULL, WAY_CATHEDRAL },
+    { "the reed", NULL, NULL, WAY_REED },
     { "the second Kain fight", uncut_kain2, read_disc },
     { "Turel's fight", uncut_turel_scene, read_both },
     { "the themes of Turel and Dumah", boss_music, read_disc },
@@ -238,12 +238,13 @@ static int find_made(const char *path, int from, int to)
     return (from < to) ? from : -1;
 }
 
-/* The third Kain fight, the door before the bridge and the way over the bridge change these (uncut_files.c). They
+/* The third Kain fight, the door before the bridge, the way over the bridge and the reed change these (uncut_files.c). They
  * read the files of earlier builders, and their own replace them */
 static int waits(const char *path)
 {
     return (strstr(path, "\\retreat\\") != NULL) || (strstr(path, "\\treat11.") != NULL) || (strstr(path, "\\treat12.crm") != NULL) ||
-        (strstr(path, "\\treat14.") != NULL) || (strstr(path, "\\cathy55.drm") != NULL);
+        (strstr(path, "\\treat14.") != NULL) || (strstr(path, "\\cathy55.drm") != NULL) || (strstr(path, "\\cathy65.") != NULL) ||
+        (strstr(path, "\\cathy19.drm") != NULL) || (strstr(path, "\\cathy19.crm") != NULL) || (strstr(path, "\\cathy21.crm") != NULL);
 }
 
 /* `ctx` has the number of files that earlier builders made. NULL: only the player's own files */
@@ -433,8 +434,10 @@ static void check_doorways(Level *level, const char *room, int length)
                 (atoi(name + length + 1) == portal[i].MSignalID);
         }
 
-        /* lair35 is another lair33 that no room leads to: its own way in, lair34, does not exist */
-        if ((other != NULL) && !matches && (strncmp(room, "lair35", (size_t)length) != 0))
+        /* lair35 is another lair33 that no room leads to: its own way in, lair34, does not exist. The disc's cathy67 and
+         * cathy69 name a doorway of each other that leads to cathy49 */
+        if ((other != NULL) && !matches && (strncmp(room, "lair35", (size_t)length) != 0) && (strcmp(portal[i].tolevelname, "cathy69,107") != 0) &&
+            (strcmp(portal[i].tolevelname, "cathy67,102") != 0))
         {
             fault("no way back from", portal[i].tolevelname);
         }
@@ -834,7 +837,8 @@ static int wrong_share(const Room *room, const Room *next)
  * of undrct12). Or nobody sees the new faces: the strip that Raziel climbs in mrlock2 is
  * behind the fog, 13,000 from the doorway of mrlock1. The finished walls of cathy56 and cathy63 need more
  * pictures than the one that covered them: what a doorway shows of them has its place, and most of the rest has one colour.
- * So has the door of treat11 from retreat1, which shows a few points of it at the top of the stairs.
+ * So has the door of treat11 from retreat1, which shows a few points of it at the top of the stairs. The closed column
+ * of cathy65 is only in a scene in its own room. cathy33's block has no place for the pictures of the ring under it.
  * Round lair4 and lair9 the blocks have the pictures that a doorway shows the most of. This counts by area, so some limits went up. */
 static const struct
 {
@@ -855,7 +859,8 @@ static const struct
     { "treat11", "retreat1", 5 }, { "lair4", "lair12", 2 }, { "lair7", "lair6", 2 }, { "lair19", "lair20", 2 },
     { "lair4", "mrlock9", 2 }, { "mrlock6", "mrlock5", 1 }, { "mrlock7", "mrlock8", 1 }, { "oracle5", "oracle3", 1 },
     { "retreat1", "treat11", 1 }, { "undrct3", "undrct26", 1 }, { "undrct15", "undrct16", 1 }, { "lair30", "lair31", 1 },
-    { "lair12", "lair25", 1 }
+    { "lair12", "lair25", 1 }, { "cathy19", "cathy33", 2 }, { "cathy65", "cathy19", 1 }, { "cathy65", "cathy27", 1 },
+    { "cathy65", "cathy30", 1 }, { "cathy65", "cathy31", 1 }
 };
 
 static int limit_of(const Room *next, const Room *room)
@@ -1791,7 +1796,7 @@ static void check_pieces(const World *w, const char *object, const int *piece, i
 
                 if (_stricmp(intro->name, object) == 0)
                 {
-                    int listed = (intro->UniqueID == 6453) ? 4194 : (int)intro->UniqueID;       /* huba16 has huba18's (uncut_huba16.c) */
+                    int listed = (intro->UniqueID == 6453) ? 4194 : (int)intro->UniqueID;       /* cathy65 has huba18's (uncut_cathedral_reed.c) */
 
                     here += (n == count) || (listed == piece[n]);
                 }
