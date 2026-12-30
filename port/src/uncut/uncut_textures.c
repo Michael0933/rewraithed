@@ -264,6 +264,32 @@ void share_pictures(const LinkRoom *from, const LinkRoom *room)
     }
 }
 
+int add_images(const LinkRoom *room, int rooms, const ImageMove *image, int images)
+{
+    int i, from;
+
+    for (i = 0; i < images; i++, image++)
+    {
+        unsigned short *texel;
+
+        for (from = 0; !((image->of >> from) & 1); from++)
+        {
+        }
+
+        texel = read_image(block_of(room[from].image), image);
+
+        if (texel == NULL)
+        {
+            return 0;
+        }
+
+        write_image(room, rooms, image, texel);
+        free(texel);
+    }
+
+    return 1;
+}
+
 void share_images(const LinkRoom *room, const SharedImage *image, int images)
 {
     int i, r;

@@ -57,6 +57,18 @@ int story_line(Drm *d, StoryBoss boss)
     return !noLine;
 }
 
+static int noWay;       /* the way behind it is not as expected */
+
+/* it has its own test (under_priestess.c). It is last: undrct25 has its light and its doorway, and the camera leaves it */
+const char *under_priestess(Drm *level, const LinkRoom *room, Bank *sounds, Drm *scratch)
+{
+    CHECK((scratch > &level[UNDRCT26]) && (scratch != &level[HUBA4]) && (sounds[HUBA4].smf[0] == HUBA4));
+    CHECK((room[UNDRCT17].image != NULL) && (room[UNDRCT24].image != NULL) && (room[UNDRCT25].image != NULL) && (room[CITY9].image != NULL));
+    CHECK((ptr(&level[UNDRCT25], T(&level[UNDRCT25]) + T_MORPHCOLOR) != 0) && (find_event(&level[UNDRCT25], 1) != 0));
+
+    return noWay ? "the way is not as expected" : bank_seed(&sounds[UNDRCT25], &sounds[HUBA4]) ? NULL : "no sounds";
+}
+
 /* --- small rooms --- */
 
 #define DOORS       4
@@ -1292,7 +1304,7 @@ static void make_rooms(void)
     int room, i;
 
     missing = cut = -1;
-    noFight = noLine = 0;
+    noFight = noLine = noWay = 0;
 
     for (room = 0; room < UNDERCITY_FILES; room++)
     {
@@ -3082,7 +3094,7 @@ static void check_pictures(void)
     Picture picture[PICTURES];
     int room, i;
 
-    CHECK((added == 47) && (built[UNDRCT17][2].size > 0) && (built[UNDRCT17][3].size > 0) && (built[UNDRCT23][0].data == NULL) && (built[UNDRCT23][1].data == NULL));     /* the warp gate's room keeps its files */
+    CHECK((added == 51) && (built[UNDRCT17][2].size > 0) && (built[UNDRCT17][3].size > 0) && (built[UNDRCT25][2].size > 0) && (built[UNDRCT24][1].size > 0) && (built[UNDRCT23][0].data == NULL) && (built[UNDRCT23][1].data == NULL));     /* the warp gate's room keeps its files */
 
     for (room = 0; room < FEB_UNDRCT1; room++)        /* check_railing has February's */
     {
@@ -3149,6 +3161,7 @@ static void check_missing(void)
 static void end_early(int room, int at) { (void)at; cut = room; }
 static void no_fight(int room, int at) { (void)room; noFight = at; }
 static void no_line(int room, int at) { (void)room; noLine = at; }
+static void no_way(int room, int at) { (void)room; noWay = at; }
 
 /* signal or portal `at` of a room has another number, its vertex another x, its picture another table */
 static void other_signal(int room, int at) { p32(&rooms[room], list_of(room, T_SIGNALS) + at * 40 + 4, 24); }
@@ -3303,6 +3316,7 @@ int main(void)
         { "a switch that undrct17 lacks", other_intro, UNDRCT17, 1, NO_SCRIPT },
         { "no fight in undrct17", no_fight, UNDRCT17, 1, "the Priestess' room is not as expected" },
         { "no place for the scene in city9", no_line, CITY9, 1, "city9 has no place for the scene after the Priestess" },
+        { "another way behind undrct17", no_way, UNDRCT17, 1, "the way is not as expected" },
         { "another doorway 1 in city10", other_portal, CITY10, 0, "the cellar's doorways are not as expected" },
         { "another doorway 2 in city10", other_portal, CITY10, 1, "the cellar's doorways are not as expected" },
         { "another doorway 3 in city10", other_portal, CITY10, 2, "the cellar's doorways are not as expected" },

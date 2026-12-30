@@ -43,7 +43,6 @@
 #define CUT_TICKS       25      /* from one cell to the next, while all doors move */
 
 /* the room's events */
-#define GATE_EVENT      1       /* its variable: 0 until her defeat, then 1 and one more for each open upper door */
 #define DOORS_OPEN      3
 #define ENTRANCE_EVENT  3
 #define SOUTH_DOOR      6       /* an upper door and its switch */
@@ -304,7 +303,7 @@ static int add_fight(Drm *d)
     int index[OBJECTS], i;
 
     index[LOADS] = event_object(d, ev, EVENT_ID_SIGNAL, -4, unit, 0);
-    index[GATE_STATE] = event_object(d, ev, EVENT_ID_EVENT, GATE_EVENT, unit, 0);
+    index[GATE_STATE] = event_object(d, ev, EVENT_ID_EVENT, PRIESTESS_GATE_EVENT, unit, 0);
     index[ENTRANCE_STATE] = event_object(d, ev, EVENT_ID_EVENT, ENTRANCE_EVENT, unit, 0);
     index[FIGHT] = event_object(d, ev, EVENT_ID_EVENT, PRIESTESS_FIGHT_EVENT, unit, 0);
     index[PRIESTESS] = event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, PRIESTESS_ID);
@@ -368,18 +367,27 @@ static short door_sound(Drm *d, long ev)
 }
 
 /* An upper door sounds, and opens by its own switch alone. In the Lost Levels the north one waits for the south one.
- * The gate's event counts the open doors, and the own variable of each event tells that its door is one of them. An
- * older save has only the count, and then the first one is the south door. */
+ * The gate's event counts the open doors. Each door's event has a variable that tells if its door is one of them.
+ * An older save has only the count, and then the first one is the south door. */
 static int fit_upper_door(Drm *d, int number)
 {
     const int south = number == SOUTH_DOOR, count = south ? 2 : DOORS_OPEN;
     long ev = find_event(d, number), unit = g32(d, L_UNIT_ID);
-    const short state = (short)event_object(d, ev, EVENT_ID_EVENT, GATE_EVENT, unit, 0), north = (short)event_object(d, ev, EVENT_ID_EVENT, NORTH_DOOR, unit, 0);
+    const short state = (short)event_object(d, ev, EVENT_ID_EVENT, PRIESTESS_GATE_EVENT, unit, 0);
+    const short north = (short)event_object(d, ev, EVENT_ID_EVENT, NORTH_DOOR, unit, 0);
     const short own = (short)event_object(d, ev, EVENT_ID_EVENT, number, unit, 0), sound = door_sound(d, ev);
-    const short waits[] = { 1, ANY, ATTR(ATTR_VARIABLE), 0, NUM(count - 1), AND }, counts[] = { 1, ANY, ATTR(ATTR_VARIABLE), 0, NUM(count), SET };
+    const short waits[] = { 1, ANY, ATTR(ATTR_VARIABLE), 0, NUM(count - 1), AND };
+    const short counts[] = { 1, ANY, ATTR(ATTR_VARIABLE), 0, NUM(count), SET };
     const short south_shut[] = { VARIABLE(state, 0), VARIABLE(north, 0), NUM(1), PLUS, AND };
-    const short north_shut[] = { VARIABLE(north, 0), NUM(0), AND, VARIABLE(state, 0), NUM(1), AT_LEAST, END, VARIABLE(state, 0), NUM(DOORS_OPEN), LESS };
-    const short opens[] = { VARIABLE(own, 0), NUM(1), SET, VARIABLE(state, 0), VARIABLE(state, 0), NUM(1), PLUS, SET, DOOR_MOVES(sound), TIMER(DOOR_OPEN), DOOR_STOPS(sound) };
+    const short north_shut[] =
+    {
+        VARIABLE(north, 0), NUM(0), AND, VARIABLE(state, 0), NUM(1), AT_LEAST, END, VARIABLE(state, 0), NUM(DOORS_OPEN), LESS
+    };
+    const short opens[] =
+    {
+        VARIABLE(own, 0), NUM(1), SET, VARIABLE(state, 0), VARIABLE(state, 0), NUM(1), PLUS, SET, DOOR_MOVES(sound),
+        TIMER(DOOR_OPEN), DOOR_STOPS(sound)
+    };
     const Edit shut = { waits, COUNT(waits), NULL, 0, south ? south_shut : north_shut, south ? COUNT(south_shut) : COUNT(north_shut) };
     const Edit moves = { counts, COUNT(counts), NULL, 0, opens, COUNT(opens) };
 
@@ -395,8 +403,9 @@ static int fit_entrance(Drm *d)
     static const Edit waits = { starts, COUNT(starts), NULL, 0, material, COUNT(material) };
     static const short seen[] = { 1, ANY, ATTR(ATTR_VARIABLE), 0, NUM(1), SET }, last[] = { TIMER(120) }, longer[] = { TIMER(ENTRANCE_TICKS) };
     static const short restore[] = { CAMERA(ATTR_RESTOREMODE) }, done[] = { DONE };
-    long unit = g32(d, L_UNIT_ID), ev = find_event(d, ENTRANCE_EVENT), old = find_event(d, GATE_EVENT);
-    const short never[] = { IF, VARIABLE((short)event_object(d, old, EVENT_ID_EVENT, GATE_EVENT, unit, 0), 0), NUM(-1), AND, ENDIF };
+    long unit = g32(d, L_UNIT_ID), ev = find_event(d, ENTRANCE_EVENT), old = find_event(d, PRIESTESS_GATE_EVENT);
+    const short state = (short)event_object(d, old, EVENT_ID_EVENT, PRIESTESS_GATE_EVENT, unit, 0);
+    const short never[] = { IF, VARIABLE(state, 0), NUM(-1), AND, ENDIF };
     const short self = (short)event_object(d, ev, EVENT_ID_EVENT, ENTRANCE_EVENT, unit, 0), fight = (short)event_object(d, ev, EVENT_ID_EVENT, PRIESTESS_FIGHT_EVENT, unit, 0);
     const short group = (short)event_object(d, ev, EVENT_ID_TGROUP, GATE_GROUP, unit, 0), sound = door_sound(d, ev);
     const short camera = room_object(d, ev, "campath", 1), target = room_object(d, ev, "campath", 2), gate = room_object(d, ev, "spldum", GATE);

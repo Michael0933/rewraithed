@@ -51,6 +51,11 @@ enum
     PRIESTESS_NORTH_EVENT = -3
 };
 
+/* The event of the hall's gate. Its variable 0 is 0 until her defeat, then 1 and one more for each open upper door. Her end sets
+ * PRIESTESS_DOOR_EXISTS too: a save without it is from before undrct25's door (uncut_under_priestess.c). */
+#define PRIESTESS_GATE_EVENT    1
+#define PRIESTESS_DOOR_EXISTS   1       /* the variable */
+
 #define PRIESTESS_CALLED    3       /* her signal for the first wave is over, and a scene still holds Raziel */
 #define PRIESTESS_DEFEATED  9
 

@@ -81,14 +81,7 @@ static void make_rooms(void)
     int i;
 
     empty_rooms(&retreat_seal_route);
-
-    for (i = 0; i < FILES; i++)
-    {
-        free(sounds[i].snf);
-        free(sounds[i].smf);
-        sounds[i] = (Bank){ 0 };
-    }
-
+    free_sounds();
     paint(CATHY3, 0);
     paint_landing();
     give_door(d);
@@ -317,9 +310,7 @@ static void test_side_of_passage(Drm *d, long face, const int at[3][3], int leas
     }
 }
 
-/* TFace.sortPush: how much later than its place says the game counts a face. All of one kind have the same */
-static int push_of(Drm *d, long face) { return (signed char)d->body[face + 7]; }
-
+/* All faces of one kind have the same value */
 static void same_push(int *all, int push)
 {
     CHECK((*all == -1) || (*all == push));
@@ -756,6 +747,7 @@ int main(void)
     test_refusals();
     free_units();
     free_rooms();
+    free_sounds();
     printf("PASS retreat seal\n");
 
     return 0;

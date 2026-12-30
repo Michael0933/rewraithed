@@ -9,6 +9,7 @@
  *  - the Pinnacle (uncut_pinnacle_pipes.c), the sounding pipes (uncut_cathedral_pipes.c), the reed (uncut_cathedral_reed.c)
  *  - the Spirit Glyph's altar (uncut_spirit_altar.c)
  *  - the Elder God's lines after the last bosses (uncut_story_lines.c)
+ *  - undrct25's door (uncut_under_priestess.c)
  */
 #define _USE_MATH_DEFINES       /* M_PI, with Visual Studio */
 #include <math.h>

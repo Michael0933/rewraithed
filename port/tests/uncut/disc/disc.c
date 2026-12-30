@@ -840,6 +840,7 @@ static int wrong_share(const Room *room, const Room *next)
  * pictures than the one that covered them: what a doorway shows of them has its place, and most of the rest has one colour.
  * So has the door of treat11 from retreat1, which shows a few points of it at the top of the stairs. The closed column
  * of cathy65 is only in a scene in its own room. cathy33's block has no place for the pictures of the ring under it.
+ * undrct24 shows neither the ceiling of undrct25 nor its door, and the Priestess' pictures have the places.
  * Round lair4 and lair9 the blocks have the pictures that a doorway shows the most of. This counts by area, so some limits went up. */
 static const struct
 {
@@ -861,7 +862,7 @@ static const struct
     { "lair4", "mrlock9", 2 }, { "mrlock6", "mrlock5", 1 }, { "mrlock7", "mrlock8", 1 }, { "oracle5", "oracle3", 1 },
     { "retreat1", "treat11", 1 }, { "undrct3", "undrct26", 1 }, { "undrct15", "undrct16", 1 }, { "lair30", "lair31", 1 },
     { "lair12", "lair25", 1 }, { "cathy19", "cathy33", 2 }, { "cathy65", "cathy19", 1 }, { "cathy65", "cathy27", 1 },
-    { "cathy65", "cathy30", 1 }, { "cathy65", "cathy31", 1 }
+    { "cathy65", "cathy30", 1 }, { "cathy65", "cathy31", 1 }, { "undrct25", "undrct24", 7 }
 };
 
 static int limit_of(const Room *next, const Room *room)

@@ -149,6 +149,11 @@ int undercity_water(Drm *level);
  * go up into the fog (uncut_undercity_rooms.c). 1, or 0. */
 int undercity_walls(Drm *level);
 
+/* The way behind the Priestess' hall (uncut_under_priestess.c). undrct17's upper doors, undrct24 and undrct25 get their looks.
+ * A door comes between undrct25 and city9, and undrct25 gets a bank of sounds. Call it after the other changes.
+ * `scratch` is a room that nobody needs any more. NULL, or what is not as expected. */
+const char *under_priestess(Drm *level, const LinkRoom *room, Bank *sounds, Drm *scratch);
+
 /* The prototypes' rooms get their doorways and contents, and city20 its wall
  * (uncut_morlock_caves.c). The last three are the disc's rooms. 1, or 0. */
 int morlock_caves(Drm *mrlock1, Drm *mrlock7, Drm *mrlock8, Drm *city20, Drm *disc1, Drm *disc7, Drm *disc8);

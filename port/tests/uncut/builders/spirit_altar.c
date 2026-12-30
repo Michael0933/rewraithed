@@ -141,11 +141,9 @@ static void make_rooms(void)
     {
         drm_free(&level[i]);
         small_room(&level[i], &plan[i]);
-        free(sounds[i].snf);
-        free(sounds[i].smf);
-        sounds[i] = (Bank){ 0 };
     }
 
+    free_sounds();
     add_february(&level[SANCTUARY]);
     give_loaded_signal(SANCTUARY);
     put_camera(sun, find_intro(sun, "campath", 3), 3, 44, origin, sunlight_eye, COUNT(sunlight_eye));
@@ -553,10 +551,9 @@ int main(void)
     for (i = 0; i < FILES; i++)
     {
         drm_free(&level[i]);
-        free(sounds[i].snf);
-        free(sounds[i].smf);
     }
 
+    free_sounds();
     puts("PASS spirit altar");
 
     return 0;

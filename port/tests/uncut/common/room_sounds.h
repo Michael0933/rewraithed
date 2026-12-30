@@ -7,6 +7,19 @@ enum { WAVE = 8 };
 
 static Bank sounds[FILES];
 
+static void free_sounds(void)
+{
+    int i;
+
+    for (i = 0; i < FILES; i++)
+    {
+        free(sounds[i].snf);
+        free(sounds[i].smf);
+    }
+
+    memset(sounds, 0, sizeof(sounds));
+}
+
 /* the room's sound markers from `id` on. Each has `count` sounds of the sfx `sfx`, which is in its bank */
 static void give_sounds(int file, const long *id, int ids, int sfx, int count)
 {

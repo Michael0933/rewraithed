@@ -36,6 +36,7 @@
  *  - The Undercity's own rooms get their repairs in uncut_undercity_rooms.c, and their
  *    water in uncut_undercity_water.c.
  *  - undrct17 has the Priestess' fight (uncut_priestess_scene.c), and city9 the scene after it (uncut_story_lines.c).
+ *    The way behind the hall has its looks and its last door (uncut_under_priestess.c).
  *
  * Called from uncut_routes.c.
  */
@@ -753,7 +754,12 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
      * one and its last. */
     add_empty_groups(&level[CITY9], 0, 2);
 
-    return story_line(&level[CITY9], AFTER_PRIESTESS) ? NULL : "city9 has no place for the scene after the Priestess";
+    if (!story_line(&level[CITY9], AFTER_PRIESTESS))
+    {
+        return "city9 has no place for the scene after the Priestess";
+    }
+
+    return under_priestess(level, room, sounds, &level[FEB_UNDRCT22]);
 }
 
 const Route undercity_route =
@@ -777,13 +783,13 @@ const Route undercity_route =
         { "undrct12", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
         { "undrct15", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
         { "undrct16", NULL, NULL, NEW_BLOCK },
-        { "undrct17", NULL, NULL, NEW_LEVEL | READ_BLOCK | NEW_SOUNDS },
+        { "undrct17", NULL, NULL, NEW_LEVEL | NEW_BLOCK | NEW_SOUNDS },
         { "undrct20", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
         { "undrct21", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
         { "undrct22", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
         { "undrct23", NULL, NULL, READ_LEVEL | READ_BLOCK },
-        { "undrct24", NULL, NULL, NEW_LEVEL },
-        { "undrct25", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
+        { "undrct24", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
+        { "undrct25", NULL, NULL, NEW_LEVEL | NEW_BLOCK | NEW_SOUNDS },
         { "undrct26", NULL, NULL, NEW_BLOCK },
         { "city9", NULL, NULL, READ_LEVEL },
         { "undrct1", NULL, FEBRUARY_16, READ_LEVEL | READ_BLOCK | MOVE_PICTURES },

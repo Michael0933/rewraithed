@@ -229,6 +229,7 @@ static void check_ends(void)
         run(1300);
         CHECK(find_event(ROOM_INDEX, PRIESTESS_FIGHT_EVENT)->eventVariables[0] == PRIESTESS_DEFEATED);
         CHECK(find_event(ROOM_INDEX, 1)->eventVariables[0] == 1);           /* the switches work */
+        CHECK(find_event(ROOM_INDEX, 1)->eventVariables[PRIESTESS_DOOR_EXISTS] == 1);       /* a save without it is from before undrct25's door */
         CHECK((props[3 + 2 * k].flags & 0x800) && (gameTrackerX.wipeTime == 15));
 
         expected[0] = 0;

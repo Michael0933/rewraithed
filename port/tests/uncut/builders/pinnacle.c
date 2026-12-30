@@ -175,12 +175,10 @@ static void make_rooms(void)
 
     make_peak();
     empty_rooms(&pinnacle_route);
+    free_sounds();
 
     for (i = 0; i < FILES; i++)
     {
-        free(sounds[i].snf);
-        free(sounds[i].smf);
-        sounds[i] = (Bank){ 0 };
         paint(i, 0);
     }
 

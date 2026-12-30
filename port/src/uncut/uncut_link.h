@@ -467,6 +467,11 @@ int move_images(const LinkRoom *room, int rooms, const ImageMove *move, int move
  * texels with 16 colours. The other entries stay, for move_images. Call it before the blocks change. */
 void share_pictures(const LinkRoom *from, const LinkRoom *room);
 
+/* The images also go to another place, in the blocks of `rooms`. `of` has the one room that gives each.
+ * No texture entry follows, so the builder points faces to them. Call it after all others.
+ * No new place is another one's old place. 1, or 0 for no memory. */
+int add_images(const LinkRoom *room, int rooms, const ImageMove *image, int images);
+
 /* The faces of `d` in the box get the pictures that an earlier build of the room,
  * `from`, has on the same corners: how many faces. `picture` has the pictures,
  * which are at their new places in the block of `d`. */
