@@ -181,6 +181,26 @@ static const struct
     [WAY_PINNACLE] = { { &pinnacle_route }, "the bridge behind Kain's Retreat leads to the Cathedral's Pinnacle, and down behind Zephon" }
 };
 
+/* the blocks that the ways before way `r` have changed */
+static void take_blocks(const Route *const *route, RouteLoad *load, int r)
+{
+    int i, q, k;
+
+    for (i = 0; i < route[r]->files; i++)
+    {
+        for (q = 0; (q < r) && (route[r]->file[i].parts & EARLIER_BLOCK); q++)
+        {
+            for (k = 0; k < route[q]->files; k++)
+            {
+                if ((route[q]->file[k].parts & NEW_BLOCK) && (strcmp(route[q]->file[k].name, route[r]->file[i].name) == 0))
+                {
+                    load[r].room[i].image = load[q].room[k].image;
+                }
+            }
+        }
+    }
+}
+
 static int made[UNCUT_WAYS];
 
 int uncut_way_made(UncutWay way)
@@ -213,6 +233,7 @@ int uncut_way(UncutWay way, RouteRead read, UncutAddFile add, void *ctx, char *r
     for (r = 0; (why == NULL) && (r < routes); r++)
     {
         name = "";
+        take_blocks(route, load, r);
         why = route[r]->change(load[r].level, load[r].room, load[r].sounds);
 
         for (i = 0; (why == NULL) && (i < route[r]->files); i++)

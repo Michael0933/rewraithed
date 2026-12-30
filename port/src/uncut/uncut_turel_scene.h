@@ -8,10 +8,18 @@
 
 #include "uncut_image.h"    /* UncutReadFile, UncutAddFile */
 
-/* The arena, the room below it and the way out. uncut_smokestack.c has the way in (mrlock5). */
+/* The arena, the room below it, the way out and the way in. The way to the Smokestack makes the last one first
+ * (uncut_smokestack.c). With a prototype's areas chosen, that way is not made, and the room must fit its block. */
 #define UNCUT_TUREL_MRLOCK6     "\\kain2\\area\\mrlock\\bin\\mrlock6.drm"
 #define UNCUT_TUREL_MRLOCK13    "\\kain2\\area\\mrlock\\bin\\mrlock13.drm"
 #define UNCUT_TUREL_MRLOCK11    "\\kain2\\area\\mrlock\\bin\\mrlock11.drm"
+#define UNCUT_TUREL_MRLOCK5     "\\kain2\\area\\mrlock\\bin\\mrlock5.drm"
+
+/* the texture blocks of the arena and of each room beside it: with copies of the water's pictures */
+#define UNCUT_TUREL_BLOCK5      "\\kain2\\area\\mrlock\\bin\\mrlock5.crm"
+#define UNCUT_TUREL_BLOCK6      "\\kain2\\area\\mrlock\\bin\\mrlock6.crm"
+#define UNCUT_TUREL_BLOCK11     "\\kain2\\area\\mrlock\\bin\\mrlock11.crm"
+#define UNCUT_TUREL_BLOCK13     "\\kain2\\area\\mrlock\\bin\\mrlock13.crm"
 
 /* Turel's object has no sounds and no evade weights. It gets those of the
  * disc's Turelim. The game loads the bank of an object's name, so the
@@ -42,7 +50,7 @@
 #define UNCUT_TUREL_MRLOCK6_SNF "\\kain2\\area\\mrlock\\bin\\mrlock6.snf"
 #define UNCUT_TUREL_MRLOCK6_SMF "\\kain2\\area\\mrlock\\bin\\mrlock6.smf"
 
-/* Makes the eight files of the fight from the Lost Levels' files and the
+/* Makes the thirteen files of the fight from the Lost Levels' files and the
  * disc's, and gives them to `add`. Returns 1, and `report` tells what it made.
  * When a check fails it adds none and returns 0, and `report` tells why. */
 int uncut_turel_scene(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t reportSize);

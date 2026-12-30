@@ -834,25 +834,28 @@ static int wrong_share(const Room *room, const Room *next)
  * of undrct12). Or nobody sees the new faces: the strip that Raziel climbs in mrlock2 is
  * behind the fog, 13,000 from the doorway of mrlock1. The finished walls of cathy56 and cathy63 need more
  * pictures than the one that covered them: what a doorway shows of them has its place, and most of the rest has one colour.
- * So has the door of treat11 from retreat1, which shows a few points of it at the top of the stairs. */
+ * So has the door of treat11 from retreat1, which shows a few points of it at the top of the stairs.
+ * Round lair4 and lair9 the blocks have the pictures that a doorway shows the most of. This counts by area, so some limits went up. */
 static const struct
 {
     const char *next, *room;
     int limit;
 } known[] =
 {
-    { "mrlock5", "mrlock6", 80 }, { "mrlock2", "mrlock3", 38 }, { "lair12", "lair4", 36 }, { "adda1", "oracle2", 28 },
-    { "mrlock12", "lair11", 28 }, { "lair11", "lair4", 24 }, { "lair31", "lair9", 22 }, { "lair7", "lair9", 14 },
-    { "lair9", "lair20", 14 }, { "lair17", "lair9", 14 }, { "lair21", "lair9", 14 }, { "lair9", "lair6", 11 },
-    { "lair9", "lair7", 11 }, { "lair9", "lair16", 11 }, { "lair9", "lair17", 11 }, { "lair9", "lair21", 11 },
-    { "lair9", "lair31", 11 }, { "nightb5", "adda1", 10 }, { "undrct12", "undrct11", 7 }, { "lair2", "lair24", 4 },
-    { "mrlock2", "mrlock1", 5 }, { "oracle1", "oracle23", 4 }, { "mrlock9", "lair4", 3 }, { "oracle2", "adda1", 3 },
-    { "adda1", "nightb5", 2 }, { "lair2", "lair23", 2 }, { "lair2", "lair25", 2 }, { "mrlock3", "lair9", 2 },
-    { "mrlock7", "mrlock1", 6 }, { "treat11", "retreat1", 5 }, { "lair4", "lair11", 1 }, { "lair4", "lair12", 1 },
-    { "mrlock6", "mrlock5", 1 }, { "mrlock7", "mrlock8", 1 }, { "oracle5", "oracle3", 1 },
-    { "retreat1", "treat11", 1 }, { "undrct3", "undrct26", 1 }, { "undrct15", "undrct16", 1 },
-    { "treat14", "cathy56", 22 }, { "cathy55", "cathy63", 18 }, { "cathy63", "cathy56", 33 }, { "cathy63", "cathy55", 19 },
-    { "cathy56", "treat14", 6 }, { "cathy56", "cathy63", 6 }
+    { "mrlock5", "mrlock6", 80 }, { "mrlock2", "mrlock3", 39 }, { "cathy63", "cathy56", 33 }, { "adda1", "oracle2", 28 },
+    { "lair31", "lair9", 22 }, { "treat14", "cathy56", 22 }, { "cathy63", "cathy55", 19 }, { "cathy55", "cathy63", 18 },
+    { "mrlock3", "lair9", 17 }, { "mrlock12", "lair11", 14 }, { "lair11", "lair4", 11 }, { "nightb5", "adda1", 10 },
+    { "mrlock9", "lair4", 10 }, { "lair12", "lair4", 8 }, { "lair9", "lair31", 8 }, { "lair4", "lair11", 8 },
+    { "lair9", "mrlock3", 8 }, { "undrct12", "undrct11", 7 }, { "mrlock7", "mrlock1", 6 }, { "cathy56", "treat14", 6 },
+    { "cathy56", "cathy63", 6 }, { "lair9", "lair20", 5 }, { "lair9", "lair7", 5 }, { "lair9", "lair16", 5 },
+    { "lair9", "lair17", 5 }, { "lair9", "lair21", 5 }, { "mrlock2", "mrlock1", 5 }, { "mrlock4", "mrlock10", 5 },
+    { "lair7", "lair9", 4 }, { "lair17", "lair9", 4 }, { "lair21", "lair9", 4 }, { "lair9", "lair6", 4 },
+    { "lair2", "lair24", 4 }, { "oracle1", "oracle23", 4 }, { "lair2", "lair30", 4 }, { "lair24", "lair11", 4 },
+    { "oracle2", "adda1", 3 }, { "adda1", "nightb5", 2 }, { "lair2", "lair23", 2 }, { "lair2", "lair25", 2 },
+    { "treat11", "retreat1", 5 }, { "lair4", "lair12", 2 }, { "lair7", "lair6", 2 }, { "lair19", "lair20", 2 },
+    { "lair4", "mrlock9", 2 }, { "mrlock6", "mrlock5", 1 }, { "mrlock7", "mrlock8", 1 }, { "oracle5", "oracle3", 1 },
+    { "retreat1", "treat11", 1 }, { "undrct3", "undrct26", 1 }, { "undrct15", "undrct16", 1 }, { "lair30", "lair31", 1 },
+    { "lair12", "lair25", 1 }
 };
 
 static int limit_of(const Room *next, const Room *room)
@@ -1035,32 +1038,286 @@ static void test_blind_clips(void)
     }
 }
 
-/* The canyon's bank has each sound of its door. The door's script waits for one that is not loaded (EVENT.c). */
-static void test_door_sounds(void)
+/* the served file with that end of its path, or NULL */
+static const Made *served(const char *end)
 {
-    const Object *door = NULL;
-    const unsigned char *data;
-    Bank bank = { 0 };
     int i;
-
-    scenario = "the sounds of the canyon's door";
 
     for (i = 0; i < count; i++)
     {
-        door = ends_with(made[i].path, "\\mrdoorc.drm") ? (const Object *)made[i].data : door;     /* test_files loaded it */
+        if (ends_with(made[i].path, end))
+        {
+            return &made[i];
+        }
     }
 
-    CHECK(door != NULL);
-    data = door->soundData;
-    bank.snf = read_disc(NULL, "\\kain2\\area\\mrlock\\bin\\mrlock2.snf", &bank.snfSize);
-    CHECK((bank.snf != NULL) && (data != NULL) && (door->oflags2 & 4) && (data[0] == 190) && (data[1] == 239) && (data[2] == 2));
+    return NULL;
+}
 
-    for (i = 0, data += 4; i < 2; i++, data += sizeof(ObjectEventSound) + 2)
+/* The bank has each sound of the room's sounds at `data` that a script starts. A script waits for one that is
+ * not loaded (EVENT.c). */
+static void check_sounds(const unsigned char *data, int first, const char *room, const char *what)
+{
+    char path[64];
+    Bank bank = { 0 };
+    const Made *own;
+    int i;
+
+    snprintf(path, sizeof(path), "\\%s.snf", room);
+    own = served(path);
+    area_path(room, "snf", path, sizeof(path));
+    bank.snf = (own != NULL) ? (unsigned char *)own->data : read_disc(NULL, path, &bank.snfSize);
+    bank.snfSize = (own != NULL) ? own->size : bank.snfSize;
+    CHECK((bank.snf != NULL) && (data != NULL) && (data[0] == 190) && (data[1] == 239) && (data[2] == 2));
+
+    for (i = 0, data += 4; i < first; i++, data += sizeof(ObjectEventSound) + 2)
     {
-        CHECK((data[0] == 1) && (data[1] == 1) && bank_has(&bank, *(const unsigned short *)(data + sizeof(ObjectEventSound))));
+        if ((data[0] != 1) || (data[1] != 1) || !bank_has(&bank, *(const unsigned short *)(data + sizeof(ObjectEventSound))))
+        {
+            fault("a sound is not in the bank:", what);
+        }
     }
 
-    free(bank.snf);
+    if (own == NULL)
+    {
+        free(bank.snf);
+    }
+}
+
+static void test_door_sounds(World *w)
+{
+    /* `sounds`: so many of the first ones are started. The dial starts one, and the device has the other */
+    static const struct { const char *object, *room; int sounds; } door[] =
+    {
+        { "mrdoorc", "mrlock2", 2 }, { "ldoora", "lair2", 2 }, { "ldoore", "lair2", 1 }, { "lairdr", "lair4", 1 }, { "dndoor", "lair7", 2 },
+        { "dndoor", "lair17", 2 }, { "dndoor", "lair21", 2 }, { "lrdial", "lair7", 1 }, { "lrdial", "lair17", 1 }, { "lrdial", "lair21", 1 }, { "trifrca", "lair9", 2 }
+    };
+    static const char *const marked[] = { "lair9", "mrlock12" };
+    char path[40];
+    int i, k;
+
+    scenario = "the sounds of the doors";
+
+    for (i = 0; i < COUNT(door); i++)
+    {
+        const Made *m;
+
+        snprintf(path, sizeof(path), "\\%s.drm", door[i].object);
+        m = served(path);
+        CHECK((m != NULL) && (((const Object *)m->data)->oflags2 & 4));       /* test_files loaded it */
+        check_sounds(((const Object *)m->data)->soundData, door[i].sounds, door[i].room, door[i].object);
+    }
+
+    for (i = 0; i < COUNT(marked); i++)
+    {
+        const Level *level = find_room(w, marked[i], (int)strlen(marked[i]))->level;
+
+        CHECK(level->NumberOfSFXMarkers == ((i == 0) ? 3 : 1));
+
+        for (k = 0; k < level->NumberOfSFXMarkers; k++)
+        {
+            check_sounds(level->SFXMarkerList[k].soundData, 2, marked[i], marked[i]);
+        }
+    }
+}
+
+/* --- doors and walls --- */
+
+static double cross_normal(const double at[3][3], double n[3])
+{
+    double length;
+    int k;
+
+    for (k = 0; k < 3; k++)
+    {
+        const int a = (k + 1) % 3, b = (k + 2) % 3;
+
+        n[k] = (at[1][a] - at[0][a]) * (at[2][b] - at[0][b]) - (at[1][b] - at[0][b]) * (at[2][a] - at[0][a]);
+    }
+
+    length = sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+
+    for (k = 0; (k < 3) && (length > 0); k++)
+    {
+        n[k] /= length;
+    }
+
+    return length;
+}
+
+/* 1 if a wall that looks to `n` is less than 12 from the point, which is over it */
+static int in_wall(const Terrain *t, const double p[3], const double n[3])
+{
+    const BSPTree *tree = &t->BSPTreeArray[0];
+    const BSPLeaf *leaf;
+    int i, c, k;
+
+    for (leaf = tree->startLeaves; leaf < tree->endLeaves; leaf++)
+    {
+        for (i = 0; i < leaf->numFaces; i++)
+        {
+            const TFace *face = &leaf->faceList[i];
+            const unsigned short v[3] = { face->face.v0, face->face.v1, face->face.v2 };
+            double at[3][3], wall[3], far = 0, same = 0;
+            int inside = !(face->attr & 0xC0);
+
+            for (c = 0; c < 9; c++)
+            {
+                const TVertex *corner = &t->vertexList[v[c / 3]];
+
+                at[c / 3][c % 3] = (c % 3 == 0) ? corner->vertex.x : (c % 3 == 1) ? corner->vertex.y : corner->vertex.z;
+            }
+
+            cross_normal(at, wall);
+
+            for (k = 0; k < 3; k++)
+            {
+                far += (p[k] - at[0][k]) * wall[k];
+                same += n[k] * wall[k];
+            }
+
+            for (c = 0; (c < 3) && inside; c++)     /* on the inner side of each edge */
+            {
+                const double side[3][3] =
+                {
+                    { at[c][0], at[c][1], at[c][2] }, { at[(c + 1) % 3][0], at[(c + 1) % 3][1], at[(c + 1) % 3][2] }, { p[0], p[1], p[2] }
+                };
+                double m[3];
+
+                cross_normal(side, m);
+                inside = m[0] * wall[0] + m[1] * wall[1] + m[2] * wall[2] > 0;
+            }
+
+            if (inside && (fabs(far) < 12) && (same > 0.97))
+            {
+                return 1;
+            }
+        }
+    }
+
+    return 0;
+}
+
+/* The door's upright faces, where it is shut and at each key of its path, are in no plane of a wall. A door that turns
+ * is only looked at where it is shut. `back`: a face that goes over the opening is so far behind the wall, because the game sorts
+ * whole faces. */
+static void check_door(const Room *room, const Intro *intro, double back)
+{
+    char name[17] = "", path[64];
+    unsigned char *file = NULL;
+    const Model *model;
+    const Spline *way = intro->multiSpline->positional;
+    const double turn = intro->rotation.z * 3.14159265358979 / 2048, c = cos(turn), s = sin(turn);
+    const Made *m;
+    long size;
+    int keys = (intro->multiSpline->rotational != NULL) ? 1 : way->numkeys, k, i, v;
+
+    memcpy(name, intro->name, 16);
+    snprintf(path, sizeof(path), "\\kain2\\object\\%s\\%s.drm", name, name);
+
+    if ((m = served(path)) == NULL)
+    {
+        file = read_lost(NULL, path, &size);        /* no builder changes it */
+        CHECK(file != NULL);
+        file = (unsigned char *)realloc(file, (size_t)(size + 3) & ~3);
+    }
+
+    model = ((const Object *)((m != NULL) ? m->data : load(file, size)))->modelList[0];
+
+    for (k = 0; k < keys; k++)
+    {
+        const vecS *at = &way->key[k].point;
+
+        if ((at->z > way->key[0].point.z) && (hypot(at->x, at->y) - hypot(way->key[0].point.x, way->key[0].point.y) < back))
+        {
+            fault("a door goes up too near to the wall in", room->name);
+        }
+
+        for (i = 0; i < model->numFaces; i++)
+        {
+            const unsigned short corner[3] = { model->faceList[i].face.v0, model->faceList[i].face.v1, model->faceList[i].face.v2 };
+            double p[3][3], middle[3], n[3];
+
+            for (v = 0; v < 3; v++)
+            {
+                const SVector *q = (const SVector *)&model->vertexList[corner[v]].vertex;
+
+                p[v][0] = q->x * c - q->y * s + at->x;
+                p[v][1] = q->x * s + q->y * c + at->y;
+                p[v][2] = q->z + at->z;
+            }
+
+            for (v = 0; v < 3; v++)
+            {
+                middle[v] = (p[0][v] + p[1][v] + p[2][v]) / 3;
+            }
+
+            if ((cross_normal(p, n) > 0) && (fabs(n[2]) < 0.5) && in_wall(room->level->terrain, middle, n))
+            {
+                fault("a door is in one plane with a wall in", room->name);
+                k = keys;
+                break;
+            }
+        }
+    }
+
+    free(file);
+}
+
+static void test_doors(World *w)
+{
+    static const struct { const char *room, *door; int doors; double back; } row[] =
+    {
+        { "lair2", "ldoora", 2, 0 }, { "lair2", "ldoorb", 2, 0 }, { "lair2", "ldoore", 3, 390 }, { "lair4", "lairdr", 2, 0 },
+        { "lair7", "dndoor", 1, 0 }, { "lair17", "dndoor", 1, 0 }, { "lair21", "dndoor", 1, 0 }
+    };
+    int i, k;
+
+    scenario = "the Smokestack's doors";
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        const Room *room = find_room(w, row[i].room, (int)strlen(row[i].room));
+        int doors = 0;
+
+        for (k = 0; k < room->level->numIntros; k++)
+        {
+            if (strncmp(room->level->introList[k].name, row[i].door, 16) == 0)
+            {
+                check_door(room, &room->level->introList[k], row[i].back);
+                doors++;
+            }
+        }
+
+        CHECK(doors == row[i].doors);
+    }
+}
+
+/* A doorway shows the next room with the shorter fog of the two. So a corridor beside a grey hall has a fog that ends no nearer. */
+static void test_haze(World *w)
+{
+    static const char *const hall[] = { "lair1", "lair2", "lair4", "lair11", "mrlock11", "mrlock12" };
+    int i, k;
+
+    scenario = "the haze in the Smokestack's halls";
+
+    for (i = 0; i < COUNT(hall); i++)
+    {
+        const Level *level = find_room(w, hall[i], (int)strlen(hall[i]))->level;
+        StreamUnitPortal *portal;
+
+        CHECK((level->backColorR == 40) && (level->backColorG == 40) && (level->backColorB == 35));
+
+        for (k = portals((Level *)level, &portal) - 1; k >= 0; k--)
+        {
+            const char *name = portal[k].tolevelname;
+
+            if (find_room(w, name, (int)strcspn(name, ","))->level->holdFogFar < level->holdFogFar)
+            {
+                fault("the fog hides the hall beside", name);
+            }
+        }
+    }
 }
 
 /* the block of a room before any builder */
@@ -1135,6 +1392,81 @@ static void check_turel(World *w)
     if (lost_pictures(turel, own, own, find_room(w, "mrlock6", 7)->block) > 0)
     {
         fault("Turel's pictures are not complete in the block of", "mrlock6");
+    }
+}
+
+/* The faces of the group have one look in all of their corners, clear or solid. A near face is drawn in
+ * parts, which take theirs from other corners. Returns how many are solid. */
+static int solid_faces(const Room *room, int id)
+{
+    const Terrain *t = room->level->terrain;
+    const BSPLeaf *leaf;
+    int solid = 0, i, k;
+
+    for (k = 0; (k < t->numBSPTrees - 1) && (t->BSPTreeArray[k].ID != id); k++)
+    {
+    }
+
+    for (leaf = t->BSPTreeArray[k].startLeaves; leaf < t->BSPTreeArray[k].endLeaves; leaf++)
+    {
+        for (i = 0; i < leaf->numFaces; i++)
+        {
+            const Face *face = &leaf->faceList[i].face;
+            const int clear = (texture_of(t, &leaf->faceList[i])->tpage & 0x20) ? 2 : 0;
+
+            if (((t->vertexList[face->v0].code & 2) != clear) || ((t->vertexList[face->v1].code & 2) != clear) || ((t->vertexList[face->v2].code & 2) != clear))
+            {
+                fault("a face of the water is clear and solid in", room->name);
+            }
+
+            solid += (clear == 0);
+        }
+    }
+
+    return solid;
+}
+
+/* The water of mrlock4 and mrlock6 moves with one list, because mrlock5 shows both. At its start each part shows what is
+ * at its copy, in the block of the room and of each room that shows it. */
+static void test_water(World *w)
+{
+    static const char *const name[] = { "mrlock4", "mrlock6" };
+    const DrMoveAniTex *list[2];
+    int i, k, p, y;
+
+    scenario = "the Smokestack's water";
+
+    CHECK((solid_faces(find_room(w, name[0], 7), 3) == 0) && (solid_faces(find_room(w, name[1], 7), 9) == 0));
+
+    for (i = 0; i < 2; i++)
+    {
+        const Room *room = find_room(w, name[i], 7);
+        StreamUnitPortal *portal;
+
+        list[i] = room->level->terrain->aniList;
+        CHECK((list[i] != NULL) && (list[i]->numAniTextues == list[0]->numAniTextues));
+
+        for (k = -1; k < portals(room->level, &portal); k++)
+        {
+            const Room *host = (k < 0) ? room : next_room(w, room, k);
+
+            for (p = 0; (host != NULL) && (p < list[i]->numAniTextues); p++)
+            {
+                const DrMoveAniTexDestInfo *part = (&list[i]->aniTexInfo)[p], *other = (&list[0]->aniTexInfo)[p];
+
+                CHECK(memcmp(part, other, offsetof(DrMoveAniTexDestInfo, frame) + (size_t)part->numFrames * sizeof(part->frame)) == 0);
+
+                for (y = 0; y < part->pixH; y++)
+                {
+                    if (memcmp(&host->block[(part->pixDstY + y) * WORDS + part->pixDstX - WORDS],
+                            &host->block[(part->frame.pixSrcY + y) * WORDS + part->frame.pixSrcX - WORDS], (size_t)part->pixW * 2) != 0)
+                    {
+                        fault("the water has no copy in the block of", host->name);
+                        break;
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1643,8 +1975,11 @@ int main(void)
     test_blocks(&worlds[UNCUT]);
     test_achievements(&worlds[UNCUT]);
     test_ids(&worlds[UNCUT]);
-    test_door_sounds();
+    test_door_sounds(&worlds[UNCUT]);
+    test_doors(&worlds[UNCUT]);
+    test_haze(&worlds[UNCUT]);
     test_objects(&worlds[UNCUT]);
+    test_water(&worlds[UNCUT]);
     test_gates(&worlds[UNCUT]);
 
     for (i = 0; i < 2 * MAX_ROOMS; i++)

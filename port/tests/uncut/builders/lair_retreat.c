@@ -59,6 +59,7 @@ static Drm rooms[LEVELS], disc[DISC_ROOMS];      /* the body and its pointers, a
 static unsigned short blocks[ROOMS][BLOCK_H][BLOCK_W];
 static File built[ROOMS][KINDS];
 static int added, missing, cut;         /* a file that is not there, one that ends early */
+static int silent, objects;             /* the disc's gate has no sounds. How many objects were served */
 
 static void point_at(Drm *d, long at, long target)
 {
@@ -528,13 +529,32 @@ int straighten_tiles(Drm *d, Drm *like)
     return lair2_tiles;
 }
 
+/* uncut_lair_doors.c and uncut_lair_scenes.c have tests of their own too */
+static int lair2_door, lair2_levers;
+
+int lair2_doors(Drm *d)
+{
+    CHECK(g32(d, L_UNIT_ID) == hash_unit("lair2"));
+
+    return lair2_door;
+}
+
+int lair2_scenes(Drm *d, Bank *sounds, const Bank *disc)
+{
+    CHECK((g32(d, L_UNIT_ID) == hash_unit("lair2")) && (disc->snf[0x14] == get16(stone[0].data + 0x14)));
+
+    return bank_seed(sounds, disc) && lair2_levers;
+}
+
 static void make_images(void)
 {
     static const Shape doors[LEVELS] = { [LAIR33] = { { 74, 76, 52 }, 1 }, [RETREAT6] = { { 75, 77 } } };
     int room;
 
     missing = cut = -1;
+    silent = 0;
     lair2_tiles = 45;
+    lair2_door = lair2_levers = 1;
     make_pictures();
     for (room = 0; room < LEVELS; room++)
     {
@@ -569,6 +589,24 @@ static int room_of(const char *path, int *image)
     return room;
 }
 
+/* skgate, ldoora and ldoore: an object with two sounds */
+static unsigned char *gate_file(long *size)
+{
+    unsigned char *file;
+    Drm d = { 0 };
+    long at;
+
+    append(&d, sizeof(Object));
+    at = append(&d, 36);
+    point_at(&d, offsetof(Object, soundData), at);
+    p32(&d, at, silent ? 0 : 0x02EFBE);
+    p16(&d, at + 4, 0x0101);
+    p16(&d, at + 20, 0x0101);
+    file = drm_save(&d, size);
+    drm_free(&d);
+    return file;
+}
+
 /* the rooms are the Lost Levels', and the others the disc's */
 static unsigned char *read_file(void *ctx, const char *build, const char *path, long *size)
 {
@@ -593,6 +631,16 @@ static unsigned char *read_file(void *ctx, const char *build, const char *path, 
             return memcpy(malloc((size_t)*size), stone[i - IN_SKINNR14_SNF].data, (size_t)*size);
         }
     }
+    if (strncmp(path, "\\kain2\\object\\", 14) == 0)
+    {
+        return gate_file(size);
+    }
+    if (strncmp(path, "\\kain2\\area\\skinnr\\bin\\skinnr9.", 31) == 0)
+    {
+        i = (path[33] == 'm');          /* .snf or .smf */
+        *size = stone[i].size;
+        return memcpy(malloc((size_t)*size), stone[i].data, (size_t)*size);
+    }
     CHECK((build != NULL) && (strcmp(build, LOST) == 0));
     room = room_of(path, &image);
     if (missing == room * 2 + image)
@@ -611,9 +659,15 @@ static unsigned char *read_file(void *ctx, const char *build, const char *path, 
 
 static void add_file(void *ctx, const char *path, const unsigned char *data, long size)
 {
-    int image, room = room_of(path, &image);
+    int image, room;
 
     CHECK(ctx == built);
+    if (strncmp(path, "\\kain2\\object\\ldoor", 19) == 0)
+    {
+        objects++;
+        return;
+    }
+    room = room_of(path, &image);
     free(built[room][image].file);
     built[room][image].file = malloc((size_t)size);
     memcpy(built[room][image].file, data, (size_t)size);
@@ -623,7 +677,7 @@ static void add_file(void *ctx, const char *path, const unsigned char *data, lon
 
 static int build(char *report, size_t size)
 {
-    added = 0;
+    added = objects = 0;
     return uncut_way(WAY_RETREAT, read_file, add_file, built, report, size);
 }
 
@@ -1105,6 +1159,9 @@ static void no_signal(int room) { p32(&rooms[room], offsetof(Level, startUnitLoa
 static void other_stone(int id) { p32(&disc[IN_SKINNR14], g32(&disc[IN_SKINNR14], L_SOUNDS + 4) + 4, id); }
 
 static void other_tiles(int count) { lair2_tiles = count; }
+static void other_leaf(int ok) { lair2_door = ok; }
+static void other_lever(int ok) { lair2_levers = ok; }
+static void no_gate(int object) { silent = object; }
 static void other_fan(int number) { p16(&rooms[LAIR2], event_of(&rooms[LAIR2]), number); }
 
 #define NO_FILE(room)   room " is missing or not as expected"
@@ -1112,6 +1169,7 @@ static void other_fan(int number) { p16(&rooms[LAIR2], event_of(&rooms[LAIR2]), 
 #define NO_IMAGE    "the textures are not as expected"
 #define NO_RIDE     "lair33 has scenes already, or its triggers or the disc's cathy15 are not as expected"
 #define NO_FAN      "lair2's fan or the disc's cathy8 is not as expected"
+#define NO_LEAF     "the doors of lair2 are not as expected"
 #define NO_DOOR     "retreat7's door or the disc's skinnr14 is not as expected"
 
 static const Refusal refusals[] =
@@ -1128,6 +1186,9 @@ static const Refusal refusals[] =
     { "a terrain group 2 in lair33", own_group, 2, NO_RIDE },
     { "no event 7 in lair2", other_fan, 8, NO_FAN },
     { "lair2 has one turned tile more", other_tiles, 46, "the tiles of lair2 are not as expected" },
+    { "another door in lair2", other_leaf, 0, NO_LEAF },
+    { "another scene of lair2's levers", other_lever, 0, NO_LEAF },
+    { "a gate without sounds", no_gate, 1, NO_LEAF },
     { "no cathy8", no_file, ROOMS * 2 + IN_CATHY8, NO_FILE("cathy8") },
     { "another object in cathy15's scene", other_ride, 'x', NO_RIDE },
     { "another camera in cathy8's scene", other_opening, 'x', NO_FAN },
@@ -1155,7 +1216,7 @@ int main(void)
     scenario = "the report";
     make_images();
     CHECK((build(report, sizeof(report)) == 1) && (strcmp(report, "two doorways, the ride up and the way down, lair2's fan, and retreat7's door") == 0));
-    CHECK(added == LEVELS + ROOMS - 2 + 2);     /* lair2 and lair32 keep their blocks, and retreat7 has sounds */
+    CHECK((added == LEVELS + ROOMS - 2 + 4) && (objects == 2));      /* lair2 and lair32 keep their blocks. lair2 and retreat7 have sounds */
     check_link();
     check_triggers();
     check_paths();

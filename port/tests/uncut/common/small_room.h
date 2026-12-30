@@ -270,6 +270,22 @@ static void cut_pointer(Drm *d, long off)
     p32(d, off, 0);
 }
 
+/* an object with two sounds, which have one sfx ID each */
+static void sound_object(Drm *d, int first, int second)
+{
+    long at;
+
+    memset(d, 0, sizeof(*d));
+    append(d, sizeof(Object));
+    at = append(d, 4 + 2 * 16);
+    point_at(d, offsetof(Object, soundData), at);
+    p32(d, at, 0x02EFBE);
+    p16(d, at + 4, 0x0101);
+    p16(d, at + 4 + 14, first);
+    p16(d, at + 20, 0x0101);
+    p16(d, at + 20 + 14, second);
+}
+
 /* corner `k` of a face */
 static void corner(Drm *d, long face, int k, int at[3])
 {

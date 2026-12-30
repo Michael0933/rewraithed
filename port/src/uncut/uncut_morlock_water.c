@@ -15,8 +15,8 @@
  *    jump from there gets him out of the pit. The raised water is where it was.
  *  - The low water goes up to the walls, and the raised water has one picture.
  *  - In the spectral realm, where he cannot swim, a ledge's edge is low enough for his jump.
- *  - The falling water is clear, its picture moves, and it sounds as the water
- *    in nighta5 does.
+ *  - The water moves as in February (uncut_february_water.c). The falling water is clear, and
+ *    sounds as the water in nighta5 does.
  *  - The room keeps the state of the puzzle, as the disc's rooms with water
  *    do. It has one load action for each value of the puzzle's variable.
  *  - The Turelim comes back each time the room loads (MONLIB.c,
@@ -29,6 +29,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "uncut_february_water.h"
 #include "uncut_routes.h"
 #include "uncut_script.h"
 
@@ -56,8 +57,6 @@ enum { LOCKED = 1, UNLOCKED, RAISED };
 #define LIFT            340
 
 #define FOAM_LIGHT      20      /* more shows where it ends */
-#define CLEAR           2       /* a vertex code's bit for a clear face */
-#define PAGE_CLEAR      0x20    /* a texture page's bits for additive colour */
 
 /* the event's own index of an event, a signal or a terrain group of the room */
 static int object_of(Drm *d, long ev, int type, int number)
@@ -242,51 +241,6 @@ static int raise_water(Drm *d, long ev)
 
 /* --- the water --- */
 
-/* The Lost Levels' pictures of the fall (2) and of the water. The two places of
- * the copies are blank in the blocks of mrlock4, mrlock5 and mrlock10. */
-static const MovingPicture moving[] =
-{
-    { 16, 0, 16, 255, 464, 126, 3, 3, 1 }, { 32, 0, 32, 255, 464, 189, 3, 3, 1 }, { 0, 0, 0, 255, 480, 141, 21, 1, 2 }
-};
-
-/* The faces of the terrain group turn clear, or get `light` if it is not 0.
- * Their count, or 0 for a group that is not as expected. */
-static int change_group(Drm *d, int id, int light)
-{
-    long tree = find_tree(d, id), leaf = (tree != 0) ? ptr(d, tree + TREE_LEAVES) : 0, end = (tree != 0) ? ptr(d, tree + TREE_LEAVES_END) : 0;
-    int faces = 0, i, k;
-
-    for (; (leaf != 0) && (leaf < end) && !d->bad; leaf += LEAF_SIZE)
-    {
-        long face = ptr(d, leaf + LEAF_FACES);
-
-        for (i = g16(d, leaf + LEAF_COUNT); (i > 0) && !d->bad; i--, face += FACE_SIZE, faces++)
-        {
-            long entry = g16(d, face + F_ENTRY) & 0xFFFF, page = ptr(d, T(d) + T_TEXSTART) + entry + TEX_PAGE;
-
-            d->bad |= (entry == 0xFFFF);        /* a face with no picture */
-
-            if (light == 0)
-            {
-                p16(d, page, g16(d, page) | PAGE_CLEAR);
-            }
-
-            for (k = 0; k < 3; k++)
-            {
-                long color = ptr(d, T(d) + T_VERTICES) + (g16(d, face + k * 2) & 0xFFFF) * VERTEX_SIZE + 8;
-                long code = g32(d, color);
-
-                if (!d->bad)
-                {
-                    p32(d, color, (light == 0) ? (long)((unsigned long)code | (CLEAR << 24)) : (long)(((unsigned long)code & 0xFF000000UL) | (light * 0x10101)));
-                }
-            }
-        }
-    }
-
-    return d->bad ? 0 : faces;
-}
-
 /* The low water goes up to the walls. In the Lost Levels it ends up to 760 before them, in the corner beside
  * mrlock5. The rest of its edge moves by about 100. 1, or 0 */
 static int widen_water(Drm *d)
@@ -430,9 +384,10 @@ static int move_camera(Drm *d, int num, int z)
     return 1;
 }
 
-int morlock_water(Drm *d, unsigned char *const image[WATER_ROOMS], Bank *sounds, Drm *crank, const Bank *crankSounds)
+int morlock_water(Drm *d, Bank *sounds, Drm *crank, const Bank *crankSounds)
 {
     static const short place[3] = { 4587, 23429, 5780 };        /* February's crank */
+    static const int foam[3] = { FOAM_LIGHT, FOAM_LIGHT, FOAM_LIGHT };
     static const short comes_back[4] = { INI_COMES_BACK };      /* the command, and the end of the list */
     static const short middle[3] = { 1000, 22600, 4000 };       /* of the falling water: all the cameras hear it */
     long it = find_intro(d, "mmcrank", 1), morlock = find_intro(d, "morlock", 1), low = find_intro(d, "marker", 1), tree = find_tree(d, OLD_WATER);
@@ -454,8 +409,8 @@ int morlock_water(Drm *d, unsigned char *const image[WATER_ROOMS], Bank *sounds,
     p16(d, tree + FIELD(BSPTree, globalOffset.z), g16(d, tree + FIELD(BSPTree, globalOffset.z)) + LIFT);
     put_data(d, morlock, comes_back, COUNT(comes_back));
 
-    return widen_water(d) && one_picture(d) && lower_ledge(d) && move_camera(d, 1, 6319) && change_group(d, FALL, 0) && change_group(d, FOAM, FOAM_LIGHT) &&
-        move_pictures(d, image, WATER_ROOMS, moving, COUNT(moving)) && bank_seed(sounds, crankSounds) &&
+    return widen_water(d) && one_picture(d) && lower_ledge(d) && move_camera(d, 1, 6319) && clear_group(d, FALL) && light_group(d, FOAM, 0, foam) &&
+        february_water(d) && bank_seed(sounds, crankSounds) &&
         add_sounds(d, SOUND_ID, middle, crank, g32(crank, ptr(crank, L_SOUND_LIST) + SFXMKR_ID), sounds, crankSounds) &&
         keep_lever(d, find_event(d, LOAD)) && push_lever(d, find_event(d, LEVER_SCENE)) && raise_water(d, find_event(d, CRANK_SCENE));
 }

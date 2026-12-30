@@ -82,21 +82,6 @@ int port_game_ticks(long *accumulator);     /* gpu_hooks.c */
 /* mv->mvFlags */
 #define EVADES              0x40000000
 
-/* The pictures of the arena's falling water (terrain group CHUTE) and of its
- * surface, at the top of video memory. Each repeats after FLOW_ROWS rows. The
- * scratch place is the one that no unit and no part of Turel uses. */
-#define CHUTE               9
-#define FLOW_WIDTH          16
-#define FLOW_ROWS           63
-#define FLOW_SCRATCH_X      544
-#define FLOW_SCRATCH_Y      189
-
-static const struct
-{
-    short x;
-    short speed;        /* rows in a second */
-} flow[] = { { 528, 60 }, { 544, 60 }, { 512, 15 } };
-
 int turel_hits_raziel(CollideInfo *collideInfo)
 {
     return (((HSphere *)collideInfo->prim0)->id == 9) && (collideInfo->type1 == 1) && (collideInfo->inst1 == gameTrackerX.playerInstance) &&
@@ -239,49 +224,6 @@ void turel_say(int voice)
     }
 }
 
-/* The water falls while it shows, as the disc's waterfalls: 2 rows in a
- * frame. The disc moves such a picture with copies of it in video memory
- * (PIPE3D_AnimateTerrainTextures), and Turel's textures leave no place for
- * those here. So the picture turns in its own place. */
-static void flow_water(Instance *instance, TurelVars *vars)
-{
-    Terrain *terrain;
-    RECT rect;
-    int now;
-    int rows;
-    int i;
-
-    terrain = STREAM_GetLevelWithID(instance->currentStreamUnitID)->terrain;
-
-    now = MON_GetTime(instance);
-
-    for (i = 0; (i < terrain->numBSPTrees) && (terrain->BSPTreeArray[i].ID != CHUTE); i++)
-    {
-    }
-
-    if ((i < terrain->numBSPTrees) && (!(terrain->BSPTreeArray[i].flags & 0x1)))
-    {
-        for (i = 0; i < (int)(sizeof(flow) / sizeof(flow[0])); i++)
-        {
-            rows = (((now * flow[i].speed) / 1000) - ((vars->flowTime * flow[i].speed) / 1000)) % FLOW_ROWS;
-
-            if (rows > 0)
-            {
-                setRECT(&rect, flow[i].x, 0, FLOW_WIDTH, FLOW_ROWS);
-                MoveImage(&rect, FLOW_SCRATCH_X, FLOW_SCRATCH_Y);
-
-                setRECT(&rect, FLOW_SCRATCH_X, FLOW_SCRATCH_Y + rows, FLOW_WIDTH, FLOW_ROWS - rows);
-                MoveImage(&rect, flow[i].x, 0);
-
-                setRECT(&rect, FLOW_SCRATCH_X, FLOW_SCRATCH_Y, FLOW_WIDTH, rows);
-                MoveImage(&rect, flow[i].x, FLOW_ROWS - rows);
-            }
-        }
-    }
-
-    vars->flowTime = now;
-}
-
 /* How far he looks past a place. MON_FacingOffset does not wrap at heading 0,
  * which is along the pit. */
 static int turned_from(Instance *instance, Position *place)
@@ -421,8 +363,6 @@ void MORBOSS_Process(Instance *instance, GameTracker *gameTracker)
     mv = (MonsterVars *)instance->extraData;
 
     vars = turel_vars(instance);
-
-    flow_water(instance, vars);
 
     if (vars->pushLeft != 0)
     {

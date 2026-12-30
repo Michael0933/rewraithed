@@ -349,4 +349,14 @@ extern const Part upgrade_part[UPGRADE_PARTS];
  * is not loaded (WaitingToLoadSFX in EVENT.c). 1, or 0. */
 int add_sounds(Drm *d, long id, const short at[3], Drm *donor, long marker, Bank *bank, const Bank *donorBank);
 
+/* The same with the sounds that the object `object` has. Each place of a room can have them. */
+int add_object_sounds(Drm *d, long id, const short at[3], Drm *object, Bank *bank, const Bank *objectBank);
+
+/* The object `d` gets the two sounds of the object `object`, which a script starts. Each has one sfx ID. The
+ * room's bank must have each one that a script starts. 1, or 0 for an object with other sounds. */
+int take_sounds(Drm *d, Drm *object);
+
+#define OBJECT_SOUNDS   FIELD(Object, soundData)
+#define EVENT_SOUND_SIZE        (SIZE(ObjectEventSound) + 2)        /* with one sfx ID, which is after it */
+
 #endif

@@ -197,105 +197,6 @@ int move_images(const LinkRoom *room, int rooms, const ImageMove *move, int move
     return ok;
 }
 
-/* --- moving pictures --- */
-
-/* DrMoveAniTexDestInfo */
-#define ANI_TIME        0x1C
-#define PICTURE_W       16
-
-/* The lines of a copy. A part that starts inside the picture can end after its
- * last line, unless each place is a multiple of the part's height. */
-static int copy_lines(const MovingPicture *p)
-{
-    return (p->step % p->part == 0) ? PICTURE_LINES : PICTURE_LINES + p->part - 1;
-}
-
-static int copy_picture(unsigned char *image, const MovingPicture *p)
-{
-    unsigned short *block = block_of(image);
-    int y, x;
-
-    for (y = 0; y < copy_lines(p); y++)
-    {
-        for (x = 0; x < PICTURE_W; x++)
-        {
-            unsigned short *to = &block[(p->toY + y) * BLOCK_W + p->toX + x];
-
-            if (*to != 0)
-            {
-                return 0;
-            }
-
-            *to = block[(p->y + y % PICTURE_LINES) * BLOCK_W + p->x + x];
-        }
-    }
-
-    return 1;
-}
-
-int move_pictures(Drm *d, unsigned char *const *image, int images, const MovingPicture *picture, int pictures)
-{
-    int parts = 0, n = 0, i, k, f;
-    long list;
-
-    for (i = 0; i < pictures; i++)
-    {
-        parts += PICTURE_LINES / picture[i].part;
-
-        for (k = 0; k < images; k++)
-        {
-            if (!copy_picture(image[k], &picture[i]))
-            {
-                return 0;
-            }
-        }
-    }
-
-    if (((list = ptr(d, T(d) + T_ANIMATED)) != 0) && (g32(d, list) != 0))
-    {
-        return 0;       /* it has moving pictures */
-    }
-
-    list = append(d, 4 + parts * 4);
-    p32(d, list, parts);
-    p32(d, T(d) + T_ANIMATED, list);
-    add_reloc(d, T(d) + T_ANIMATED);
-
-    for (i = 0; i < pictures; i++)
-    {
-        const MovingPicture *p = &picture[i];
-        int line, frames = PICTURE_LINES / ((PICTURE_LINES % p->step == 0) ? p->step : 1);
-
-        for (line = 0; line < PICTURE_LINES; line += p->part)
-        {
-            long to = append(d, ANI_SIZE + frames * FRAME_SIZE);
-            const short place[8] = { p->x + BLOCK_W, p->y + line, PICTURE_W, p->part, p->clutX + BLOCK_W, p->clutY, PICTURE_W, 1 };
-
-            for (k = 0; k < 8; k++)
-            {
-                p16(d, to + k * 2, place[k]);
-            }
-
-            p32(d, to + ANI_FRAMES, frames);
-            p32(d, to + ANI_TIME, p->time);
-
-            for (f = 0; f < frames; f++)
-            {
-                p16(d, to + ANI_SIZE + f * FRAME_SIZE, p->toX + BLOCK_W);
-                p16(d, to + ANI_SIZE + f * FRAME_SIZE + 2, p->toY + (line + f * p->step) % PICTURE_LINES);
-                p16(d, to + ANI_SIZE + f * FRAME_SIZE + 4, place[4]);
-                p16(d, to + ANI_SIZE + f * FRAME_SIZE + 6, place[5]);
-            }
-
-            n++;
-            p32(d, list + n * 4, to);
-            add_reloc(d, list + n * 4);
-        }
-    }
-
-    return !d->bad;
-}
-
 void share_images(const LinkRoom *room, const SharedImage *image, int images)
 {
     int i, r;
@@ -310,6 +211,24 @@ void share_images(const LinkRoom *room, const SharedImage *image, int images)
             {
                 copy_rect(block_of(room[r].image), image->x, image->y, from, image->x, image->y, image->w, image->h);
                 copy_rect(block_of(room[r].image), image->clutX, image->clutY, from, image->clutX, image->clutY, image->colours, 1);
+            }
+        }
+    }
+}
+
+void copy_tables(const LinkRoom *room, const ClutCopy *table, int tables)
+{
+    int i, r;
+
+    for (i = 0; i < tables; i++, table++)
+    {
+        for (r = 0; (table->rooms >> r) != 0; r++)
+        {
+            if (table->rooms & (1 << r))
+            {
+                unsigned short *block = block_of(room[r].image);
+
+                copy_rect(block, table->clutX, table->clutY, block, table->fromX, table->fromY, 16, 1);
             }
         }
     }

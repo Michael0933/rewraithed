@@ -502,9 +502,9 @@ long find_intro(Drm *d, const char *name, int num)
 
 long intro_path(Drm *d, const char *name, int num)
 {
-    const long intro = find_intro(d, name, num);
+    const long intro = find_intro(d, name, num), paths = (intro != 0) ? ptr(d, intro + I_PATH) : 0;
 
-    return (intro != 0) ? ptr(d, ptr(d, intro + I_PATH)) : 0;
+    return (paths != 0) ? ptr(d, paths) : 0;
 }
 
 /* --- scenes from the disc --- */
@@ -1258,23 +1258,13 @@ long reward_marker(Drm *dumah)
     return marker;
 }
 
-int add_sounds(Drm *d, long id, const short at[3], Drm *donor, long marker, Bank *bank, const Bank *donorBank)
+/* A new sound marker at `at` with the sound data that `donor` has at `from` (SOUND.c): 0xBE 0xEF, the
+ * count, then per sound a header of 18 bytes (type 0) or 14, and its sfx IDs. An object has the same data. */
+static int add_marker(Drm *d, long id, const short at[3], Drm *donor, long from, Bank *bank, const Bank *donorBank)
 {
-    long markers = ptr(donor, L_SOUND_LIST), from = 0, end, i, to, list;
-    long count = g32(d, L_SOUNDS), old = ptr(d, L_SOUND_LIST);
+    long count = g32(d, L_SOUNDS), old = ptr(d, L_SOUND_LIST), end, i, to, list;
     int sounds;
 
-    for (i = 0; (marker != 0) && (i < g32(donor, L_SOUNDS)) && !donor->bad; i++)
-    {
-        if (g32(donor, markers + i * SFXMKR_SIZE + SFXMKR_ID) == marker)
-        {
-            from = ptr(donor, markers + i * SFXMKR_SIZE);
-            break;
-        }
-    }
-
-    /* the marker's sound data (SOUND.c): 0xBE 0xEF, the count, then per
-     * sound a header of 18 bytes (type 0) or 14, and its sfx IDs */
     if ((from <= 0) || (from > donor->size - 4) || (donor->body[from] != 0xBE) || (donor->body[from + 1] != 0xEF) ||
         (donorBank->snfSize < SNF_IDS) || (count < 0) ||
         ((count > 0) && ((old <= 0) || (count > (d->size - old) / SFXMKR_SIZE))))
@@ -1340,6 +1330,45 @@ int add_sounds(Drm *d, long id, const short at[3], Drm *donor, long marker, Bank
     p32(d, L_SOUNDS, count + 1);
     p32(d, L_SOUND_LIST, list);
     add_reloc(d, L_SOUND_LIST);
+
+    return !d->bad;
+}
+
+int add_sounds(Drm *d, long id, const short at[3], Drm *donor, long marker, Bank *bank, const Bank *donorBank)
+{
+    long markers = ptr(donor, L_SOUND_LIST), i;
+
+    for (i = 0; (marker != 0) && (i < g32(donor, L_SOUNDS)) && !donor->bad; i++)
+    {
+        if (g32(donor, markers + i * SFXMKR_SIZE + SFXMKR_ID) == marker)
+        {
+            return add_marker(d, id, at, donor, ptr(donor, markers + i * SFXMKR_SIZE), bank, donorBank);
+        }
+    }
+
+    return 0;
+}
+
+int add_object_sounds(Drm *d, long id, const short at[3], Drm *object, Bank *bank, const Bank *objectBank)
+{
+    return add_marker(d, id, at, object, ptr(object, OBJECT_SOUNDS), bank, objectBank);
+}
+
+#define OBJECT_FLAGS2   FIELD(Object, oflags2)
+#define HAS_SOUNDS      4       /* the game looks at the sounds of an object with this flag */
+
+int take_sounds(Drm *d, Drm *object)
+{
+    long at = copy_in(d, object, ptr(object, OBJECT_SOUNDS), 4 + 2 * EVENT_SOUND_SIZE);
+
+    if ((g32(d, at) != 0x02EFBE) || (g16(d, at + 4) != 0x0101) || (g16(d, at + 4 + EVENT_SOUND_SIZE) != 0x0101))
+    {
+        return 0;
+    }
+
+    p32(d, OBJECT_SOUNDS, at);
+    add_reloc(d, OBJECT_SOUNDS);
+    p32(d, OBJECT_FLAGS2, g32(d, OBJECT_FLAGS2) | HAS_SOUNDS);
 
     return !d->bad;
 }

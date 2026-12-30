@@ -71,7 +71,6 @@ typedef struct
     unsigned long sinkTime;
     int sinkFrom;
     int sinkFloor;
-    int flowTime;
     long burnTicks;
     unsigned long pushTime;
     int pushLeft;
@@ -124,7 +123,6 @@ static Model model = {.numVertices = 3};
 static Model *modelList[1] = {&model};
 static CVECTOR colours[4];
 static BSPTree trees[3];
-static short video[256][512];
 static Terrain terrain;
 static BSPNode root;
 static BSPLeaf leaves[3];
@@ -692,19 +690,6 @@ Level *STREAM_GetLevelWithID(long id)
     return &level;
 }
 
-/* the top of video memory: a copy with no overlap */
-int port_MoveImage(RECT *rect, int x, int y)
-{
-    assert((rect->x >= 512) && (rect->x + rect->w <= 1024) && (rect->y >= 0) && (rect->y + rect->h <= 256));
-    assert((x >= 512) && (x + rect->w <= 1024) && (y >= 0) && (y + rect->h <= 256));
-    assert((x + rect->w <= rect->x) || (rect->x + rect->w <= x) || (y + rect->h <= rect->y) || (rect->y + rect->h <= y));
-    for (int i = 0; i < rect->h; i++)
-    {
-        memcpy(&video[y + i][x - 512], &video[rect->y + i][rect->x - 512], (size_t)rect->w * sizeof(short));
-    }
-    return 0;
-}
-
 long STREAM_GetWaterZLevel(Level *current, Instance *instance)
 {
     assert((current == &level) && (instance == &boss));
@@ -1171,48 +1156,6 @@ static void test_init(void)
     ((void (*)(Instance *))MONTABLE_GetCleanUpFunc(&boss))(&boss);
     expect("free;music %d 0;MON_CleanUp;", SOUND_MODIFIER_BOSS_LOADED);
     assert(freed == (char *)vars);
-}
-
-/* The arena's water. The pictures at 528 and 544 fall 2 rows in a frame. The one
- * at 512 flows 1 row in 2 frames. */
-static void test_water(void)
-{
-    static const struct { int x, rows; } flows[] = { {528, 60}, {544, 60}, {512, 15} };
-    static short before[256][512];
-
-    setup();
-    for (int i = 0; i < 256 * 512; i++)
-    {
-        video[i / 512][i % 512] = before[i / 512][i % 512] = (short)(i * 7 + i / 512);
-    }
-    now = 2000;
-    boss.processFunc(&boss, &gameTrackerX);     /* no group of the chute */
-    assert(memcmp(video, before, sizeof(video)) == 0);
-    trees[1].ID = 9;
-    trees[1].flags = 0x3;
-    now = 3000;
-    boss.processFunc(&boss, &gameTrackerX);     /* it does not show */
-    assert((memcmp(video, before, sizeof(video)) == 0) && (vars->flowTime == 3000));
-
-    trees[1].flags = 0;
-    now = 4000;
-    boss.processFunc(&boss, &gameTrackerX);
-    boss.processFunc(&boss, &gameTrackerX);     /* the same time: no move */
-    for (int i = 0; i < COUNT(flows); i++)
-    {
-        for (int y = 0; y < 63; y++)
-        {
-            assert(memcmp(&video[y][flows[i].x - 512], &before[(y + flows[i].rows) % 63][flows[i].x - 512], 16 * sizeof(short)) == 0);
-            memcpy(&video[y][flows[i].x - 512], &before[y][flows[i].x - 512], 16 * sizeof(short));
-        }
-    }
-    /* nothing else moves but the scratch place, 16 x 63 at (544, 189) */
-    for (int y = 0; y < 63; y++)
-    {
-        memcpy(&video[189 + y][32], &before[189 + y][32], 16 * sizeof(short));
-    }
-    assert(memcmp(video, before, sizeof(video)) == 0);
-    expect("monster;monster;monster;monster;");
 }
 
 static void test_pursue(void)
@@ -2949,7 +2892,6 @@ int main(void)
     test_bind();
     test_table();
     test_init();
-    test_water();
     test_pursue();
     test_level_shot();
     test_aim();

@@ -11,6 +11,8 @@
  *  - lair2's fan (event 7) starts with a scene, as the vents of the cathedral
  *    do (cathy8 event 1). lair9's puzzle starts it.
  *  - lair2 has whole stones (uncut_tiles.c).
+ *  - lair2's doors stand further back in the wall (uncut_lair_doors.c). They have sounds, and the
+ *    levers' cameras go to them at once (uncut_lair_scenes.c).
  *  - lair2 and three rooms of the Retreat get a fog. In the Lost Levels theirs starts past the distance
  *    where the game stops drawing a face, so walls appeared at once.
  *  - lair32, lair33 and treat14 have no light in the spectral realm. Theirs follows the
@@ -34,7 +36,8 @@ enum
 {
     LAIR2, LAIR32, LAIR33, RETREAT6, RETREAT7, RETREAT8, TREAT10, RETREAT1, RETREAT2, RETREAT3, RETREAT4, RETREAT5, TREAT11, TREAT12, TREAT13,
     TREAT14, RETREAT9, ROOMS,
-    CATHY15 = ROOMS, CATHY8, SKINNR14, FILES        /* the disc's: they give the scenes, and the sounds of the door */
+    CATHY15 = ROOMS, CATHY8, SKINNR14, SKINNR9, SKGATE,     /* the disc's: they give the scenes, and the sounds of the doors */
+    LDOORA, LDOORE, FILES                                   /* lair2's doors */
 };
 
 #define LEVELS          RETREAT9            /* the rooms whose level changes: not the warp gate's, which another gate shows */
@@ -709,6 +712,12 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
         set_fog(&level[fog[i].room], fog[i].start, fog[i].end);
     }
 
+    if (!lair2_doors(&level[LAIR2]) || !lair2_scenes(&level[LAIR2], &sounds[LAIR2], &sounds[SKINNR9]) ||
+        !take_sounds(&level[LDOORA], &level[SKGATE]) || !take_sounds(&level[LDOORE], &level[SKGATE]))
+    {
+        return "the doors of lair2 are not as expected";
+    }
+
     for (i = LAIR2; i < LEVELS; i++)
     {
         name_music(&level[i], (i <= LAIR33) ? "ml" : "kn");
@@ -727,11 +736,13 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
 const Route lair_retreat_route =
 {
     {
-        { "lair2", NULL, LOST, NEW_LEVEL | READ_BLOCK }, { "lair32", NULL, LOST, NEW_LEVEL | READ_BLOCK }, ROOM(SHAFT), ROOM(LEDGE),
+        { "lair2", NULL, LOST, NEW_LEVEL | READ_BLOCK | NEW_SOUNDS }, { "lair32", NULL, LOST, NEW_LEVEL | READ_BLOCK }, ROOM(SHAFT), ROOM(LEDGE),
         { "retreat7", NULL, LOST, NEW_LEVEL | NEW_BLOCK | NEW_SOUNDS }, ROOM("retreat8"), ROOM("treat10"), ROOM("retreat1"), ROOM("retreat2"),
         ROOM("retreat3"), ROOM("retreat4"), ROOM("retreat5"), ROOM("treat11"), ROOM("treat12"), ROOM("treat13"), ROOM("treat14"),
         { "retreat9", NULL, LOST, NEW_BLOCK },
-        { "cathy15", NULL, NULL, READ_LEVEL }, { "cathy8", NULL, NULL, READ_LEVEL }, { "skinnr14", NULL, NULL, READ_LEVEL | READ_SOUNDS }
+        { "cathy15", NULL, NULL, READ_LEVEL }, { "cathy8", NULL, NULL, READ_LEVEL }, { "skinnr14", NULL, NULL, READ_LEVEL | READ_SOUNDS },
+        { "skinnr9", NULL, NULL, READ_SOUNDS }, { "skgate", "skgate", NULL, READ_LEVEL },
+        { "ldoora", "ldoora", NULL, NEW_LEVEL }, { "ldoore", "ldoore", NULL, NEW_LEVEL }
     },
     FILES, change_rooms
 };

@@ -710,8 +710,16 @@ static const char *change(Drm *level, LinkRoom *room, const char *name)
 }
 
 static const char *change_first(Drm *level, LinkRoom *room, Bank *sounds) { (void)sounds; CHECK(room[2].level == NULL); return change(level, room, "first"); }
-static const char *change_second(Drm *level, LinkRoom *room, Bank *sounds) { (void)sounds; return change(level, room, "second"); }
-static const char *change_third(Drm *level, LinkRoom *room, Bank *sounds) { (void)sounds; CHECK((room[2].level == &level[2]) && room[2].some); return change(level, room, "third"); }
+static const char *change_second(Drm *level, LinkRoom *room, Bank *sounds) { (void)sounds; room[1].image[CRM_HEADER] = 5; return change(level, room, "second"); }
+
+/* five1 is the second way's. This one goes on with what that made. */
+static const char *change_third(Drm *level, LinkRoom *room, Bank *sounds)
+{
+    (void)sounds;
+    CHECK((room[2].level == &level[2]) && room[2].some && (room[3].image != NULL) && (room[3].image[CRM_HEADER]++ == 5));
+
+    return change(level, room, "third");
+}
 
 /* the other ways, which nobody asks for here */
 const Route undercity_route, spirit_forge_route, fire_forge_route, sound_way_route, sunlight_way_route, force_altar_route, sound_forge_route, pillars_way_route, lair_retreat_route, retreat_seal_route, kain3_route, pinnacle_route;
@@ -727,8 +735,9 @@ const Route smokestack_route =
 
 const Route lair_light_route =
 {
-    { { "six1", NULL, NULL, NEW_LEVEL | NEW_BLOCK, "ml" }, { "seven1", NULL, NULL, READ_BLOCK }, { "eight1", NULL, NULL, READ_LEVEL | READ_BLOCK | MOVE_PICTURES } },
-    3, change_third
+    { { "six1", NULL, NULL, NEW_LEVEL | NEW_BLOCK, "ml" }, { "seven1", NULL, NULL, READ_BLOCK }, { "eight1", NULL, NULL, READ_LEVEL | READ_BLOCK | MOVE_PICTURES },
+      { "five1", NULL, NULL, EARLIER_BLOCK } },
+    4, change_third
 };
 
 static unsigned char *give(void *ctx, const char *build, const char *path, long *size)
@@ -769,6 +778,7 @@ static void take(void *ctx, const char *path, const unsigned char *data, long si
 
     (void)ctx;
     CHECK((served < COUNT(want)) && (strcmp(path, want[served]) == 0));
+    CHECK((strstr(path, "five1") == NULL) || (data[CRM_HEADER] == 6));      /* both ways' changes, and one time */
 
     if ((strstr(path, "one1.drm") != NULL) || (strstr(path, "four1.drm") != NULL))
     {

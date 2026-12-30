@@ -21,26 +21,27 @@
 
 /* --- level images --- */
 
-/* the game loads the first three. The others are only files of the builder. Then come Turel's object, the Turelim's, Zephon's room and the one with the banners */
-enum { ARENA_INDEX, BELOW_INDEX, WAY_OUT_INDEX, UNIT_COUNT, DUMAH_INDEX = UNIT_COUNT, ROCK_INDEX, RUSH_INDEX, STONE_INDEX, OBJECT_INDEX, TURELIM_INDEX, ZEPHON_INDEX, PILLARS_INDEX, IMAGE_COUNT };
+/* the game loads the first four. The others are only files of the builder. Then come Turel's object, the Turelim's, Zephon's room and the one with the banners */
+enum { ARENA_INDEX, BELOW_INDEX, WAY_OUT_INDEX, WAY_IN_INDEX, UNIT_COUNT, DUMAH_INDEX = UNIT_COUNT, ROCK_INDEX, RUSH_INDEX, STONE_INDEX, OBJECT_INDEX, TURELIM_INDEX, ZEPHON_INDEX, PILLARS_INDEX, IMAGE_COUNT };
 
 /* the files the builder reads: the first ones are the images of the same index */
 enum
 {
     TURELIM_SNF_FILE = IMAGE_COUNT, TURELIM_SMF_FILE, DUMAH_SNF_FILE, DUMAH_SMF_FILE, ROCK_SNF_FILE, ROCK_SMF_FILE,
-    RUSH_SNF_FILE, RUSH_SMF_FILE, STONE_SNF_FILE, STONE_SMF_FILE, FILE_COUNT, SNF_FILE = TURELIM_SNF_FILE
+    RUSH_SNF_FILE, RUSH_SMF_FILE, STONE_SNF_FILE, STONE_SMF_FILE, BLOCK_FILE, FILE_COUNT = BLOCK_FILE + 4, SNF_FILE = TURELIM_SNF_FILE
 };
 
-/* the files it makes: the three units, Turel's object, his bank, mrlock6's bank */
-enum { OBJECT_OUT = UNIT_COUNT, TUREL_SNF_OUT, TUREL_SMF_OUT, ARENA_SNF_OUT, ARENA_SMF_OUT, OUT_COUNT };
+/* the files it makes: the four units, Turel's object, his bank, mrlock6's bank, and the texture blocks of the arena and the rooms beside it */
+enum { OBJECT_OUT = UNIT_COUNT, TUREL_SNF_OUT, TUREL_SMF_OUT, ARENA_SNF_OUT, ARENA_SMF_OUT, BLOCK_OUT, OUT_COUNT = BLOCK_OUT + 4 };
 
 static Image images[IMAGE_COUNT];
-static const char *const unit_name[IMAGE_COUNT] = { "mrlock6", "mrlock13", "mrlock11", "nighta4", "skinnr1", "nighta5", "cathy36", "morboss", "morlock", "cathy55", "pillars9" };
+static const char *const unit_name[IMAGE_COUNT] = { "mrlock6", "mrlock13", "mrlock11", "mrlock5", "nighta4", "skinnr1", "nighta5", "cathy36", "morboss", "morlock", "cathy55", "pillars9" };
 static int missing_file = -1;
 static int cut_file = -1;       /* a unit that the reader gives with no pointer table */
 
 /* the Turelim's .snf and .smf, then those of nighta4, skinnr1, nighta5 and cathy36 */
-static SoundFile sounds[FILE_COUNT - SNF_FILE];
+static SoundFile sounds[BLOCK_FILE - SNF_FILE];
+static int full_block = -1;     /* a block with a picture where the water's copies go */
 
 /* the sfx of nighta4's marker: in both banks, only in nighta4's, in no bank.
  * Then the ones the builder asks for in skinnr1, nighta5 and cathy36. */
@@ -372,6 +373,7 @@ static void make_arena(int lack)
         put16(im->body + trees + (PILLAR_TREE + i) * sizeof(BSPTree) + offsetof(BSPTree, flags), 0x200);
     }
     pointer(im, (long)get32(im->body) + offsetof(Terrain, vertexList), reserve(im, 42 * sizeof(TVertex)));
+    pointer(im, (long)get32(im->body) + offsetof(Terrain, MorphColorList), reserve(im, 42 * sizeof(MorphColor)));
     textures = reserve(im, 14 * sizeof(TextureFT3));
     pointer(im, (long)get32(im->body) + offsetof(Terrain, StartTextureList), textures);
     pointer(im, (long)get32(im->body) + offsetof(Terrain, EndTextureList), textures + 14 * (long)sizeof(TextureFT3));
@@ -480,6 +482,8 @@ static void make_others(void)
     finish(&images[BELOW_INDEX]);
     level(&images[WAY_OUT_INDEX], unit_name[WAY_OUT_INDEX], 1);
     finish(&images[WAY_OUT_INDEX]);
+    level(&images[WAY_IN_INDEX], unit_name[WAY_IN_INDEX], 1);
+    finish(&images[WAY_IN_INDEX]);
 }
 
 /* an object with `clips` animations, and with the combat data of a monster
@@ -821,21 +825,22 @@ static void make_images(void)
     smf(&sounds[STONE_SMF_FILE - SNF_FILE], STONE_SFX, 4, 0x22);
     missing_file = -1;
     cut_file = -1;
+    full_block = -1;
 }
 
 /* --- the builder's files --- */
 
 static const char *const read_paths[FILE_COUNT] =
 {
-    UNCUT_TUREL_MRLOCK6, UNCUT_TUREL_MRLOCK13, UNCUT_TUREL_MRLOCK11, UNCUT_NIGHTA4,
+    UNCUT_TUREL_MRLOCK6, UNCUT_TUREL_MRLOCK13, UNCUT_TUREL_MRLOCK11, UNCUT_TUREL_MRLOCK5, UNCUT_NIGHTA4,
     UNCUT_TUREL_SKINNR1, UNCUT_TUREL_NIGHTA5, UNCUT_TUREL_CATHY36, UNCUT_TUREL_MORBOSS, UNCUT_MORLOCK_DRM, UNCUT_TUREL_CATHY55, UNCUT_TUREL_PILLARS9, UNCUT_TUREL_TURELIM_SNF, UNCUT_TUREL_TURELIM_SMF,
     UNCUT_NIGHTA4_SNF, UNCUT_NIGHTA4_SMF, UNCUT_TUREL_SKINNR1_SNF, UNCUT_TUREL_SKINNR1_SMF, UNCUT_TUREL_NIGHTA5_SNF, UNCUT_TUREL_NIGHTA5_SMF,
-    UNCUT_TUREL_CATHY36_SNF, UNCUT_TUREL_CATHY36_SMF
+    UNCUT_TUREL_CATHY36_SNF, UNCUT_TUREL_CATHY36_SMF, UNCUT_TUREL_BLOCK5, UNCUT_TUREL_BLOCK6, UNCUT_TUREL_BLOCK11, UNCUT_TUREL_BLOCK13
 };
 static const char *const made_paths[OUT_COUNT] =
 {
-    UNCUT_TUREL_MRLOCK6, UNCUT_TUREL_MRLOCK13, UNCUT_TUREL_MRLOCK11, UNCUT_TUREL_MORBOSS,
-    UNCUT_TUREL_SNF, UNCUT_TUREL_SMF, UNCUT_TUREL_MRLOCK6_SNF, UNCUT_TUREL_MRLOCK6_SMF
+    UNCUT_TUREL_MRLOCK6, UNCUT_TUREL_MRLOCK13, UNCUT_TUREL_MRLOCK11, UNCUT_TUREL_MRLOCK5, UNCUT_TUREL_MORBOSS,
+    UNCUT_TUREL_SNF, UNCUT_TUREL_SMF, UNCUT_TUREL_MRLOCK6_SNF, UNCUT_TUREL_MRLOCK6_SMF, UNCUT_TUREL_BLOCK5, UNCUT_TUREL_BLOCK6, UNCUT_TUREL_BLOCK11, UNCUT_TUREL_BLOCK13
 };
 
 static struct
@@ -877,6 +882,14 @@ static unsigned char *read_file(void *ctx, const char *path, long *size)
         }
         return file;
     }
+    if (i >= BLOCK_FILE)
+    {
+        *size = (i == cut_file) ? CRM_SIZE - 1 : CRM_SIZE;
+        file = calloc(1, CRM_SIZE);
+        file[CRM_HEADER + 5 * BLOCK_W * 2] = (unsigned char)(i - BLOCK_FILE + 1);      /* line 5 of the surface's picture */
+        file[CRM_HEADER + (242 * BLOCK_W + 256) * 2] = (i == full_block);
+        return file;
+    }
     *size = sounds[i - SNF_FILE].size;
     file = malloc((size_t)*size + 1);
     memcpy(file, sounds[i - SNF_FILE].data, (size_t)*size);
@@ -912,7 +925,7 @@ static int voice_length(int number)
     return (number == 430) ? 493 : (number == 293) ? 192 : 170;
 }
 
-/* The three units, loaded. Raziel is in mrlock6, and Turel is an instance of mrlock13. */
+/* The four units, loaded. Raziel is in mrlock6, and Turel is an instance of mrlock13. */
 static void start_game(void)
 {
     static const Prop prop[INSTANCES] =
@@ -981,23 +994,29 @@ static void break_pillars(int mask)
 #define REFUSAL "the scripts of mrlock6 or the scene's sounds and souls on the disc aren't as expected"
 #define OBJECT_REFUSAL "the clips or the combat data of morboss or morlock aren't as expected"
 
-/* The eight files. Each unit names the Turelim music, and its other data
+/* The thirteen files. Each unit names the Turelim music, and its other data
  * loads as before. Turel's bank is the Turelim's. */
 static void check_build(void)
 {
     char report[256];
 
-    scenario = "the eight files";
+    scenario = "the thirteen files";
     make_images();
     CHECK(build(report, sizeof(report)) == 1 && added == OUT_COUNT);
-    CHECK(strcmp(report, "the Turelim music in mrlock6, mrlock13 and mrlock11, the theme, sounds, a line and a camera for his scene, two wraiths, his banners, "
+    CHECK(strcmp(report, "the Turelim music in mrlock6 and the three rooms beside it, the theme, sounds, a line and a camera for his scene, two wraiths, his banners, "
                          "the Turelim's sounds for Turel, his ways through mrlock6, the fight's end there with its water and sounds") == 0);
     for (int i = 0; i < 2; i++)
     {
         CHECK(built[TUREL_SNF_OUT + i].size == sounds[i].size &&
               memcmp(built[TUREL_SNF_OUT + i].data, sounds[i].data, (size_t)sounds[i].size) == 0);
     }
-    /* the three other units: the old body with one more pointer, the music's */
+    for (int i = 0; i < 4; i++)         /* the water's copies are there, and the picture is where it was */
+    {
+        const unsigned char *data = built[BLOCK_OUT + i].data + CRM_HEADER;
+
+        CHECK(built[BLOCK_OUT + i].size == CRM_SIZE && data[5 * BLOCK_W * 2] == i + 1 && data[((189 + 5) * BLOCK_W + 256) * 2] == i + 1);
+    }
+    /* the other units: the old body with one more pointer, the music's */
     for (int u = BELOW_INDEX; u < UNIT_COUNT; u++)
     {
         const Image *im = &images[u];
@@ -1599,7 +1618,7 @@ static void check_sounds(void)
     CHECK(memcmp(smf + 16 + SHARED_RECORD_SIZE + DUMAH_RECORD_SIZE, sounds[ROCK_SMF_FILE - SNF_FILE].data + 16, 24 + 8) == 0);
 }
 
-/* The chute's faces are all clear, with more light, and sort before the rock.
+/* The chute's faces are all clear, with more light, also after a shift of realm. They sort before the rock. The pictures move.
  * The rock with no light gets light, and the other rock keeps its own. */
 static void check_water(void)
 {
@@ -1624,11 +1643,12 @@ static void check_water(void)
                 TVertex *v = &terrain->vertexList[((unsigned short *)&face->face)[k]];
 
                 CHECK(v->code == (((t == 0) || (i == 0)) ? 0x36 : 0x34));
-                CHECK((t == 0) ? (v->r0 == 50 && v->g0 == 50 && v->b0 == 50) :
+                CHECK((t == 0) ? (v->r0 == 50 && v->g0 == 50 && v->b0 == 50 && v->rgb15 == 0x18C6) :
                       (i == 1) ? (v->r0 == 100 && v->g0 == 100 && v->b0 == 100) : (v->r0 == 72 && v->g0 == 78 && v->b0 == 72));
             }
         }
     }
+    CHECK(terrain->aniList != NULL && terrain->aniList->numAniTextues == 9);
 }
 
 /* the water's height over the pit's floor */
@@ -1875,6 +1895,7 @@ static void other_chute(int page) { chute_page = page; make_arena(AS_THE_DISC); 
 static void other_unit(int image) { put32(images[image].body + offsetof(Level, streamUnitID), 77); }
 static void has_music(int image) { put32(images[image].body + offsetof(Level, dynamicMusicName), 0x40); }
 static void no_file(int file) { missing_file = file; }
+static void no_place(int file) { full_block = file; }
 static void no_pointer_table(int file) { cut_file = file; }
 static void short_sounds(int file) { sounds[file - SNF_FILE].size = (file == DUMAH_SNF_FILE) ? 0x10 : 0x0C; }
 static void empty_sounds(int file) { sounds[file - SNF_FILE].size = 0; }
@@ -1958,14 +1979,19 @@ static void check_files(void)
 
     for (int i = 0; i < FILE_COUNT; i++)
     {
-        snprintf(why, sizeof(why), (i < UNIT_COUNT || i == OBJECT_INDEX) ? "%s isn't in the Lost Levels as expected" : "%s isn't on the disc as expected", read_paths[i]);
+        snprintf(why, sizeof(why), (i < UNIT_COUNT || i == OBJECT_INDEX || i >= BLOCK_FILE) ? "%s isn't in the Lost Levels as expected" : "%s isn't on the disc as expected", read_paths[i]);
         check_refusal(&(Refusal){ "a file is missing", no_file, i, why });
         if (i < UNIT_COUNT)
         {
             check_refusal(&(Refusal){ "a unit names a music", has_music, i, why });
             check_refusal(&(Refusal){ "a unit has no pointer table", no_pointer_table, i, why });
         }
-        if (i >= SNF_FILE)
+        if (i >= BLOCK_FILE)
+        {
+            check_refusal(&(Refusal){ "a block is too short", no_pointer_table, i, why });
+            check_refusal(&(Refusal){ "a block has a picture where the water's copies go", no_place, i, why });
+        }
+        else if (i >= SNF_FILE)
         {
             check_refusal(&(Refusal){ "a sound file is empty", empty_sounds, i, why });
         }

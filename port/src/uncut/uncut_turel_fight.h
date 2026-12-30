@@ -52,7 +52,6 @@ typedef struct TurelVars_
     unsigned long sinkTime;
     int sinkFrom;
     int sinkFloor;
-    int flowTime;
     long burnTicks;
     unsigned long pushTime;
     int pushLeft;

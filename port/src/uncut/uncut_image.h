@@ -116,6 +116,10 @@ typedef void (*UncutAddFile)(void *ctx, const char *path, const unsigned char *d
 #define TEX_PAGE        FIELD(TextureFT3, tpage)
 #define TEX_CORNER3     FIELD(TextureFT3, u2)
 #define TEX_FLAGS       FIELD(TextureFT3, attr)
+#define PAGE_CLEAR      0x20    /* TEX_PAGE: additive colour, for a face that is clear */
+
+#define VERTEX_CODE     FIELD(TVertex, code)            /* the draw command. A face that is drawn whole has that of its first corner, */
+#define CODE_CLEAR      2       /* and most parts of a near one have the third's. The bit for a clear face */
 
 /* MultiSignal: the count is at 0 */
 #define SIGNAL_NUMBER   FIELD(MultiSignal, signalNum)

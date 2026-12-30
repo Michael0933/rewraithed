@@ -238,7 +238,7 @@ static const Builder huba16 = { uncut_huba16, port_mod_read_disc, DISC_AREAS,
 static const Builder kain2 = { uncut_kain2, port_mod_read_disc, DISC_AREAS,
     "-uncut's second Kain fight", "after the second Kain fight, ", "the second Kain fight ends the game: " };
 
-/* also with a prototype's areas or the Lost Levels chosen: the units are the same files */
+/* also with a prototype's areas or the Lost Levels chosen: the arena and all rooms beside it are the Lost Levels' */
 static const Builder turel = { uncut_turel_scene, read_lost_or_disc, LOST_READY,
     "-uncut's Turel fight", "Turel's fight, ", "no Turel fight: " };
 

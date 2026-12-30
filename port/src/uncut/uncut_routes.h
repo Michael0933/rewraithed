@@ -54,6 +54,7 @@ int first_order_under1(Drm *d);
 #define NEW_BLOCK       8       /* the .crm, which the way changes */
 #define READ_SOUNDS     16      /* the .snf and the .smf */
 #define NEW_SOUNDS      32      /* the two for a room that has none, which the way makes */
+#define EARLIER_BLOCK   128     /* the .crm that an earlier way of the group changes and serves. This one goes on with it */
 #define MOVE_PICTURES   64      /* its texture entries follow the pictures, also in a level that the way only reads */
 
 #define FEBRUARY        "1999-02-04"
@@ -70,7 +71,7 @@ typedef struct
     const char *music;          /* the area's (name_music), or NULL: the file's own */
 } RouteFile;
 
-#define ROUTE_FILES     38      /* the first 31 have a bit in ImageMove.rooms */
+#define ROUTE_FILES     40      /* the first 31 have a bit in ImageMove.rooms */
 
 typedef struct
 {
@@ -154,11 +155,28 @@ int canyon_balcony(Drm *d, const ImageMove *ribs);
  * the sunlight in (uncut_lair_state.c). 1, or 0. */
 int lair_state(Drm *lair4, Drm *lair10);
 
+/* The doors of lair2, lair4 and lair9 do not go through walls and floors (uncut_lair_doors.c). 1, or 0.
+ * lair9's show the pictures `emblem` of dndoor, which are at their places in the block. They are in the order of
+ * the door from its lowest row up, each from the left. In the lowest row the two ends have the first one. */
+#define EMBLEM_PICTURES 8
+int lair2_doors(Drm *d);
+int lair4_doors(Drm *d);
+int lair9_doors(Drm *d, const SharedImage *emblem);
+
+/* The doors, the dials and the device of the Smokestack have sounds, and the scenes show what moves
+ * (uncut_lair_scenes.c). `sounds` is the room's empty bank, and `disc` has the sfx: that of skinnr9 for
+ * lair2 and lair4, of oracle5 for mrlock12, and of mrlock2 for the others. `room` is the place in lair7, lair17,
+ * lair21. 1, or 0. */
+int lair2_scenes(Drm *d, Bank *sounds, const Bank *disc);
+int lair4_sound(Drm *d, Bank *sounds, const Bank *disc);
+int mrlock12_sound(Drm *d, Drm *ndoor, Bank *sounds, const Bank *disc);
+int lair9_scenes(Drm *d, Drm *mrdoora, Bank *sounds, const Bank *disc);
+int dial_scene(Drm *d, int room, Drm *lair9, Bank *sounds, const Bank *disc);
+int device_sounds(Drm *d, Drm *mrdial);
+
 /* mrlock4's puzzle (uncut_morlock_water.c). `sounds` gets those of nighta5
- * (`crank`), whose crank moves water too. `image` has the blocks of mrlock4 and
- * of the two rooms that show it. 1, or 0. */
-#define WATER_ROOMS     3
-int morlock_water(Drm *d, unsigned char *const image[WATER_ROOMS], Bank *sounds, Drm *crank, const Bank *crankSounds);
+ * (`crank`), whose crank moves water too. 1, or 0. */
+int morlock_water(Drm *d, Bank *sounds, Drm *crank, const Bank *crankSounds);
 
 /* The Stone Forge's altar in nightb10 (uncut_stone_forge.c). `altar` and `back` are
  * two copies of February 16's nightb7. Their pictures are at their new places. 1, or 0. */

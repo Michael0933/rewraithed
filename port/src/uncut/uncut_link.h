@@ -116,6 +116,20 @@ int face_in_box(Drm *d, long face, const short low[3], const short high[3]);
 /* the terrain group `id`, or 0 */
 long find_tree(Drm *d, int id);
 
+/* The places of the terrain group's faces in the room's list. Returns how many, or 0 for no such group or
+ * more than `most`. */
+int list_group_faces(Drm *d, int id, long *face, int most);
+
+#define GROUP_FACES     96      /* of a group of water or rock: at most */
+
+/* In the material realm each corner of the terrain group `id` gets the light `to`, or for a `from` that is not 0 only
+ * those that have `from` in all three colours. 1, or 0 for no such group. */
+int light_group(Drm *d, int id, int from, const int to[3]);
+
+/* All faces of the terrain group `id` are clear: they add their colour to what is behind them. 1, or 0 for no such
+ * group and for a face with no picture. */
+int clear_group(Drm *d, int id);
+
 /* Face `i` leaves its leaf: it is not drawn, and nobody meets it. The leaf's last
  * face takes its place. */
 void drop_face(Drm *d, long leaf, int i);
@@ -456,6 +470,10 @@ int straighten_tiles(Drm *d, Drm *like);
 /* He can climb the faces in the box, which keep their pictures. Returns how many. */
 int let_climb(Drm *d, const short low[3], const short high[3]);
 
+/* The texture entry `entry` shows the picture of 16 colours at (x, y) of the block. Corner `c` shows the texel
+ * `texel[c]`, counted from the picture's top left. */
+void point_entry(Drm *d, long entry, int x, int y, int clutX, int clutY, int texel[3][2]);
+
 /* He can climb face `i`, and it shows `picture`, which is at its new place in the block. Corner `c`
  * shows the texel `texel[c]`, counted from the picture's top left. */
 void climb_picture(Drm *d, long i, const ImageMove *picture, int texel[3][2]);
@@ -477,25 +495,17 @@ void share_images(const LinkRoom *room, const SharedImage *image, int images);
  * image's mean colour in each place. So its faces are plain there, and not noise. Call it after share_images. */
 void flat_images(const LinkRoom *room, const SharedImage *image, int images);
 
-/* A picture of the texture block that moves over itself, as the disc's
- * waterfalls do (PIPE3D_AnimateTerrainTextures). It is 64 texels wide, has 16
- * colours, and repeats after PICTURE_LINES lines. */
+/* A block of `rooms` has no place for a picture, and another one stands at the place that the picture has in the other
+ * blocks. The picture's colour table is at (clutX, clutY). It gets the colours of the other one, which are at (fromX, fromY).
+ * So its faces show that one, and not noise. */
 typedef struct
 {
-    short x, y;                 /* in words and lines of the block */
-    short clutX, clutY;
-    short toX, toY;             /* the copy's place */
-    short part;                 /* the height of the parts in which it moves */
-    short step;                 /* the lines that it moves each time */
-    short time;                 /* frames (of 30) between two moves */
-} MovingPicture;
+    int rooms;                  /* bit k: room k */
+    short clutX, clutY, fromX, fromY;
+} ClutCopy;
 
-#define PICTURE_LINES   63
-
-/* The pictures of `d` move. The game moves them also while the block of a
- * neighbour is loaded. So the copies go into the block of each room that shows
- * `d`. 1, or 0 for a place that is not blank in one of the blocks. */
-int move_pictures(Drm *d, unsigned char *const *image, int images, const MovingPicture *picture, int pictures);
+/* Call it after share_images. */
+void copy_tables(const LinkRoom *room, const ClutCopy *table, int tables);
 
 /* `d`'s images join the .crm `to` at their places: 1, or 0 for an image that
  * is not in the block */

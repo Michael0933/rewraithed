@@ -1010,6 +1010,83 @@ int drop_some(Drm *d, const short low[3], const short high[3], int (*goes)(Drm *
     return drop_side(d, ptr(d, T(d) + T_TREES), low, high, 1, goes);
 }
 
+int list_group_faces(Drm *d, int id, long *face, int most)
+{
+    const long tree = find_tree(d, id);
+    long leaf = (tree != 0) ? ptr(d, tree + TREE_LEAVES) : 0;
+    int faces = 0, i;
+
+    for (; (leaf != 0) && (leaf < ptr(d, tree + TREE_LEAVES_END)) && !d->bad; leaf += LEAF_SIZE)
+    {
+        for (i = 0; i < g16(d, leaf + LEAF_COUNT); i++)
+        {
+            if (faces == most)
+            {
+                return 0;
+            }
+
+            face[faces++] = (ptr(d, leaf + LEAF_FACES) - ptr(d, T(d) + T_FACES)) / FACE_SIZE + i;
+        }
+    }
+
+    return d->bad ? 0 : faces;
+}
+
+int clear_group(Drm *d, int id)
+{
+    long face[GROUP_FACES];
+    const int faces = list_group_faces(d, id, face, GROUP_FACES);
+    int i, c;
+
+    for (i = 0; (i < faces) && !d->bad; i++)
+    {
+        const long at = ptr(d, T(d) + T_FACES) + face[i] * FACE_SIZE, entry = g16(d, at + F_ENTRY) & 0xFFFF;
+        const long page = ptr(d, T(d) + T_TEXSTART) + entry + TEX_PAGE;
+
+        if (entry == 0xFFFF)
+        {
+            return 0;
+        }
+
+        p16(d, page, g16(d, page) | PAGE_CLEAR);
+
+        for (c = 0; c < 3; c++)     /* a near face is drawn in parts, which take their look from other corners */
+        {
+            const long code = ptr(d, T(d) + T_VERTICES) + (g16(d, at + c * 2) & 0xFFFF) * VERTEX_SIZE + VERTEX_CODE - 1;
+
+            p16(d, code, g16(d, code) | (CODE_CLEAR << 8));
+        }
+    }
+
+    return (faces > 0) && !d->bad;
+}
+
+int light_group(Drm *d, int id, int from, const int to[3])
+{
+    long face[GROUP_FACES];
+    const int faces = list_group_faces(d, id, face, GROUP_FACES);
+    int light[6], i, c;
+
+    for (i = 0; (i < faces * 3) && !d->bad; i++)
+    {
+        const long corner = g16(d, ptr(d, T(d) + T_FACES) + face[i / 3] * FACE_SIZE + i % 3 * 2) & 0xFFFF;
+
+        get_light(d, corner, light);
+
+        if ((from == 0) || ((light[0] == from) && (light[1] == from) && (light[2] == from)))
+        {
+            for (c = 0; c < 3; c++)
+            {
+                light[c] = to[c];
+            }
+
+            put_light(d, corner, light);
+        }
+    }
+
+    return (faces > 0) && !d->bad;
+}
+
 int drop_group_faces(Drm *d, int id, const short low[3], const short high[3])
 {
     long tree = find_tree(d, id);
@@ -1203,19 +1280,23 @@ int let_climb(Drm *d, const short low[3], const short high[3])
     return made;
 }
 
-void climb_picture(Drm *d, long i, const ImageMove *picture, int texel[3][2])
+void point_entry(Drm *d, long entry, int x, int y, int clutX, int clutY, int texel[3][2])
 {
-    long entry = climb_entry(d, i);
     int c;
 
     for (c = 0; (c < 3) && !d->bad; c++)
     {
-        d->body[entry + c * 4] = (unsigned char)((picture->toX & 63) * 4 + texel[c][0]);
-        d->body[entry + c * 4 + 1] = (unsigned char)(picture->toY + texel[c][1]);
+        d->body[entry + c * 4] = (unsigned char)((x & 63) * 4 + texel[c][0]);
+        d->body[entry + c * 4 + 1] = (unsigned char)(y + texel[c][1]);
     }
 
-    p16(d, entry + TEX_CLUT, ((picture->toClutX + BLOCK_W) >> 4) | (picture->toClutY << 6));
-    p16(d, entry + TEX_PAGE, (picture->toX + BLOCK_W) >> 6);
+    p16(d, entry + TEX_CLUT, ((clutX + BLOCK_W) >> 4) | (clutY << 6));
+    p16(d, entry + TEX_PAGE, (x + BLOCK_W) >> 6);
+}
+
+void climb_picture(Drm *d, long i, const ImageMove *picture, int texel[3][2])
+{
+    point_entry(d, climb_entry(d, i), picture->toX, picture->toY, picture->toClutX, picture->toClutY, texel);
 }
 
 long signal_leaf(Drm *d)

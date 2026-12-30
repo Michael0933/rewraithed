@@ -1,7 +1,7 @@
 /*
  * -uncut: the level files of Turel's fight (uncut_turel.c has the fight).
  *
- * The arena (mrlock6) and two of the Lost Levels' rooms beside it get the
+ * The arena (mrlock6) and the Lost Levels' rooms beside it get the
  * Turelim music. Turel's object gets the sounds and the evade weights of the
  * disc's Turelim. The arena is a boss's room for the music: his theme (uncut_boss_music.c).
  * The scene that brings him in is in uncut_turel_intro.c. The arena also gets markers for his ways
@@ -26,6 +26,7 @@
 #include "common.h"
 #include "Game/MONSTER/MONSTER.h"
 
+#include "uncut_february_water.h"
 #include "uncut_link.h"
 #include "uncut_script.h"
 #include "uncut_spirit_cast.h"  /* the fields of an object */
@@ -256,23 +257,25 @@ static int expect(int ok, char *report, size_t reportSize, const char *why)
 int uncut_turel_scene(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t reportSize)
 {
     static const char *const bankTo[] = { UNCUT_TUREL_SNF, UNCUT_TUREL_SMF };
-    /* the three rooms of the Lost Levels and Turel's object. Then the disc's
+    /* the four rooms of the Lost Levels and Turel's object. Then the disc's
      * files: the Turelim's bank and object, and a unit with its bank for each
-     * donor. Then Zephon's room and the one with the banners. */
-    enum { ARENA, BELOW, MRLOCK11, OBJECT, TURELIM, TURELIM_OBJECT = TURELIM + COUNT(bankTo), DONOR, ZEPHON = DONOR + DONORS * 3, PILLARS9, FILES };
+     * donor. Then Zephon's room and the one with the banners, and the blocks of
+     * the arena and the rooms beside it. */
+    enum { ARENA, BELOW, MRLOCK11, MRLOCK5, OBJECT, TURELIM, TURELIM_OBJECT = TURELIM + COUNT(bankTo), DONOR, ZEPHON = DONOR + DONORS * 3, PILLARS9, BLOCK, FILES = BLOCK + 4 };
     static const char *const path[FILES] =
     {
-        UNCUT_TUREL_MRLOCK6, UNCUT_TUREL_MRLOCK13, UNCUT_TUREL_MRLOCK11, UNCUT_TUREL_MORBOSS,
+        UNCUT_TUREL_MRLOCK6, UNCUT_TUREL_MRLOCK13, UNCUT_TUREL_MRLOCK11, UNCUT_TUREL_MRLOCK5, UNCUT_TUREL_MORBOSS,
         UNCUT_TUREL_TURELIM_SNF, UNCUT_TUREL_TURELIM_SMF, UNCUT_MORLOCK_DRM,
         UNCUT_NIGHTA4, UNCUT_NIGHTA4_SNF, UNCUT_NIGHTA4_SMF,
         UNCUT_TUREL_SKINNR1, UNCUT_TUREL_SKINNR1_SNF, UNCUT_TUREL_SKINNR1_SMF,
         UNCUT_TUREL_NIGHTA5, UNCUT_TUREL_NIGHTA5_SNF, UNCUT_TUREL_NIGHTA5_SMF,
         UNCUT_TUREL_CATHY36, UNCUT_TUREL_CATHY36_SNF, UNCUT_TUREL_CATHY36_SMF,
-        UNCUT_TUREL_CATHY55, UNCUT_TUREL_PILLARS9
+        UNCUT_TUREL_CATHY55, UNCUT_TUREL_PILLARS9,
+        UNCUT_TUREL_BLOCK5, UNCUT_TUREL_BLOCK6, UNCUT_TUREL_BLOCK11, UNCUT_TUREL_BLOCK13
     };
     unsigned char *in[FILES] = { NULL }, *out[TURELIM] = { NULL };
     long size[FILES] = { 0 }, outSize[TURELIM];
-    Drm level[FILES] = { { NULL } };        /* not for a bank */
+    Drm level[FILES] = { { NULL } };        /* not for a bank or a block */
     Donor donor[DONORS];
     Bank bank = { NULL, NULL, 0, 0 };
     int ok = 1, i;
@@ -280,10 +283,11 @@ int uncut_turel_scene(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
     for (i = 0; (i < FILES) && ok; i++)
     {
         const int isObject = (i == OBJECT) || (i == TURELIM_OBJECT);
-        const int isRoom = (i < OBJECT) || (i >= ZEPHON) || ((i >= DONOR) && ((i - DONOR) % 3 == 0));
+        const int isRoom = (i < OBJECT) || (i == ZEPHON) || (i == PILLARS9) || ((i >= DONOR) && (i < ZEPHON) && ((i - DONOR) % 3 == 0));
 
         in[i] = read(ctx, path[i], &size[i]);
-        ok = (in[i] != NULL) && (size[i] > 0) && (!isObject || drm_load(&level[i], in[i], size[i])) && (!isRoom || level_load(&level[i], in[i], size[i]));
+        ok = (in[i] != NULL) && (size[i] > 0) && (!isObject || drm_load(&level[i], in[i], size[i])) && (!isRoom || level_load(&level[i], in[i], size[i])) &&
+            ((i < BLOCK) || ((size[i] == CRM_SIZE) && february_pictures(in[i])));
 
         if (ok && (i < OBJECT))
         {
@@ -298,7 +302,7 @@ int uncut_turel_scene(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
 
         if (!ok)
         {
-            snprintf(report, reportSize, (i < TURELIM) ? "%s isn't in the Lost Levels as expected" : "%s isn't on the disc as expected", path[i]);
+            snprintf(report, reportSize, ((i < TURELIM) || (i >= BLOCK)) ? "%s isn't in the Lost Levels as expected" : "%s isn't on the disc as expected", path[i]);
         }
     }
 
@@ -347,6 +351,12 @@ int uncut_turel_scene(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
             add(ctx, path[i], out[i], outSize[i]);
         }
 
+        /* the ways to the Smokestack gave theirs before. They have these copies too */
+        for (i = BLOCK; i < FILES; i++)
+        {
+            add(ctx, path[i], in[i], size[i]);
+        }
+
         for (i = 0; i < COUNT(bankTo); i++)
         {
             add(ctx, bankTo[i], in[TURELIM + i], size[TURELIM + i]);
@@ -354,7 +364,7 @@ int uncut_turel_scene(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
 
         add(ctx, UNCUT_TUREL_MRLOCK6_SNF, bank.snf, bank.snfSize);
         add(ctx, UNCUT_TUREL_MRLOCK6_SMF, bank.smf, bank.smfSize);
-        snprintf(report, reportSize, "the Turelim music in mrlock6, mrlock13 and mrlock11, the theme, sounds, a line and a camera for his scene, two wraiths, his banners, the Turelim's sounds for Turel, his ways through mrlock6, the fight's end there with its water and sounds");
+        snprintf(report, reportSize, "the Turelim music in mrlock6 and the three rooms beside it, the theme, sounds, a line and a camera for his scene, two wraiths, his banners, the Turelim's sounds for Turel, his ways through mrlock6, the fight's end there with its water and sounds");
     }
 
     for (i = 0; i < TURELIM; i++)
