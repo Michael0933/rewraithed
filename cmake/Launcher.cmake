@@ -15,6 +15,7 @@ add_executable(rewraithed-launcher WIN32
     "${PORT_DIR}/launcher/mods_window.c"
     "${PORT_DIR}/launcher/update.c"
     "${PORT_DIR}/launcher/update_window.c"
+    "${PORT_DIR}/launcher/editor.c"
     "${PORT_DIR}/shared/settings.c"
     "${PORT_DIR}/shared/game_folders.c"
     "${PORT_DIR}/launcher/find_folder.c"
@@ -44,15 +45,25 @@ target_compile_definitions(test_update PRIVATE _CRT_SECURE_NO_WARNINGS UNICODE _
     REWRAITHED_VERSION=L"${REWRAITHED_VERSION}" REWRAITHED_BUILD="")
 target_link_libraries(test_update PRIVATE rcheevos winhttp bcrypt)
 
+# Downloads the real Blender and starts the editor in it (.github/workflows/editor.yml)
+add_executable(test_editor EXCLUDE_FROM_ALL
+    "${PORT_DIR}/tests/launcher/editor.c"
+    "${PORT_DIR}/launcher/editor.c"
+    "${PORT_DIR}/launcher/update.c"
+    "${PORT_DIR}/shared/game_folders.c"
+    "${PORT_DIR}/shared/proto_disc.c"
+    "${PORT_DIR}/shared/proto_areas.c"
+    "${PORT_DIR}/shared/proto_convert.c"
+    "${PORT_DIR}/res/launcher.rc"
+)
+target_include_directories(test_editor PRIVATE "${PORT_DIR}/shared" "${PORT_DIR}/launcher" "${RCHEEVOS_DIR}/src")
+target_compile_definitions(test_editor PRIVATE _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE
+    REWRAITHED_VERSION=L"${REWRAITHED_VERSION}" REWRAITHED_BUILD="")
+target_link_libraries(test_editor PRIVATE rcheevos winhttp bcrypt advapi32)
+
+include(cmake/EditorPlugin.cmake)
+editor_plugin(rewraithed-launcher)
+editor_plugin(test_editor)
+
 # the game and the launcher go together
 add_dependencies(rewraithed-launcher rewraithed rewraithed-jly14)
-
-# rewraithed-editor: starts Rewraithed Editor (the level editor: a portable
-# Blender with the editor's add-on, which tools/make_editor.ps1 puts in
-# editor/ next to the game). Built next to rewraithed.exe.
-add_executable(rewraithed-editor WIN32
-    "${PORT_DIR}/editor/editor.c"
-    "${PORT_DIR}/res/editor.rc"
-)
-
-target_compile_definitions(rewraithed-editor PRIVATE _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE)

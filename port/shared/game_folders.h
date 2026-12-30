@@ -29,6 +29,9 @@ extern const char *const game_folder_keys[FOLDER_COUNT];
 /* the folder to look in: the one chosen, else the default */
 void game_folder(int which, char *out, size_t size);
 
+/* the folder with the executables */
+void game_folder_own(char *out, size_t size);
+
 /* the folder next to the executables */
 void game_folder_default(int which, char *out, size_t size);
 

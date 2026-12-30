@@ -32,11 +32,20 @@ set_target_properties(rewraithed-launcher PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$
 target_link_libraries(rewraithed-launcher PRIVATE launcher_qt)
 qt_add_resources(rewraithed-launcher launcher_art PREFIX "/" BASE "${PORT_DIR}/../art"
     FILES "${PORT_DIR}/../art/rewraithed-launcher.ico")
+include("${PORT_DIR}/../cmake/EditorPlugin.cmake")
+editor_plugin(rewraithed-launcher)
+
+# Downloads the real Blender and starts the editor in it (.github/workflows/editor.yml)
+add_executable(test_editor EXCLUDE_FROM_ALL ../../tests/launcher/editor.c)
+target_compile_definitions(test_editor PRIVATE PORT_NATIVE)
+target_link_libraries(test_editor PRIVATE launcher_qt)
+editor_plugin(test_editor)
 
 if(BUILD_TESTING)
     add_executable(test_launcher ../../tests/launcher/launcher.cpp)
     target_link_libraries(test_launcher PRIVATE launcher_qt)
     set_target_properties(test_launcher PROPERTIES AUTOMOC ON)
+    editor_plugin(test_launcher)
     add_executable(test_update ../../tests/native/update.c)
     target_compile_definitions(test_update PRIVATE PORT_NATIVE)
     target_link_libraries(test_update PRIVATE launcher_qt)

@@ -1,0 +1,64 @@
+name: Editor
+
+# Installs the pinned Blender as the launcher does, and starts the level editor in it
+on:
+  push:
+    branches: [main]
+    paths: &editor
+      - editor
+      - port/launcher/editor.*
+      - port/tests/launcher/*editor*
+      - cmake/EditorPlugin.cmake
+      - art/editor_splash.png
+      - .github/workflows/editor.yml
+  pull_request:
+    branches: [main]
+    paths: *editor
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: editor-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  editor:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-2022, options: -G "Visual Studio 17 2022" -A Win32, folder: build, program: build/Release/test_editor.exe }
+          - { name: Linux, os: ubuntu-24.04, options: -G Ninja -DCMAKE_BUILD_TYPE=Release, folder: build/launcher, program: build/launcher/test_editor }
+          - { name: macOS, os: macos-15, options: -G Ninja -DCMAKE_BUILD_TYPE=Release, folder: build, program: build/launcher/test_editor }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      # The last line has what an official Blender needs from a desktop system
+      - if: runner.os == 'Linux'
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y ninja-build pkg-config g++-multilib qt6-base-dev libarchive-tools libcurl4t64 \
+            libpipewire-0.3-dev:i386 libx11-dev:i386 libxext-dev:i386 libxrandr-dev:i386 libxcursor-dev:i386 libxi-dev:i386 \
+            libxrender1 libxxf86vm1 libxfixes3 libxi6 libxkbcommon0 libsm6 libice6 libgl1 libegl1
+      - if: runner.os == 'macOS'
+        run: brew install ninja qtbase
+      - name: Configure
+        run: cmake -S . -B build ${{ matrix.options }}
+      # On Linux the launcher is a build of its own
+      - if: runner.os == 'Linux'
+        run: cmake --build build --target rewraithed-launcher
+      - name: Build
+        run: cmake --build ${{ matrix.folder }} --config Release --target test_editor
+      - name: Install and start
+        run: ${{ matrix.program }} port/tests/launcher/check_editor.py

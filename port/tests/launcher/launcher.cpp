@@ -1,10 +1,11 @@
-/* Drives the launcher's windows as a player would and reads back rewraithed.ini. GitHub's answers
- * come from curl.c. */
+/* Drives the launcher's windows as a player would and reads back rewraithed.ini. The answers of GitHub
+ * and blender.org come from curl.c. */
 #include "launcher_qt.h"
 
 extern "C"
 {
 #include "controls.h"
+#include "editor.h"
 #include "joystick.h"
 #include "lost_levels.h"
 #include "proto_disc.h"
@@ -14,6 +15,7 @@ extern "C"
 #include "../common/disc_image.h"
 
 #include <linux/input-event-codes.h>
+#include <sys/statvfs.h>
 
 #include <QtWidgets>
 
@@ -264,7 +266,8 @@ static void play(const char *name, const std::function<void()> &run, Steps steps
                              }
                              return;
                          }
-                         for (const char *title : {"Update", "QoLs", "-uncut", "Game Version", "Lost Levels", "Load Lost Levels", "Cathedral Pinnacle", "Rewraithed Launcher"})
+                         for (const char *title : {"Update", "QoLs", "-uncut", "Game Version", "Lost Levels", "Load Lost Levels", "Cathedral Pinnacle",
+                                                   "Rewraithed Editor", "Rewraithed Launcher"})
                          {
                              if (QWidget *w = window(title))
                              {
@@ -1196,6 +1199,232 @@ static void uncut(QApplication &app)
     check(game.started(), "the game starts with that disc");
 }
 
+/* the free space of each drive: win32.c takes this function, not libc's */
+static unsigned long long freeSpace = 1ull << 40;
+extern "C" int statvfs(const char *, struct statvfs *disk) noexcept
+{
+    *disk = {};
+    disk->f_frsize = 1;
+    disk->f_bavail = freeSpace;
+    return 0;
+}
+
+/* The button of the level editor, with a small script in place of Blender. Its archive is larger than one piece. */
+static void editor(QApplication &app)
+{
+    static const int PIECE = 16 << 20;
+    static const char *const open = "Open Rewraithed Editor";
+    static const char *const cut = "Could not download Blender. The next try goes on from here.";
+    const EditorBlender real = editor_blender;
+    const QString file = "blender-9.9.9-test.tar";
+    const QByteArray name = file.toUtf8();
+    QByteArray noise(PIECE + 1000000, 0);
+    QTemporaryDir made;
+    QRandomGenerator(1).fillRange(reinterpret_cast<quint32 *>(noise.data()), noise.size() / 4);
+
+    /* status: the exit code of "blender --version". A start writes its arguments and folders into "started". */
+    const auto archive = [&](int status)
+    {
+        const QString top = made.path() + "/blender-9.9.9-test";
+        QDir().mkpath(top + "/lib");
+        write(top + "/lib/noise", noise);
+        write(top + "/blender",
+              "#!/bin/sh\nup=${0%/*}/..\n[ \"$1\" = --version ] && { ls \"$up\" > \"$up/before\"; exit " + QByteArray::number(status) +
+                  "; }\nprintf '%s\\n' \"$*\" \"$BLENDER_SYSTEM_SCRIPTS\" \"$BLENDER_USER_RESOURCES\" \"$REWRAITHED_GAME\" > \"$up/part\"\n"
+                  "mv \"$up/part\" \"$up/started\"\n");
+        QFile::setPermissions(top + "/blender", QFile::Permissions(0x7755));
+        check(QProcess::execute("bsdtar", {"-C", made.path(), "-cf", made.path() + "/tar", "blender-9.9.9-test"}) == 0, "bsdtar");
+        return read(made.path() + "/tar");
+    };
+    const QByteArray good = archive(0), sick = archive(1);
+    QByteArray sum;
+    const auto pin = [&](const QByteArray &bytes)
+    {
+        sum = sha256(bytes);
+        editor_blender = {"9.9.9", name.constData(), (DWORD)bytes.size(), sum.constData()};
+    };
+    const auto megabytes = [](const QByteArray &bytes) { return QString::number(bytes.size() / 1000000) + " MB"; };
+    const QString question = "Rewraithed Editor runs on Blender 9.9.9, which is free software (GNU GPL).\n\nDownload it from blender.org now? It is %1, and needs 2 GB of free space. It goes into the folder \"editor\" beside the game. You can play meanwhile.";
+    const auto ask = [&](const char *yes) { return message("Rewraithed Editor", question.arg(megabytes(good)), yes); };
+    const auto says = [](const QString &text) { return message("Rewraithed Editor", text, "Ok"); };
+    const auto main = [] { return window("Rewraithed Launcher"); };
+    const auto shows = [&](const QString &text)
+    {
+        return std::function<bool()>([=]
+                                     {
+                                         /* a player can press it, but for "Installing..." and "Stopping..." */
+                                         QAbstractButton *b = main() ? button(main(), qPrintable(text)) : nullptr;
+                                         return b && b->isEnabled() != text.endsWith("...");
+                                     });
+    };
+    const auto clicks = [&](const QString &text)
+    {
+        return std::function<bool()>([=]
+                                     {
+                                         QAbstractButton *b = main() ? button(main(), qPrintable(text)) : nullptr;
+                                         if (b && b->isEnabled())
+                                         {
+                                             QTimer::singleShot(0, b, [=] { b->click(); });
+                                             return true;
+                                         }
+                                         return false;
+                                     });
+    };
+    const auto run = [&](const char *what, const Steps &steps, bool closes = true) { play(what, [&] { startLauncher(app); }, steps, closes); };
+    const auto serve = [&](const QByteArray &bytes)
+    {
+        clearAnswers();
+        answer(file, bytes);
+    };
+
+    {
+        UncutGame game;
+        const auto in = [&](const QString &path) { return game.path("editor/" + path); };
+        const auto has = [&](const QString &path) { return QFile::exists(in(path)); };
+        const auto entries = [&] { return QDir(in("")).entryList(QDir::AllEntries | QDir::NoDotAndDotDot).join(" "); };
+        const auto started = [&](const char *what)
+        {
+            return std::function<bool()>([&, what]
+                                         {
+                                             if (!has("started"))
+                                             {
+                                                 return false;
+                                             }
+                                             check(read(in("started")) == "--app-template rewraithed\n" + QFile::encodeName(in("scripts")) + "\n" +
+                                                       QFile::encodeName(in("user")) + "\n" + QFile::encodeName(game.folder.path()) + "\n", what);
+                                             return QFile::remove(in("started"));
+                                         });
+        };
+
+        game.writeIni("");
+        pin(good);
+        serve(good);
+        run("no", {clicks(open), ask("No"), shows(open)});
+        check(requests().isEmpty() && !has(""), "No downloads nothing");
+
+        freeSpace = 1999999999;
+        run("no space", {clicks(open), says("Rewraithed Editor needs 2 GB of free space on the drive of the game."), shows(open)});
+        check(requests().isEmpty() && !has(""), "no space: nothing is downloaded");
+
+        /* the connection ends in the second piece, then the next try gets only that one */
+        freeSpace = 2000000000;
+        QDir().mkpath(in("blender-1.0/lib"));
+        QDir().mkpath(in("user"));
+        write(in("blender-1.0/blender"), "old");
+        write(in("blender-1.0.zip"), "old");
+        write(in("user/mine"), "mine");
+        serve(good.left(PIECE + 1000));
+        run("a cut download", {clicks(open), ask("Yes"), says(cut), shows(open)});
+        check(QFileInfo(in(file)).size() == PIECE, "the first piece stays");
+        serve(good);
+        freeSpace -= PIECE;
+        run("it goes on", {clicks(open), ask("Yes"), shows("Installing..."), started("the first start"), shows(open)});
+        freeSpace = 1ull << 40;
+        check(read(answers + "/ranges") == QByteArray::number(PIECE) + "-" + QByteArray::number(good.size() - 1) + "\n", "only the second piece");
+        check(read(in("before")).contains("blender-1.0\n"), "the old version stays until the new one starts");
+        QFile::remove(in("before"));
+        check(entries() == "blender-9.9.9 scripts user", qPrintable("what is left: " + entries()));
+        check(read(in("user/mine")) == "mine", "Blender's settings stay");
+        check(read(in("blender-9.9.9/lib/noise")) == noise, "Blender's files");
+        for (const char *part : {"addons/rewraithed_viewer.py", "addons/rewraithed_editor.py", "viewer/scene.py", "leveldump/level.py", "LICENSE",
+                                 "startup/bl_app_templates_system/rewraithed/__init__.py", "startup/bl_app_templates_system/rewraithed/splash.png"})
+        {
+            check(QFileInfo(in(QString("scripts/") + part)).size() > 0, part);
+        }
+
+        /* the next start: at once, with the add-ons of this launcher */
+        clearAnswers();
+        write(in("scripts/addons/rewraithed_viewer.py"), "older");
+        write(in("scripts/addons/gone.py"), "older");
+        run("the second start", {clicks(open), started("the second start")});
+        check(requests().isEmpty(), "no download for the second start");
+        check(read(in("scripts/addons/rewraithed_viewer.py")).size() > 1000 && !has("scripts/addons/gone.py"), "the add-ons are written again");
+    }
+
+    /* What stops an install. An older version stays, and so does the archive if it is the right one. */
+    const QByteArray small = good.left(1000);
+    QByteArray changed = good;
+    changed[PIECE] = changed[PIECE] ^ 1;
+    const struct
+    {
+        const char *what;
+        QByteArray file, pinned;
+        const char *extra, *text;
+        bool stays;
+    } rows[] = {
+        {"a changed file", changed, good, "", "The download was damaged, so it was deleted. Try again.", false},
+        {"a server without parts", small, small, ".whole", cut, false},
+        {"no file", "", good, "", cut, false},
+        {"no archive", noise, noise, "", "Blender could not be unpacked. Is the disk full?", true},
+        {"it does not start", sick, sick, "", "Blender does not start on this system.", true},
+    };
+    for (const auto &row : rows)
+    {
+        UncutGame game;
+        const QString folder = game.path("editor");
+        game.writeIni("");
+        QDir().mkpath(folder + "/blender-1.0");
+        pin(row.pinned);
+        serve(row.file);
+        if (row.file.isEmpty())
+        {
+            noAnswer(file);
+        }
+        if (*row.extra)
+        {
+            answer(file + row.extra, "1");
+        }
+        run(row.what, {clicks(open), message("Rewraithed Editor", question.arg(megabytes(row.pinned)), "Yes"),
+                       says(row.text), shows(open)});
+        QStringList left = QDir(folder).entryList(QDir::AllEntries | QDir::NoDotAndDotDot);
+        left.removeAll("before");
+        check(left == (row.stays ? QStringList{"blender-1.0", file} : QStringList{"blender-1.0"}), qPrintable(QString(row.what) + ": what is left: " + left.join(" ")));
+    }
+    pin(good);
+
+    {
+        UncutGame game;
+        game.writeIni("");
+        write(game.path("editor"), "a file");
+        serve(good);
+        run("no folder", {clicks(open), ask("Yes"), says("Could not write to the folder \"editor\" beside the game. Is the disk full?"), shows(open)});
+    }
+
+    /* Cancel keeps the pieces on disk. Play leaves the launcher open, and the editor does not open over the game. */
+    {
+        UncutGame game;
+        const QString program = game.path("editor/blender-9.9.9/blender");
+        const auto entries = [&] { return QDir(game.path("editor")).entryList(QDir::AllEntries | QDir::NoDotAndDotDot).join(" "); };
+        game.writeIni("");
+        serve(good);
+        const QString cancel = "Cancel (1 / " + megabytes(good) + ")";
+        /* the button changes after each 256 KB: 1.4 million bytes are well after the first megabyte */
+        answer(file + ".hang", "1400000");
+        run("close meanwhile", {clicks(open), ask("Yes"), shows(cancel)});
+        noAnswer(file + ".hang");
+        check(entries().isEmpty(), "the launcher ends during a download");
+
+        answer(file + ".hang", "1400000");
+        QFile::remove(answers + "/waits");
+        run("cancel", {clicks(open), ask("Yes"), shows(cancel), [] { return QFile::exists(answers + "/waits"); }, clicks(cancel), shows("Stopping..."),
+                       [&] { return noAnswer(file + ".hang"); }, shows(open)});
+        check(entries().isEmpty(), "Cancel stops it");
+
+        answer(file + ".hang", "1400000");
+        run("play meanwhile", {clicks(open), ask("Yes"), shows(cancel), clicks("Play"),
+                               [&] { return game.started() && noAnswer(file + ".hang"); }, shows(open),
+                               [&, n = 0]() mutable
+                               {
+                                   check(!QFile::exists(game.path("editor/started")), "the editor does not open over the game");
+                                   return ++n == 100;
+                               }});
+        check(QFile::exists(program), "it is installed meanwhile");
+        run("play closes the launcher", {clicks("Play"), [&] { return game.started(); }}, false);
+    }
+    editor_blender = real;
+    clearAnswers();
+}
+
 /* a redirect: only for a download, and only to HTTPS */
 static void redirects()
 {
@@ -1245,10 +1474,16 @@ int main(int argc, char **argv)
     RegisterClassW(&wc);
     owner = CreateWindowExW(0, L"Owner", L"", 0, 0, 0, 100, 100, nullptr, nullptr, nullptr, nullptr);
 
+    qputenv("APPDIR", QFile::encodeName(QCoreApplication::applicationDirPath()));
+    if (argc > 1)       /* "test_launcher editor": only this part, for its mutations */
+    {
+        update_build = "";
+        editor(app);
+        return failures != 0;
+    }
     findGame();
     redirects();
     const QByteArray image = QFile::encodeName(QCoreApplication::applicationDirPath() + "/x");
-    qputenv("APPDIR", QFile::encodeName(QCoreApplication::applicationDirPath()));
     qputenv("APPIMAGE", image);
     states();
     picker();
@@ -1260,6 +1495,7 @@ int main(int argc, char **argv)
     clearAnswers();
     update_build = "";
     uncut(app);
+    editor(app);
     qputenv("APPIMAGE", image);
     QFile file(iniPath());
     if (!file.open(QIODevice::WriteOnly))

@@ -12,7 +12,7 @@ const char *const game_folder_keys[FOLDER_COUNT] = { "Disc", "July14", "Proto", 
 
 static const char *const default_names[FOLDER_COUNT] = { "disc", NULL, "proto", "dreamcast", "movies", "sr2" };
 
-static void exe_folder(char *out, size_t size)
+void game_folder_own(char *out, size_t size)
 {
     char exe[MAX_PATH];
     char *slash;
@@ -47,7 +47,7 @@ void game_folder_default(int which, char *out, size_t size)
         return;
     }
 
-    exe_folder(exe, sizeof(exe));
+    game_folder_own(exe, sizeof(exe));
     snprintf(out, size, "%s\\%s", exe, default_names[which]);
 }
 
@@ -60,7 +60,7 @@ static int chosen_folder(const char *key, char *out, size_t size)
     int found = 0;
     FILE *f;
 
-    exe_folder(path, MAX_PATH);
+    game_folder_own(path, MAX_PATH);
     strcat(path, "\\rewraithed.ini");
     f = fopen(path, "r");
 

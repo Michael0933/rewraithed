@@ -2,8 +2,9 @@
  * folder CURL_ANSWERS, which is the answer. No file: 404. As on GitHub, a download is behind a redirect.
  * More files with that name change the answer:
  *   .redirect   the address that the answer goes to
- *   .hang       after this number of bytes, wait until the file is gone
- * The file "requests" gets each URL, and "sent" the number of bytes of the last answer. */
+ *   .hang       after this number of bytes, wait until the file is gone. Meanwhile there is a file "waits".
+ *   .whole      the server gives the whole file and not a part
+ * The file "requests" gets each URL, "ranges" each part, and "sent" the number of bytes of the last answer. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,7 +16,7 @@ static __thread struct
     char url[2400];
     size_t (*write)(char *, size_t, size_t, void *);
     void *to;
-    long follow, redirects, status;
+    long follow, redirects, status, first, last;
     int badHeader;
 } request;
 
@@ -82,7 +83,7 @@ static void note(const char *name, const char *mode, const char *text)
 int curl_easy_perform(void *easy)
 {
     char bytes[16384], text[32];
-    long sent = 0, hang;
+    long sent = 0, hang, left = -1;
     int result = 0;
     size_t n;
     FILE *file;
@@ -108,16 +109,27 @@ int curl_easy_perform(void *easy)
     }
     file = answer("", "rb");
     request.status = file ? request.badHeader ? 400 : 200 : 404;
+    if (file && request.last && number(".whole") < 0)
+    {
+        snprintf(text, sizeof(text), "%ld-%ld", request.first, request.last);
+        note("ranges", "ab", text);
+        fseek(file, request.first, SEEK_SET);
+        left = request.last + 1 - request.first;
+        request.status = 206;
+    }
     for (;;)
     {
         while ((hang = number(".hang")) >= 0 && sent >= hang)
         {
+            note("waits", "wb", "");
             usleep(1000);
         }
-        if (!file || (n = fread(bytes, 1, sizeof(bytes), file)) == 0)
+        n = left < 0 || left > (long)sizeof(bytes) ? sizeof(bytes) : (size_t)left;
+        if (!file || (n = fread(bytes, 1, n, file)) == 0)
         {
             break;
         }
+        left -= left < 0 ? 0 : (long)n;
         sent += (long)n;
         if (request.write(bytes, 1, n, request.to) != n)
         {
@@ -152,6 +164,7 @@ void *curl_slist_append(void *list, const char *header)
 {
     (void)list;
     request.badHeader = strpbrk(header, "\r\n") != NULL;
+    sscanf(header, "Range: bytes=%ld-%ld", &request.first, &request.last);
     return &request;
 }
 

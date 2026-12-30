@@ -297,7 +297,7 @@ BOOL CloseHandle(HANDLE h)
     return TRUE;
 }
 
-/* "\tar.exe" and "\7z.exe": the program of that name in PATH */
+/* "\tar.exe" and "\7z.exe": the program of that name in PATH. Others keep their name. */
 BOOL CreateProcessA(const char *app, char *line, void *a, void *b, BOOL inherit, DWORD flags, void *env,
     const char *dir, STARTUPINFOA *si, PROCESS_INFORMATION *pi)
 {
@@ -327,7 +327,7 @@ BOOL CreateProcessA(const char *app, char *line, void *a, void *b, BOOL inherit,
         *out = 0;
     }
     argv[argc] = NULL;
-    argv[0] = strstr(argv[0], "tar.exe") ? "bsdtar" : "7z"; /* GNU tar has no 7z */
+    argv[0] = strstr(argv[0], "tar.exe") ? "bsdtar" : strstr(argv[0], "7z.exe") ? "7z" : argv[0]; /* GNU tar has no 7z */
     *pi = (PROCESS_INFORMATION){0};
     if (posix_spawnp(&o->pid, argv[0], NULL, NULL, argv, environ) != 0)
     {
