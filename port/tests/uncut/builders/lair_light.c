@@ -36,8 +36,16 @@ int straighten_tiles(Drm *d, Drm *like)
     return repaired;
 }
 
-/* uncut_lair_doors.c and uncut_lair_scenes.c have tests of their own too */
+/* uncut_lair_lava.c, uncut_lair_doors.c and uncut_lair_scenes.c have tests of their own too */
 static int lair4_door = 1, lair4_sounds = 1, great_door = 1;
+
+static int creatures;
+
+void lava_creatures(Drm *d)
+{
+    CHECK(d == &level[LAIR1]);
+    creatures++;
+}
 
 int lair4_doors(Drm *d)
 {
@@ -290,6 +298,7 @@ int main(void)
     scenario = "mrlock11's block gets the copies of the water that it shows";
     ((unsigned short *)(room[MRLOCK11].image + CRM_HEADER))[5 * BLOCK_W] = 77;
     CHECK(lair_light_route.change(level, room, sounds) == NULL);
+    CHECK(creatures == 1);
     CHECK(((unsigned short *)(room[MRLOCK11].image + CRM_HEADER))[(189 + 5) * BLOCK_W + 256] == 77);
     scenario = "the grey faces have light";
     CHECK(g16(&level[LAIRDR], ptr(&level[LAIRDR], offsetof(Object, soundData)) + 18) == 5 + SKGATE);

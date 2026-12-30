@@ -958,10 +958,10 @@ game_fixup(Game/RAZIEL/RAZIEL.c
     REPLACE "            {\n                extern void port_uncut_cutscene(int on);\n\n                port_uncut_cutscene(0);\n            }\n\n            Raziel.Senses.Flags &= ~0x10;\n\n            ControlFlag &= ~0x20000;\n")
 
 # -uncut: Raziel's pose with the bolt of his possession and out of his body, and
-# no harm to the body.
+# no harm to the body. The lava of the Smokestack sends him to the spectral realm.
 game_fixup(Game/RAZIEL/HEALTH.c
     FIND    "void ProcessHealth(Instance *instance)\n{\n"
-    REPLACE "void ProcessHealth(Instance *instance)\n{\n    extern void port_uncut_raziel_body(Player *player, RazielData *data);\n\n    port_uncut_raziel_body(&Raziel, PlayerData);\n\n")
+    REPLACE "void ProcessHealth(Instance *instance)\n{\n    extern void port_uncut_raziel_body(Player *player, RazielData *data);\n    extern void port_uncut_lava(Instance *instance, Player *player);\n\n    port_uncut_raziel_body(&Raziel, PlayerData);\n    port_uncut_lava(instance, &Raziel);\n\n")
 
 # -uncut: a force field's pulse and fade keep their speed above 30 FPS.
 game_fixup(Game/FX.c

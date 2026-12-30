@@ -15,6 +15,7 @@
  * lair4, lair10, mrlock10 and mrlock12 have whole stones (uncut_tiles.c).
  * The scripts of lair4 and lair10 change too (uncut_lair_state.c), and so does lair4's door
  * (uncut_lair_doors.c). That door and mrlock12's have sounds (uncut_lair_scenes.c).
+ * lair1 gets souls and sluagh (uncut_lair_lava.c).
  *
  * Called from uncut_routes.c.
  */
@@ -331,6 +332,8 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
             return "the light of lair1, lair4 or lair10 is not as expected";
         }
     }
+
+    lava_creatures(&level[LAIR1]);
 
     for (i = 0; i < COUNT(fog); i++)
     {

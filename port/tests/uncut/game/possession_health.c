@@ -1,5 +1,5 @@
-/* Raziel's health while he is out of his body (uncut_possession_bolt.c), with
- * the game's HEALTH.c, which RAZIEL.c includes in the same way. */
+/* Raziel's health while he is out of his body (uncut_possession_bolt.c) and in the
+ * Smokestack's lava (uncut_lair_lava.c), with the game's HEALTH.c, which RAZIEL.c includes in the same way. */
 #include "common.h"
 #include "Game/CAMERA.h"
 #include "Game/FX.h"
@@ -21,7 +21,7 @@ Camera theCamera;
 static int ControlFlag;
 static ThrowItem force;
 static ThrowItem *throws[6] = { [4] = &force };
-static RazielData tune = { .throwList = throws, .healthMaterialRate = -30, .healthSpectralRate = 60, .healthInvinciblePostHit = 2 };
+static RazielData tune = { .throwList = throws, .healthMaterialRate = -30, .healthSpectralRate = 60, .healthInvinciblePostHit = 2, .healthInvinciblePostShunt = 3 };
 static RazielData *PlayerData = &tune;
 static Player Raziel;
 
@@ -59,6 +59,60 @@ static int second(int plane, int rate)
     }
 
     return Raziel.HitPoints - ((plane == MATERIAL) ? FULL - 20000 : LOW);
+}
+
+/* the lava */
+
+enum { SWIM = 0x10, THIS_ROOM = 7, OTHER_ROOM, NOT_LOADED, UNCUT = 1, AWAY = 2, DRY = 4, SHIFTING = 8 };
+
+static int shifts, shifting;
+
+static void test_lava(void)
+{
+    static const struct { const char *what; int abilities, protection, plane, room, flags, rate, spirit; } touch[] =
+    {
+        { "the lava makes him a spirit", 0, 0, MATERIAL, THIS_ROOM, UNCUT, 4096, 1 },
+        { "also when he can swim", SWIM, 0, MATERIAL, THIS_ROOM, UNCUT, 4096, 1 },
+        { "also just after a blow", SWIM, 200000, MATERIAL, THIS_ROOM, UNCUT, 4096, 1 },
+        { "also in the shortest frame", SWIM, 0, MATERIAL, THIS_ROOM, UNCUT, 1, 1 },
+        { "not beside it", SWIM, 0, MATERIAL, THIS_ROOM, UNCUT | DRY, 4096, 0 },
+        { "the water of another room", SWIM, 0, MATERIAL, OTHER_ROOM, UNCUT, 4096, 0 },
+        { "a room that is not loaded", SWIM, 0, MATERIAL, NOT_LOADED, UNCUT, 4096, 0 },
+        { "a spirit walks in it", SWIM, 0, SPECTRAL, THIS_ROOM, UNCUT, 4096, 0 },
+        { "a shift goes on to its end", SWIM, 0, MATERIAL, THIS_ROOM, UNCUT | SHIFTING, 4096, 0 },
+        { "nothing hurts the body that he left", SWIM, 0, MATERIAL, THIS_ROOM, UNCUT | AWAY, 4096, 0 },
+        { "without -uncut", SWIM, 0, MATERIAL, THIS_ROOM, 0, 4096, 0 }
+    };
+    static TFace face;
+    int i;
+
+    for (i = 0; i < COUNT(touch); i++)
+    {
+        const int health = (touch[i].plane == MATERIAL) ? FULL - 20000 : LOW;
+
+        scenario = touch[i].what;
+        uncut = touch[i].flags & UNCUT;
+        away = 0;
+        ProcessHealth(&body);           /* the possession of the row before ends */
+        away = touch[i].flags & AWAY;
+        shifting = touch[i].flags & SHIFTING;
+        shifts = 0;
+        body.waterFace = (touch[i].flags & DRY) ? NULL : &face;
+        body.currentStreamUnitID = touch[i].room;
+        Raziel.Abilities = touch[i].abilities;
+        Raziel.CurrentPlane = touch[i].plane;
+        Raziel.invincibleTimer = touch[i].protection;
+        Raziel.HitPoints = health;
+        gameTrackerX.timeMult = touch[i].rate;
+        ProcessHealth(&body);
+        CHECK(shifts == touch[i].spirit);
+        CHECK((touch[i].spirit != 0) ? (Raziel.invincibleTimer == 3 * 122880) : (abs(Raziel.HitPoints - health) < 100));     /* the realm's own change */
+        body.waterFace = NULL;
+    }
+
+    uncut = 1;
+    away = 0;
+    Raziel.Abilities = 0;
 }
 
 int main(void)
@@ -113,6 +167,8 @@ int main(void)
         uncut = 1;
     }
 
+    test_lava();
+
     puts("PASS possession health");
 
     return 0;
@@ -121,6 +177,16 @@ int main(void)
 /* --- the rest of the game --- */
 
 int port_uncut_raziel_away(void) { return away; }
+int STREAM_IsMorphInProgress() { return shifting; }
+int razPlaneShift(Instance *instance) { CHECK((instance == &body) && (Raziel.CurrentPlane == MATERIAL)); Raziel.CurrentPlane = SPECTRAL; shifts++; return 1; }
+
+Level *STREAM_GetLevelWithID(long id)
+{
+    static Level level[2] = { { .worldName = "lair1" }, { .worldName = "lair10" } };
+
+    return (id == NOT_LOADED) ? NULL : &level[id - THIS_ROOM];
+}
+
 int port_has_flag(const char *name) { return uncut && (strcmp(name, "-uncut") == 0); }
 Instance *port_uncut_living_monster(long id) { (void)id; return NULL; }
 void port_uncut_possess(Instance *monster) { (void)monster; CHECK(!"called"); }

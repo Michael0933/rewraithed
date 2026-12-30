@@ -148,6 +148,9 @@ int morlock_caves(Drm *mrlock1, Drm *mrlock7, Drm *mrlock8, Drm *city20, Drm *di
  * morlock_caves is first. `sunlight` is the disc's sunrm1. `bank` gets the sound of its scene. 1, or 0. */
 int spirit_altar(Drm *d, Drm *sunlight, Bank *bank, const Bank *sunlightBank);
 
+/* Two souls and two sluagh are in lair1, where the lava makes Raziel a spirit (uncut_lair_lava.c). */
+void lava_creatures(Drm *d);
+
 /* The free intro `it` is the Turelim on mrlock2's balcony now (uncut_canyon_balcony.c). */
 void balcony_guard(Drm *d, long it);
 

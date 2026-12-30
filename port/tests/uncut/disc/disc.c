@@ -531,8 +531,9 @@ static void check_objects(Level *level, Level *before)
             old |= (before->introList[k].UniqueID == intro->UniqueID) && (strcmp(before->introList[k].name, intro->name) == 0);
         }
 
-        /* a place, a camera's path and Raziel's start have no object */
-        if (old || (strcmp(intro->name, "marker") == 0) || (strcmp(intro->name, "campath") == 0) || (strcmp(intro->name, "raziel") == 0))
+        /* a place and a camera's path have no object. Raziel and the souls are always loaded (GAMELOOP_InitStandardObjects) */
+        if (old || (strcmp(intro->name, "marker") == 0) || (strcmp(intro->name, "campath") == 0) || (strcmp(intro->name, "raziel") == 0) ||
+            (strcmp(intro->name, "soul") == 0))
         {
             continue;
         }

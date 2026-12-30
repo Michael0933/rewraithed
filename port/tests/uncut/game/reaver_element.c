@@ -114,6 +114,12 @@ void port_uncut_raziel_body(Player *player, RazielData *data)
     CHECK((player == &Raziel) && (data == PlayerData));
 }
 
+/* the lava too (possession_health.c) */
+void port_uncut_lava(Instance *instance, Player *player)
+{
+    CHECK((instance != NULL) && (player == &Raziel));
+}
+
 void FX_Health_Spiral(int number, int current, int max)
 {
     (void)number;
