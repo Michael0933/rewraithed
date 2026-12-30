@@ -53,10 +53,11 @@ static const short entrance[] =
     PLAYER, ATTR(ATTR_STARTCONTROL), END, DONE
 };
 enum { GATE_TICKS = 70, ENTRANCE = GATE_TICKS + 30 + 200 };
-/* an upper door: the switch of the disc's room is a variable here */
-static const short pulls[] = { IF, VARIABLE(S_EVENT, 1), NUM(1), AND, ENDIF };
-static const short upper6[] = { DO, VARIABLE(S_EVENT, 1), NUM(0), SET, OBJ(S_SIGNAL), ATTR(ATTR_SPLINE), ATTR(ATTR_PLAYTO), NUM(60), SET, VARIABLE(S_GROUP, 0), NUM(2), SET, DONE };
-static const short upper7[] = { DO, VARIABLE(S_EVENT, 1), NUM(0), SET, OBJ(S_SIGNAL), ATTR(ATTR_SPLINE), ATTR(ATTR_PLAYTO), NUM(60), SET, VARIABLE(S_GROUP, 0), NUM(3), SET, DONE };
+/* an upper door: the switch of the disc's room is a variable here, and it stays pulled */
+enum { NORTH_DOOR = CELLS_SHOWN + 1, SOUTH_DOOR, ALL_DOORS };      /* after the gate and the cells, in `frame` */
+#define PULLED_AT(gate)     { IF, VARIABLE(S_EVENT, 1), NUM(1), AND, VARIABLE(S_GROUP, 0), NUM(gate), AND, ENDIF }
+#define OPENS_TO(gate)      { DO, OBJ(S_SIGNAL), ATTR(ATTR_SPLINE), ATTR(ATTR_PLAYTO), NUM(60), SET, VARIABLE(S_GROUP, 0), NUM(gate), SET, DONE }
+static const short pulls6[] = PULLED_AT(1), pulls7[] = PULLED_AT(2), upper6[] = OPENS_TO(2), upper7[] = OPENS_TO(3);
 
 static Drm rooms[UNDERCITY_FILES];
 static Bank banks[UNDERCITY_FILES];
@@ -149,7 +150,7 @@ static void make_room(int without, const char *gone)
     static const struct { int number, signal; const short *condition; int conditionWords; const short *action; int actionWords; } script[] =
     {
         { 3, -5, in_middle, COUNT(in_middle), entrance, COUNT(entrance) }, { 2, -4, loads, COUNT(loads), opens, COUNT(opens) },
-        { 1, -5, comes_in, COUNT(comes_in), shuts, COUNT(shuts) }, { 6, 0, pulls, COUNT(pulls), upper6, COUNT(upper6) }, { 7, 0, pulls, COUNT(pulls), upper7, COUNT(upper7) }
+        { 1, -5, comes_in, COUNT(comes_in), shuts, COUNT(shuts) }, { 6, 0, pulls6, COUNT(pulls6), upper6, COUNT(upper6) }, { 7, 0, pulls7, COUNT(pulls7), upper7, COUNT(upper7) }
     };
     long unit = hash_unit("undrct17"), it;
     int i;
@@ -211,7 +212,6 @@ static void make_room(int without, const char *gone)
 
 static Level *level;
 static MultiSignal loaded, crossed;
-enum { ALL_DOORS = CELLS_SHOWN + 3 };      /* the gate, the cells, and the two upper doors: north, south */
 static Instance raziel, her, doors[ALL_DOORS];
 static InstanceList list;
 static Object nothing;
@@ -811,18 +811,6 @@ static void test_fight(void)
     scenario = "the north gallery first, after a death";
     fight(1, 1);
 
-    scenario = "the upper doors sound";
-    load_room(1, 1, PRIESTESS_DEFEATED, 3);
-    CHECK((moves == 0) && (frame[CELLS_SHOWN + 1] == 0) && (frame[CELLS_SHOWN + 2] == 0));
-    state_of(6)[1] = 1;
-    run(2);
-    CHECK((moves == 1) && (stops == 0) && (state_of(1)[0] == 2) && (frame[CELLS_SHOWN + 2] == 60));
-    state_of(7)[1] = 1;
-    run(2);
-    CHECK((moves == 2) && (state_of(1)[0] == 3) && (frame[CELLS_SHOWN + 1] == 60));
-    run(70);
-    CHECK((stops == 2) && (moves == 2));
-
     scenario = "his health ends in the talk: he can go on, and the first wave waits for him";
     load_room(0, 0, 0, 0);
     raziel.position = (Position){ 500, 100, 0 };
@@ -856,6 +844,68 @@ static void test_fight(void)
     CHECK(state_of(PRIESTESS_TALK_EVENT)[1] == 1);
 }
 
+/* Each switch opens its own door, in any order, also after a save. A save from before that has the south one first. */
+static void test_switches(void)
+{
+    static const struct { const char *name; int first, reload; } row[] =
+    {
+        { "the south switch first", 6, 0 }, { "the north switch first", 7, 0 },
+        { "a save after the south switch", 6, 1 }, { "a save after the north switch", 7, 1 }
+    };
+    int i, own;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        const int first = row[i].first, second = 6 + 7 - first;
+        const int door = (first == 6) ? SOUTH_DOOR : NORTH_DOOR, other = NORTH_DOOR + SOUTH_DOOR - door;
+
+        scenario = row[i].name;
+        load_room(1, 1, PRIESTESS_DEFEATED, 3);
+        run(100);
+        CHECK((moves == 0) && (frame[door] == 0) && (frame[other] == 0));
+        state_of(first)[1] = 1;
+        run(2);
+        CHECK((moves == 1) && (stops == 0) && (state_of(1)[0] == 2) && (frame[door] == 60) && (frame[other] == 0));
+        run(100);
+        CHECK((moves == 1) && (stops == 1) && (state_of(1)[0] == 2));
+
+        if (row[i].reload)
+        {
+            own = state_of(first)[0];
+            load_room(2, 1, PRIESTESS_DEFEATED, 3);
+            CHECK(calledCount == 1);        /* the guard, for the other one */
+            state_of(first)[0] = own;
+            state_of(first)[1] = 1;
+            run(100);
+            CHECK((moves == 0) && (state_of(1)[0] == 2));
+        }
+
+        state_of(second)[1] = 1;
+        run(100);
+        CHECK((moves == stops) && (state_of(1)[0] == 3) && (frame[other] == 60));
+        CHECK(moves == (row[i].reload ? 1 : 2));
+    }
+
+    scenario = "an older save after the south switch";
+    load_room(2, 1, PRIESTESS_DEFEATED, 3);
+    state_of(6)[1] = 1;
+    run(100);
+    CHECK((moves == 0) && (state_of(1)[0] == 2));
+    state_of(7)[1] = 1;
+    run(100);
+    CHECK((moves == 1) && (state_of(1)[0] == 3) && (frame[NORTH_DOOR] == 60));
+
+    scenario = "nothing opens before her defeat, or again";
+
+    for (i = 0; i <= 3; i += 3)
+    {
+        load_room(i, 1, (i == 0) ? 0 : PRIESTESS_DEFEATED, 3);
+        state_of(6)[1] = state_of(7)[1] = 1;
+        run(100);
+        CHECK((moves == 0) && (state_of(1)[0] == i));
+    }
+}
+
 static void test_refusals(void)
 {
     static const struct { const char *name; int without; const char *gone; } rows[] =
@@ -887,6 +937,7 @@ int main(void)
     test_prisoners();
     test_gate();
     test_fight();
+    test_switches();
     test_refusals();
     drm_free(&room);
     drm_free(&rooms[HUBA4]);

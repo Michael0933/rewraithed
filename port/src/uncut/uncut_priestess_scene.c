@@ -16,7 +16,7 @@
  *  - The gate shuts behind Raziel when he is in the middle of the hall, as the first part of
  *    her entrance. In the Lost Levels it does so at the door, and one time only. A fight that
  *    he leaves starts again.
- *  - The switches of the two upper doors work after her defeat. They are behind bars, and
+ *  - The switches of the two upper doors work after her defeat, each for its own door. They are behind bars, and
  *    the gate is shut. So a worshipper stands there for Raziel to possess, until both
  *    doors are open.
  *  - The last shot of her entrance stays until she is at the edge of her balcony. The
@@ -43,9 +43,11 @@
 #define CUT_TICKS       25      /* from one cell to the next, while all doors move */
 
 /* the room's events */
-#define GATE_EVENT      1       /* its variable: 0 until her defeat, then the steps of the switches */
+#define GATE_EVENT      1       /* its variable: 0 until her defeat, then 1 and one more for each open upper door */
 #define DOORS_OPEN      3
 #define ENTRANCE_EVENT  3
+#define SOUTH_DOOR      6       /* an upper door and its switch */
+#define NORTH_DOOR      7
 
 /* the first variable of the fight's event (PRIESTESS_FIGHT_EVENT) */
 enum
@@ -365,16 +367,23 @@ static short door_sound(Drm *d, long ev)
     return (short)event_object(d, ev, EVENT_ID_INSTANCE, 0, g32(d, L_UNIT_ID), DOOR_SOUND_ID);
 }
 
-/* An upper door sounds. The switches' event counts it at once, as before. */
-static int fit_upper_door(Drm *d, int number, int count)
+/* An upper door sounds, and opens by its own switch alone. In the Lost Levels the north one waits for the south one.
+ * The gate's event counts the open doors, and the own variable of each event tells that its door is one of them. An
+ * older save has only the count, and then the first one is the south door. */
+static int fit_upper_door(Drm *d, int number)
 {
-    const short counts[] = { 1, ANY, ATTR(ATTR_VARIABLE), 0, NUM(count), SET };
-    long ev = find_event(d, number);
-    const short sound = door_sound(d, ev), state = (short)event_object(d, ev, EVENT_ID_EVENT, GATE_EVENT, g32(d, L_UNIT_ID), 0);
-    const short sounds[] = { VARIABLE(state, 0), NUM(count), SET, DOOR_MOVES(sound), TIMER(DOOR_OPEN), DOOR_STOPS(sound) };
-    const Edit edit = { counts, COUNT(counts), NULL, 0, sounds, COUNT(sounds) };
+    const int south = number == SOUTH_DOOR, count = south ? 2 : DOORS_OPEN;
+    long ev = find_event(d, number), unit = g32(d, L_UNIT_ID);
+    const short state = (short)event_object(d, ev, EVENT_ID_EVENT, GATE_EVENT, unit, 0), north = (short)event_object(d, ev, EVENT_ID_EVENT, NORTH_DOOR, unit, 0);
+    const short own = (short)event_object(d, ev, EVENT_ID_EVENT, number, unit, 0), sound = door_sound(d, ev);
+    const short waits[] = { 1, ANY, ATTR(ATTR_VARIABLE), 0, NUM(count - 1), AND }, counts[] = { 1, ANY, ATTR(ATTR_VARIABLE), 0, NUM(count), SET };
+    const short south_shut[] = { VARIABLE(state, 0), VARIABLE(north, 0), NUM(1), PLUS, AND };
+    const short north_shut[] = { VARIABLE(north, 0), NUM(0), AND, VARIABLE(state, 0), NUM(1), AT_LEAST, END, VARIABLE(state, 0), NUM(DOORS_OPEN), LESS };
+    const short opens[] = { VARIABLE(own, 0), NUM(1), SET, VARIABLE(state, 0), VARIABLE(state, 0), NUM(1), PLUS, SET, DOOR_MOVES(sound), TIMER(DOOR_OPEN), DOOR_STOPS(sound) };
+    const Edit shut = { waits, COUNT(waits), NULL, 0, south ? south_shut : north_shut, south ? COUNT(south_shut) : COUNT(north_shut) };
+    const Edit moves = { counts, COUNT(counts), NULL, 0, opens, COUNT(opens) };
 
-    return (ev != 0) && edit_script(d, ev, E_ACTIONS, 0, &edit, 1);
+    return (ev != 0) && edit_script(d, ev, E_CONDITIONS, 0, &shut, 1) && edit_script(d, ev, E_ACTIONS, 0, &moves, 1);
 }
 
 /* The gate shuts as the first part of her entrance, and no more when he comes in (event 1). The
@@ -503,6 +512,6 @@ int priestess_fight(Drm *level, Bank *sounds)
     return bank_seed(&sounds[UNDRCT17], &sounds[HUBA4]) &&
            add_sounds(d, DOOR_SOUND_ID, middle, &level[HUBA4], reward_marker(&level[HUBA4]), &sounds[UNDRCT17], &sounds[HUBA4]) &&
            add_fight(d) && fit_entrance(d) &&
-           fit_upper_door(d, 6, 2) && fit_upper_door(d, 7, DOORS_OPEN) &&
+           fit_upper_door(d, SOUTH_DOOR) && fit_upper_door(d, NORTH_DOOR) &&
            priestess_story(d, &level[NIGHTA4], &sounds[UNDRCT17], &sounds[NIGHTA4]) && !d->bad;
 }
