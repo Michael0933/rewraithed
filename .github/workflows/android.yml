@@ -34,6 +34,8 @@ jobs:
     env:
       NDK_VERSION: '27.2.12479018'
       CMAKE_BUILD_PARALLEL_LEVEL: 4
+      # Hosted runners can hit Maven Central rate limits on large Robolectric downloads.
+      ROBOLECTRIC_REPO: https://maven-central.storage-download.googleapis.com/maven2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,7 +58,7 @@ jobs:
       - name: Verify signed package and native entry points
         run: bash port/tests/ci/android_apk.sh ${{ matrix.variant }} build-android/${{ matrix.apk }}
       - name: Upload test results
-        if: always() && steps.build.outcome != 'skipped' && steps.build.outcome != 'cancelled'
+        if: always() && (steps.build.outcome == 'success' || hashFiles('build-android/gradle/app/test-results/testDebugUnitTest/*.xml') != '')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-${{ matrix.variant }}-tests

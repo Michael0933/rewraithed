@@ -7,6 +7,12 @@ pluginManagement {
 }
 dependencyResolutionManagement {
     repositories {
+        if (System.getenv('ROBOLECTRIC_REPO')) {
+            maven {
+                url = uri(System.getenv('ROBOLECTRIC_REPO'))
+                content { includeGroup 'org.robolectric' }
+            }
+        }
         google()
         mavenCentral()
     }

@@ -30,9 +30,7 @@ android {
     testOptions {
         unitTests.includeAndroidResources = true
         unitTests.all {
-            // Hosted runners can hit Maven Central's rate limit on the large Android runtime jars.
-            systemProperty 'robolectric.dependency.repo.url', System.getenv('GITHUB_ACTIONS') ?
-                    'https://maven-central.storage-download.googleapis.com/maven2' : 'https://repo.maven.apache.org/maven2'
+            systemProperty 'robolectric.dependency.repo.url', System.getenv('ROBOLECTRIC_REPO') ?: 'https://repo.maven.apache.org/maven2'
         }
     }
     compileOptions {
