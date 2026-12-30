@@ -768,6 +768,7 @@ static void test_hits(void)
         { "the Water Reaver", 0x1000021, 0x10, 1 }, { "the Sound Reaver", 0x100001F, 0x200, 1 }, { "the Sunlight Reaver", 0x1000021, 0x40, 0 },
         { "the Force Glyph", 0x80001, 0, 0 }, { "the Stone Glyph", 0x80002, 0, 0 }, { "the Sound Glyph", 0x80003, 0, 0 }, { "the Water Glyph", 0x80004, 0, 0 },
         { "the Fire Glyph", 0x80005, 0, 0 }, { "the Sunlight Glyph", 0x80006, 0, 0 }, { "a grab", 0x1000002, 1, 0 }, { "a stun", 0x1000023, 1, 0 },
+        { "the execution", 0x1000023, 0x1000, 0 },
         { "a feeding", 0x1000014, 1, 0 }, { "a fall", 0x100000B, 0, 0 }, { "an impalement", 0x100001C, 5, 0 }
     };
     static const int ignored[] = { 0x40009, 0x80001, 0x80002, 0x80003, 0x80004, 0x80005, 0x80006, 0x80008 };

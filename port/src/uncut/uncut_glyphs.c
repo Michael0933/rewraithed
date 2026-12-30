@@ -17,14 +17,13 @@
 #include "port_options.h"
 #include "uncut_glyphs.h"
 #include "uncut_image.h"
+#include "uncut_reaver.h"
 #include "uncut_spirit.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 
 #define GLYPHS 8
-#define MSG_SUNLIGHT 0x80006    /* the glyph's message to the enemies near Raziel */
-#define DAMAGE_SUNLIGHT 0x40    /* MonsterVars.damageType */
 #define STUNNED 0x100           /* MonsterVars.mvFlags, until the end of the time */
 
 /* Raziel's ability for a glyph (_GlyphIsGlyphSet) */
@@ -139,6 +138,12 @@ int port_uncut_glyph_energy_max(unsigned long abilities, int most)
     return (most > sum) ? most : sum;
 }
 
+int port_uncut_underground(const Instance *instance)
+{
+    return (instance->flags & 0x800) ||         /* not drawn */
+        ((instance->halvePlane.flags & 1) && (instance->currentMainState == MONSTER_STATE_HIDE));
+}
+
 /* The next state of an enemy in the light, or 0: it notices nothing. The Fire Glyph
  * comes here too, for a creature that cannot burn (MON_DefaultMessageHandler). */
 int port_uncut_sunlight(const Instance *instance, long message)
@@ -148,15 +153,7 @@ int port_uncut_sunlight(const Instance *instance, long message)
         return MONSTER_STATE_GENERALDEATH;
     }
 
-    /* A skinner under the ground (0x800: not drawn), or on its way there. A stun would
-     * leave it invisible, or cut off at the ground (halvePlane) and out of Raziel's reach. */
-    if ((instance->flags & 0x800) ||
-        ((instance->halvePlane.flags & 1) && (instance->currentMainState == MONSTER_STATE_HIDE)))
-    {
-        return 0;
-    }
-
-    return MONSTER_STATE_STUNNED;
+    return port_uncut_underground(instance) ? 0 : MONSTER_STATE_STUNNED;
 }
 
 /* This enemy fell while it was blind, and it still is. The stun starts again on the

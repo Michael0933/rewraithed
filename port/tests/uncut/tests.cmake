@@ -91,7 +91,7 @@ if(TARGET rewraithed-jly14)
     game_regression(turel_bolt uncut/game/turel_bolt.c "uncut_turel;uncut_turel_death;uncut_turel_shot;uncut_turel_throw;uncut_force;uncut_reaver;uncut_ramp;COLLIDE;PHYSOBS;PHYSICS;REAVER;MATH3D;STATE" RETAIL HASM PARTIAL
         WRAP G2EmulationInstanceQueryPassedFrame G2EmulationInstanceQueryAnimation G2EmulationInstanceSetAnimation
             G2EmulationInstanceSetMode)
-    game_regression(force_projectile uncut/game/force_projectile.c "uncut_glyphs;uncut_force;uncut_reaver;PHYSOBS;REAVER;EVENT;FX;MATH3D;MONMSG;STATE;roninbss" RETAIL
+    game_regression(force_projectile uncut/game/force_projectile.c "uncut_glyphs;uncut_force;uncut_reaver;uncut_reaver_bolt;qol;PHYSOBS;REAVER;EVENT;FX;MATH3D;MONMSG;STATE;roninbss" RETAIL
         PARTIAL)
     game_regression(force_throw uncut/game/force_throw.c "uncut_glyphs;uncut_force;PHYSOBS;MONAPI;MONMSG;MONTABLE;MONLIB;MONSTER;PHYSICS;MATH3D;STATE;VM" RETAIL
         HASM PARTIAL WRAP G2EmulationInstancePlayAnimation G2EmulationInstanceSwitchAnimationAlpha G2EmulationInstanceSetAnimSpeed)
@@ -123,6 +123,9 @@ if(TARGET rewraithed-jly14)
         "uncut_daylight;GAMELOOP;STREAM;MONLIB;RAZIEL;RAZLIB;SOUND;AADLIB;music_change;SAVEINFO;VM;warpgate_hooks" HASM PARTIAL)
     game_regression(reaver_element uncut/game/reaver_element.c "uncut_content;uncut_glyphs;uncut_imbue;uncut_reaver;uncut_spirit;STATE;MATH3D" RETAIL PARTIAL      # includes RAZIEL.c
         WRAP StateSwitchStateData)
+    game_regression(reaver_blast uncut/game/reaver_blast.c "uncut_glyphs;uncut_reaver;uncut_reaver_blast;uncut_spirit;INSTANCE;MATH3D;MONAPI;MONLIB;MONMSG;MONSENSE;MONSTER;MONTABLE;PHYSICS;STATE" RETAIL HASM PARTIAL
+        WRAP MON_PlayAnim MON_AnimPlaying MON_SetUpKnockBack)
+    game_regression(reaver_bolt uncut/game/reaver_bolt.c "uncut_reaver;uncut_reaver_bolt;qol;FX;MATH3D" RETAIL HASM PARTIAL WRAP FX_Die)
     game_regression(kain3_rules uncut/game/kain3_rules.c "uncut_kain3_rules;kain" RETAIL PARTIAL)
     game_regression(imbue_ray uncut/game/imbue_ray.c "uncut_imbue" RETAIL)
 endif()

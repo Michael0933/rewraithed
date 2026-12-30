@@ -1409,6 +1409,15 @@ game_fixup(Game/MONSTER/MONSTER.c
     FIND    "        if ((message->ID == 0x100001F) || ((message->ID == 0x1000023) && (message->Data == 0x1000)))\n"
     REPLACE "        if ((message->ID == 0x100001F) || ((message->ID == 0x1000023) && (message->Data == 0x1000)) ||\n            ((message->ID == 0x1000021) && port_uncut_bolt_shatters(instance, (evMonsterHitData *)message->Data)))\n")
 
+# What the shatter does to the enemies near (port_uncut_reaver_blast). The execution (0x1000023)
+# has no hit data (port_uncut_reaver_execution).
+game_fixup(Game/MONSTER/MONSTER.c
+    FIND    "            mv->damageType = 0x400;\n"
+    REPLACE "            mv->damageType = 0x400;\n\n            if (message->ID == 0x1000023)\n            {\n                port_uncut_reaver_execution(instance);\n            }\n            else\n            {\n                port_uncut_reaver_blast(instance, ((evMonsterHitData *)message->Data)->power);\n            }\n")
+game_fixup(Game/MONSTER/MONMSG.c
+    FIND    "                instance->flags2 |= 0x1000;\n"
+    REPLACE "                instance->flags2 |= 0x1000;\n\n                extern void port_uncut_reaver_execution(Instance *victim);\n\n                port_uncut_reaver_execution(instance);\n")
+
 # April's death by Sound: the enemy holds its ears for a second
 # (port_uncut_sound_death), then it shatters as stone does
 # (port_uncut_sound_shatters). Its two tones are loops, so they end with the
@@ -1470,14 +1479,14 @@ game_fixup(Overlays/aluka/aluka.c
 
 # -uncut: Triangle with the Reaver in the material realm, as in April
 # (StateHandlerDecodeHold, func_800997A8). Raziel grabs for an enemy in reach,
-# or throws a bolt if none is there. Thus he never asks for the execution
-# (0x1000023). The bolt needs the force, as in the release.
+# or throws a bolt if none is there. The bolt needs the force, as in the release.
+# Only the amplified Reaver asks for the release's execution (0x1000023).
 game_fixup(Game/RAZIEL/ATTACK.c
     FIND    "    else\n    {\n        if ((Raziel.Senses.EngagedMask & 0x200))\n        {\n            WhoAmI = "
-    REPLACE "    else if ((heldInstance != NULL) && (heldInstance == Raziel.soulReaver) && port_has_flag(\"-uncut\"))\n    {\n        if ((Raziel.Senses.EngagedMask & 0x100))\n        {\n            *Message = 0x1000002;\n\n            *Data = (int)INSTANCE_Query(Raziel.Senses.EngagedList[8].instance, queryHitState) < 0;\n        }\n        else\n        {\n            *Message = 0x800010;\n\n            rc = (Raziel.Abilities & 0x4) != 0;\n        }\n    }\n    else\n    {\n        if ((Raziel.Senses.EngagedMask & 0x200))\n        {\n            WhoAmI = ")
+    REPLACE "    else if ((heldInstance != NULL) && (heldInstance == Raziel.soulReaver) && port_has_flag(\"-uncut\") && !port_uncut_reaver_amplifies())\n    {\n        if ((Raziel.Senses.EngagedMask & 0x100))\n        {\n            *Message = 0x1000002;\n\n            *Data = (int)INSTANCE_Query(Raziel.Senses.EngagedList[8].instance, queryHitState) < 0;\n        }\n        else\n        {\n            *Message = 0x800010;\n\n            rc = (Raziel.Abilities & 0x4) != 0;\n        }\n    }\n    else\n    {\n        if ((Raziel.Senses.EngagedMask & 0x200))\n        {\n            WhoAmI = ")
 game_fixup(Game/RAZIEL/ATTACK.c
     FIND    "int StateHandlerDecodeHold(int *Message, int *Data)\n"
-    REPLACE "int port_has_flag(const char *name);\n\nint StateHandlerDecodeHold(int *Message, int *Data)\n")
+    REPLACE "int port_has_flag(const char *name);\nint port_uncut_reaver_amplifies(void);\n\nint StateHandlerDecodeHold(int *Message, int *Data)\n")
 
 # While he aims, a grab is a throw too (StateHandlerLookAround). Without the
 # force he has no bolt.
@@ -2076,8 +2085,16 @@ game_fixup(Game/INSTANCE.c
     FIND    "void INSTANCE_InitInstanceList(InstanceList *list, InstancePool *pool)\n{\n    long i;\n\n"
     REPLACE "void INSTANCE_InitInstanceList(InstanceList *list, InstancePool *pool)\n{\n    extern void port_qol_clear_projectile_light(Instance *instance);\n    long i;\n\n    port_qol_clear_projectile_light(NULL);\n\n")
 
-# Give impact embers a light through their sprite callbacks, and tint the
-# prototype reavers' sprites.
+# -uncut: a bolt and the ring of its impact in the colour of the Reaver (port_uncut_bolt_sprite,
+# port_uncut_bolt_ring).
+game_fixup(Game/FX.c
+    FIND    "    blast->stay_in_place = GBP->stay_in_place;\n"
+    REPLACE "    blast->stay_in_place = GBP->stay_in_place;\n\n    {\n        extern void port_uncut_bolt_ring(Instance *bolt, FXBlastringEffect *ring);\n\n        port_uncut_bolt_ring(instance, blast);\n    }\n")
+game_fixup(Game/FX.c
+    FIND    "            currentParticle->fxprim_process = FX_AttachedParticlePrimProcess;\n        }"
+    REPLACE "            currentParticle->fxprim_process = FX_AttachedParticlePrimProcess;\n        }\n\n        {\n            extern void port_uncut_bolt_sprite(Instance *bolt, FXParticle *emitter);\n\n            port_uncut_bolt_sprite(instance, currentParticle);\n        }")
+
+# Give impact embers a light through their sprite callbacks.
 game_fixup(Game/FX.c
     FIND    "            currentParticle->fxprim_process = FX_AttachedParticlePrimProcess;\n        }"
     REPLACE "            currentParticle->fxprim_process = FX_AttachedParticlePrimProcess;\n        }\n\n        {\n            extern void port_qol_bind_reaver_ember(Instance *instance, FXParticle *emitter);\n\n            port_qol_bind_reaver_ember(instance, currentParticle);\n        }")

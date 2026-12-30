@@ -1,6 +1,9 @@
-/* One hit of each Reaver on each kind of enemy: the blade and the bolt (REAVER.c), the last blow of the execution,
- * and the Sound and Sunlight Glyphs. The enemy's answer is the game's (MONMSG.c, MONSTER.c, MONLIB.c). The tables without -uncut come from the
- * original executable of the release. Those with -uncut come from the April 14, 1999 prototype's, with what -uncut changes on purpose. */
+/* One hit of each Reaver on each kind of enemy, by the blade and by the bolt (REAVER.c). Also the last blow of
+ * the execution, and the Sound and Sunlight Glyphs. The enemies near a kill are in uncut/game/reaver_blast.c.
+ *
+ * The enemy's answer is the game's (MONMSG.c, MONSTER.c, MONLIB.c). The tables without -uncut come from the
+ * original executable of the release. Those with -uncut come from the April 14, 1999 prototype's, with what
+ * -uncut changes on purpose. */
 #include "../common/check.h"
 #include "uncut_reaver.h"
 #include "Game/COLLIDE.h"
@@ -229,6 +232,19 @@ unsigned long SOUND_Update3dSound(Position *position, unsigned long handle, int 
     return (volume != 0) ? handle : 0;
 }
 
+/* the ring of a kill that reaches the enemies near. Nobody is near here */
+static int rings;
+
+FXBlastringEffect *FX_DoBlastRing(Instance *instance, SVector *position, MATRIX *mat, int segment, int radius, int endRadius, int colorChangeRadius,
+    int size1, int size2, int vel, int accl, int height1, int height2, int height3, long startColor, long endColor, int pred_offset, int lifeTime,
+    int sortInWorld)
+{
+    CHECK((void *)position == &victim.position);
+    rings++;
+
+    return NULL;
+}
+
 /* --- one hit --- */
 
 static void set_enemy(enum enemy who, enum before before)
@@ -242,7 +258,7 @@ static void set_enemy(enum enemy who, enum before before)
     object = (Object){ .name = "ronin___" };
     sub = (MonsterSubAttributes){ .combatAttributes = &combat, .fireVuln = 2, .sunVuln = (who == HUMAN) ? 0 : 2,
         .soundVuln = (who == VAMPIRE) || (who == ALUKA), .waterVuln = (who == ALUKA) ? 0 : (who == HUMAN) ? 2 : 3 };
-    attributes = (MonsterAttributes){ .whatAmI = (who == HUMAN) ? 0x8 : (who == BOSS) ? 0x10002 : 0x2 };
+    attributes = (MonsterAttributes){ .whatAmI = (who == HUMAN) ? 0x8 : (who == BOSS) ? 0x10002 : 0x2, .shatterList = &sub };
     mv = (MonsterVars){ .subAttr = &sub, .enemy = &enemy, .soulJuice = 0x1000, .pathSlotID = -1, .hitPoints = HIT_POINTS,
         .messageData = &posted.hit };                   /* an earlier hit */
     mv.mvFlags = 0x2;                                   /* on the ground */
@@ -557,10 +573,10 @@ static const struct row elements[] =
     { 8, "NNT|NNT|..T|hsT", "NNT|NNT|..T|hs." }
 };
 
-/* Each hit kills, but not a boss */
+/* Each hit kills, but not a boss. The plain blade, the only one in play, shatters its victim */
 static const struct row amplified[] =
 {
-    { 1, "DDT|DDT|DDT|hsT", "DDT|DDT|DDT|hs." }, { 2, "DDT|DDT|DDT|hsT", "DDT|DDT|DDT|hs." },
+    { 1, "TTT|TTT|TTT|hsT", "TTT|TTT|TTT|hs." }, { 2, "TTT|TTT|TTT|hsT", "TTT|TTT|TTT|hs." },
     { 3, "UUT|UUT|UUT|hsT", "UUT|UUT|UUT|hs." }, { 4, "WWT|WWT|WWT|hsT", "WWT|WWT|WWT|hs." },
     { 5, "TTT|TTT|TTT|hsT", "TTT|TTT|TTT|hs." }, { 6, "FFT|FFT|FFT|hsT", "FFT|FFT|FFT|hs." },
     { 7, "GGT|GGT|GGT|hsT", "GGT|GGT|GGT|hs." }, { 8, "NNT|NNT|DDT|hsT", "NNT|NNT|DDT|hs." }
@@ -827,6 +843,52 @@ static void check_water_death(void)
     CHECK((sound_count == 1) && (sounds[0].sfx == STEAM));                      /* and no scream */
 }
 
+/* the sounds of an enemy's object that the execution plays: its cry */
+static int cries;
+
+void SOUND_ProcessInstanceSounds(unsigned char *sfxFileData, SoundInstance *soundInstTbl, Position *position, int livesInOnePlace,
+    int inSpectral, int hidden, int burning, long *triggerFlags)
+{
+    CHECK((sfxFileData == (unsigned char *)&object_sounds) && (position == &victim.position) && (triggerFlags == &victim.flags2));
+    cries++;
+}
+
+/* The victim of the amplified Reaver explodes as that of the release's execution. It goes at once, with its
+ * cry, and leaves no body. */
+static void check_explosion(void)
+{
+    static const struct { const char *name; enum weapon weapon; enum enemy who; enum before before; } rows[] =
+    {
+        { "the amplified blade", BLADE, VAMPIRE, FRESH }, { "the amplified bolt", BOLT, VAMPIRE, FRESH },
+        { "the amplified blade on a stunned human", BLADE, HUMAN, STUNNED },
+        { "the amplified blade on a statue", BLADE, VAMPIRE, PETRIFIED },
+        { "the amplified bolt on a statue", BOLT, HUMAN, PETRIFIED }
+    };
+    int i;
+
+    for (i = 0; i < COUNT(rows); i++)
+    {
+        scenario = rows[i].name;
+        cries = splinters = rings = 0;
+        CHECK(hit(2, rows[i].weapon, rows[i].who, rows[i].before) == 'T');
+        prepare(0);
+        mv.mvFlags &= ~0x1;
+        live(0, 200);
+        CHECK((victim.flags & 0x20) && (splinters == 1) && (cries == 2) && (rings == 1));       /* the game asks two times for the cry */
+        CHECK((sound_count == 1) && (sounds[0].sfx == SHATTER) && (sounds[0].at == 0) && (sounds[0].pitch == 0) && (sounds[0].volume == 125));
+    }
+
+    scenario = "the amplified Reaver on an enemy that has no splinters";
+    rings = 0;
+    set_enemy(VAMPIRE, FRESH);
+    attributes.shatterList = NULL;
+    mv.messageData = NULL;                              /* the fall reads this hit (MON_SetUpKnockBack) */
+    strike(2, BLADE);
+    deliver(posted.id, (intptr_t)&posted.hit);
+    MON_GeneralDeathEntry(&victim);
+    CHECK((mv.causeOfDeath == MONSTER_CAUSEOFDEATH_DAMAGE) && (rings == 0) && (sound_count == 0) && !(victim.flags2 & 0x1000));
+}
+
 /* The glow and the two colours of the blade, for each Reaver */
 static void check_colors(void)
 {
@@ -978,7 +1040,13 @@ static void check_plain_sound(void)
 
 int main(void)
 {
+    static InstanceList nobody;
+    static ReaverTuneData tune;
+    static Object colours = { .data = &tune };
+
     gameTrackerX.playerInstance = &raziel;
+    gameTrackerX.instanceList = &nobody;
+    objectAccess[SREAVR].object = &colours;
 
     scenario = "without -uncut";
     check_hits(release, COUNT(release));
@@ -1027,6 +1095,8 @@ int main(void)
     check_sounds(8, 0, "the sounds of Sound", SOUND_GLYPH, 1, SHATTER, 1000);
     check_sounds(0, 0, "the sounds of a victim of the Sound Glyph", 0, 1, SHATTER, 1000);       /* the glyph has the tones */
     check_tones_end();
+    abilities = ABILITY_AMPLIFIED_REAVER;
+    check_explosion();
     check_water_death();
     check_bell();
 

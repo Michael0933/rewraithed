@@ -1,6 +1,6 @@
 /* What Triangle does with each thing in Raziel's hand (StateHandlerDecodeHold). The tables come from the original executables
- * of the release and of July 14, which agree. With -uncut the Reaver follows the April 14, 1999 prototype's, and Raziel never
- * asks for the execution. */
+ * of the release and of July 14, which agree. With -uncut the Reaver follows the April 14, 1999 prototype's, where Raziel never
+ * asks for the execution. The amplified one follows the release's. */
 #include "../common/check.h"
 #include "Game/CAMERA.h"
 #include "Game/FX.h"
@@ -42,7 +42,7 @@ enum { MATERIAL = 1, SPECTRAL = 2, FORCE = 0x4, WEAPON_REACH = 0x200, GRAB_REACH
 
 static Instance raziel, reaver, item, enemy;
 static EngagedInstance engaged[15];
-static int uncut;
+static int uncut, amplified;
 
 static const struct
 {
@@ -69,6 +69,11 @@ static const struct
 int port_has_flag(const char *name)
 {
     return uncut && (strcmp(name, "-uncut") == 0);
+}
+
+int port_uncut_reaver_amplifies(void)
+{
+    return amplified;
 }
 
 Instance *razGetHeldWeapon(void)
@@ -184,6 +189,9 @@ int main(void)
     uncut = 1;
     scenario = "Triangle with -uncut";
     check_hands(".....ggGgggGg", "tttttggGgggGg");
+    amplified = 1;
+    scenario = "Triangle with the amplified Reaver";
+    check_hands(".XxXX....XxXX", "tXxXXttttXxXX");
 
     puts("PASS reaver hold");
 

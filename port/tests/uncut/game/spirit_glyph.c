@@ -488,6 +488,13 @@ Instance *INSTANCE_BirthObject(Instance *parent, Object *object, int model)
     return soul;
 }
 
+/* what the kill does to the enemies near: nothing by Spirit (reaver_blast.c) */
+void port_uncut_reaver_blast(Instance *victim, long power)
+{
+    (void)victim;
+    CHECK(power == DAMAGE_SPIRIT);
+}
+
 /* No blood or other damage effect on a Spirit hit: the green flash only. */
 static void damage(Instance *instance, evFXHitData *data)
 {

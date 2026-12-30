@@ -39,7 +39,6 @@ extern GameTracker gameTrackerX;
 #define ICON_DARK       0x181818
 #define ICON_MODEL      1
 #define ICON_TEXTURE    1
-#define SREAVR          22      /* objectAccess */
 #define PAUSE           6       /* gameMode */
 
 /* the texture, in halfwords */

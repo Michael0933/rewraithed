@@ -17,12 +17,14 @@
  * The Sound Glyph kills as the Sound Reaver does.
  *
  * With the "Amplified" ability of April's debug menu each hit kills, but not a boss.
+ * The victim explodes (uncut_reaver_blast.c, also for the enemies near a kill by Sunlight and Stone).
+ * Triangle is the release's execution again (StateHandlerDecodeHold, ATTACK.c).
  * April lost the ability in a hit that also hurts. Here Raziel has it for good after the
  * third Kain fight (uncut_kain3_scene.c). The blade is then red with a black core, as the disc
  * still has it. It is lit at any health and takes no other element. The spectral blade stays.
  *
  * April's models for the bolts of Water and Stone are not on the disc. Their bolts
- * look like the plain force.
+ * look like the plain force. uncut_reaver_bolt.c has the colours of the others.
  *
  * Called from SoulReaverInit, SoulReaverCollide and CollideReaverProjectile
  * (REAVER.c), MON_DefaultMessageHandler (MONMSG.c), MON_Petrified,
@@ -36,12 +38,12 @@
 #include "Game/DEBUG.h"
 #include "Game/GAMELOOP.h"
 #include "Game/INSTANCE.h"
+#include "Game/OBTABLE.h"
 #include "Game/SOUND.h"
 #include "Game/MONSTER/MONLIB.h"
 #include "Game/RAZIEL/RAZLIB.h"
 #include "port_options.h"
 
-#define PLAIN_POWER     4096
 #define SOURCE_ELEMENTS 0x1B8   /* 1 << number, without Fire (6) */
 /* an unused MonsterVars.auxFlags bit. A save keeps it, and a revival clears it */
 #define WATER_KILL      0x00200000UL
@@ -111,7 +113,7 @@ int port_uncut_reaver_hit(Instance *instance, evMonsterHitData *data, int *fatal
 
         if (!*fatal)
         {
-            *damage = 12288;
+            *damage = BLADE_DAMAGE;
         }
 
         break;
@@ -154,6 +156,8 @@ int port_uncut_reaver_hit(Instance *instance, evMonsterHitData *data, int *fatal
         {
             mv->auxFlags |= WATER_KILL;
         }
+
+        port_uncut_reaver_blast(instance, data->power);
     }
 
     return 1;
@@ -303,6 +307,11 @@ PhysObInteractProperties *port_uncut_source_reach(PhysObInteractProperties *sour
     own.engageZCone = 90;
 
     return &own;
+}
+
+ReaverTuneData *port_uncut_reaver_tune(void)
+{
+    return ((Object *)objectAccess[SREAVR].object)->data;
 }
 
 static unsigned long *color(Instance *reaver, int part, int number)
