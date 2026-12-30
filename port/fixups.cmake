@@ -1388,7 +1388,7 @@ game_fixup(Game/EVENT.c
 # (CollideReaverProjectile), and the colours in place of July's placeholders.
 game_fixup(Game/REAVER.c
     FIND    "#include \"Game/PSX/MAIN.h\"\n"
-    REPLACE "#include \"Game/PSX/MAIN.h\"\n#include \"uncut_reaver.h\"\n")
+    REPLACE "#include \"Game/PSX/MAIN.h\"\n#include \"uncut_force.h\"\n#include \"uncut_reaver.h\"\n")
 game_fixup(Game/REAVER.c
     FIND    "                    type = 32;\n                    break;\n                }\n"
     REPLACE "                    type = 32;\n                    break;\n                }\n\n                type = port_uncut_reaver_power(reaverData->CurrentReaver, type);\n")
@@ -2254,6 +2254,12 @@ game_fixup(Game/PHYSOBS.c
 game_fixup(Game/FX.c
     FIND    "        if (InitFlag == 0)\n        {\n            FX_StartGenericBlastring("
     REPLACE "        if (InitFlag == 0)\n        {\n            extern int port_uncut_force_ripples(Instance *instance);\n\n            if (port_uncut_force_ripples(instance) == 0)\n            {\n                break;\n            }\n\n            FX_StartGenericBlastring(")
+
+# port_uncut_force_plain: while Raziel aims the Reaver, no rings close in on the
+# blade. The timer goes on, because Turel's projectile reads it.
+game_fixup(Game/REAVER.c
+    FIND    "            color = ((long *)tuneData)[data->CurrentReaver - 1];\n"
+    REPLACE "            if (port_uncut_force_plain())\n            {\n                return;\n            }\n\n            color = ((long *)tuneData)[data->CurrentReaver - 1];\n")
 
 # -uncut: port_uncut_ramp_move (uncut_ramp.c) comes before the game's check of a push
 # or a flip (PushPhysOb, FlipPhysOb). It answers for a block of the Undercity with a ramp

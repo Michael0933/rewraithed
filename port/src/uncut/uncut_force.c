@@ -8,6 +8,9 @@
  * The Soul Reaver's projectiles follow the same rules for the throw and the
  * wall. Their hit does the blade's damage (REAVER.c).
  *
+ * The plain force has no ripples on its projectile, and no rings close in on the
+ * Reaver while Raziel aims it. The amplified force has both.
+ *
  * A projectile stops at the bars of undrct12.
  *
  * Also the end of a projectile that something absorbs (Turel's, and the bolt of
@@ -19,9 +22,9 @@
  * Called from PhysObGetWeapon, GetPhysObCollisionType, CollidePhysicalObject and CheckForceCollision
  * (PHYSOBS.c). Also from MON_DefaultMessageHandler (MONMSG.c), MON_LaunchMonster
  * (MONLIB.c) and MON_ImpactEntry (MONSTER.c), and from FX_StartInstanceEffect,
- * FX_DrawFField (FX.c) and RONINBSS_Message (roninbss.c). All are fixups. Turel
- * (uncut_turel_shot.c), the Priestess (uncut_priestess.c) and the bolt
- * (uncut_possession_bolt.c) call port_uncut_absorb.
+ * FX_DrawFField (FX.c), SoulReaverCharge (REAVER.c) and RONINBSS_Message
+ * (roninbss.c). All are fixups. Turel (uncut_turel_shot.c), the Priestess
+ * (uncut_priestess.c) and the bolt (uncut_possession_bolt.c) call port_uncut_absorb.
  */
 #include "uncut_force.h"
 #include "Game/COLLIDE.h"
