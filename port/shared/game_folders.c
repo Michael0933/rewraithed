@@ -8,9 +8,9 @@
 
 #include "game_folders.h"
 
-const char *const game_folder_keys[FOLDER_COUNT] = { "Disc", "July14", "Proto", "Dreamcast", "Movies", "SR2" };
+const char *const game_folder_keys[FOLDER_COUNT] = { "Disc", "July14", "Proto", "Dreamcast", "Movies", "SR2", "Blender" };
 
-static const char *const default_names[FOLDER_COUNT] = { "disc", NULL, "proto", "dreamcast", "movies", "sr2" };
+static const char *const default_names[FOLDER_COUNT] = { "disc", NULL, "proto", "dreamcast", "movies", "sr2", NULL };
 
 void game_folder_own(char *out, size_t size)
 {

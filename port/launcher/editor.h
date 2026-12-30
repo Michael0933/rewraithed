@@ -4,6 +4,7 @@
 #ifndef REWRAITHED_EDITOR_H
 #define REWRAITHED_EDITOR_H
 
+#include "settings.h"
 #include "update.h"
 
 /* an official file of Blender for this system */
@@ -17,13 +18,13 @@ typedef struct
 
 extern EditorBlender editor_blender;
 
-/* For a press of the button: opens the editor, asks to install it, or stops the download. */
-void editor_button(HWND window, HWND button);
+/* For a press of the button: opens the editor, asks which Blender to use, or stops the download or the check. */
+void editor_button(HWND window, HWND button, PortSettings *s, HFONT font, int dpi);
 
-/* shows the news of an install, for WM_APP_UPDATE */
+/* shows the news of an install or a check, for WM_APP_UPDATE */
 void editor_news(void);
 
-/* 1 while an install runs. The launcher then stays open beside a game, and the editor does not open by itself. */
+/* 1 while an install or a check runs. The launcher then stays open beside a game, and the editor does not open by itself. */
 int editor_beside_game(void);
 
 /* For the end of the launcher. The next download goes on from there. */
@@ -34,8 +35,12 @@ void editor_close(void);
 /* downloads Blender and unpacks it, in a thread. NULL if no thread can start. */
 UpdateTask *editor_install(HWND window);
 
-/* Writes the add-ons, and the command that starts Blender with them. 0 if it can't. */
-int editor_command(char *out, size_t size);
+/* the folder of the downloaded Blender */
+const char *editor_folder(char out[MAX_PATH]);
+
+/* Starts the editor without a window in the Blender of a folder, in a thread. Its exit code goes to got: the version, as
+ * 53 for 5.3 (check_editor.py). NULL if the add-ons can't be written. */
+UpdateTask *editor_check(HWND window, const char *folder);
 
 /* The add-ons as a zip, from cmake/EditorPlugin.cmake. In editor.c for Windows and else in win32_qt.cpp. */
 const void *editor_plugin(DWORD *size);

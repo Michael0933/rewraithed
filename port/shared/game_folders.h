@@ -2,7 +2,8 @@
  * Where the launcher and the game find the user's own game files: each kind
  * has a folder next to the executables ("disc", "proto", "dreamcast",
  * "movies", "sr2"), unless the user chose another one when the launcher
- * asked ([Folders] in rewraithed.ini).
+ * asked ([Folders] in rewraithed.ini). [Folders] also has the player's own
+ * Blender. It has no default, so game_folder is not for it.
  */
 #ifndef REWRAITHED_GAME_FOLDERS_H
 #define REWRAITHED_GAME_FOLDERS_H
@@ -18,6 +19,7 @@ enum
     FOLDER_DREAMCAST,   /* the Dreamcast disc (.gdi and its tracks) */
     FOLDER_MOVIES,      /* the PC disc's .rpl movies, or its image */
     FOLDER_SR2,         /* Soul Reaver 2's PlayStation 2 disc image */
+    FOLDER_BLENDER,     /* the player's own Blender, for the level editor (editor.c) */
     FOLDER_COUNT
 };
 

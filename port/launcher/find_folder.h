@@ -29,6 +29,9 @@ int find_folder(HWND owner, PortSettings *s, int which, const wchar_t *title, co
  * `out` if one was chosen. */
 int pick_folder(HWND owner, const wchar_t *title, const char *start, char *out, size_t size);
 
+/* Keeps the folder of a kind in s and in rewraithed.ini, "" for the default. */
+void remember_folder(PortSettings *s, int which, const char *folder);
+
 /* 1 if `folder` has a disc image as the game opens one (.cue, .bin or .img) */
 int disc_image_in_folder(const char *folder);
 

@@ -1,11 +1,15 @@
 /*
- * Rewraithed Editor, the level editor: the official Blender with our two add-ons.
- * The add-ons are in the launcher (cmake/EditorPlugin.cmake). The first press of the
- * button downloads Blender from blender.org. All of it is in the folder "editor"
- * beside the game:
- *   blender-<version>   Blender, never changed
+ * Rewraithed Editor, the level editor: Blender with our two add-ons, which are in the
+ * launcher (cmake/EditorPlugin.cmake). The first press of the button asks for a Blender
+ * (editor_window.c): the official one, which it downloads from blender.org, or the
+ * player's own. The folder "editor" beside the game has the rest:
+ *   blender-<version>   the downloaded Blender, never changed
  *   scripts             the add-ons, written again at each start
- *   user                Blender's settings, apart from those of another Blender
+ *   user                the editor's settings, apart from those of the player's Blender
+ *
+ * The player's own Blender has to start the editor one time without a window
+ * (check_editor.py). Then its folder is "Blender" in [Folders] of rewraithed.ini, and it
+ * comes before a downloaded one.
  *
  * The size and the SHA-256 of Blender are below. The download comes in pieces that go
  * to disk, so it can go on later. The new Blender has to start one time before it gets
@@ -17,6 +21,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "editor_window.h"
+#include "find_folder.h"
 #include "game_folders.h"
 #include "proto_areas.h"
 
@@ -32,15 +38,23 @@
 EditorBlender editor_blender = { VERSION, "blender-" VERSION "-windows-x64.zip", 425321584,
     "7545c1e6e505297e8ba63d2cd6939daeba6c90c91946a8f6b7ef741e334b8005" };
 #define PROGRAM     "blender.exe"
+#define FOLDER_OF   L"the folder that has blender.exe"
 #elif defined(__APPLE__)
 EditorBlender editor_blender = { VERSION, "blender-" VERSION "-macos-arm64.dmg", 359925342,
     "06033f8b57a87dc29cd93ad0046cb9b8aabfdcc7f03414bf31d652670da7288f" };
-#define PROGRAM     "Blender.app\\Contents\\MacOS\\Blender"
+#define PROGRAM     "Contents\\MacOS\\Blender"
+#define FOLDER_OF   L"the folder that has Blender"
 #else
 EditorBlender editor_blender = { VERSION, "blender-" VERSION "-linux-x64.tar.xz", 405880728,
     "32949925325bb85ee4273ea4c05841aa7abad81c5549c1543409f6824bc182fe" };
 #define PROGRAM     "blender"
+#define FOLDER_OF   L"the folder that has the program \"blender\""
 #endif
+
+/* The versions as check_editor.py gives them. In 4.5, an undo in an animation ends Blender. */
+#define OLDEST      50              /* 5.0 */
+#define NEWEST      99
+#define FIRST       20              /* a lower code is no version */
 
 /* --- files ------------------------------------------------------------------ */
 
@@ -60,7 +74,7 @@ static const char *in_editor(const char *name, char out[MAX_PATH])
 }
 
 /* "<game folder>\editor\blender-<version>" */
-static const char *blender_folder(char out[MAX_PATH])
+const char *editor_folder(char out[MAX_PATH])
 {
     char name[64];
 
@@ -69,10 +83,26 @@ static const char *blender_folder(char out[MAX_PATH])
     return in_editor(name, out);
 }
 
-/* the program in a folder of Blender's files */
+/* the program in a folder of Blender's files. On a Mac the folder can also be the app itself. */
 static void in_blender(const char *folder, char out[MAX_PATH])
 {
+#ifdef __APPLE__
+    size_t length = strlen(folder);
+    int app = (length > 4) && (_stricmp(folder + length - 4, ".app") == 0);
+
+    snprintf(out, MAX_PATH, app ? "%s\\" PROGRAM : "%s\\Blender.app\\" PROGRAM, folder);
+#else
     snprintf(out, MAX_PATH, "%s\\" PROGRAM, folder);
+#endif
+}
+
+static int has_blender(const char *folder)
+{
+    char program[MAX_PATH];
+
+    in_blender(folder, program);
+
+    return GetFileAttributesA(program) != INVALID_FILE_ATTRIBUTES;
 }
 
 static void remove_tree(const char *dir)
@@ -208,7 +238,7 @@ static void remove_old(void)
         return;
     }
 
-    blender_folder(keep);
+    editor_folder(keep);
 
     do
     {
@@ -280,7 +310,7 @@ static const wchar_t *install(UpdateTask *task)
         return error;
     }
 
-    remove_tree(blender_folder(folder));
+    remove_tree(editor_folder(folder));
 
     /* a virus scanner can still read the new files */
     for (tries = 0; !MoveFileExA(fresh, folder, 0); tries++)
@@ -319,7 +349,8 @@ static void give(const char *name, const char *folder)
 #endif
 }
 
-int editor_command(char *out, size_t size)
+/* Writes the add-ons, and the command that starts the Blender in a folder with them. 0 if it can't. */
+static int editor_command(const char *folder, char *out, size_t size)
 {
     char path[MAX_PATH];
     char scripts[MAX_PATH];
@@ -328,6 +359,7 @@ int editor_command(char *out, size_t size)
     const void *plugin = editor_plugin(&length);
     int ok;
 
+    CreateDirectoryA(in_editor("", path), NULL);
     in_editor("scripts.zip", path);
     remove_tree(in_editor("scripts", scripts));
     CreateDirectoryA(scripts, NULL);
@@ -347,13 +379,69 @@ int editor_command(char *out, size_t size)
         give("REWRAITHED_PROGRAMS", path);
     }
 #endif
-    in_blender(blender_folder(path), program);
+    in_blender(folder, program);
     snprintf(out, size, "\"%s\" --app-template rewraithed", program);
 
     return ok;
 }
 
-static void open_editor(HWND window)
+/* the command of editor_check, which the thread takes at its start */
+static char check_command[3 * MAX_PATH];
+
+/* The exit code goes to got. With a program that never ends, the window lets go of the task. */
+static const wchar_t *check(UpdateTask *task)
+{
+    char command[sizeof(check_command)];
+
+    memcpy(command, check_command, sizeof(command));
+    task->got = (DWORD)run_for_code(command);
+
+    return NULL;
+}
+
+UpdateTask *editor_check(HWND window, const char *folder)
+{
+    char script[MAX_PATH];
+    size_t length;
+
+    if (!editor_command(folder, check_command, sizeof(check_command)))
+    {
+        return NULL;
+    }
+
+    in_editor("scripts\\check_editor.py", script);
+    length = strlen(check_command);
+    snprintf(check_command + length, sizeof(check_command) - length, " -b --python-exit-code 1 -P \"%s\"", script);
+
+    return update_run(window, check, NULL);
+}
+
+/* --- the button ------------------------------------------------------------- */
+
+static struct
+{
+    HWND window, button;
+    HFONT font;
+    int dpi;
+    PortSettings *settings;
+    UpdateTask *task;               /* the install or the check that runs */
+    char folder[FOLDER_PATH];       /* the player chose it, but its check has not passed yet */
+    int besideGame;
+} ed;
+
+/* Windows enables the owner of a message or a picker again at its end. Another open window needs it disabled. */
+static HWND owner(void)
+{
+    return IsWindowEnabled(ed.window) ? ed.window : NULL;
+}
+
+static void not_started(void)
+{
+    MessageBoxW(owner(), L"The editor could not be started. The launcher must be able to write to the folder \"editor\" "
+        L"beside the game.", TITLE, MB_ICONERROR);
+}
+
+static void open_editor(const char *blender)
 {
     char command[MAX_PATH + 64];
     char folder[MAX_PATH];
@@ -365,11 +453,10 @@ static void open_editor(HWND window)
     game_folder_own(folder, sizeof(folder));
 
     /* without the flag, Windows shows a console for a moment */
-    if (!editor_command(command, sizeof(command)) ||
+    if (!editor_command(blender, command, sizeof(command)) ||
         !CreateProcessA(NULL, command, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, folder, &si, &pi))
     {
-        MessageBoxW(window, L"The editor could not be started. The launcher must be able to write to the folder \"editor\" "
-            L"beside the game.", TITLE, MB_ICONERROR);
+        not_started();
         return;
     }
 
@@ -377,18 +464,14 @@ static void open_editor(HWND window)
     CloseHandle(pi.hProcess);
 }
 
-/* --- the button ------------------------------------------------------------- */
-
-static struct
-{
-    HWND window, button;
-    UpdateTask *task;               /* the install that runs */
-    int besideGame;
-} ed;
-
 static unsigned megabytes(DWORD bytes)
 {
     return bytes / 1000000;
+}
+
+static int checking(void)
+{
+    return (ed.task != NULL) && (ed.task->work == check);
 }
 
 static void show(void)
@@ -397,7 +480,11 @@ static void show(void)
     wchar_t progress[64];
     int enabled = 1;
 
-    if (ed.task != NULL)
+    if (checking())
+    {
+        text = L"Cancel (checking Blender)";
+    }
+    else if (ed.task != NULL)
     {
         DWORD got = ed.task->got;
 
@@ -410,12 +497,11 @@ static void show(void)
     EnableWindow(ed.button, enabled);
 }
 
-/* 1 if the player wants the download and the disk has room for it */
-static int ask(void)
+/* 1 if the disk has room for the download */
+static int has_room(void)
 {
     ULARGE_INTEGER available;
     char path[MAX_PATH];
-    wchar_t text[400];
 
     game_folder_own(path, sizeof(path));
 
@@ -426,43 +512,141 @@ static int ask(void)
         return 0;
     }
 
-    swprintf(text, 400, L"Rewraithed Editor runs on Blender %hs, which is free software (GNU GPL).\n\n"
-        L"Download it from blender.org now? It is %u MB, and needs 2 GB of free space. It goes into the folder \"editor\" "
-        L"beside the game. You can play meanwhile.", editor_blender.version, megabytes(editor_blender.size));
-
-    return MessageBoxW(ed.window, text, TITLE, MB_YESNO | MB_ICONQUESTION) == IDYES;
+    return 1;
 }
 
-void editor_button(HWND window, HWND button)
+/* asks for the folder of the player's own Blender, and starts its check */
+static void choose_own(void)
 {
-    char folder[MAX_PATH];
-    char program[MAX_PATH];
-
-    ed.window = window;
-    ed.button = button;
-    in_blender(blender_folder(folder), program);
-
-    if (ed.task != NULL)
-    {
-        ed.task->cancel = 1;
-    }
-    else if (GetFileAttributesA(program) != INVALID_FILE_ATTRIBUTES)
-    {
-        open_editor(window);
-    }
-    else if (ask())
+    if (pick_folder(owner(), L"Choose " FOLDER_OF, (ed.folder[0] != '\0') ? ed.folder : NULL, ed.folder, sizeof(ed.folder)))
     {
         ed.besideGame = 0;
-        ed.task = editor_install(window);
+        ed.task = editor_check(ed.window, ed.folder);
+
+        if (ed.task == NULL)
+        {
+            not_started();
+        }
     }
 
     show();
 }
 
+/* own: the folder of the player's own Blender, which is gone, or "" */
+static void ask(const char *own)
+{
+    char folder[MAX_PATH];
+    int downloaded = has_blender(editor_folder(folder));
+    wchar_t text[600];
+    wchar_t download[200];
+
+    swprintf(download, 200, downloaded ? L"Blender %hs is already downloaded, and \"Download Blender\" opens it." :
+        L"The download is Blender %hs from blender.org. It is %u MB, and needs 2 GB of free space. It goes into the folder "
+        L"\"editor\" beside the game. You can play meanwhile.", editor_blender.version, megabytes(editor_blender.size));
+    swprintf(text, 600, L"Rewraithed Editor runs on Blender, which is free software (GNU GPL).\n\n%ls\n\n"
+        L"If you have Blender %d.%d or newer, the editor can use it. Your own settings in Blender stay as they are.",
+        download, OLDEST / 10, OLDEST % 10);
+
+    switch (editor_question(ed.window, ed.font, ed.dpi, TITLE, text, own))
+    {
+    case EDITOR_DOWNLOAD:
+        if (!downloaded && !has_room())
+        {
+            break;
+        }
+
+        remember_folder(ed.settings, FOLDER_BLENDER, "");
+
+        if (downloaded)
+        {
+            open_editor(folder);
+        }
+        else
+        {
+            ed.besideGame = 0;
+            ed.task = editor_install(ed.window);
+        }
+
+        break;
+    case EDITOR_OWN:
+        snprintf(ed.folder, sizeof(ed.folder), "%s", own);
+        choose_own();
+        break;
+    }
+}
+
+void editor_button(HWND window, HWND button, PortSettings *s, HFONT font, int dpi)
+{
+    const char *own = s->folders[FOLDER_BLENDER];
+    char downloaded[MAX_PATH];
+    const char *folder = (own[0] != '\0') ? own : editor_folder(downloaded);
+
+    ed.window = window;
+    ed.button = button;
+    ed.settings = s;
+    ed.font = font;
+    ed.dpi = dpi;
+
+    if (checking())
+    {
+        update_let_go(ed.task);
+        ed.task = NULL;
+    }
+    else if (ed.task != NULL)
+    {
+        ed.task->cancel = 1;
+    }
+    else if (has_blender(folder))
+    {
+        open_editor(folder);
+    }
+    else
+    {
+        ask(own);
+    }
+
+    show();
+}
+
+/* the end of a check of the player's own Blender */
+static void checked(int code)
+{
+    wchar_t text[700];
+
+    if ((code >= OLDEST) && (code <= NEWEST))
+    {
+        remember_folder(ed.settings, FOLDER_BLENDER, ed.folder);
+
+        if (!ed.besideGame)
+        {
+            open_editor(ed.folder);
+        }
+
+        return;
+    }
+
+    if ((code >= FIRST) && (code < OLDEST))
+    {
+        swprintf(text, 700, L"This is Blender %d.%d. Rewraithed Editor needs Blender %d.%d or newer:\n%hs\n\n"
+            L"Do you want to choose another folder?", code / 10, code % 10, OLDEST / 10, OLDEST % 10, ed.folder);
+    }
+    else
+    {
+        swprintf(text, 700, L"Rewraithed Editor does not start with the files in this folder:\n%hs\n\n"
+            L"It needs " FOLDER_OF L", version %d.%d or newer.\n\n"
+            L"Do you want to choose another folder?", ed.folder, OLDEST / 10, OLDEST % 10);
+    }
+
+    if (MessageBoxW(owner(), text, TITLE, MB_YESNO | MB_ICONWARNING) == IDYES)
+    {
+        choose_own();
+    }
+}
+
 void editor_news(void)
 {
     UpdateTask *task = ed.task;
-    const wchar_t *error;
+    int own = checking();
 
     if (task == NULL)
     {
@@ -476,17 +660,21 @@ void editor_news(void)
     }
 
     ed.task = NULL;
-    error = task->cancel ? NULL : task->error;
     show();
 
-    if (error != NULL)
+    if (own)
     {
-        /* Windows enables the owner of a message again at its end. Another open window needs it disabled. */
-        MessageBoxW(IsWindowEnabled(ed.window) ? ed.window : NULL, error, TITLE, MB_ICONERROR);
+        checked((int)task->got);
+    }
+    else if (!task->cancel && (task->error != NULL))
+    {
+        MessageBoxW(owner(), task->error, TITLE, MB_ICONERROR);
     }
     else if (!task->cancel && !ed.besideGame)
     {
-        open_editor(ed.window);
+        char folder[MAX_PATH];
+
+        open_editor(editor_folder(folder));
     }
 
     update_let_go(task);

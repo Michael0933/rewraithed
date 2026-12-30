@@ -10,6 +10,7 @@
 #include "game_folders.h"
 #include "earlier.h"
 #include "lost_levels.h"
+#include "popup.h"
 #include "proto_areas.h"
 #include "proto_disc.h"
 
@@ -48,72 +49,6 @@ void earlier_date_text(const char *date, wchar_t *out, int size)
 #define CHILD(cls, text, style, x, y, w, h, id) \
     CreateWindowW(cls, text, WS_CHILD | WS_VISIBLE | (style), S(x), S(y), S(w), S(h), hwnd, (HMENU)(INT_PTR)(id), inst, NULL)
 #define FONT(w) SendMessageW((w), WM_SETFONT, (WPARAM)font, TRUE)
-
-/* a popup window of the given client size near the owner */
-static HWND popup(HWND owner, const wchar_t *cls, WNDPROC proc, const wchar_t *title, int w, int h, int dpi)
-{
-    HINSTANCE inst = GetModuleHandleW(NULL);
-    WNDCLASSW wc;
-    RECT r;
-    RECT o;
-
-    if (!GetClassInfoW(inst, cls, &wc))
-    {
-        memset(&wc, 0, sizeof(wc));
-        wc.lpfnWndProc = proc;
-        wc.hInstance = inst;
-        wc.hCursor = LoadCursor(NULL, IDC_ARROW);
-        wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
-        wc.lpszClassName = cls;
-        RegisterClassW(&wc);
-    }
-
-    r.left = 0;
-    r.top = 0;
-    r.right = S(w);
-    r.bottom = S(h);
-    AdjustWindowRect(&r, WS_CAPTION | WS_SYSMENU, FALSE);
-    GetWindowRect(owner, &o);
-
-    return CreateWindowExW(WS_EX_DLGMODALFRAME, cls, title, WS_CAPTION | WS_SYSMENU | WS_POPUP,
-        o.left + S(30), o.top + S(20), r.right - r.left, r.bottom - r.top, owner, NULL, inst, NULL);
-}
-
-/* runs the window's messages until *done is set */
-static void modal_loop(HWND owner, HWND hwnd, volatile int *done, int escapeCloses)
-{
-    MSG msg;
-
-    EnableWindow(owner, FALSE);
-    ShowWindow(hwnd, SW_SHOW);
-
-    while (!*done)
-    {
-        if (!GetMessageW(&msg, NULL, 0, 0))
-        {
-            /* the launcher is quitting: leave it for its own loop */
-            PostQuitMessage((int)msg.wParam);
-            *done = -1;
-            break;
-        }
-
-        if (escapeCloses && (msg.message == WM_KEYDOWN) && (msg.wParam == VK_ESCAPE))
-        {
-            *done = -1;
-            continue;
-        }
-
-        if (!IsDialogMessageW(hwnd, &msg))
-        {
-            TranslateMessage(&msg);
-            DispatchMessageW(&msg);
-        }
-    }
-
-    EnableWindow(owner, TRUE);
-    DestroyWindow(hwnd);
-    SetForegroundWindow(owner);
-}
 
 /* --- a window while something works (it can't be stopped halfway) --- */
 
@@ -179,7 +114,7 @@ static int run_work(HWND owner, const wchar_t *title, const wchar_t *intro, cons
     ws = &state;
     state.work = work;
 
-    hwnd = popup(owner, L"RewraithedWork", work_proc, title, 420, 96, dpi);
+    hwnd = popup_open(owner, L"RewraithedWork", work_proc, title, 420, 96, dpi);
     state.window = hwnd;
 
     c = CHILD(L"STATIC", intro, 0, 16, 12, 388, 36, 0);
@@ -195,7 +130,7 @@ static int run_work(HWND owner, const wchar_t *title, const wchar_t *intro, cons
         return 0;
     }
 
-    modal_loop(owner, hwnd, &state.done, 0);
+    popup_run(owner, hwnd, &state.done, 0);
     WaitForSingleObject(thread, INFINITE);
     CloseHandle(thread);
     snprintf(report, reportSize, "%s", state.report);
@@ -467,7 +402,7 @@ int earlier_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
         }
     }
 
-    hwnd = popup(owner, L"RewraithedEarlier", load_proc, L"Load Earlier Areas", 340, 444, dpi);
+    hwnd = popup_open(owner, L"RewraithedEarlier", load_proc, L"Load Earlier Areas", 340, 444, dpi);
 
     c = CHILD(L"STATIC", L"Prototype", SS_CENTERIMAGE, 16, 14, 70, 24, 0);
     FONT(c);
@@ -517,7 +452,7 @@ int earlier_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     SendMessageW(state->dateList, CB_SETCURSEL, state->date, 0);
     show_maps(chosen ? s->area : NULL);
 
-    modal_loop(owner, hwnd, &state->done, 1);
+    popup_run(owner, hwnd, &state->done, 1);
 
     if (state->done == 1)
     {
@@ -715,7 +650,7 @@ int lost_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     state.chosen = -1;
     lst = &state;
 
-    hwnd = popup(owner, L"RewraithedLost", lost_proc, L"Load Lost Levels", 340, 444, dpi);
+    hwnd = popup_open(owner, L"RewraithedLost", lost_proc, L"Load Lost Levels", 340, 444, dpi);
 
     c = CHILD(L"STATIC", L"The cut areas that Soul Reaver 1 & 2 Remastered and Defiance Remastered bring back. "
         L"Choose one to start in:", 0, 16, 12, 308, 36, 0);
@@ -760,7 +695,7 @@ int lost_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     }
 
     EnableWindow(state.load, SendMessageW(state.list, LB_GETCURSEL, 0, 0) >= 0);
-    modal_loop(owner, hwnd, &state.done, 1);
+    popup_run(owner, hwnd, &state.done, 1);
     lst = NULL;
 
     if ((state.done == 1) && (state.chosen >= 0) && (_stricmp(lost_levels[state.chosen].unit, DEFIANCE_UNIT) == 0) &&

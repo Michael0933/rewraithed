@@ -172,8 +172,7 @@ int pick_folder(HWND owner, const wchar_t *title, const char *start, char *out, 
 }
 #endif
 
-/* the folder of a kind, kept in s and in rewraithed.ini ("" for the default) */
-static void remember(PortSettings *s, int which, const char *folder)
+void remember_folder(PortSettings *s, int which, const char *folder)
 {
     char ini[MAX_PATH];
     PortSettings *saved = (PortSettings *)malloc(sizeof(PortSettings));
@@ -201,7 +200,7 @@ static int try_folder(PortSettings *s, int which, const char *folder, FolderChec
 
     /* the folder next to the game is the default: not written down */
     game_folder_default(which, standard, sizeof(standard));
-    remember(s, which, (_stricmp(folder, standard) == 0) ? "" : folder);
+    remember_folder(s, which, (_stricmp(folder, standard) == 0) ? "" : folder);
     return found(ctx);
 }
 
@@ -243,7 +242,7 @@ int find_folder(HWND owner, PortSettings *s, int which, const wchar_t *title, co
     {
         if (!pick_folder(owner, title, looked, chosen, sizeof(chosen)))
         {
-            remember(s, which, before);
+            remember_folder(s, which, before);
             return 0;
         }
 
@@ -266,7 +265,7 @@ int find_folder(HWND owner, PortSettings *s, int which, const wchar_t *title, co
 
         if (MessageBoxW(owner, text, title, MB_ICONWARNING | MB_YESNO) != IDYES)
         {
-            remember(s, which, before);
+            remember_folder(s, which, before);
             return 0;
         }
 

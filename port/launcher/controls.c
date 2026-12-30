@@ -531,7 +531,10 @@ int controls_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
 
     if (state.done == 1)
     {
-        *s = state.work;
+        /* no other field: the editor's check can end while this window is open (editor.c) */
+        s->controls = state.work.controls;
+        memcpy(s->layouts, state.work.layouts, sizeof(s->layouts));
+        s->invertAim = state.work.invertAim;
         return 1;
     }
 

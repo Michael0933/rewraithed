@@ -401,7 +401,7 @@ static void build_ui(HWND hwnd)
     control(hwnd, L"BUTTON", L"Open Rewraithed Editor", BS_PUSHBUTTON | WS_TABSTOP, 124, 444, 176, 26, ID_EDITOR);
     option_tip(hwnd, lbl, ID_EDITOR, 0,
         L"Opens Rewraithed Editor, the level editor (it runs on Blender), to edit the game's areas and play them. "
-        L"The first time, it downloads Blender from blender.org.");
+        L"The first time, it downloads Blender from blender.org, or you choose the folder of your own.");
 
     /* --- right: game --- */
     control(hwnd, L"BUTTON", L"Game", BS_GROUPBOX, 324, 18, 316, 470, 0);
@@ -1428,7 +1428,7 @@ static LRESULT CALLBACK main_proc_options(HWND hwnd, UINT msg, WPARAM wp, LPARAM
             }
             return 0;
         case ID_EDITOR:
-            editor_button(hwnd, GetDlgItem(hwnd, ID_EDITOR));
+            editor_button(hwnd, GetDlgItem(hwnd, ID_EDITOR), &settings, ui_font, dpi);
             return 0;
         case ID_PLAY:
             if (play() && !editor_beside_game())

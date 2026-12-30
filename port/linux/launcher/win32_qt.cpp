@@ -276,6 +276,7 @@ QWidget *control(HWND h, const std::wstring &cls, const QString &caption, DWORD 
         }
         auto *b = new QPushButton(caption, parent);
         b->setDefault(kind == BS_DEFPUSHBUTTON);
+        b->setAutoDefault(kind != BS_DEFPUSHBUTTON); /* Enter presses the button with the focus, not the default one */
         QObject::connect(b, &QPushButton::clicked, [=] { command(h, BN_CLICKED); });
         return b;
     }
@@ -910,7 +911,7 @@ HINSTANCE ShellExecuteA(HWND, const char *, const char *file, const char *, cons
 }
 PIDLIST_ABSOLUTE SHBrowseForFolderW(const BROWSEINFOW *b)
 {
-    const QString d = QFileDialog::getExistingDirectory(b->hwndOwner->widget, text(b->lpszTitle));
+    const QString d = QFileDialog::getExistingDirectory(IsWindow(b->hwndOwner) ? b->hwndOwner->widget : nullptr, text(b->lpszTitle));
     /* KDE's picker gives a path with a slash at its end */
     return d.isEmpty() ? nullptr : wcsdup(QDir::cleanPath(d).toStdWString().c_str());
 }

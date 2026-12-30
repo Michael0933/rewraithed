@@ -6,7 +6,7 @@ on:
     branches: [main]
     paths: &editor
       - editor
-      - port/launcher/editor.*
+      - port/launcher/*editor*
       - port/tests/launcher/*editor*
       - cmake/EditorPlugin.cmake
       - art/editor_splash.png
@@ -61,4 +61,4 @@ jobs:
       - name: Build
         run: cmake --build ${{ matrix.folder }} --config Release --target test_editor
       - name: Install and start
-        run: ${{ matrix.program }} port/tests/launcher/check_editor.py
+        run: ${{ matrix.program }}

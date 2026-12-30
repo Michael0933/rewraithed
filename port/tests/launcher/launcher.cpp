@@ -1244,8 +1244,35 @@ static void editor(QApplication &app)
         editor_blender = {"9.9.9", name.constData(), (DWORD)bytes.size(), sum.constData()};
     };
     const auto megabytes = [](const QByteArray &bytes) { return QString::number(bytes.size() / 1000000) + " MB"; };
-    const QString question = "Rewraithed Editor runs on Blender 9.9.9, which is free software (GNU GPL).\n\nDownload it from blender.org now? It is %1, and needs 2 GB of free space. It goes into the folder \"editor\" beside the game. You can play meanwhile.";
-    const auto ask = [&](const char *yes) { return message("Rewraithed Editor", question.arg(megabytes(good)), yes); };
+    /* the question. offer: what it says about the download. gone: the folder that has no Blender any more. */
+    const auto question = [](const QString &offer, const char *answer, const QString &gone = QString())
+    {
+        return std::function<bool()>([=]
+                                     {
+                                         QWidget *w = window("Rewraithed Editor");
+                                         if (!w || !button(w, answer))
+                                         {
+                                             return false;
+                                         }
+                                         QMap<int, QString> texts;
+                                         QString folder;
+                                         for (auto *l : w->findChildren<QLabel *>())
+                                         {
+                                             texts[l->y()] = l->text();
+                                             /* a long path is cut in the middle */
+                                             folder = l->text().startsWith('/') ? l->fontMetrics().elidedText(gone, Qt::ElideMiddle, l->width()) : folder;
+                                         }
+                                         const QString all = QStringList(texts.values()).join("\n");
+                                         const QString text = (gone.isEmpty() ? "" : "Your Blender is no longer in this folder:\n" + folder + "\n") +
+                                             "Rewraithed Editor runs on Blender, which is free software (GNU GPL).\n\n" + offer +
+                                             "\n\nIf you have Blender 5.0 or newer, the editor can use it. Your own settings in Blender stay as they are.";
+                                         check(all == text, qPrintable("the question: " + all + "\nis not: " + text));
+                                         QTimer::singleShot(0, w, [=] { button(w, answer)->click(); });
+                                         return true;
+                                     });
+    };
+    const QString offer = "The download is Blender 9.9.9 from blender.org. It is %1, and needs 2 GB of free space. It goes into the folder \"editor\" beside the game. You can play meanwhile.";
+    const auto ask = [&](const char *answer) { return question(offer.arg(megabytes(good)), answer); };
     const auto says = [](const QString &text) { return message("Rewraithed Editor", text, "Ok"); };
     const auto main = [] { return window("Rewraithed Launcher"); };
     const auto shows = [&](const QString &text)
@@ -1299,11 +1326,11 @@ static void editor(QApplication &app)
         game.writeIni("");
         pin(good);
         serve(good);
-        run("no", {clicks(open), ask("No"), shows(open)});
+        run("no", {clicks(open), ask("Cancel"), shows(open)});
         check(requests().isEmpty() && !has(""), "No downloads nothing");
 
         freeSpace = 1999999999;
-        run("no space", {clicks(open), says("Rewraithed Editor needs 2 GB of free space on the drive of the game."), shows(open)});
+        run("no space", {clicks(open), ask("Download Blender"), says("Rewraithed Editor needs 2 GB of free space on the drive of the game."), shows(open)});
         check(requests().isEmpty() && !has(""), "no space: nothing is downloaded");
 
         /* the connection ends in the second piece, then the next try gets only that one */
@@ -1314,11 +1341,11 @@ static void editor(QApplication &app)
         write(in("blender-1.0.zip"), "old");
         write(in("user/mine"), "mine");
         serve(good.left(PIECE + 1000));
-        run("a cut download", {clicks(open), ask("Yes"), says(cut), shows(open)});
+        run("a cut download", {clicks(open), ask("Download Blender"), says(cut), shows(open)});
         check(QFileInfo(in(file)).size() == PIECE, "the first piece stays");
         serve(good);
         freeSpace -= PIECE;
-        run("it goes on", {clicks(open), ask("Yes"), shows("Installing..."), started("the first start"), shows(open)});
+        run("it goes on", {clicks(open), ask("Download Blender"), shows("Installing..."), started("the first start"), shows(open)});
         freeSpace = 1ull << 40;
         check(read(answers + "/ranges") == QByteArray::number(PIECE) + "-" + QByteArray::number(good.size() - 1) + "\n", "only the second piece");
         check(read(in("before")).contains("blender-1.0\n"), "the old version stays until the new one starts");
@@ -1331,6 +1358,7 @@ static void editor(QApplication &app)
         {
             check(QFileInfo(in(QString("scripts/") + part)).size() > 0, part);
         }
+        check(has("scripts/startup/bl_app_templates_system/rewraithed/userpref.blend"), "Blender keeps the editor's own settings");
 
         /* the next start: at once, with the add-ons of this launcher */
         clearAnswers();
@@ -1374,7 +1402,7 @@ static void editor(QApplication &app)
         {
             answer(file + row.extra, "1");
         }
-        run(row.what, {clicks(open), message("Rewraithed Editor", question.arg(megabytes(row.pinned)), "Yes"),
+        run(row.what, {clicks(open), question(offer.arg(megabytes(row.pinned)), "Download Blender"),
                        says(row.text), shows(open)});
         QStringList left = QDir(folder).entryList(QDir::AllEntries | QDir::NoDotAndDotDot);
         left.removeAll("before");
@@ -1387,7 +1415,7 @@ static void editor(QApplication &app)
         game.writeIni("");
         write(game.path("editor"), "a file");
         serve(good);
-        run("no folder", {clicks(open), ask("Yes"), says("Could not write to the folder \"editor\" beside the game. Is the disk full?"), shows(open)});
+        run("no folder", {clicks(open), ask("Download Blender"), says("Could not write to the folder \"editor\" beside the game. Is the disk full?"), shows(open)});
     }
 
     /* Cancel keeps the pieces on disk. Play leaves the launcher open, and the editor does not open over the game. */
@@ -1400,18 +1428,18 @@ static void editor(QApplication &app)
         const QString cancel = "Cancel (1 / " + megabytes(good) + ")";
         /* the button changes after each 256 KB: 1.4 million bytes are well after the first megabyte */
         answer(file + ".hang", "1400000");
-        run("close meanwhile", {clicks(open), ask("Yes"), shows(cancel)});
+        run("close meanwhile", {clicks(open), ask("Download Blender"), shows(cancel)});
         noAnswer(file + ".hang");
         check(entries().isEmpty(), "the launcher ends during a download");
 
         answer(file + ".hang", "1400000");
         QFile::remove(answers + "/waits");
-        run("cancel", {clicks(open), ask("Yes"), shows(cancel), [] { return QFile::exists(answers + "/waits"); }, clicks(cancel), shows("Stopping..."),
+        run("cancel", {clicks(open), ask("Download Blender"), shows(cancel), [] { return QFile::exists(answers + "/waits"); }, clicks(cancel), shows("Stopping..."),
                        [&] { return noAnswer(file + ".hang"); }, shows(open)});
         check(entries().isEmpty(), "Cancel stops it");
 
         answer(file + ".hang", "1400000");
-        run("play meanwhile", {clicks(open), ask("Yes"), shows(cancel), clicks("Play"),
+        run("play meanwhile", {clicks(open), ask("Download Blender"), shows(cancel), clicks("Play"),
                                [&] { return game.started() && noAnswer(file + ".hang"); }, shows(open),
                                [&, n = 0]() mutable
                                {
@@ -1420,6 +1448,217 @@ static void editor(QApplication &app)
                                }});
         check(QFile::exists(program), "it is installed meanwhile");
         run("play closes the launcher", {clicks("Play"), [&] { return game.started(); }}, false);
+    }
+
+    /* The player's own Blender */
+    static const char *const mine = "I Have Blender...";
+    static const char *const checking = "Cancel (checking Blender)";
+    const auto picksOwn = [](const QString &folder) { return picks("Choose the folder that has the program \"blender\"", folder); };
+    const auto wrong = [](const QString &folder, const char *answer)
+    {
+        return message("Rewraithed Editor", "Rewraithed Editor does not start with the files in this folder:\n" + folder +
+            "\n\nIt needs the folder that has the program \"blender\", version 5.0 or newer.\n\nDo you want to choose another folder?", answer);
+    };
+    const auto old = [](const QString &folder, const char *version, const char *answer)
+    {
+        return message("Rewraithed Editor", QString("This is Blender %1. Rewraithed Editor needs Blender 5.0 or newer:\n").arg(version) + folder +
+            "\n\nDo you want to choose another folder?", answer);
+    };
+    /* A Blender with this exit code for the check. Its arguments go to "checked", or to "started" for the editor.
+     * While there is a file "hang" in its folder, the check does not end, but for the 10 seconds after a failed test. */
+    const auto player = [](const UncutGame &game, const QString &name, int code)
+    {
+        const QString folder = game.path(name);
+        QDir().mkpath(folder);
+        write(folder + "/blender",
+              "#!/bin/sh\ncase \"$*\" in *check*) to=checked;; *) to=started;; esac\n"
+              "printf '%s\\n' \"${0%/*}\" \"$*\" \"$BLENDER_SYSTEM_SCRIPTS\" \"$BLENDER_USER_RESOURCES\" \"$REWRAITHED_GAME\" > \"$REWRAITHED_GAME/part\"\n"
+              "mv \"$REWRAITHED_GAME/part\" \"$REWRAITHED_GAME/editor/$to\"\n"
+              "[ $to = checked ] || exit 0\nn=0\nwhile [ -e \"${0%/*}/hang\" ] && [ $((n += 1)) -lt 500 ]; do sleep .02; done\nexit " + QByteArray::number(code) + "\n");
+        QFile::setPermissions(folder + "/blender", QFile::Permissions(0x7755));
+        return folder;
+    };
+    /* that Blender got these arguments: "checked" or "started" */
+    const auto ran = [](const UncutGame &game, const char *kind, const QString &folder)
+    {
+        return std::function<bool()>([=, &game]
+                                     {
+                                         const QString file = game.path(QString("editor/") + kind), scripts = game.path("editor/scripts");
+                                         if (!QFile::exists(file))
+                                         {
+                                             return false;
+                                         }
+                                         const QString arguments = "--app-template rewraithed" + (*kind == 'c' ? " -b --python-exit-code 1 -P " + scripts + "/check_editor.py" : QString());
+                                         const QString is = QFile::decodeName(read(file)), wanted = QStringList{folder, arguments, scripts, game.path("editor/user"), game.folder.path(), ""}.join("\n");
+                                         check(is == wanted, qPrintable(is + "is not: " + wanted));
+                                         return QFile::remove(file);
+                                     });
+    };
+    const auto clicksIn = [](const char *title, const char *text)
+    {
+        return std::function<bool()>([=]
+                                     {
+                                         QWidget *w = window(title);
+                                         return w && press(button(w, text), text);
+                                     });
+    };
+    const auto waits = [](int turns) { return std::function<bool()>([=]() mutable { return --turns < 0; }); };
+    clearAnswers();
+
+    {
+        UncutGame game;
+        game.writeIni("-material");
+        const QString good = player(game, QString::fromUtf8("My Bl\u00e9nder & 5.3"), 53);
+
+        run("escape", {clicks(open), [&]
+                       {
+                           QWidget *w = window("Rewraithed Editor");
+                           if (w)
+                           {
+                               key(w, KEY_ESC, Qt::Key_Escape);
+                           }
+                           return w != nullptr;
+                       }, shows(open)});
+        run("Enter on Cancel", {clicks(open), [&]
+                                {
+                                    QWidget *w = window("Rewraithed Editor");
+                                    QAbstractButton *cancel = w ? button(w, "Cancel") : nullptr;
+                                    if (cancel)
+                                    {
+                                        cancel->setFocus();
+                                        key(cancel, KEY_ENTER, Qt::Key_Return);
+                                    }
+                                    return cancel != nullptr;
+                                }, shows(open)});
+        run("no folder", {clicks(open), ask(mine), picksOwn(""), shows(open)});
+        check(!QFile::exists(game.path("editor")), "no answer changes nothing");
+        const QByteArray ini = read(game.path("rewraithed.ini"));
+        check(ini.contains("Parameters=-material\n") && ini.contains("[Folders]\nProto="), "the player's options");
+
+        write(good + "/hang", "");
+        run("an own Blender", {clicks(open), ask(mine), picksOwn(good), shows(checking), ran(game, "checked", good),
+                               [&]
+                               {
+                                   check(game.chosen("Blender").isEmpty(), "it is not saved before its check ends");
+                                   return QFile::remove(good + "/hang");
+                               }, ran(game, "started", good), shows(open)});
+        check(game.chosen("Blender") == good, "it is saved");
+        QByteArray others = read(game.path("rewraithed.ini"));
+        others.replace("Blender=" + QFile::encodeName(good) + "\n", "");
+        check(others == ini, "the other lines stay");
+        run("the next start", {clicks(open), ran(game, "started", good), shows(open)});
+        check(!QFile::exists(game.path("editor/checked")), "no check at the next start");
+
+        /* it comes before a downloaded one, which stays */
+        const QString downloaded = player(game, "editor/blender-9.9.9", 53);
+        run("both", {clicks(open), ran(game, "started", good), shows(open)});
+        check(QFile::exists(downloaded + "/blender"), "the downloaded one stays");
+
+        /* the chosen one is gone */
+        const QString there = "Blender 9.9.9 is already downloaded, and \"Download Blender\" opens it.";
+        QDir(good).removeRecursively();
+        run("gone, no answer", {clicks(open), question(there, "Cancel", good), shows(open)});
+        check(game.chosen("Blender") == good, "the choice stays without an answer");
+        freeSpace = 0;      /* no download, so it needs none */
+        run("gone, with a downloaded one", {clicks(open), question(there, "Download Blender", good), ran(game, "started", downloaded), shows(open)});
+        freeSpace = 1ull << 40;
+        check(game.chosen("Blender").isEmpty(), "Download Blender takes the choice back");
+        run("the downloaded one again", {clicks(open), ran(game, "started", downloaded), shows(open)});
+        check(requests().isEmpty(), "an own Blender downloads nothing");
+    }
+
+    {
+        UncutGame game;
+        const QString gone = game.path("gone"), started = game.path("editor/started");
+        write(game.path("rewraithed.ini"), "[Folders]\nBlender=" + QFile::encodeName(gone) + "\n");
+        serve(good);
+        run("gone, no downloaded one", {clicks(open), question(offer.arg(megabytes(good)), "Download Blender", gone),
+                                        [&] { return QFile::exists(started); }, shows(open)});
+        check(game.chosen("Blender").isEmpty(), "the download takes its place");
+        clearAnswers();
+    }
+
+    /* folders without a Blender that works */
+    {
+        UncutGame game;
+        game.writeIni("");
+        const QString inside = game.path("inside");
+        QDir().mkpath(inside + "/blender");
+        const struct
+        {
+            const char *what;
+            QString folder;
+            const char *version;
+        } rows[] = {
+            {"an empty folder", game.path("none"), nullptr},
+            {"a folder with that name", inside, nullptr},
+            {"another program", player(game, "zero", 0), nullptr},
+            {"it fails", player(game, "one", 1), nullptr},
+            {"no version", player(game, "19", 19), nullptr},
+            {"a signal in a script", player(game, "139", 139), nullptr},
+            {"4.2", player(game, "42", 42), "4.2"},
+            {"4.9", player(game, "49", 49), "4.9"},
+        };
+        for (const auto &row : rows)
+        {
+            const auto text = row.version ? old(row.folder, row.version, "No") : wrong(row.folder, "No");
+            run(row.what, {clicks(open), ask(mine), picksOwn(row.folder), text, shows(open)});
+            check(game.chosen("Blender").isEmpty() && !QFile::exists(game.path("editor/started")), row.what);
+        }
+
+        const QString good = player(game, "50", 50);
+        run("another folder", {clicks(open), ask(mine), picksOwn(game.path("42")), old(game.path("42"), "4.2", "Yes"), picksOwn(game.path("none")),
+                               wrong(game.path("none"), "Yes"), picksOwn(good), ran(game, "started", good), shows(open)});
+        check(game.chosen("Blender") == good, "the third folder is saved");
+    }
+
+    /* while a check runs */
+    {
+        UncutGame game;
+        game.writeIni("");
+        const QString slow = player(game, "slow", 53), good = player(game, "good", 53);
+        const auto nothing = [&](const char *what) { check(game.chosen("Blender").isEmpty() && !QFile::exists(game.path("editor/started")), what); };
+        const auto ends = [&] { return QFile::remove(slow + "/hang"); };
+
+        write(slow + "/hang", "");
+        run("cancel a check", {clicks(open), ask(mine), picksOwn(slow), ran(game, "checked", slow), clicks(checking), shows(open), ends, waits(100), shows(open)});
+        nothing("a cancelled check");
+
+        write(slow + "/hang", "");
+        run("a check after a cancelled one", {clicks(open), ask(mine), picksOwn(slow), ran(game, "checked", slow), clicks(checking), clicks(open), ask(mine),
+                                              picksOwn(good), ran(game, "checked", good), ran(game, "started", good), ends, waits(100), shows(open)});
+        check(game.chosen("Blender") == good && !QFile::exists(game.path("editor/started")), "only the second one opens");
+
+        game.writeIni("");
+        write(slow + "/hang", "");
+        run("the launcher closes", {clicks(open), ask(mine), picksOwn(slow), ran(game, "checked", slow)});
+        run("the next launcher", {shows(open), ends, waits(100), shows(open)});
+        nothing("the launcher closed during a check");
+
+        write(slow + "/hang", "");
+        run("play during a check", {clicks(open), ask(mine), picksOwn(slow), ran(game, "checked", slow), clicks("Play"), [&] { return game.started() && ends(); },
+                                    shows(open), waits(100), shows(open)});
+        check(!QFile::exists(game.path("editor/started")), "the editor does not open over the game");
+        check(game.chosen("Blender") == slow, "the choice is saved during a game");
+
+        /* another window is open at the end of the check: the message and the picker have no owner */
+        game.writeIni("");
+        const QString bad = player(game, "bad", 1);
+        write(bad + "/hang", "");
+        run("behind a window", {clicks(open), ask(mine), picksOwn(bad), ran(game, "checked", bad), clicks("QoLs"),
+                                [&] { return window("QoLs") && QFile::remove(bad + "/hang"); }, wrong(bad, "Yes"), picksOwn(good), ran(game, "checked", good), ran(game, "started", good),
+                                clicksIn("QoLs", "Cancel"), shows(open)});
+        check(game.chosen("Blender") == good, "the choice behind a window");
+
+        /* OK in a window that opened before the check ended */
+        for (const char *title : {"Keyboard and Mouse", "Joystick"})
+        {
+            game.writeIni("");
+            write(slow + "/hang", "");
+            run(title, {clicks(open), ask(mine), picksOwn(slow), ran(game, "checked", slow), clicks(title), [&] { return window(title) && ends(); },
+                        ran(game, "started", slow), clicksIn(title, "OK"), shows(open)});
+            check(game.chosen("Blender") == slow, qPrintable(QString("OK keeps the choice: ") + title));
+        }
     }
     editor_blender = real;
     clearAnswers();

@@ -16,6 +16,8 @@ add_executable(rewraithed-launcher WIN32
     "${PORT_DIR}/launcher/update.c"
     "${PORT_DIR}/launcher/update_window.c"
     "${PORT_DIR}/launcher/editor.c"
+    "${PORT_DIR}/launcher/editor_window.c"
+    "${PORT_DIR}/launcher/popup.c"
     "${PORT_DIR}/shared/settings.c"
     "${PORT_DIR}/shared/game_folders.c"
     "${PORT_DIR}/launcher/find_folder.c"
@@ -49,7 +51,12 @@ target_link_libraries(test_update PRIVATE rcheevos winhttp bcrypt)
 add_executable(test_editor EXCLUDE_FROM_ALL
     "${PORT_DIR}/tests/launcher/editor.c"
     "${PORT_DIR}/launcher/editor.c"
+    "${PORT_DIR}/launcher/editor_window.c"
+    "${PORT_DIR}/launcher/popup.c"
+    "${PORT_DIR}/launcher/find_folder.c"
     "${PORT_DIR}/launcher/update.c"
+    "${PORT_DIR}/shared/mod_list.c"
+    "${PORT_DIR}/shared/settings.c"
     "${PORT_DIR}/shared/game_folders.c"
     "${PORT_DIR}/shared/proto_disc.c"
     "${PORT_DIR}/shared/proto_areas.c"
@@ -59,7 +66,7 @@ add_executable(test_editor EXCLUDE_FROM_ALL
 target_include_directories(test_editor PRIVATE "${PORT_DIR}/shared" "${PORT_DIR}/launcher" "${RCHEEVOS_DIR}/src")
 target_compile_definitions(test_editor PRIVATE _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE
     REWRAITHED_VERSION=L"${REWRAITHED_VERSION}" REWRAITHED_BUILD="")
-target_link_libraries(test_editor PRIVATE rcheevos winhttp bcrypt advapi32)
+target_link_libraries(test_editor PRIVATE rcheevos winhttp bcrypt advapi32 ole32 uuid)
 
 include(cmake/EditorPlugin.cmake)
 editor_plugin(rewraithed-launcher)
