@@ -14,6 +14,7 @@
  *
  * Called from uncut_kain3.c.
  */
+#define _USE_MATH_DEFINES       /* M_PI, with Visual Studio */
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -768,7 +769,7 @@ static void add_objects(Stage *s, const Pane pane[WINDOWS], const Kain3Sources *
     stage_take(s, from->fountain, "ftain", 1, KAIN3_JETS, 1, at, 0);
 }
 
-#define WINDOW_STATE    EVENT_NO(KAIN3_WINDOWS), 0     /* 0: the panes have to come back */
+#define WINDOW_STATE    VARIABLE(EVENT_NO(KAIN3_WINDOWS), 0)   /* 0: the panes have to come back */
 
 /* The shards of a window fly as those of the first one in Rahab's hall (aluka6 event 1). There a pane is an object */
 static void break_window(Stage *s, Drm *hall, int i)

@@ -135,13 +135,10 @@ void stage_stand(Stage *s, int who, int marker);
 #define SHAKES(n, m)    CAMERA(ATTR_SHAKE), n, m, END
 #define SPECIAL(o, n)   OBJ(o), ATTR(ATTR_SPECIALINFO), NUM(n), 32, END         /* one bit of what the object answers */
 
-/* The variable of an event, which can be one name for both: `#define STATE EVENT_NO(1), 0` */
-#define IS_(ev, v, n)       VARIABLE(ev, v), NUM(n), AND
-#define BECOMES_(ev, v, n)  VARIABLE(ev, v), NUM(n), SET
-#define IS_LESS_(ev, v, n)  VARIABLE(ev, v), NUM(n), LESS
-#define IS(...)             IS_(__VA_ARGS__)
-#define IS_LESS(...)        IS_LESS_(__VA_ARGS__)
-#define BECOMES(...)        BECOMES_(__VA_ARGS__)
+/* `var` is a VARIABLE(event, number), or a name for one. No `...`: Visual Studio hands it to the next macro as one argument */
+#define IS(var, n)          var, NUM(n), AND
+#define BECOMES(var, n)     var, NUM(n), SET
+#define IS_LESS(var, n)     var, NUM(n), LESS
 
 /* conditions */
 #define IN_BOX(o, x, y, z)  OBJ(o), ATTR(ATTR_POSITION), ATTR(ATTR_BOX), x, y, z

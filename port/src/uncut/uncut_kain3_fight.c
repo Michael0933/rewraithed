@@ -10,6 +10,7 @@
  *
  * Kain comes only after the meeting in the hall. The places are this port's. Called from uncut_kain3.c.
  */
+#define _USE_MATH_DEFINES       /* M_PI, with Visual Studio */
 #include <math.h>
 #include <string.h>
 
@@ -21,8 +22,8 @@
 #define GAPS            6
 
 /* event KAIN3_FIGHT */
-#define BUSY            EVENT_NO(KAIN3_FIGHT), 1        /* 1: the scene of a hit runs */
-#define ROUND           EVENT_NO(KAIN3_FIGHT), 2        /* the hits so far */
+#define BUSY            VARIABLE(EVENT_NO(KAIN3_FIGHT), 1)      /* 1: the scene of a hit runs */
+#define ROUND           VARIABLE(EVENT_NO(KAIN3_FIGHT), 2)      /* the hits so far */
 
 /* the markers */
 enum
@@ -211,7 +212,7 @@ int kain3_fight(Stage *s, const Kain3Sources *from)
     WORDS(s, BECOMES(FIGHT_STATE, FIGHT_WAITS), OBJ(KAIN3_KAIN), ATTR(ATTR_INTRO), NUM(1), SET, OBJ(KAIN3_KAIN), ATTR(ATTR_STOPCONTROL), END,
         OBJ(KAIN3_KAIN), ATTR(ATTR_USEFLOORLIGHTING), NUM(0), SET);
     stage_stand(s, KAIN3_KAIN, COMES_BACK);
-    ACTION_IF(s, IS(FIGHT_STATE, FIGHT_NEW), IS(EVENT_THERE(1), KAIN3_MET, 1));
+    ACTION_IF(s, IS(FIGHT_STATE, FIGHT_NEW), IS(VARIABLE(EVENT_THERE(1), KAIN3_MET), 1));
 
     WORDS(s, BECOMES(FIGHT_STATE, FIGHT_ON), OBJ(KAIN3_KAIN), ATTR(ATTR_STARTCONTROL), END);
     ACTION_IF(s, IS(FIGHT_STATE, FIGHT_WAITS), IN_MATERIAL, RAZIEL_IN(ROOM_MIDDLE, 3800, 3800, 2000));

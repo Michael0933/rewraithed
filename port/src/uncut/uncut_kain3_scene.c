@@ -11,6 +11,7 @@
  *
  * No room plays these lines. The other cameras and all places are this port's. Called from uncut_kain3.c.
  */
+#define _USE_MATH_DEFINES       /* M_PI, with Visual Studio */
 #include <math.h>
 #include <string.h>
 

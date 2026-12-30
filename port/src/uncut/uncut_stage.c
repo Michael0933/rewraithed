@@ -5,6 +5,7 @@
  *
  * Called from the scenes of the third Kain fight (uncut_kain3_*.c).
  */
+#define _USE_MATH_DEFINES       /* M_PI, with Visual Studio */
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>

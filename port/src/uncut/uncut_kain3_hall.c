@@ -28,7 +28,7 @@ enum
 
 /* the scenes, and the variables of event 1. The first one is uncut_retreat_door.c's: 1 when the door is open */
 enum { TALK = -1, LEAP = -2, CREST = -3, DOOR = -4, END_SCENE = -5 };
-#define STATE           EVENT_NO(1)
+#define STATE(v)        VARIABLE(EVENT_NO(1), v)
 #define OPEN            0
 #define MET             KAIN3_MET
 #define THEN            2       /* what comes after the talk */
@@ -46,7 +46,7 @@ static const short climb_top[3] = { 6403, -7634, 1330 };
 /* The abilities of the five elements that hurt him: Sunlight, Water, Stone, Fire and Sound */
 #define ALL_ELEMENTS    HAS_ABILITY(12), HAS_ABILITY(13), HAS_ABILITY(14), HAS_ABILITY(15), HAS_ABILITY(17)
 
-#define SUMMIT_LINE     EVENT_NO(1), 0          /* of retreat6: 1 when the Elder God has said it */
+#define SUMMIT_LINE     VARIABLE(EVENT_NO(1), 0)   /* of retreat6: 1 when the Elder God has said it */
 #define WHOLE_ROOM      30000                   /* a box is in one room only */
 
 #define CIRCLE_KEYS     3       /* the vision goes further round, but there the hall has the door's wall */
@@ -181,7 +181,7 @@ static void talk(Stage *s, Drm *chrono, Drm *vision)
     WAIT(s, 60);
     WORDS(s, OBJ(KAIN), ATTR(ATTR_DESTROY), NUM(1), SET);
     RAZIEL_LOOPS(s, 1, 20);
-    WORDS(s, BECOMES(STATE, THEN, TALKED));
+    WORDS(s, BECOMES(STATE(THEN), TALKED));
     ACTION(s);
 }
 
@@ -212,7 +212,7 @@ static void leap(Stage *s, Drm *chrono)
     };
 
     stage_event(s, LEAP);
-    WORDS(s, BECOMES(STATE, MET, 1), HOLDS_RAZIEL);
+    WORDS(s, BECOMES(STATE(MET), 1), HOLDS_RAZIEL);
 
     /* the camera in the hall comes up with him as he pulls himself up. The game took him off the wall in the air.
      * With a floor under him for a moment, out of the picture, he does not fall */
@@ -254,7 +254,7 @@ static void other_scenes(Stage *s)
     static const PathKey eye[] = STILL(3900, 3860, 700), target[] = STILL(7500, 100, 1350);
 
     stage_event(s, CREST);
-    WORDS(s, BECOMES(STATE, MET, 1), HOLDS_RAZIEL, TIMER(1));
+    WORDS(s, BECOMES(STATE(MET), 1), HOLDS_RAZIEL, TIMER(1));
     stage_stand(s, STAGE_RAZIEL, RAZIEL_SPOT);
     RAZIEL_LOOPS(s, 1, 0);
     WORDS(s, CALL(EVENT_NO(TALK)));
@@ -265,7 +265,7 @@ static void other_scenes(Stage *s)
     WAIT(s, 10);
     stage_shot(s, eye, target);
     WAIT(s, 15);
-    WORDS(s, BECOMES(STATE, THEN, LIFTS));
+    WORDS(s, BECOMES(STATE(THEN), LIFTS));
     WAIT(s, 120);
     WORDS(s, FREES_RAZIEL);
     ACTION(s);
@@ -278,29 +278,29 @@ static void other_scenes(Stage *s)
 /* event 1, which has the door already */
 static void state(Stage *s)
 {
-    static const short lifts[] = { IF, IS(STATE, OPEN, 0), IS(STATE, THEN, LIFTS), ENDIF };
+    static const short lifts[] = { IF, IS(STATE(OPEN), 0), IS(STATE(THEN), LIFTS), ENDIF };
 
     stage_event(s, 1);
     stage_when(s, DOOR_ACTION, lifts, COUNT(lifts));
 
     /* A room can load before Raziel has his abilities. So Kain comes when all five elements are there. He
      * stands on the crest long before anybody sees him, as his birth starts his lightning for a moment */
-    WORDS(s, BECOMES(STATE, WAITS, 0));
+    WORDS(s, BECOMES(STATE(WAITS), 0));
     ACTION_IF(s, OBJ(ROOM_LOADS), ATTR(ATTR_CROSSED), END);
-    WORDS(s, BECOMES(STATE, WAITS, 1), OBJ(KAIN), ATTR(ATTR_INTRO), NUM(1), SET, OBJ(KAIN), ATTR(ATTR_STOPCONTROL), END);
+    WORDS(s, BECOMES(STATE(WAITS), 1), OBJ(KAIN), ATTR(ATTR_INTRO), NUM(1), SET, OBJ(KAIN), ATTR(ATTR_STOPCONTROL), END);
     stage_stand(s, KAIN, KAIN_SPOT);
     WORDS(s, OBJ(KAIN), ATTR(ATTR_USEFLOORLIGHTING), NUM(0), SET);
     KAIN_LOOPS(s, KAIN_STANDS, 3, 0);
-    ACTION_IF(s, IS(STATE, MET, 0), IS(STATE, WAITS, 0), ALL_ELEMENTS);
+    ACTION_IF(s, IS(STATE(MET), 0), IS(STATE(WAITS), 0), ALL_ELEMENTS);
 
     WORDS(s, CALL(EVENT_NO(CREST)));
-    ACTION_IF(s, IS(STATE, MET, 0), IN_MATERIAL, ALL_ELEMENTS, RAZIEL_IN(KAIN_SPOT, 1500, 1500, 300));
+    ACTION_IF(s, IS(STATE(MET), 0), IN_MATERIAL, ALL_ELEMENTS, RAZIEL_IN(KAIN_SPOT, 1500, 1500, 300));
     WORDS(s, CALL(EVENT_NO(LEAP)));
-    ACTION_IF(s, IS(STATE, MET, 0), IN_MATERIAL, ALL_ELEMENTS, RAZIEL_IN(HANGS, 700, 700, 1000));
-    WORDS(s, BECOMES(STATE, THEN, ENDS), CALL(EVENT_NO(DOOR)));
-    ACTION_IF(s, IS(STATE, THEN, TALKED), IS(STATE, OPEN, 0));
-    WORDS(s, BECOMES(STATE, THEN, ENDS), CALL(EVENT_NO(END_SCENE)));
-    ACTION_IF(s, IS(STATE, THEN, TALKED), IS(STATE, OPEN, 1));
+    ACTION_IF(s, IS(STATE(MET), 0), IN_MATERIAL, ALL_ELEMENTS, RAZIEL_IN(HANGS, 700, 700, 1000));
+    WORDS(s, BECOMES(STATE(THEN), ENDS), CALL(EVENT_NO(DOOR)));
+    ACTION_IF(s, IS(STATE(THEN), TALKED), IS(STATE(OPEN), 0));
+    WORDS(s, BECOMES(STATE(THEN), ENDS), CALL(EVENT_NO(END_SCENE)));
+    ACTION_IF(s, IS(STATE(THEN), TALKED), IS(STATE(OPEN), 1));
 }
 
 int kain3_hall(Drm *hall, Drm *climb, Drm *chrono, Drm *vision)
@@ -339,10 +339,10 @@ int kain3_hall(Drm *hall, Drm *climb, Drm *chrono, Drm *vision)
     stage_event(&c, 1);
     c.there = hash_unit("retreat7");
     WORDS(&c, CALL(EVENT_THERE(LEAP)));
-    ACTION_IF(&c, IS(EVENT_THERE(1), MET, 0), IN_MATERIAL, ALL_ELEMENTS, RAZIEL_IN(CLIMB_TOP, 700, 700, 300));
+    ACTION_IF(&c, IS(VARIABLE(EVENT_THERE(1), MET), 0), IN_MATERIAL, ALL_ELEMENTS, RAZIEL_IN(CLIMB_TOP, 700, 700, 300));
     c.there = hash_unit(KAIN3_ARENA);
     WORDS(&c, BECOMES(SUMMIT_LINE, 1), VOICE(451));
-    ACTION_IF(&c, IS(SUMMIT_LINE, 0), IS(EVENT_THERE(KAIN3_FIGHT), 0, FIGHT_WON), RAZIEL_IN(CLIMB_TOP, WHOLE_ROOM, WHOLE_ROOM, WHOLE_ROOM));
+    ACTION_IF(&c, IS(SUMMIT_LINE, 0), IS(VARIABLE(EVENT_THERE(KAIN3_FIGHT), 0), FIGHT_WON), RAZIEL_IN(CLIMB_TOP, WHOLE_ROOM, WHOLE_ROOM, WHOLE_ROOM));
 
     return stage_close(&s) && stage_close(&c);
 }

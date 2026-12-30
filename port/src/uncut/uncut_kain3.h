@@ -32,7 +32,7 @@ enum
 enum { KAIN3_WINDOWS = 1, KAIN3_FIGHT, KAIN3_HITS, KAIN3_ARIEL = -1, KAIN3_BLOW = -2, KAIN3_DEATH = -3 };
 
 /* variable 0 of KAIN3_FIGHT */
-#define FIGHT_STATE     EVENT_NO(KAIN3_FIGHT), 0
+#define FIGHT_STATE     VARIABLE(EVENT_NO(KAIN3_FIGHT), 0)
 enum { FIGHT_NEW, FIGHT_WAITS, FIGHT_ON, FIGHT_END_SCENE, FIGHT_WON };
 
 /* The rooms that give something to the arena */
