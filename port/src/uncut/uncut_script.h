@@ -43,6 +43,7 @@
 #define VARIABLE(o, v)      OBJ(o), ATTR(ATTR_VARIABLE), (v)
 #define VOICE(n)            GAME, ATTR(ATTR_VOICEPLAY), NUM(n), SET
 #define CALL(o)             OBJ(o), ATTR(ATTR_CALL), END
+#define MUSIC_SOLVED        GAME, ATTR(ATTR_SETMUSICMODIFIER), NUM(13), SET      /* the music's flag of a solved puzzle */
 /* the frame of an object's clip 0. `how` is ATTR_START for a clip that goes on from there, or ATTR_SET */
 #define POSE(o, frame, how) \
     OBJ(o), ATTR(ATTR_ANIMATE), ATTR(ATTR_ANIMATION), NUM(0), SET, OBJ(o), ATTR(ATTR_ANIMATE), ATTR(ATTR_FRAME), NUM(frame), SET, \

@@ -20,6 +20,8 @@
  *               rises to end on conecte1's doorway exactly (its mouth's
  *               vertices moved; the faces' normals and the BSP bounds over
  *               them follow, as editor/leveldump/edit.py rebuilds them).
+ *               It has the music of its area, whose second part starts when
+ *               Raziel uses the forge (uncut_forge_music.c).
  *  conecte1.drm its doorway to bonus1 (portal and stream signal) leads to
  *               forge6 instead.
  *  forge6.crm   a unit next to the main one is drawn with the main one's
@@ -681,6 +683,15 @@ static int add_doorway_portal(Drm *d, Drm *old, long from, const int by[3])
 
 /* --- all of it --- */
 
+/* The scene gives the reaver, but its music does not hear of it. Its last wait is as long as the
+ * voice, also without the voice. 1, or 0 */
+static int fit_scene(Drm *forge)
+{
+    name_music(forge, "pl");
+
+    return time_forge_scene(forge);
+}
+
 /* The forge gets bonus1's doorway, and conecte1 leads to it: how many signal faces it has, or 0
  * with why in `report`. `moved` is how many corners of the tunnel moved. */
 static int join_rooms(Drm *forge, Drm *old, Drm *host, int *moved, char *report, size_t reportSize)
@@ -719,7 +730,7 @@ static int join_rooms(Drm *forge, Drm *old, Drm *host, int *moved, char *report,
 
             /* it keeps its own name and unit ID, as the April 14 prototype's */
             if ((faces != 2) || (hash_unit(FORGE) != g32(forge, L_UNIT_ID)) || !renumber_intros(forge, FIRST_ID) ||
-                !add_doorway_portal(forge, old, portal, by) || forge->bad)
+                !add_doorway_portal(forge, old, portal, by) || !fit_scene(forge) || forge->bad)
             {
                 snprintf(report, reportSize, "%s isn't laid out as expected", FORGE);
                 faces = 0;

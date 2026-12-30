@@ -12,6 +12,7 @@
  *    huba11's light, which is much darker.
  *  - A room beside Raziel's is drawn from his room's textures. So huba11 and huba12
  *    have the same ones: huba11's, with the hall's and the stand's.
+ *  - Its music is the Underworld's, with the forge's (uncut_forge_music.c).
  *
  * huba12 borrows aluka47's directory of the bigfile (uncut_files.c).
  *
@@ -190,7 +191,7 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
 const Route fire_forge_route =
 {
     {
-        { "huba12", NULL, NULL, NEW_LEVEL | NEW_BLOCK | NEW_SOUNDS },
+        { "huba12", NULL, NULL, NEW_LEVEL | NEW_BLOCK | NEW_SOUNDS, "uw" },
         { "aluka47", NULL, NULL, READ_LEVEL | READ_BLOCK | READ_SOUNDS | MOVE_PICTURES },
         { "huba11", NULL, NULL, NEW_LEVEL | NEW_BLOCK }
     },

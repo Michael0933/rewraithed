@@ -988,10 +988,29 @@ static void test_other_chambers(void)
     free_units();
 }
 
+/* the caves beside the canyon have the Smokestack's music, so it plays before the altar */
+static void test_music(void)
+{
+    static const struct { const char *unit, *music; } room[] = { { "mrlock1", "uw" }, { "mrlock2", "uw" }, { "mrlock7", "ml" }, { "mrlock8", "ml" }, { "mrlock4", "ml" } };
+    int i, k;
+
+    for (i = 0; i < COUNT(room); i++)
+    {
+        scenario = room[i].unit;
+
+        for (k = 0; (k < smokestack_route.files) && (strcmp(smokestack_route.file[k].name, room[i].unit) != 0); k++)
+        {
+        }
+
+        CHECK((k < smokestack_route.files) && (strcmp(smokestack_route.file[k].music, room[i].music) == 0));
+    }
+}
+
 int main(void)
 {
     int r;
 
+    test_music();
     test_shape();
     test_door();
     test_heights();

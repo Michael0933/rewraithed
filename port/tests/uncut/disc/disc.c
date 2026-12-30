@@ -10,6 +10,7 @@
  * make stay in memory. */
 #include "achievement_pictures.h"
 #include "uncut_boss_music.h"
+#include "uncut_forge_music.h"
 #include "uncut_forges.h"
 #include "uncut_huba16.h"
 #include "uncut_ids.h"
@@ -128,6 +129,13 @@ static unsigned char *read_sunlight(void *ctx, const char *path, long *size)
         whole_file("/sunlight/", path + sizeof(forge) - 1, size);
 }
 
+static unsigned char *read_water(void *ctx, const char *path, long *size)
+{
+    (void)ctx;
+
+    return whole_file("/uncut", path, size);
+}
+
 /* --- the builders, in the game's order: the first file with a path is the one that it loads --- */
 
 static int spirit_cast(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t size)
@@ -179,6 +187,7 @@ static const struct
 } builder[] =
 {
     { "the Sunlight Forge", uncut_sunlight_forge, read_sunlight },
+    { "the Water Forge's scene", uncut_water_forge, read_water },
     { "huba16's health upgrade", uncut_huba16, read_disc },
     { "the way into the Pillars", NULL, NULL, WAY_PILLARS },
     { "the ways to the Smokestack and the Oracle's Cave", NULL, NULL, WAY_SMOKESTACK },
@@ -189,6 +198,7 @@ static const struct
     { "the second Kain fight", uncut_kain2, read_disc },
     { "Turel's fight", uncut_turel_scene, read_both },
     { "the themes of Turel and Dumah", boss_music, read_disc },
+    { "the forges' music", uncut_forge_music, read_disc },
     { "the Priestess' object", uncut_priestess_object, read_both },
     { "the way to the Retreat", NULL, NULL, WAY_RETREAT },
     { "the third Kain fight", NULL, NULL, WAY_KAIN3 },      /* it changes the rooms of the way before it (waits) */

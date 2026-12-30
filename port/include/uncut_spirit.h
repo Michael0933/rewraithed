@@ -37,6 +37,16 @@ void port_uncut_spirit_touch(Instance *soul);
 void port_uncut_spirit_body_cleanup(Instance *instance);
 int port_uncut_spirit_body_collected(Instance *instance);
 
+/* What a room's script asks for with <object> .DESTROY. The game has 256 to 264, its nine deaths. */
+#define SPIRIT_DEATH    265     /* the enemy dies as by the glyph, but its glow has no end. It leaves no soul */
+#define SPIRIT_WAITS    266     /* the room's own soul stays in its place, in the material realm. Also in each frame */
+#define SPIRIT_TO_BLADE 267     /* it flies into the blade. It goes when the blade is not lit */
+#define SPIRIT_PRAYS    268     /* a human kneels and prays */
+#define SPIRIT_GONE     269     /* the forge was used: its soul goes, but not the one that waits or flies. Also in each frame */
+
+/* EVENT.c: 1 when `number` was one of these */
+int port_uncut_spirit_script(Instance *instance, long number);
+
 /* the Reaver in Raziel's hand in the material realm, or NULL when its blade is not lit */
 const Instance *port_uncut_lit_blade(void);
 

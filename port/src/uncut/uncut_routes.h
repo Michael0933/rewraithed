@@ -168,11 +168,6 @@ enum { BELL_STONE, BELL_MOULDING, BELL_SLAB, BELL_BRONZE, BELL_BAND, BELL_PICTUR
 #define BELL_STEP       11117
 int sound_bell(Drm *forge, Drm *february, const ImageMove *picture);
 
-/* A forge's scene (event -1) says the forges' line and gives the reaver `ability`. The
- * event that starts it (1) gave the reaver before the scene. Now it asks for the Soul
- * Reaver and the material realm (uncut_spirit_forge.c). 1, or 0. */
-int fit_forge_scene(Drm *d, int ability);
-
 /* The Elder God's lines and Ariel's count when Zephon comes before Kain
  * (uncut_pillars_story.c). 1, or 0. */
 int pillars_story(Drm *skinnr9, Drm *cathy55, Drm *pillars1, Drm *pillars9);

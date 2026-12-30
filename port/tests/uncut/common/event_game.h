@@ -629,6 +629,13 @@ intptr_t SetPositionData(int x, int y, int z)
     return 0;
 }
 
+__attribute((weak)) int port_uncut_spirit_script(Instance *instance, long number)
+{
+    CHECK((instance != NULL) && ((number < 265) || (number > 267)));     /* the sacrifice's: no scene here has them */
+
+    return 0;
+}
+
 long port_uncut_forge_voice(long number)
 {
     return number;

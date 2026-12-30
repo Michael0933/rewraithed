@@ -55,7 +55,8 @@ static int after(const short *w, int n, const short *pattern, int length)
 
 #define AFTER(...)      after(w, n, (const short[]){ __VA_ARGS__ }, COUNT(((const short[]){ __VA_ARGS__ })))
 
-static void check_forge(Drm *d, const ForgeIds *id, int ability)
+/* `wide`: he can press from further away (widen_forge_place) */
+static void check_forge(Drm *d, const ForgeIds *id, int ability, int wide)
 {
     short w[256];
     int n, voice, gift;
@@ -73,9 +74,13 @@ static void check_forge(Drm *d, const ForgeIds *id, int ability)
     gift = AFTER(PLAYER, ATTR(ATTR_ENABLEABILITY), NUM((short)ability), SET);
     CHECK((gift > voice) && (g16(d, find_event(d, -1) + 4) == 1));
 
+    scenario = "when he strikes, the music hears that the forge is used";
+    CHECK(AFTER(PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_START), END, MUSIC_SOLVED) < gift);
+
     scenario = "he presses the button on the altar, with the Soul Reaver, in the material realm, one time";
     n = words_of(d, 1, E_CONDITIONS, 0, w, COUNT(w));
-    CHECK(named(d, 1, w[AFTER(PLAYER, ATTR(ATTR_POSITION)) + 4]) == id->marker);
+    CHECK(named(d, 1, w[wide ? AFTER(OBJ(ANY), ATTR(ATTR_POSITION), ATTR(ATTR_CYLINDER), 320, 640, PLAYER, ATTR(ATTR_POSITION), AND) + 1 :
+        AFTER(PLAYER, ATTR(ATTR_POSITION), OBJ(ANY), ATTR(ATTR_POSITION), AND) + 4]) == id->marker);
     AFTER(GAME, ATTR(ATTR_KEYPAD), NUM(32), AND);
     AFTER(PLAYER, ATTR(ATTR_ABILITY), NUM(3), AND);
     AFTER(PLAYER, ATTR(ATTR_MATERIAL), NUM(1), AND);

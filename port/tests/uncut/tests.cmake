@@ -25,7 +25,7 @@ if(TARGET rewraithed-jly14)
     set(kain3_modules "uncut_kain3;uncut_kain3_arena;uncut_kain3_fight;uncut_kain3_hall;uncut_kain3_scene;uncut_stage;uncut_routes;proto_convert;${room_modules}")
     game_regression(kain3 uncut/builders/kain3.c "${kain3_modules}" RETAIL SOURCES uncut/common/kain3_rooms.c)
     game_regression(kain3_scenes uncut/builders/kain3_scenes.c "${kain3_modules};EVENT;LOAD3D;RESOLVE;SPLINE" RETAIL SOURCES uncut/common/kain3_rooms.c)
-    game_regression(forges uncut/builders/forges.c "uncut_sunlight_forge;uncut_huba16;${room_modules}" RETAIL)
+    game_regression(forges uncut/builders/forges.c "uncut_forge_scene;uncut_sunlight_forge;uncut_water_forge;uncut_huba16;${room_modules}" RETAIL)
     # link.c, lair_retreat.c, smokestack.c and oracle_route.c include the file that they test
     game_regression(link uncut/builders/link.c "proto_convert;${room_modules}" RETAIL)
     game_regression(tiles uncut/builders/tiles.c "uncut_tiles;${room_modules}" RETAIL)
@@ -37,11 +37,11 @@ if(TARGET rewraithed-jly14)
     game_regression(lair_state uncut/builders/lair_state.c "uncut_lair_state;${room_modules};EVENT;LOAD3D;RESOLVE;SPLINE" RETAIL)
     game_regression(oracle_route uncut/builders/oracle_route.c "uncut_morlock_caves;${room_modules}" RETAIL)
     game_regression(morlock_caves uncut/builders/morlock_caves.c "uncut_morlock_caves;${room_modules}" RETAIL)
-    game_regression(spirit_forge uncut/builders/spirit_forge.c "${room_modules}" RETAIL)
+    game_regression(spirit_forge uncut/builders/spirit_forge.c "uncut_forge_scene;${room_modules}" RETAIL)
     game_regression(fire_forge uncut/builders/fire_forge.c "${room_modules}" RETAIL)
-    game_regression(sound_forge uncut/builders/sound_forge.c "uncut_spirit_forge;${room_modules}" RETAIL)
+    game_regression(sound_forge uncut/builders/sound_forge.c "uncut_forge_scene;${room_modules}" RETAIL)
     game_regression(sound_bell uncut/builders/sound_bell.c "uncut_sound_bell;${room_modules}" RETAIL)
-    game_regression(stone_forge uncut/builders/stone_forge.c "uncut_stone_forge;uncut_spirit_forge;${room_modules}" RETAIL)
+    game_regression(stone_forge uncut/builders/stone_forge.c "uncut_stone_forge;uncut_forge_scene;${room_modules}" RETAIL)
     game_regression(sound_way uncut/builders/sound_way.c "${room_modules}" RETAIL)
     game_regression(sunlight_way uncut/builders/sunlight_way.c "${room_modules}" RETAIL)
     game_regression(force_altar uncut/builders/force_altar.c "uncut_pillars_story;${room_modules}" RETAIL)
@@ -65,7 +65,8 @@ if(TARGET rewraithed-jly14)
     game_regression(monster_clip uncut/builders/monster_clip.c
         "uncut_monster_clip;uncut_spirit_cast;uncut_image;LOAD3D;RESOLVE;MONLIB" RETAIL PARTIAL)
 
-    game_regression(boss_music uncut/builders/boss_music.c "uncut_boss_music;AADLIB;AADSEQEV;AADSQCMD" RETAIL PARTIAL)
+    game_regression(boss_music uncut/builders/boss_music.c "uncut_boss_music;uncut_forge_music;uncut_music;AADLIB;AADSEQEV;AADSQCMD" RETAIL PARTIAL)
+    game_regression(forge_music uncut/builders/forge_music.c "uncut_forge_music;uncut_music;AADLIB;AADSEQEV;AADSQCMD" RETAIL PARTIAL)
     game_regression(ramp_clips uncut/builders/ramp_clips.c "uncut_ramp_clips;uncut_spirit_cast;uncut_image;LOAD3D;RESOLVE" RETAIL PARTIAL)
 
     game_regression(reaver_icons uncut/builders/reaver_icons.c
@@ -73,7 +74,7 @@ if(TARGET rewraithed-jly14)
 
     # all builders with the player's own files (REWRAITHED_TEST_FILES), or skipped
     game_regression(disc uncut/disc/disc.c
-        "achievement_pictures;uncut_boss_music;uncut_canyon_balcony;uncut_force_altar;uncut_fire_forge;uncut_sunlight_forge;uncut_glyphs;uncut_huba16;uncut_ids;uncut_kain2;uncut_kain3;uncut_kain3_arena;uncut_kain3_fight;uncut_kain3_hall;uncut_kain3_scene;uncut_stage;uncut_lair_light;uncut_lair_state;uncut_lair_retreat;uncut_lost_music;uncut_monster_clip;uncut_morlock_caves;uncut_morlock_water;uncut_oracle_route;uncut_pillars_story;uncut_pillars_way;uncut_pinnacle;uncut_pinnacle_pipes;uncut_pinnacle_walls;uncut_priestess_scene;uncut_priestess_story;uncut_priestess_object;uncut_ramp_clips;uncut_reaver_icons;uncut_retreat_door;uncut_routes;uncut_smokestack;uncut_sound_bell;uncut_sound_forge;uncut_sound_way;uncut_spirit_cast;uncut_spirit_forge;uncut_stone_forge;uncut_sunlight_way;uncut_tiles;uncut_turel_banners;uncut_turel_end;uncut_turel_gate;uncut_turel_intro;uncut_turel_scene;uncut_turel_stand;uncut_turel_water;uncut_undercity;uncut_undercity_rooms;uncut_undercity_water;${room_modules};proto_convert;proto_disc;ANIMG2;LOAD3D;RESOLVE;STREAM;warpgate_hooks" RETAIL PARTIAL
+        "achievement_pictures;uncut_boss_music;uncut_music;uncut_forge_music;uncut_canyon_balcony;uncut_force_altar;uncut_fire_forge;uncut_forge_scene;uncut_sunlight_forge;uncut_water_forge;uncut_glyphs;uncut_huba16;uncut_ids;uncut_kain2;uncut_kain3;uncut_kain3_arena;uncut_kain3_fight;uncut_kain3_hall;uncut_kain3_scene;uncut_stage;uncut_lair_light;uncut_lair_state;uncut_lair_retreat;uncut_lost_music;uncut_monster_clip;uncut_morlock_caves;uncut_morlock_water;uncut_oracle_route;uncut_pillars_story;uncut_pillars_way;uncut_pinnacle;uncut_pinnacle_pipes;uncut_pinnacle_walls;uncut_priestess_scene;uncut_priestess_story;uncut_priestess_object;uncut_ramp_clips;uncut_reaver_icons;uncut_retreat_door;uncut_routes;uncut_smokestack;uncut_sound_bell;uncut_sound_forge;uncut_sound_way;uncut_spirit_cast;uncut_spirit_forge;uncut_stone_forge;uncut_sunlight_way;uncut_tiles;uncut_turel_banners;uncut_turel_end;uncut_turel_gate;uncut_turel_intro;uncut_turel_scene;uncut_turel_stand;uncut_turel_water;uncut_undercity;uncut_undercity_rooms;uncut_undercity_water;${room_modules};proto_convert;proto_disc;ANIMG2;LOAD3D;RESOLVE;STREAM;warpgate_hooks" RETAIL PARTIAL
         WRAP lost_levels_folder)
     set_tests_properties(disc_retail PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 
@@ -107,7 +108,7 @@ if(TARGET rewraithed-jly14)
     game_regression(priestess uncut/game/priestess.c "uncut_glyphs;uncut_priestess;uncut_force;HUMAN;MATH3D;MONAPI;MONLIB;MONMSG;MONSTER;MONTABLE;STATE;VM" RETAIL HASM PARTIAL
         WRAP G2EmulationInstanceSwitchAnimationAlpha G2EmulationInstanceSetAnimSpeed G2EmulationInstancePlayAnimation
             G2EmulationInstanceQueryPassedFrame)
-    game_regression(possession uncut/game/possession.c "uncut_possession;uncut_possession_bolt;uncut_force;uncut_ramp;EVENT;MATH3D;PHYSOBS;VM" RETAIL HASM PARTIAL)
+    game_regression(possession uncut/game/possession.c "uncut_possession;uncut_possession_bolt;uncut_sacrifice;uncut_force;uncut_ramp;EVENT;MATH3D;PHYSOBS;VM" RETAIL HASM PARTIAL)
     game_regression(possession_hit uncut/game/possession_hit.c "uncut_possession;MATH3D;MONAPI;MONLIB;MONMSG;MONSENSE;MONSTER;MONTABLE;PHYSICS;SLUAGH;STATE" RETAIL HASM PARTIAL
         WRAP G2EmulationInstancePlayAnimation G2EmulationInstanceQueryPassedFrame G2EmulationInstanceSwitchAnimationAlpha MON_ChooseCombatMove)
     game_regression(possession_health uncut/game/possession_health.c "uncut_possession_bolt" RETAIL PARTIAL)

@@ -2,126 +2,24 @@
  * areas. The files here are the test's own, with invented notes. The game's
  * sequencer (AADLIB.c) plays the result. A beat of the themes is half a second, one of the
  * areas' music a quarter. */
-#include "common.h"
-#include "Game/PSX/AADLIB.h"
-#include "Game/PSX/AADVOICE.h"
-
 #include "uncut_boss_music.h"
-#include "../../common/check.h"
-#include "../../common/quiet_chip.h"
-
-#include <string.h>
-
-enum { BEAT = 480, UPDATES = 60 };      /* ticks and updates of the sequencer in a beat of a theme */
-enum { FILE_SIZE = 0xA000, SOUND = 64 };
-
-/* the music's variables */
-enum { MOOD = 0, BEATS = 8, LAST_MOOD = 4, DUMAH_COUNT = 104, SOLVED = 120, OLD_ROOM, BATTLE_ROOM = 124 };
 
 enum { ALSP, ALMA, MLMA, MLSP, UCMA, UCSP, MAY, FILES };
 
-static const struct { const char *name; int size; unsigned long sum; int programs, tones, waves, sequences, labels; } shape[FILES] =
+#include "../common/music_file.h"
+
+enum { DUMAH_COUNT = 104 };     /* a variable of the music */
+
+static const MusicShape shape[FILES] =
 {
     { "alsp", 21292, 0x512B956B, 56, 98, 26, 6, 42 }, { "alma", 24824, 0x027AF3B6, 24, 54, 23, 7, 50 }, { "mlma", 25508, 0x6B35B8B5, 26, 83, 33, 7, 37 }, { "mlsp", 29960, 0x67B14949, 54, 156, 40, 6, 48 },
     { "ucma", 33328, 0xE7A9887D, 24, 86, 30, 5, 33 }, { "ucsp", 31020, 0x1B17E557, 54, 89, 19, 4, 31 }, { "undrcty1", 38152, 0xDD57B4A7, 19, 64, 28, 5, 22 }
 };
 
-/* --- a music file --- */
-
-static unsigned char image[FILES][FILE_SIZE], *track, *track_start;
-static long length[FILES];
-static unsigned long labels[64];
-
-static void put(long delta, int count, int a, int b, int c, int d, int e, int f)
+static const MusicPlaces places[FILES] =
 {
-    const int bytes[] = { a, b, c, d, e, f };
-    int i;
-
-    for (i = 14; i > 0; i -= 7)
-    {
-        *track++ = 0x80 | (delta >> i);
-    }
-
-    *track++ = delta & 0x7F;
-
-    for (i = 0; i < count; i++)
-    {
-        *track++ = bytes[i];
-    }
-}
-
-static void command(long delta, int number, int count, int a, int b, int c) { put(delta, 3 + count, 0xFF, number, count, a, b, c); }
-static void note(long delta, int channel, int key, int velocity) { put(delta, 3, 0x90 | channel, key, velocity, 0, 0, 0); }
-static void program(int channel, int number) { put(0, 2, 0xC0 | channel, number, 0, 0, 0, 0); }
-static void volume(int channel, int value) { put(0, 3, 0xB0 | channel, 7, value, 0, 0, 0); }
-static void loop(int turns) { command(0, 46, 1, turns, 0, 0); }
-static void loop_end(long delta) { command(delta, 47, 0, 0, 0, 0); }
-static void go(int label) { command(0, 50, 1, label, 0, 0); }
-static void set(int variable, int value) { command(0, 51, 2, value, variable, 0); }
-static void add_one(int variable) { command(0, 53, 2, 1, variable, 0); }
-static void if_equal(int variable, int value, int label) { command(0, 57, 3, variable, value, label); }
-static void end(void) { command(1000 * BEAT, 68, 0, 0, 0, 0); }
-static void here(int label) { labels[label] = track - track_start; }
-
-/* The labels of a control track. The area's music starts at the first one, and waits at the
- * others: calm, in danger and in combat (0: no wait). */
-static const struct { int start, calm, danger, combat; } places[FILES] =
-{
-    [MLMA] = { 25, 5, 31, 26 }, [MLSP] = { 34, 5, 42, 37 }, [UCMA] = { 19, 5, 0, 20 }, [UCSP] = { 19, 5, 0, 21 }
+    [MLMA] = { 25, 5, 31, 26 }, [MLSP] = { 34, 5, 42, 37 }, [UCMA] = { 19, 5, 0, 20, DUMAH_COUNT }, [UCSP] = { 19, 5, 0, 21 }
 };
-
-static void area_control(int file)
-{
-    enum { COUNT_ONE = 1, ON };
-    int i;
-
-    here(places[file].start);
-
-    for (i = 0; i <= 3; i++)
-    {
-        command(0, 1, 1, i, 0, 0);
-        command(0, 6, 1, 1, 0, 0);
-
-        if (i != 0)
-        {
-            command(0, 2, 1, i, 0, 0);
-            command(0, 8, 0, 0, 0, 0);
-        }
-    }
-
-    here(places[file].calm);
-
-    if (file == UCMA)
-    {
-        if_equal(SOLVED, 1, COUNT_ONE);
-        here(ON);
-    }
-
-    if_equal(MOOD, 3, (places[file].danger != 0) ? places[file].danger : 4);
-    if_equal(MOOD, 4, places[file].combat);
-    here(4);
-    command(4 * BEAT, 49, 1, 0, 0, 0);
-    go(places[file].calm);
-
-    for (i = 3; i <= 4; i++)
-    {
-        int label = (i == 3) ? places[file].danger : places[file].combat;
-
-        if (label != 0)
-        {
-            here(label);
-            command(4 * BEAT, 49, 1, 0, 0, 0);
-            if_equal(MOOD, i, label);
-            go(places[file].calm);
-        }
-    }
-
-    here(COUNT_ONE);
-    add_one(DUMAH_COUNT);
-    set(SOLVED, 0);
-    go(ON);
-    end();
-}
 
 /* The bosses' piece in the spectral realm, 192 beats: { channel, program, volume } */
 enum { S_CHORD, S_BASS, S_MELODY, S_GONG, S_HITS, S_BOOM, SPECTRAL_TRACKS };
@@ -214,240 +112,37 @@ static void battle_track(int i)
     end();
 }
 
-/* May's piece for Dumah, and what an area plays */
-static void plain_track(int key)
+static MusicShape shape_of(int file) { return shape[file]; }
+static MusicPlaces places_of(int file) { return places[file]; }
+
+static AadSequenceHdr sequence_of(int file, int i)
 {
-    program(2, 9);
-    volume(2, 100);
-    loop(0);
-    note(0, 2, key, 100);
-    note(BEAT, 2, key, 0);
-    loop_end(BEAT);
-    end();
+    int theme = (file == ALSP) && (i == 4), battle = (file == ALMA) && (i == 6);
+
+    return (AadSequenceHdr){ .quarterNoteTime = (theme || ((file == MAY) && (i == 4))) ? 500000 : 250000, .numTracks = theme ? SPECTRAL_TRACKS : battle ? 2 : 1 };
 }
 
-static void put32(unsigned char *p, unsigned long v) { memcpy(p, &v, 4); }
-
-static void make_file(int file)
+static void write_track(int file, int i, int k)
 {
-    int counts[] = { shape[file].programs, shape[file].tones, shape[file].waves, shape[file].sequences, shape[file].labels };
-    int header = (file == MAY) ? 128 : 40, i, k;
-    unsigned long sum = shape[file].sum;
-    unsigned char *d = image[file], *at = d + header, *body;
-
-    memset(d, 0, FILE_SIZE);
-    memset(labels, 0, sizeof(labels));
-    memcpy(d, "DNSa", 4);
-    put32(d + 4, header);
-
-    put32(d + 8, 262);
-
-    for (i = 0; i < 5; i++)
+    if ((file == ALSP) && (i == 4))
     {
-        put32(d + 12 + i * 4, counts[i]);
+        spectral_track(k);
     }
-
-    /* A program has the tone with its number. The tone's volume is the file, and its center
-     * is its number. */
-    for (i = 0; i < counts[0]; i++, at += 8)
+    else if ((file == ALMA) && (i == 6))
     {
-        *(AadProgramAtr *)at = (AadProgramAtr){ .numTones = 1, .firstTone = i, .volume = 100 + file, .panPosition = 64 };
+        battle_track(k);
     }
-
-    for (i = 0; i < counts[1]; i++, at += 16)
+    else
     {
-        *(AadToneAtr *)at = (AadToneAtr){ .volume = file, .centerNote = i, .maxNote = 127, .waveIndex = i % 10 };
-    }
-
-    for (i = 0; i < counts[2]; i++, at += 4)
-    {
-        put32(at, i * SOUND);
-    }
-
-    body = at + (counts[3] + counts[4]) * 4;
-    track = body;
-
-    for (i = 0; i < counts[3]; i++, at += 4)
-    {
-        AadSequenceHdr *s = (AadSequenceHdr *)(((uintptr_t)track + 3) & ~3);
-        unsigned long *tracks = (unsigned long *)&s[1];
-        int theme = (file == ALSP) && (i == 4), battle = (file == ALMA) && (i == 6);
-
-        *s = (AadSequenceHdr){ .quarterNoteTime = (theme || ((file == MAY) && (i == 4))) ? 500000 : 250000, .ppqn = BEAT, .version = 262, .numTracks = theme ? SPECTRAL_TRACKS : battle ? 2 : 1 };
-        put32(at, (unsigned char *)s - body);
-        track = (unsigned char *)&tracks[s->numTracks];
-
-        for (k = 0; k < s->numTracks; k++)
-        {
-            track_start = track;
-            tracks[k] = track - (unsigned char *)s;
-
-            if ((i == 0) && (places[file].start != 0))
-            {
-                area_control(file);
-            }
-            else if (theme)
-            {
-                spectral_track(k);
-            }
-            else if (battle)
-            {
-                battle_track(k);
-            }
-            else
-            {
-                plain_track((file == MAY) ? 90 + i : 10 + i);
-            }
-        }
-    }
-
-    memcpy(at, labels, counts[4] * 4);
-    length[file] = shape[file].size;
-    CHECK(track - d <= length[file] - 4);
-
-    /* the last word gives the file the sum of the disc's */
-    for (i = 0; i < length[file] / 4 - 1; i++)
-    {
-        sum -= ((unsigned long *)d)[i];
-    }
-
-    put32(d + length[file] - 4, sum);
-}
-
-/* --- the discs --- */
-
-static struct { unsigned char *data; long size; } served[FILES];
-static int without;     /* a file that the disc does not have, or -1 */
-static char report[300];
-
-static int file_of(const char *path)
-{
-    char expected[64];
-    int i;
-
-    for (i = 0; i < FILES; i++)
-    {
-        snprintf(expected, sizeof(expected), "\\kain2\\music\\%s\\%s.snd", shape[i].name, shape[i].name);
-
-        if (strcmp(path, expected) == 0)
-        {
-            return i;
-        }
-    }
-
-    CHECK(!"another file");
-    return -1;
-}
-
-static unsigned char *read_file(int may, const char *path, long *size)
-{
-    int file = file_of(path);
-
-    CHECK(may == (file == MAY));
-
-    if (file == without)
-    {
-        return NULL;
-    }
-
-    *size = length[file];
-
-    return memcpy(malloc(*size), image[file], *size);
-}
-
-static unsigned char *read_main(void *ctx, const char *path, long *size) { (void)ctx; return read_file(0, path, size); }
-static unsigned char *read_may(void *ctx, const char *path, long *size) { (void)ctx; return read_file(1, path, size); }
-
-static void add_file(void *ctx, const char *path, const unsigned char *data, long size)
-{
-    int file = file_of(path);
-
-    (void)ctx;
-    CHECK((served[file].data == NULL) && (size > 0));
-    served[file].data = memcpy(malloc(size), data, size);
-    served[file].size = size;
-}
-
-static void new_files(void)
-{
-    int i;
-
-    without = -1;
-
-    for (i = 0; i < FILES; i++)
-    {
-        make_file(i);
+        plain_track((file == MAY) ? 90 + i : 10 + i);
     }
 }
 
 static int build(void)
 {
-    int i;
-
-    for (i = 0; i < FILES; i++)
-    {
-        free(served[i].data);
-        served[i].data = NULL;
-    }
+    forget_served();
 
     return uncut_boss_music(read_main, read_may, add_file, NULL, report, sizeof(report));
-}
-
-/* --- the chip and the loader --- */
-
-typedef struct { long update; int program, key, velocity, center, file, bank; unsigned long wave; } Played;     /* file, bank: where the tone and the program come from */
-static Played played[4096];
-static int playedCount;
-static long now;
-
-AadSynthVoice *aadAllocateVoice(int priority) { static int next; (void)priority; return &aadMem->synthVoice[next++ % 24]; }
-
-void aadPlayTone(AadToneAtr *toneAtr, unsigned long waveStartAddr, AadProgramAtr *progAtr, int midiNote, int volume, int masterVolume, int masterPan, int slotVolume, int masterMasterVol, AadSynthVoice *voice, int pitchOffset)
-{
-    (void)masterVolume, (void)masterPan, (void)slotVolume, (void)masterMasterVol, (void)voice, (void)pitchOffset;
-    CHECK(playedCount < COUNT(played));
-    played[playedCount++] = (Played){ now, progAtr - aadMem->dynamicProgramAtr[0], midiNote, volume, toneAtr->centerNote, toneAtr->volume, progAtr->volume - 100, waveStartAddr };
-}
-
-int EnterCriticalSection(void) { return 0; }
-
-void ExitCriticalSection(void) { }
-void SpuGetAllKeysStatus(char *status) { memset(status, 1, 24); }
-
-static void unused(void) { CHECK(!"called"); }
-
-/* --- the game --- */
-
-static void updates(int count)
-{
-    while (count-- > 0)
-    {
-        now++;
-        aadSlotUpdate();
-    }
-}
-
-static void beats(int count)
-{
-    updates(count * UPDATES);
-}
-
-/* the area's served file starts, as after a load */
-static void start(int file)
-{
-    static unsigned char memory[0x4000];
-    static unsigned char *bank;
-    AadInitAttr attributes = { 1, 4, unused, unused, (void *(*)())unused, unused };
-
-    CHECK((aadGetMemorySize(&attributes) <= sizeof(memory)) && (aadInit(&attributes, memory) == 0));
-    CHECK(served[file].data != NULL);
-    free(bank);
-    bank = memcpy(malloc(served[file].size), served[file].data, served[file].size);
-    CHECK(aadOpenDynamicSoundBank(bank, 0) == 0);
-    aadMem->dynamicBankStatus[0] = 2;
-    CHECK(aadAssignDynamicSequence(0, 0, 0) == 0);
-    aadStartSlot(0);
-    now = playedCount = 0;
 }
 
 /* 1: the theme and nothing else, 0: the area's own music */
@@ -557,6 +252,34 @@ static void test_rooms(void)
         }
 
         CHECK(aadMem->userVariables[room[i].counter] == room[i].after);
+    }
+}
+
+/* the Stone Forge is in Dumah's area. A file has the music of both */
+static void test_stone_forge(void)
+{
+    enum { FORGE_USED = 116 };
+    int file;
+
+    for (file = UCMA; file <= UCSP; file++)
+    {
+        const int forge = shape[file].sequences + 1;
+
+        scenario = shape[file].name;
+        start(file);
+        aadMem->userVariables[FORGE_ROOM] = 1;
+        beats(9);
+        CHECK(aadMem->sequenceSlots[1]->sequenceNumberAssigned == forge);
+        aadMem->userVariables[FORGE_ROOM] = 0;
+        beats(9);
+        CHECK(!theme_plays(file) && (aadMem->sequenceSlots[1]->sequenceNumberAssigned != forge));
+        aadMem->userVariables[BATTLE_ROOM] = aadMem->userVariables[DUMAH_COUNT] = 1;
+        beats(9);
+        CHECK(theme_plays(file));
+        aadMem->userVariables[BATTLE_ROOM] = 0;
+        aadMem->userVariables[FORGE_ROOM] = 1;
+        beats(18);
+        CHECK((aadMem->sequenceSlots[1]->sequenceNumberAssigned == forge) && (aadMem->userVariables[DUMAH_COUNT] == 1) && (aadMem->userVariables[FORGE_USED] == 0));
     }
 }
 
@@ -726,25 +449,11 @@ static void test_refusals(void)
     /* a file is missing, has one more word, or has one other bit */
     for (i = 0; i < 300; i++)
     {
-        int file = i % FILES;
+        int file;
 
         new_files();
-        srand(i);
+        file = spoil_file(i);
         scenario = shape[file].name;
-
-        if (i < FILES)
-        {
-            without = file;
-        }
-        else if (i < FILES * 2)
-        {
-            length[file] += 4;
-        }
-        else
-        {
-            image[file][rand() % length[file]] ^= 1 << (rand() % 8);
-        }
-
         snprintf(expected, sizeof(expected), "no themes for Turel and Dumah: %s is missing or not as expected", shape[file].name);
         CHECK(!build() && (strcmp(report, expected) == 0));
 
@@ -758,6 +467,7 @@ static void test_refusals(void)
 int main(void)
 {
     test_rooms();
+    test_stone_forge();
     test_turel();
     test_spectral();
     test_refusals();

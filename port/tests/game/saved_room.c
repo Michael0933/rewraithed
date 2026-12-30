@@ -58,8 +58,9 @@ char *MEMPACK_Malloc(unsigned long allocSize, unsigned char memType)
     return (char *)memory;
 }
 
-/* only one room is loaded */
-Level *STREAM_GetLevelWithID(long id) { return (id == canyon.streamUnitID) ? &canyon : NULL; }
+static Level place;      /* the Spirit Glyph's altar, or the Spirit Forge */
+
+Level *STREAM_GetLevelWithID(long id) { return (id == canyon.streamUnitID) ? &canyon : (id == place.streamUnitID) ? &place : NULL; }
 ObjectTracker *STREAM_GetObjectTracker(char *name) { (void)name; return &tracker; }
 
 /* the rest of a new object does not matter here */
@@ -161,6 +162,47 @@ static void test_broken(void)
         CHECK(((intro.flags & 0x8) != 0) == row[i].there);
         CHECK((SAVE_IsIntroDeadDead(&intro) != 0) == row[i].broken);    /* the save keeps the mark */
     }
+}
+
+/* The enemies that the Spirit Glyph's altar and the Spirit Forge need. A save from before the
+ * sacrifice can have them dead for good */
+static void test_victims(void)
+{
+    enum { SANCTUARY = -10920, FORGE = 3408 };
+    static const struct { const char *name; char object[16]; int unit, uncut, done, there, plain; } row[] =
+    {
+        /* one mode */
+        { "a dead Skinner before the glyph", "skinner", SANCTUARY, 1, 0, 0 }, { "a dead Skinner after the glyph", "skinner", SANCTUARY, 1, 1, 1 },
+        { "a dead hunter before the forge", "hunter", FORGE, 1, 0, 0 }, { "a dead hunter after the forge", "hunter", FORGE, 1, 1, 1 },
+        { "another enemy of the forge's room", "sluagh", FORGE, 1, 0, 1 }, { "a dead hunter of another room", "hunter", ALTAR, 1, 0, 1 },
+        { "a dead hunter of the disc's room, which has no forge", "hunter", FORGE, 1, 0, 1, 1 },
+        /* unmarked, and in retail's own saves */
+        { "a dead hunter without -uncut", "hunter", FORGE, 0, 0, 1 }
+    };
+    static Event other = { .eventNumber = 2 }, event;
+    static struct { long count; Event *event[2]; } list = { 2, { &other, &event } };
+    static Intro markers[] = { { .name = "marker", .intronum = 2 }, { .name = "marker", .intronum = 1 } };
+    InstanceList none = { 0 };
+    int i;
+
+    gameTrackerX.instanceList = &none;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        Intro intro = { .UniqueID = UPGRADE };
+        Terrain terrain = { .introList = markers, .numIntros = row[i].plain ? 1 : 2 };
+
+        scenario = row[i].name;
+        strcpy(intro.name, row[i].object);
+        uncut = row[i].uncut;
+        place = (Level){ .streamUnitID = row[i].unit, .terrain = &terrain, .PuzzleInstances = (EventPointers *)&list };
+        event = (Event){ .eventNumber = 1, .eventVariables = { row[i].done, 1, 1 } };
+        SAVE_Init_psx(&gameTrackerX);
+        SAVE_SetDeadDeadBit(UPGRADE, 1);
+        CHECK(INSTANCE_Introduced(&intro, (short)row[i].unit) == row[i].there);
+    }
+
+    place = (Level){ 0 };
 }
 
 static void test_water(void)
@@ -356,6 +398,7 @@ int main(void)
     test_forges();
     test_objects();
     test_broken();
+    test_victims();
     test_water();
     test_doors();
 

@@ -1,5 +1,6 @@
-/* uncut_sunlight_forge.c and uncut_huba16.c with invented rooms: the forge's
- * doorway and its numbers, and the health upgrade with its scene. */
+/* uncut_sunlight_forge.c, uncut_water_forge.c and uncut_huba16.c with invented rooms: the
+ * Sunlight Forge's doorway and its numbers, the wait of the forges' scenes, and the health
+ * upgrade with its scene. */
 #include "uncut_forges.h"
 #include "uncut_huba16.h"
 #include "../../common/check.h"
@@ -9,9 +10,9 @@
 
 /* --- the files --- */
 
-enum { SUN, OLD, CORRIDOR, LEDGE, DONOR, ROOMS };
+enum { SUN, OLD, CORRIDOR, LEDGE, DONOR, WATER, ROOMS };
 
-static const char *const room_name[ROOMS] = { "forge6", "bonus1", "conecte1", "huba16", "huba18" };
+static const char *const room_name[ROOMS] = { "forge6", "bonus1", "conecte1", "huba16", "huba18", "aluka47" };
 static Drm room[ROOMS];
 static unsigned short image[ROOMS][CRM_SIZE / 2];
 static char missing[16];                /* a file that is not there */
@@ -91,6 +92,8 @@ static const short mouth[8][2] = { { 191, 0 }, { 831, 0 }, { 1471, 0 }, { 1471, 
 
 enum { SUN_X = 4000, SUN_PIECES = 11, FAR_FACES = 2 };
 
+static const short sun_scene[] = { DO, TIMER(25), PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_START), END, TIMER(355), DONE };
+
 static void make_sunlight_forge(void)
 {
     /* bonus1's doorway is narrower at its top */
@@ -126,6 +129,7 @@ static void make_sunlight_forge(void)
     p16(d, node + 8, 4096);                           /* the plane x = 2000 */
     p32(d, node + 0x10, 2000);
     event_object(d, add_event(d, 1), EVENT_ID_INSTANCE, 0, hash_unit("forge6"), 1313);
+    add_action(d, add_event(d, -1), NULL, 0, sun_scene, COUNT(sun_scene), NULL);
 
     d = &room[OLD];
     small_room(d, &old);
@@ -171,6 +175,16 @@ static void make_upgrade(void)
 }
 
 /* fresh rooms, each with its own noise as the block */
+static void make_water_forge(void)
+{
+    static const Piece4 piece[] = { { { { 0, 0, 0 }, { 100, 0, 0 }, { 100, 100, 0 }, { 0, 100, 0 } }, 0, NULL } };
+    static const SmallRoom forge = { "aluka47", 0, piece, 1, NULL, 0, 0, 0 };
+    static const short scene[] = { DO, TIMER(50), PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_START), END, TIMER(330), TIMER(1), DONE };
+
+    small_room(&room[WATER], &forge);
+    add_action(&room[WATER], add_event(&room[WATER], -1), NULL, 0, scene, COUNT(scene), NULL);
+}
+
 static void make_rooms(void)
 {
     unsigned long noise = 1;
@@ -193,6 +207,7 @@ static void make_rooms(void)
     missing[0] = '\0';
     make_sunlight_forge();
     make_upgrade();
+    make_water_forge();
 }
 
 /* --- checks --- */
@@ -287,7 +302,9 @@ static void test_sunlight_forge(void)
 {
     static const char *const path[] = { "forge\\bin\\forge6.drm", "forge\\bin\\forge6.crm", "conecte\\bin\\conecte1.drm", "conecte\\bin\\conecte1.crm" };
     Drm d, host;
+    static const short solved[] = { DO, TIMER(25), PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_START), END, MUSIC_SOLVED, TIMER(150), GAME, ATTR(ATTR_WAITFORVOICEDONE), END, DONE };
     long faces, node, leaf, p, signal;
+    short w[64];
     int i, at[3];
 
     scenario = "the Sunlight Forge";
@@ -337,8 +354,27 @@ static void test_sunlight_forge(void)
     scenario = "its objects have numbers of their own, also in the scripts";
     CHECK((intro_of(&d, 6454) == find_intro(&d, "one", 1)) && (intro_of(&d, 6455) == find_intro(&d, "two", 1)) && (intro_of(&d, 6455) != 0));
     CHECK(g32(&d, ptr(&d, ptr(&d, find_event(&d, 1) + E_OBJECTS)) + 8) == 6455);
+
+    scenario = "the music of its area, which hears when he uses the forge";
+    CHECK(name_is(&d, ptr(&d, L_MUSIC), "pl"));
+    CHECK((words_of(&d, -1, E_ACTIONS, 0, w, COUNT(w)) == COUNT(solved)) && (memcmp(w, solved, sizeof(solved)) == 0));
     drm_free(&d);
     drm_free(&host);
+}
+
+static void test_water_forge(void)
+{
+    static const short shorter[] = { DO, TIMER(50), PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_START), END, MUSIC_SOLVED, TIMER(150), GAME, ATTR(ATTR_WAITFORVOICEDONE), END, TIMER(1), DONE };
+    char report[200];
+    short w[64];
+    Drm d;
+
+    scenario = "the Water Forge waits for the line, and not longer, and the music hears of the strike";
+    make_rooms();
+    CHECK(uncut_water_forge(give, take, NULL, report, sizeof(report)) && (files == 1) && (strcmp(made[0].path, "\\kain2\\area\\aluka\\bin\\aluka47.drm") == 0));
+    CHECK(level_load(&d, made[0].data, made[0].size));
+    CHECK((words_of(&d, -1, E_ACTIONS, 0, w, COUNT(w)) == COUNT(shorter)) && (memcmp(w, shorter, sizeof(shorter)) == 0));
+    drm_free(&d);
 }
 
 static void test_upgrade(void)
@@ -388,11 +424,13 @@ static long terrain(int r) { return T(&room[r]); }
 static long portal(int r) { return ptr(&room[r], terrain(r) + T_PORTALS) + 4; }
 static void no_file(int r) { snprintf(missing, sizeof(missing), "%s.drm", room_name[r]); }
 static void other_corner(int y) { p16(&room[SUN], ptr(&room[SUN], terrain(SUN) + T_VERTICES) + (3 * 4 + 1) * VERTEX_SIZE + 2, y); }
+static void no_scene(int r) { p16(&room[r], find_event(&room[r], -1), 7); }
 static void other_upgrade(int num) { p32(&room[DONOR], ptr(&room[DONOR], terrain(DONOR) + 0x0C) + 0x10, num); }
 static void other_kind(int type) { p16(&room[DONOR], ptr(&room[DONOR], ptr(&room[DONOR], find_event(&room[DONOR], 6) + E_OBJECTS)), type); }
 static void two_events(int number) { add_event(&room[DONOR], number); }
 static void more_objects(int count) { int i; for (i = 4; i < count; i++) event_object(&room[DONOR], find_event(&room[DONOR], 6), EVENT_ID_EVENT, i, 1, 0); }
 
+#define WATER_SCENE     "the Lost Levels' aluka47 is not as expected (Load Lost Levels makes it)"
 #define SCENE           "huba18's health upgrade scene isn't as expected"
 
 static const struct
@@ -406,6 +444,9 @@ static const struct
 {
     { "no forge6", uncut_sunlight_forge, no_file, SUN, "the Lost Levels' forge6 for it isn't there (Load Lost Levels makes it)" },
     { "another corner at the tunnel's end", uncut_sunlight_forge, other_corner, 200, "forge6's doorway isn't as expected (vertex 13)" },
+    { "the Sunlight Forge without its scene", uncut_sunlight_forge, no_scene, SUN, "forge6 isn't laid out as expected" },
+    { "no Water Forge", uncut_water_forge, no_file, WATER, WATER_SCENE },
+    { "a Water Forge without its scene", uncut_water_forge, no_scene, WATER, WATER_SCENE },
     { "huba18 has another upgrade", uncut_huba16, other_upgrade, 2, "huba18's health upgrade isn't as expected" },
     { "huba18's event does not have the upgrade", uncut_huba16, other_kind, EVENT_ID_EVENT, SCENE },
     { "huba18 has two events", uncut_huba16, two_events, 7, SCENE },
@@ -437,6 +478,7 @@ int main(void)
     int r;
 
     test_sunlight_forge();
+    test_water_forge();
     test_upgrade();
     test_refusals();
     make_rooms();

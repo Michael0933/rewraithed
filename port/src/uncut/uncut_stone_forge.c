@@ -10,12 +10,14 @@
  *  - The scene starts as the other forges' do (fit_forge_scene). It gives the Stone
  *    Reaver (uncut_content.c).
  *  - The forge's source of the element (mstone) is there too (uncut_reaver.c).
+ *  - The hall has the forge's music (uncut_forge_music.c).
  *
  * Called from uncut_oracle_route.c, which has the pictures.
  */
 #include <stdlib.h>
 #include <string.h>
 
+#include "uncut_forges.h"
 #include "uncut_routes.h"
 #include "uncut_script.h"
 
@@ -268,5 +270,7 @@ static int add_scenes(Drm *d, Drm *altar)
 
 int stone_forge(Drm *d, Drm *altar, Drm *back)
 {
+    p32(d, L_UNIT_FLAGS, g32(d, L_UNIT_FLAGS) | FLAG_FORGE);
+
     return add_scene_objects(d, altar) && add_scenes(d, altar) && add_altar(d, altar, back);
 }

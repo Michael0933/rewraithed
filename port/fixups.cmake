@@ -352,22 +352,10 @@ game_fixup(Game/SOUND.c
     FIND    "    case 2:\n        channel = SndGetSfxChannel(soundInst->channel);\n\n        if (SndIsPlayingOrRequested(channel->handle) == 0)\n        {\n            setPeriodicSoundStateOff(soundInst, sound);"
     REPLACE "    case 2:\n        channel = SndGetSfxChannel(soundInst->channel);\n\n        if ((channel == NULL) || (SndIsPlayingOrRequested(channel->handle) == 0))\n        {\n            setPeriodicSoundStateOff(soundInst, sound);")
 
-# -uncut: huba12 (the Fire Forge) takes aluka47's music, "al". Leaving
-# the forge, "al" restarts its aluka section, and ends for a change of music
-# only 32 beats (about 19 s) into it: aluka music in huba11 and huba10.
-# Retail's forge only leads to "al" areas. A change away from "al" fades
-# it out and loads the new music, as a plane shift does
-# (port_uncut_music_change, port/src/uncut/uncut_content.c).
-# port_music_quick (port/src/music_change.c) shortens each change, as an option.
+# port_music_quick (port/src/music_change.c) shortens each change of music, as an option.
 game_fixup(Game/SOUND.c
     FIND    "    Level *level;\n\n    switch (musicInfo.state)\n    {\n    case MUSIC_STATE_IDLE:\n"
-    REPLACE "    Level *level;\n\n    {\n        extern void port_uncut_music_wait(int state);\n        extern void port_music_quick(void);\n\n        port_uncut_music_wait(musicInfo.state);\n        port_music_quick();\n    }\n\n    switch (musicInfo.state)\n    {\n    case MUSIC_STATE_IDLE:\n")
-game_fixup(Game/SOUND.c
-    FIND    "                                sprintf(sndFileName, \"\\\\kain2\\\\music\\\\%s\\\\%s.snd\", musicName, musicName);\n\n                                if (LOAD_DoesFileExist(sndFileName) != 0)\n                                {\n                                    strcpy(musicInfo.currentMusicName, musicName);\n                                    strcpy(sndFileName,"
-    REPLACE "                                sprintf(sndFileName, \"\\\\kain2\\\\music\\\\%s\\\\%s.snd\", musicName, musicName);\n\n                                if ((LOAD_DoesFileExist(sndFileName) != 0) && port_uncut_music_change(musicInfo.currentMusicName, musicName))\n                                {\n                                    musicInfo.state = MUSIC_STATE_MAIN_MUSIC_FADEING_OUT;\n                                    musicInfo.nextState = MUSIC_STATE_PLANE_SHIFT_FADEOUT_DONE;\n\n                                    aadStartMusicMasterVolFade(0, -3, musicFadeoutReturnFunc);\n                                }\n                                else if (LOAD_DoesFileExist(sndFileName) != 0)\n                                {\n                                    strcpy(musicInfo.currentMusicName, musicName);\n                                    strcpy(sndFileName,")
-game_fixup(Game/SOUND.c
-    FIND    "void SOUND_ProcessMusicLoad()\n{\n"
-    REPLACE "extern int port_uncut_music_change(const char *from, const char *to);\n\nvoid SOUND_ProcessMusicLoad()\n{\n")
+    REPLACE "    Level *level;\n\n    {\n        extern void port_music_quick(void);\n\n        port_music_quick();\n    }\n\n    switch (musicInfo.state)\n    {\n    case MUSIC_STATE_IDLE:\n")
 
 # The menu's Speech slider: the mixer got a new level only when a line
 # started. A line that the menu paused went on at its old level. Send the
@@ -1143,6 +1131,21 @@ game_fixup(Game/MONSTER/MONMSG.c
     FIND    "    case 0x80002:\n        if (instance->petrifyValue == 0)"
     REPLACE "    case 0x80008:\n    {\n        extern void port_uncut_spirit_hit(Instance *instance, long data);\n\n        port_uncut_spirit_hit(instance, message->Data);\n        break;\n    }\n    case 0x80002:\n        if (instance->petrifyValue == 0)")
 
+# A level script kills with .DESTROY and a number. 256 to 264 are the game's nine
+# deaths, and the five after them are the port's (port_uncut_spirit_script). They are
+# no message, as a soul of the spectral realm gets none in the material one.
+game_fixup(Game/EVENT.c
+    FIND    "            if (number >= 256)\n            {\n                INSTANCE_Post(instance, 0x40017, number - 256);\n"
+    REPLACE [=[            if (port_uncut_spirit_script(instance, number))
+            {
+                break;
+            }
+
+            if (number >= 256)
+            {
+                INSTANCE_Post(instance, 0x40017, number - 256);
+]=])
+
 game_fixup(Game/MONSTER/SOUL.c
     FIND    "    sucker = NULL;\n"
     REPLACE [=[    extern int port_uncut_spirit_soul(Instance *instance);
@@ -1167,11 +1170,19 @@ void MON_Dead(]=])
 # The Spirit death of the February 4, 1999 prototype (MON_GeneralDeathEntry,
 # 0x8008010C): AGONY loops with cause of death 5. MON_GeneralDeath starts
 # FALLOVER at the first AGONY loop point, as for a Fire or Sunlight death.
-# February waited 3000 time units. July removed this case.
+# February waited 3000 time units. July removed this case. A human falls at once, as
+# in those deaths: his AGONY clip is that of a swimmer.
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "    case 1024:\n"
     REPLACE [=[    case 0x800:
-        MON_PlayAnim(instance, MONSTER_ANIM_AGONY, 2);
+        if (ma->whatAmI & 0x8)
+        {
+            MON_PlayAnim(instance, MONSTER_ANIM_FALLOVER, 1);
+        }
+        else
+        {
+            MON_PlayAnim(instance, MONSTER_ANIM_AGONY, 2);
+        }
 
         mv->causeOfDeath = MONSTER_CAUSEOFDEATH_SPIRIT;
 
@@ -1358,6 +1369,14 @@ game_fixup(Game/EVENT.c
     FIND    "    for (i = 0; i < 5; i++)\n    {\n        memset(&WaterLevelArray[i], sizeof(WaterLevelProcess), 0);"
     REPLACE "    for (i = 0; i < WATER_MOVES; i++)\n    {\n        memset(&WaterLevelArray[i], 0, sizeof(WaterLevelProcess));")
 
+# -uncut: the hint of the sacrifice is not in the disc's texts (port_uncut_hint_text).
+game_fixup(Game/EVENT.c
+    FIND    "localstr_get(gHintSystem.stringNumber)"
+    REPLACE "port_uncut_hint_text(localstr_get(gHintSystem.stringNumber))")
+game_fixup(Game/EVENT.c
+    FIND    "void HINT_ResetHint()\n"
+    REPLACE "extern const char *port_uncut_hint_text(const char *text);\nextern int port_uncut_spirit_script(Instance *instance, long number);\n\nvoid HINT_ResetHint()\n")
+
 # -uncut: the forges' scenes speak only at the first forge Raziel imbues a
 # reaver in (port_uncut_forge_voice, uncut_content.c); a skipped voice is -1.
 game_fixup(Game/EVENT.c
@@ -1491,13 +1510,14 @@ game_fixup(Game/REAVER.c
     FIND    "        inst->flags |= 0x4;\n"
     REPLACE "        inst->flags |= 0x4;\n\n        port_uncut_imbue_strike(inst);\n")
 
-# A broken boulder returns with its room (port_uncut_boulder_returns).
+# A broken boulder returns with its room (port_uncut_boulder_returns), and so does an
+# enemy that a place of sacrifice still needs (port_uncut_victim_returns).
 game_fixup(Game/INSTANCE.c
     FIND    "        else if (SAVE_IsIntroDeadDead(intro) != 0)\n"
-    REPLACE "        else if ((SAVE_IsIntroDeadDead(intro) != 0) && !port_uncut_boulder_returns(intro))\n")
+    REPLACE "        else if ((SAVE_IsIntroDeadDead(intro) != 0) && !port_uncut_boulder_returns(intro) && !port_uncut_victim_returns(intro, streamUnitID))\n")
 game_fixup(Game/INSTANCE.c
     FIND    "long INSTANCE_Introduced(Intro *intro, short streamUnitID)\n"
-    REPLACE "int port_uncut_boulder_returns(const Intro *intro);\n\nlong INSTANCE_Introduced(Intro *intro, short streamUnitID)\n")
+    REPLACE "int port_uncut_boulder_returns(const Intro *intro);\nint port_uncut_victim_returns(const Intro *intro, long unit);\n\nlong INSTANCE_Introduced(Intro *intro, short streamUnitID)\n")
 
 # -uncut: the Reaver after the third Kain fight, which is April's amplified one
 # (port_uncut_reaver_amplifies). Its blade is lit at any health, and a wound does not

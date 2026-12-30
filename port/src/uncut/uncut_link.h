@@ -66,6 +66,10 @@ int fit_corners(Drm *d, const short low[3], const short high[3], Drm *from, cons
  * it moves the corners that only the new shape has. */
 int fit_rim(Drm *d, int num, Drm *from, const short shift[3], int reach);
 
+/* The corners of a round thing go towards its axis, or away from it, to `percent` of their distance. They are those from
+ * near[0] to far[0] away from it, at the heights near[1] to far[1]. Returns how many corners. */
+int pull_ring(Drm *d, const short axis[2], const short near[2], const short far[2], int percent);
+
 /* Two rims of a room that should meet: a corner goes along x to the one with the same y
  * and z. That one is at most `reach` further on. How many corners moved. */
 int close_slit(Drm *d, int reach);
@@ -192,6 +196,13 @@ int take_some(Drm *d, int to, Drm *from, int id, const int shift[3], int (*goes)
  * floor that is not as expected. */
 #define OUTLINE_CORNERS 16
 int cut_floor(Drm *d, Drm *scratch, const short (*outline)[2], int corners, int height);
+
+/* The outline of a thing that stands on the floor: its furthest corner from `axis` in each direction.
+ * Its corners are at the height `z` and less than `far` away. The outline has them `times` as far. How many */
+int find_outline(Drm *d, const short axis[2], int z, int far, double times, short outline[OUTLINE_CORNERS + 1][2]);
+
+/* The part of the floor that is inside the outline joins the room a second time, at the height `to`. The rest is as in cut_floor */
+int copy_floor(Drm *d, Drm *scratch, const short (*outline)[2], int corners, int height, int to);
 
 /* `n` groups with no faces, after the one at place `after` of the list */
 void add_empty_groups(Drm *d, int after, int n);

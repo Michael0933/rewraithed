@@ -625,9 +625,9 @@ static void test_forge(void)
     CHECK(has_object(d, "hostfor") && has_object(d, "msound") && !has_object(&level[CATHY43], "force"));
     CHECK(g32(&level[CATHY43], find_intro(&level[CATHY43], "raziel", 1) + 0x14) == 6681);
 
-    scenario = "it plays the forges' music";
-    CHECK(g32(d, L_UNIT_FLAGS) == 0x102);
-    check_forge(d, &new_ids, 17);
+    scenario = "it plays the forges' music, with the sounds of its area";
+    CHECK((g32(d, L_UNIT_FLAGS) == 0x102) && (strcmp(sound_forge_route.file[CATHY44].music, "wc") == 0));
+    check_forge(d, &new_ids, 17, 1);
 
     scenario = "February's bell comes into the forge, with the first pictures of the list";
     CHECK((bell_hall == d) && (bell_room == &level[FEBRUARY_CATHY44]) && (bell_pictures == moves));
@@ -665,8 +665,8 @@ static void test_strike(void)
     strike = find_statement(w, n, strike + 1, (const short[]){ PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_START) }, 5);
     CHECK((strike > 0) && (strike < ring));
 
-    scenario = "the scene is as long as before, for the voice";
-    CHECK(waits(w, lunge, n) == 330);
+    scenario = "the strike and its ring take the scene's last wait, and no longer";
+    CHECK(waits(w, lunge, n) == 150);
 
     scenario = "a later strike rings it too, 24 frames after its start";
     n = words_of(d, 2, E_CONDITIONS, 0, w, COUNT(w));

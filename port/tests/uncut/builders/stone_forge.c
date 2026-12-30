@@ -480,7 +480,9 @@ int main(void)
 {
     test_shape();
     test_objects();
-    check_forge(&hall, &new_ids, 14);
+    check_forge(&hall, &new_ids, 14, 0);
+    scenario = "the hall has the forge's music";
+    CHECK(g32(&hall, L_UNIT_FLAGS) & FLAG_FORGE);
     test_refusals();
     drm_free(&hall);
     drm_free(&altar);

@@ -121,7 +121,8 @@ enum { SKINNER, SCENE, SOUL, GLYPH, LIGHT };
 /* The altar's scene (event 1), and what hides its objects at a load (event 3) */
 static void add_altar(Drm *d, int pose)
 {
-    const short scene[] = { DO, OBJ(SKINNER), ATTR(ATTR_ANIMATE), ATTR(ATTR_ANIMATION), NUM(pose), SET, OBJ(SKINNER), ATTR(ATTR_DESTROY), NUM(29), SET,
+    const short scene[] = { DO, OBJ(SKINNER), ATTR(ATTR_ANIMATE), ATTR(ATTR_ANIMATION), NUM(pose), SET, OBJ(SKINNER), ATTR(ATTR_ANIMATE), ATTR(ATTR_PLAYLOOP), END,
+        OBJ(LIGHT), ATTR(ATTR_UNHIDE), NUM(1), SET, TIMER(150), OBJ(SKINNER), ATTR(ATTR_DESTROY), NUM(5), SET, OBJ(SOUL), ATTR(ATTR_UNHIDE), NUM(1), SET, TIMER(45),
         OBJ(GLYPH), ATTR(ATTR_UNHIDE), NUM(1), SET, VARIABLE(SCENE, 0), NUM(1), SET, DONE };
     static const short near[] = { IF, VARIABLE(SCENE, 0), NUM(0), AND, ENDIF }, loaded[] = { IF, OBJ(0), ATTR(ATTR_CROSSED), NUM(1), AND, ENDIF };
     static const short hide[] = { DO, OBJ(1), ATTR(ATTR_HIDE), NUM(1), SET, TIMER(2), OBJ(2), ATTR(ATTR_HIDE), NUM(1), SET, TIMER(3), OBJ(3), ATTR(ATTR_HIDE), NUM(1), SET, DONE };
@@ -131,6 +132,7 @@ static void add_altar(Drm *d, int pose)
     event_object(d, ev, EVENT_ID_EVENT, 1, unit, 0);
     event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, 9408);
     event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, 9409);
+    event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, 9407);
     add_action(d, ev, near, COUNT(near), scene, COUNT(scene), NULL);
     ev = add_event(d, 3);
     event_object(d, ev, EVENT_ID_SIGNAL, -4, unit, 0);
@@ -279,10 +281,9 @@ static void test_lists(void)
 /* mrlock7 and mrlock8 keep their own objects, and mrlock8 has one of the disc's */
 static void test_caves(void)
 {
-    static const int again[4] = { 9, 0, 0, 0 };        /* INICommand: comes back, end */
     Drm *d = &room[M8];
     long it, ob, ev = find_event(d, 1), hidden = find_event(d, 3);
-    short w[64];
+    short w[128];
     int i, n;
 
     scenario = "the caves' objects have IDs of their own";
@@ -316,24 +317,36 @@ static void test_caves(void)
     CHECK((it != 0) && (g32(d, it + 0x14) == 6263) && (g16(d, it + 0x24) > 2560) && (g16(d, it + 0x24) < 2560 + 400));
     CHECK((g16(d, it + 0x20) < -8500) && (g16(d, it + 0x22) > 8500));      /* behind the altar */
 
-    scenario = "the Skinner comes back";
-    it = ptr(d, find_intro(d, "skinner", 0) + 0x30);
-
-    for (i = 0; i < COUNT(again); i++)
+    scenario = "only the sacrifice starts the scene";
     {
-        CHECK((it != 0) && (g16(d, it + i * 2) == again[i]));
+        /* variable 1 is the press, and variable 0 the scene's end. Where the Skinner stands does not count */
+        static const short want[] = { IF, VARIABLE(SCENE, 1), NUM(1), AND, VARIABLE(SCENE, 0), NUM(0), AND, ENDIF };
+
+        CHECK((words_of(d, 1, E_CONDITIONS, 0, w, COUNT(w)) == COUNT(want)) && (memcmp(w, want, sizeof(want)) == 0));
     }
 
-    scenario = "the scene has the disc's number of the animation";
-    n = words_of(d, 1, E_ACTIONS, 0, w, COUNT(w));
-    CHECK((n > 18) && (w[9] == 28) && (w[17] == 29));      /* only the animation's */
-    ob = ptr(d, ptr(d, ev + E_OBJECTS) + w[3] * 4);
-    CHECK(g32(d, ob + 8) == g32(d, find_intro(d, "skinner", 0) + 0x14));
+    scenario = "the Skinner dies by the Spirit, its soul shows, and then the glyph with the solved music";
+    {
+        static const short want[] = { DO, OBJ(LIGHT), ATTR(ATTR_UNHIDE), NUM(1), SET, OBJ(SKINNER), ATTR(ATTR_DESTROY), NUM(265), SET, GAME, ATTR(ATTR_TIMER), ANY, END,
+            OBJ(SOUL), ATTR(ATTR_UNHIDE), NUM(1), SET, OBJ(SOUL), ATTR(ATTR_DESTROY), NUM(266), SET, TIMER(45), OBJ(SOUL), ATTR(ATTR_HIDE), NUM(1), SET,
+            OBJ(GLYPH), ATTR(ATTR_UNHIDE), NUM(1), SET, GAME, ATTR(ATTR_SETMUSICMODIFIER), NUM(13), SET, VARIABLE(SCENE, 0), NUM(1), SET, DONE };
+
+        CHECK(words_of(d, 1, E_ACTIONS, 0, w, COUNT(w)) == COUNT(want));
+
+        for (i = 0; i < COUNT(want); i++)
+        {
+            CHECK((want[i] == ANY) || (w[i] == want[i]));
+        }
+    }
+
+    CHECK(g32(d, 0xCC) & 0x200);        /* Level.unitFlags: a glyph's room */
+    CHECK(!(g32(&room[M7], 0xCC) & 0x200));
+    CHECK(g16(d, find_intro(d, "soul", 0) + 0x24) > g16(d, find_intro(d, "skinner", 0) + 0x24) + 400);
 
     scenario = "a glyph that was left at the altar is still there after a return";
     CHECK(d->body[hidden + 4] == 2);
 
-    for (i = 0; i < 2; i++)     /* before the scene all three hide, after it the light alone */
+    for (i = 0; i < 2; i++)     /* before the scene all three hide, after it the light and the soul */
     {
         const long light = g32(d, find_intro(d, "hitme", 0) + 0x14);
 
@@ -344,7 +357,13 @@ static void test_caves(void)
         CHECK((g16(d, ob) == EVENT_ID_EVENT) && (g16(d, ob + 2) == 1) && (w[11] == 0) && (w[13] == i));
         n = words_of(d, 3, E_ACTIONS, i, w, COUNT(w));
         ob = ptr(d, ptr(d, hidden + E_OBJECTS) + w[3] * 4);
-        CHECK((n == ((i == 0) ? 37 : 11)) && (g32(d, ob + 8) == light) && (w[5] == ATTR_HIDE));
+        CHECK((n == ((i == 0) ? 37 : 19)) && (g32(d, ob + 8) == light) && (w[5] == ATTR_HIDE));
+
+        if (i == 1)
+        {
+            ob = ptr(d, ptr(d, hidden + E_OBJECTS) + w[11] * 4);
+            CHECK((g32(d, ob + 8) == g32(d, find_intro(d, "soul", 0) + 0x14)) && (w[13] == ATTR_HIDE));
+        }
     }
 }
 

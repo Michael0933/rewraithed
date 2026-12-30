@@ -123,7 +123,7 @@ if(TARGET rewraithed-jly14)
         WRAP MonsterMessage MON_PlayAnim MON_PlayAnimFromList MON_AnimPlaying MON_SetUpKnockBack)
     game_regression(path_camera game/path_camera.c "CAMERA;SPLINE;MATH3D;VM" HASM PARTIAL)
     game_regression(room_change game/room_change.c "load_hooks;GAMELOOP;STRMLOAD" PARTIAL WRAP SDL_GetTicks)
-    game_regression(saved_room game/saved_room.c "canyon_doors;uncut_imbue;uncut_saves;INSTANCE;SCRIPT;SPLINE;SAVEINFO;MATH3D" HASM PARTIAL)
+    game_regression(saved_room game/saved_room.c "canyon_doors;uncut_imbue;uncut_sacrifice;uncut_saves;INSTANCE;SCRIPT;SPLINE;SAVEINFO;MATH3D" HASM PARTIAL)
     game_regression(object_sounds game/object_sounds.c "GAMELOOP;INSTANCE;SOUND;STREAM;gpu_hooks" HASM PARTIAL)
     game_regression(save_menu game/save_menu.c "memcard;uncut_saves;mcardx;mcardx_table;mcardx_data;game_data;MEMCARD;MENU;SAVEINFO" PARTIAL)
     game_regression(lost_rooms game/lost_rooms.c "mod_files;uncut_files;lost_levels;mods_folder_win32;disc_folder_win32;LOAD3D" PARTIAL

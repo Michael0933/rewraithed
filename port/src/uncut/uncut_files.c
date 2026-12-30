@@ -14,6 +14,7 @@
 #include "../mod_files.h"
 #include "uncut_boss_music.h"
 #include "uncut_files.h"
+#include "uncut_forge_music.h"
 #include "uncut_forges.h"
 #include "uncut_glyphs.h"
 #include "uncut_huba16.h"
@@ -151,6 +152,17 @@ static void end_waiting(void)
     }
 }
 
+/* the Water Forge is in lost\uncut */
+static unsigned char *read_water(void *ctx, const char *path, long *size)
+{
+    char file[FOLDER_PATH];
+
+    (void)ctx;
+    snprintf(file, sizeof(file), "\\uncut%s", path);
+
+    return read_lost(file, size);
+}
+
 /* the disc's or the Lost Levels' file, or that of a prototype. `ctx` has the images of all their discs */
 static unsigned char *read_way(void *ctx, const char *build, const char *path, long *size)
 {
@@ -214,6 +226,10 @@ typedef struct
 static const Builder sunlight_forge = { uncut_sunlight_forge, read_sunlight, DISC_AREAS | LOST_READY,
     "-uncut's Sunlight Forge", "the Sunlight Forge, ", "no Sunlight Forge: " };
 
+/* before the Lost Levels' own aluka47 (add_uncut_lost_files) */
+static const Builder water_forge = { uncut_water_forge, read_water, DISC_AREAS | LOST_READY,
+    "-uncut's Water Forge", "the Water Forge's scene, ", "the Water Forge's scene has its old length: " };
+
 static const Builder huba16 = { uncut_huba16, port_mod_read_disc, DISC_AREAS,
     "-uncut's huba16", "huba16's ", "no health upgrade in huba16: " };
 
@@ -225,6 +241,9 @@ static const Builder turel = { uncut_turel_scene, read_lost_or_disc, LOST_READY,
     "-uncut's Turel fight", "Turel's fight, ", "no Turel fight: " };
 
 static const Builder priestess = { uncut_priestess_object, read_lost_or_disc, LOST_READY, "-uncut's Priestess", "", "" };
+
+/* a music file in the mods folder comes first */
+static const Builder forge_music = { uncut_forge_music, port_mod_read_disc, 0, "-uncut's music", "the forges' music: ", "the forges' music: " };
 
 static void start(const Builder *b)
 {
@@ -427,6 +446,7 @@ void port_uncut_files_first(void)
     }
 
     start(&sunlight_forge);
+    start(&water_forge);
     start(&huba16);
 
     if (port_mod_disc_areas())
@@ -474,6 +494,7 @@ void port_uncut_files_last(void)
     {
         make_spirit_icon();
         start_boss_music();
+        start(&forge_music);
         start_april_objects();
 
         /* a loaded save asks what the disc's pickups of the glyphs bring (uncut_glyphs.c) */

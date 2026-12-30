@@ -7,10 +7,13 @@
 
 #include <math.h>
 
+#include "../common/floor_area.h"
+
 #define X0              -3109       /* the bell's axis */
 #define Y0              29531
 #define HALL_FLOOR      10955
 #define STEP_TOP        11117
+#define SMALLER         0.67        /* the bowl's width, of the prototype's */
 #define SIDES           8
 #define STEP_SIDES      14          /* those of the real step: a corner is where the picture turns round */
 #define MOST_PIECES     260
@@ -180,20 +183,6 @@ static long faces(void) { return g32(&hall, T(&hall) + T_NUMFACES); }
 static long face_at(long i) { return ptr(&hall, T(&hall) + T_FACES) + i * FACE_SIZE; }
 static double from_axis(const int at[3]) { return hypot(at[0] - X0, at[1] - Y0); }
 
-/* the hall has it in its first group */
-static int in_leaf(long face)
-{
-    long tree = find_tree(&hall, 0), leaf;
-    int found = 0;
-
-    for (leaf = ptr(&hall, tree + 4); leaf < ptr(&hall, tree + 8); leaf += LEAF_SIZE)
-    {
-        found += (face >= ptr(&hall, leaf + 8)) && (face < ptr(&hall, leaf + 8) + g16(&hall, leaf + 0xC) * FACE_SIZE);
-    }
-
-    return found;
-}
-
 /* All corners and the direction (its length is twice the area). 1 for a face that joined and is not of the two floors that the builder cuts */
 static int shape(long i, int at[3][3], double look[3])
 {
@@ -213,7 +202,7 @@ static int shape(long i, int at[3][3], double look[3])
         look[k] = (double)(at[1][a] - at[0][a]) * (at[2][b] - at[0][b]) - (double)(at[1][b] - at[0][b]) * (at[2][a] - at[0][a]);
     }
 
-    return (i >= HALL_PIECES * 2) && in_leaf(face_at(i)) && !floor && !top;
+    return (i >= HALL_PIECES * 2) && in_leaf(&hall, face_at(i)) && !floor && !top;
 }
 
 static void test_shape(void)
@@ -290,7 +279,7 @@ static void test_way_up(void)
 
     CHECK((slopes == SIDES * 4) && (steep == 0));
 
-    scenario = "the bowl is no higher than what he steps up in a frame of a run";
+    scenario = "the bowl is smaller. Its edge is no higher than what he steps up, and he does not slide down from it";
 
     for (i = 0; i < faces(); i++)
     {
@@ -298,12 +287,12 @@ static void test_way_up(void)
         {
             double r = from_axis(at[k]);
 
-            up = ((r > 510) && (r < 525)) ? at[k][2] - STEP_TOP : up;
-            out = ((r > 300) && (r < 310) && (at[k][2] > 11250)) ? at[k][2] - STEP_TOP : out;
+            up = (fabs(r - 520 * SMALLER) < 2) ? at[k][2] - STEP_TOP : up;
+            out = ((fabs(r - 306 * SMALLER) < 2) && (at[k][2] > 11250)) ? at[k][2] - STEP_TOP : out;
         }
     }
 
-    CHECK((up > 0) && (up + (out - up) * 100 / (520 - 306) < 128));
+    CHECK((up > 0) && (up < 128) && (out > up) && (out - up < (520 - 306) * SMALLER));
 
     scenario = "no slit is between the bowl's floor and its inside, where he would fall";
 
@@ -312,72 +301,36 @@ static void test_way_up(void)
         for (k = 0; (k < 3) && shape(i, at, look); k++)
         {
             out = (at[k][2] == 11222) ? fmax(out, from_axis(at[k])) : out;
-            up = ((fabs(from_axis(at[k]) - 299) < 2) && (at[k][2] < 11222)) ? at[k][2] : up;       /* the foot of the inside */
+            up = ((fabs(from_axis(at[k]) - 299 * SMALLER) < 2) && (at[k][2] < 11222)) ? at[k][2] : up;       /* the foot of the inside */
         }
     }
 
-    CHECK((up > 11210) && (out > 300) && (out < 306));
+    CHECK((up > 11210) && (out > 299 * SMALLER + 1) && (out < 306 * SMALLER + 2));
 }
 
 /* --- the two floors --- */
 
-/* the area of the faces at that height, and how many of them are over (x, y) */
-static double floor_area(int z, int x, int y, int *over)
-{
-    double area = 0;
-    long i;
-
-    for (i = 0, *over = 0; i < faces(); i++)
-    {
-        int at[3][3], k, in = 1;
-        double size;
-
-        for (k = 0; k < 3; k++)
-        {
-            corner(&hall, face_at(i), k, at[k]);
-        }
-
-        if (!in_leaf(face_at(i)) || (at[0][2] != z) || (at[1][2] != z) || (at[2][2] != z))
-        {
-            continue;
-        }
-
-        for (k = 0; k < 3; k++)
-        {
-            const int *a = at[k], *b = at[(k + 1) % 3];
-
-            in = in && ((double)(b[0] - a[0]) * (y - a[1]) - (double)(b[1] - a[1]) * (x - a[0]) >= 0);
-        }
-
-        size = ((double)(at[1][0] - at[0][0]) * (at[2][1] - at[0][1]) - (double)(at[1][1] - at[0][1]) * (at[2][0] - at[0][0])) / 2;
-        area += size;
-        *over += in && (size > 0);      /* a cut through a corner leaves a face without a size */
-    }
-
-    return area;
-}
-
-static double octagon(double r) { return SIDES / 2.0 * r * r * sin(2 * M_PI / SIDES); }
+static double octagon(double r) { return polygon(SIDES, r); }
 
 static void test_floors(void)
 {
     int over;
-    double left = floor_area(HALL_FLOOR, X0 + 200, Y0 + 90, &over);
+    double left = floor_area(&hall, HALL_FLOOR, X0 + 200, Y0 + 90, &over);
 
     scenario = "the hall's floor ends at the step, and the rest of it is there";
     CHECK(over == 0);
     CHECK((left < 2800.0 * 2800 - octagon(930)) && (left > 2800.0 * 2800 - octagon(980)));
-    floor_area(HALL_FLOOR, X0 - 1300, Y0 + 1210, &over);
+    floor_area(&hall, HALL_FLOOR, X0 - 1300, Y0 + 1210, &over);
     CHECK(over == 1);
 
     scenario = "the hall's low disc is gone";
-    CHECK(floor_area(11035, 0, 0, &over) == 0);
+    CHECK(floor_area(&hall, 11035, 0, 0, &over) == 0);
 
     scenario = "the step's top ends at the bowl, so he does not walk on under it";
-    left = floor_area(STEP_TOP, X0 + 300, Y0 + 40, &over);
+    left = floor_area(&hall, STEP_TOP, X0 + 200, Y0 + 40, &over);
     CHECK(over == 0);
-    CHECK((left < octagon(701) - octagon(490)) && (left > octagon(699) - octagon(512)));
-    floor_area(STEP_TOP, X0 + 600, Y0 + 40, &over);
+    CHECK((left < octagon(701) - octagon(490 * SMALLER)) && (left > octagon(699) - octagon(512 * SMALLER)));
+    floor_area(&hall, STEP_TOP, X0 + 400, Y0 + 40, &over);
     CHECK(over == 1);
 }
 
@@ -413,7 +366,7 @@ static void test_look(void)
         r = fmax(fmax(from_axis(at[0]), from_axis(at[1])), from_axis(at[2]));
         z = (at[0][2] + at[1][2] + at[2][2]) / 3.0;
         is = (r < 130) ? ((z < 11443) ? BELL_BAND : BELL_BRONZE) : (z == 11222) ? BELL_SLAB :
-            (((r < 530) && (r > 500) && (fabs(look[2]) < 1 + 0.3 * hypot(look[0], look[1])) && (z < 11300)) || ((r < 830) && (z > 11037) && (z < STEP_TOP))) ? BELL_MOULDING : BELL_STONE;
+            (((r < 530 * SMALLER) && (r > 500 * SMALLER) && (fabs(look[2]) < 1 + 0.3 * hypot(look[0], look[1])) && (z < 11300)) || ((r < 830) && (z > 11037) && (z < STEP_TOP))) ? BELL_MOULDING : BELL_STONE;
         CHECK(n == is);
 
         for (k = 0; k < 3; k++)

@@ -229,6 +229,14 @@ uintptr_t INSTANCE_Query(Instance *instance, int query)
     return ((instance == &her) && (query == querySpecialInfo)) ? answers : 0;
 }
 
+/* the sacrifice's numbers: no scene here has them */
+int port_uncut_spirit_script(Instance *instance, long number)
+{
+    CHECK((instance != NULL) && ((number < 265) || (number > 267)));
+
+    return 0;
+}
+
 void INSTANCE_Post(Instance *instance, int message, intptr_t data)
 {
     if (instance != &her)

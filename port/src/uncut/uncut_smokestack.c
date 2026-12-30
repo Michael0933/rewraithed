@@ -832,8 +832,8 @@ const Route smokestack_route =
         { "mrlock3", NULL, NULL, NEW_LEVEL | NEW_BLOCK, "ml" },
         { "lair9", NULL, NULL, NEW_LEVEL | NEW_BLOCK, "ml" },
         { "mrlock1", NULL, FEBRUARY, NEW_LEVEL | NEW_BLOCK, "uw" },
-        { "mrlock7", NULL, FEBRUARY_16, NEW_LEVEL | NEW_BLOCK, "uw" },
-        { "mrlock8", NULL, FEBRUARY_16, NEW_LEVEL | NEW_BLOCK, "uw" },
+        { "mrlock7", NULL, FEBRUARY_16, NEW_LEVEL | NEW_BLOCK, "ml" },
+        { "mrlock8", NULL, FEBRUARY_16, NEW_LEVEL | NEW_BLOCK, "ml" },
         { "hubb3", NULL, NULL, NEW_LEVEL | NEW_BLOCK },       /* its entries tell where its images are */
         { "dndoor", NEW_DOOR, NULL, NEW_LEVEL },
         { "lair7", NULL, NULL, NEW_LEVEL | NEW_BLOCK, "ml" },

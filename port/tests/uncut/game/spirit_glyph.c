@@ -1,3 +1,4 @@
+#include "uncut_force.h"
 #include "uncut_spirit.h"
 #include "uncut_reaver.h"
 #include "../../common/psycross.h"
@@ -1162,7 +1163,7 @@ static void check_reaver_souls(void)
     CHECK(t->seen.births == 0 && t->vars.soulJuice == 4096 && t->vars.soulID == 0);
 }
 
-static int imbued;
+static int imbued, morphs;
 
 void razReaverImbue(int reaverType)
 {
@@ -1219,7 +1220,9 @@ static Target *dead_target(int what, short x, short z)
 static void frame(int ms)
 {
     gameTrackerX.currentMaterialTime += ms;
-    if (targets[0].soul.currentMainState == MONSTER_STATE_GRABBED && !(targets[0].soul.flags & 0x20))
+    /* a script's .HIDE pauses a monster (message 0x40013, MonsterProcess) */
+    if (targets[0].soul.currentMainState == MONSTER_STATE_GRABBED && !(targets[0].soul.flags & 0x20) &&
+        !(targets[0].soul_vars.mvFlags & 0x80000))
     {
         SOUL_SoulSuck(&targets[0].soul);
     }
@@ -1339,6 +1342,209 @@ static void check_death_animation(void)
     CHECK(t->vars.causeOfDeath == MONSTER_CAUSEOFDEATH_SPIRIT);
     CHECK(t->body.xVel == 0 && t->body.yVel == 0);
     CHECK(!(t->vars.mvFlags & 0x400000) && t->seen.hit == 1);  /* the flash only, no burning */
+}
+
+/* A human falls at once, as from the Fire Glyph. The fall is shorter than the way of the ring, so
+ * his soul leaves him when he lies there. Raziel gets it with the others. */
+static void check_human_death(void)
+{
+    enum { FALL = 3 * 650 };
+    static const struct { const char *name; short x; int early, soul; } row[] =
+    {
+        { "a human at Raziel falls before the ring gets there", 0, 1, 1 }, { "a human far away gives his soul to the ring", 5300, 0, 1 },
+        { "a human who dies for a script gives none", 0, 0, 0 }, { "a human falls after the cast", 0, 1, 1 }
+    };
+    int i;
+
+    for (i = 0; i < 4; i++)
+    {
+        int clock;
+
+        reset(row[i].name);
+        Target *t = dying_target(8, 20000, row[i].x);
+
+        if (i == 2)
+        {
+            expect_glow.time = -1;
+            expect_glow.in = expect_glow.fade = 0;
+            port_uncut_spirit_script(&t->body, 265);
+            expect_glow.time = 70;
+            expect_glow.in = 10;
+            expect_glow.fade = 20;
+        }
+
+        begin();
+        advance(TRIGGER + 100, 4096);
+        CHECK(t->body.currentMainState == MONSTER_STATE_GENERALDEATH && t->seen.hit == 1);
+        MON_GeneralDeathEntry(&t->body);
+        CHECK(MON_AnimPlaying(&t->body, MONSTER_ANIM_FALLOVER) && t->vars.causeOfDeath == MONSTER_CAUSEOFDEATH_SPIRIT);
+
+        for (clock = TRIGGER + 200; clock < TRIGGER + 100 + FALL; clock += 100)
+        {
+            advance(clock, 4096);
+            CHECK(MON_AnimPlaying(&t->body, MONSTER_ANIM_FALLOVER) && t->body.currentMainState == MONSTER_STATE_GENERALDEATH);
+        }
+
+        CHECK(t->seen.births == (!row[i].early && row[i].soul));
+
+        if (i == 3)
+        {
+            t->body.flags2 |= 0x10;
+            advance(SPIRIT_DONE + 30, 4096);
+            CHECK(t->seen.births == 0 && t->body.currentMainState == MONSTER_STATE_DEAD);      /* HUMAN_DeadEntry gives him an ordinary one */
+            continue;
+        }
+
+        t->body.flags2 |= 0x10;     /* FALLOVER ended */
+        advance(clock, 4096);
+        CHECK(t->body.currentMainState == MONSTER_STATE_DEAD && t->seen.births == row[i].soul);
+        HUMAN_DeadEntry(&t->body);
+        CHECK(t->seen.births == row[i].soul && t->seen.absorbed == 0);
+
+        for (clock += 100; clock < ARRIVAL; clock += 100)
+        {
+            advance(clock, 4096);
+        }
+
+        advance(ARRIVAL, 4096);
+        CHECK(t->seen.absorbed == row[i].soul && t->vars.soulID == 0 && t->vars.soulJuice == 0);
+        CHECK(Raziel.HitPoints == 100000 + row[i].soul * 20000);
+    }
+}
+
+/* MONTABLE.c: each state starts with a clip of its own */
+static void own_clip(Instance *instance) { MON_PlayAnimID(instance, 2, 2); }
+
+MonsterState *MONTABLE_GetStateFuncs(Instance *instance, int state)
+{
+    static MonsterState funcs = { own_clip, NULL };
+
+    (void)instance;
+    CHECK(state == MONSTER_STATE_IDLE);
+
+    return &funcs;
+}
+
+/* What the scripts of the Spirit Glyph's altar and of the Spirit Forge ask for */
+static void check_scripts(void)
+{
+    static const struct { const char *name; int blade; } flight[] = { { "the soul of the forge flies into the blade", 1 }, { "the soul of the forge goes, without a blade", 0 } };
+    int i;
+
+    reset("a sacrifice: a green death with no end of the glow, and no soul");
+    Target *t = dying_target(2, 4096, 0);
+    expect_glow.time = -1;
+    expect_glow.in = expect_glow.fade = 0;
+    CHECK(port_uncut_spirit_script(&t->body, 265) == 1);
+    expect_glow.time = 70;
+    expect_glow.in = 10;
+    expect_glow.fade = 20;
+    CHECK(t->body.currentMainState == MONSTER_STATE_GENERALDEATH && t->vars.damageType == 0x800);
+    CHECK(t->seen.hit == 1);
+    MON_GeneralDeathEntry(&t->body);
+    CHECK(MON_AnimPlaying(&t->body, MONSTER_ANIM_AGONY) && t->vars.causeOfDeath == MONSTER_CAUSEOFDEATH_SPIRIT);
+    MON_DeadEntry(&t->body);
+    CHECK(t->seen.births == 0 && (t->vars.mvFlags & 0x200));       /* the body fades at once */
+
+    reset("a hunter kneels and prays before it");
+    {
+        static char kneels[] = { 3, 1 };
+
+        t = dying_target(8, 4096, 0);
+        t->attributes.auxAnimList = kneels;
+        t->body.currentMainState = MONSTER_STATE_COMBAT;       /* he was possessed */
+        CHECK(port_uncut_spirit_script(&t->body, 268) == 1);
+        CHECK(MON_AnimPlayingFromList(&t->body, kneels, 0) && t->body.currentMainState == MONSTER_STATE_IDLE && t->seen.hit == 0);
+        frame(33);
+        CHECK(MON_AnimPlayingFromList(&t->body, kneels, 0));
+    }
+
+    reset("the victim died just before");
+    t = dying_target(8, 4096, 0);
+    t->body.currentMainState = MONSTER_STATE_DEAD;
+    CHECK(port_uncut_spirit_script(&t->body, 265) == 1);
+    CHECK(t->seen.hit == 0 && t->body.currentMainState == MONSTER_STATE_DEAD);
+
+    reset("a Sluagh that the plain force threw, or with another mark, can be devoured");
+    t = dying_target(2, 4096, 0);
+    port_uncut_force_mark(&t->body, 100);
+    CHECK(t->vars.auxFlags != 0 && port_uncut_spirit_soul(&t->body) == 0);
+    t->vars.auxFlags = ~(0x02000000UL | 0x00100000UL);  /* all but the flight's and the waiting soul's */
+    CHECK(port_uncut_spirit_soul(&t->body) == 0);
+
+    reset("the game's own deaths, and the number after the port's");
+    t = dying_target(2, 4096, 0);
+
+    for (i = 0; i <= 270; i += (i == 264) ? 6 : 1)
+    {
+        CHECK(port_uncut_spirit_script(&t->body, i) == 0);
+    }
+
+    CHECK(t->seen.hit == 0 && t->body.currentMainState == MONSTER_STATE_IDLE && t->vars.soulJuice == 4096);
+
+    for (i = 0; i < 2; i++)
+    {
+        int frames;
+
+        reset(flight[i].name);
+        t = dead_target(2, 700, 600);
+        t->body.flags = 0x20;                   /* a room's soul has no body */
+        t->soul_vars.soulID = 0;
+        t->soul.flags2 |= 0x8000000;
+        t->soul_vars.mvFlags |= 0x80000;        /* the room hid it in the spectral realm, and could not show it in the material one */
+        blade_on = flight[i].blade;
+        morphs = 0;
+        CHECK(port_uncut_spirit_script(&t->soul, 266) == 1);
+        CHECK(!(t->soul.flags2 & 0x8000000) && morphs == 1 && !(t->soul_primitive.hpFlags & 1));
+
+        for (frames = 0; frames < 300; frames++)        /* it does not wander or fade, and nobody draws it in */
+        {
+            static evMonsterSoulSuckData suck = {.sender = &player};
+
+            EnMessageQueueData(&t->soul_vars.messageQueue, 0x1000009, (intptr_t)&suck);
+            frame(33);
+            if (frames == 200)                  /* he saves here, and loads the game */
+            {
+                t->soul.flags2 |= 0x8000000;
+                t->soul.currentMainState = MONSTER_STATE_IDLE;
+            }
+
+            CHECK(port_uncut_spirit_script(&t->soul, 266) == 1 && morphs == 1 + (frames >= 200));
+            CHECK(t->soul.currentMainState == MONSTER_STATE_GRABBED && !(t->soul.flags2 & 0x8000000));
+            CHECK(t->soul.position.x == 700 && t->soul.position.z == 600 && !(t->soul.flags & 0x20) && t->soul.fadeValue == 0);
+            CHECK(port_uncut_spirit_script(&t->soul, 269) == 1 && t->seen.absorbed == 0);      /* it is the forge's own */
+        }
+
+        CHECK(Raziel.HitPoints == 100000 && t->seen.absorbed == 0 && imbued == 0);
+        CHECK(port_uncut_spirit_script(&t->soul, 267) == 1);
+        CHECK(t->seen.absorbed == !flight[i].blade);
+
+        for (frames = 0; frames < 60 && t->seen.absorbed == 0; frames++)
+        {
+            CHECK(port_uncut_spirit_script(&t->soul, 269) == 1 && t->seen.absorbed == 0);
+            frame(33);
+        }
+
+        CHECK(t->seen.absorbed == 1 && frames < 40 && (frames > 10) == flight[i].blade);
+        CHECK(Raziel.HitPoints == 100000 && imbued == 0);       /* the forge's script gives the element */
+    }
+
+    reset("the forge was used, and a load brings its soul back");
+    t = dead_target(2, 700, 600);
+    t->soul.flags2 |= 0x8000000;
+    CHECK(port_uncut_spirit_script(&t->soul, 269) == 1 && t->seen.absorbed == 1 && (t->soul.flags & 0x20));
+
+    reset("the blade goes out in the forge's scene");
+    t = dead_target(2, 700, 600);
+    t->body.flags = 0x20;
+    t->soul_vars.soulID = 0;
+    port_uncut_spirit_script(&t->soul, 266);
+    port_uncut_spirit_script(&t->soul, 267);
+    frame(33);
+    blade_on = 0;
+    frame(33);
+    CHECK(t->soul.currentMainState == MONSTER_STATE_IDLE && t->seen.absorbed == 0);
+    CHECK(port_uncut_spirit_soul(&t->soul) == 0);       /* a free soul, which he can devour */
 }
 
 /* The Fire and Sunlight deaths share MON_GeneralDeathEntry with the Spirit
@@ -1512,9 +1718,10 @@ static void check_fall_at_loop_point(void)
         CHECK(MON_AnimPlaying(&t->body, MONSTER_ANIM_AGONY) && (primitive.hpFlags & 1));
         if (early)
         {
-            t->body.flags2 |= 0x2;  /* the agony loop ended */
+            t->body.flags2 |= 0x2 | 0x10;  /* the agony loop ended */
             advance(TRIGGER + 300, 4096);
-            t->body.flags2 &= ~0x2;
+            t->body.flags2 &= ~(0x2 | 0x10);
+            CHECK(t->seen.births == 0);     /* only a human's soul does not wait for the ring */
             CHECK(MON_AnimPlaying(&t->body, MONSTER_ANIM_FALLOVER) && !(primitive.hpFlags & 1));
         }
 
@@ -1861,8 +2068,10 @@ int main(void)
     check_interruption();
     check_reaver_souls();
     check_touched_souls();
+    check_scripts();
     check_absorption_collision();
     check_death_animation();
+    check_human_death();
     check_fall_at_loop_point();
     check_scream();
     check_swimming_aluka();
@@ -1970,8 +2179,8 @@ G2AnimKeylist *G2Instance_GetKeylist(Instance *instance, int id)
 
 void MORPH_SetupInstanceFlags(Instance *instance)
 {
-    (void)instance;
-    CHECK(0 && "authored spectral soul");
+    CHECK(instance == &targets[0].soul && !(instance->flags2 & 0x8000000));     /* a room's own soul starts as a spectral one */
+    morphs++;
 }
 
 void MONAPI_AddToGenerator(Instance *instance)

@@ -135,6 +135,11 @@ void COLLIDE_PointAndWorld(PCollideInfo *pcollideInfo, Level *at)
 }
 
 /* no bolt */
+int port_uncut_sacrifice(Instance *monster, int pressed)
+{
+    return 0;       /* no altar here */
+}
+
 int port_uncut_bolt_frame(long held, long pressed)
 {
     return BOLT_NONE;

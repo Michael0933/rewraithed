@@ -8,6 +8,7 @@
  * Called from the level builders (uncut_*.c), which change copies of the rooms at
  * start-up.
  */
+#define _USE_MATH_DEFINES       /* M_PI, with Visual Studio */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -662,6 +663,44 @@ static void settle(Drm *d, const unsigned char *moved, double by, long tree)
     }
 
     loosen(d, tree, (int)ceil(by), 0);
+}
+
+int pull_ring(Drm *d, const short axis[2], const short near[2], const short far[2], int percent)
+{
+    long nv = g32(d, T(d) + T_NUMVERTICES), v;
+    unsigned char *moved = (unsigned char *)calloc((size_t)nv + 1, 1);
+    double by = 0;
+    int moves = 0;
+
+    for (v = 0; (v < nv) && (moved != NULL) && !d->bad; v++)
+    {
+        long corner = ptr(d, T(d) + T_VERTICES) + v * VERTEX_SIZE;
+        int at[3], x, y;
+        double r;
+
+        read_place(d, corner, at);
+        x = at[0] - axis[0];
+        y = at[1] - axis[1];
+        r = hypot(x, y);
+
+        if ((r >= near[0]) && (r <= far[0]) && (at[2] >= near[1]) && (at[2] <= far[1]))
+        {
+            p16(d, corner, axis[0] + (int)rint(x * percent / 100.0));
+            p16(d, corner + 2, axis[1] + (int)rint(y * percent / 100.0));
+            by = fmax(by, fabs(r - r * percent / 100));
+            moved[v] = 1;
+            moves++;
+        }
+    }
+
+    if (moves > 0)
+    {
+        settle(d, moved, by, 0);
+    }
+
+    free(moved);
+
+    return d->bad ? 0 : moves;
 }
 
 int fit_corners(Drm *d, const short low[3], const short high[3], Drm *from, const short shift[3], int reach)
@@ -1734,9 +1773,10 @@ static int add_piece(Floor *f, Drm *room, long face, const int tile[3][3], const
         put_light(d, f->vertices + k, own);
     }
 
-    for (n = 2; n < p->corners; n++, f->faces++)
+    for (n = 2; n < p->corners; n++)
     {
         const int corner[3] = { 0, n - 1, n };
+        int c[3][3];
         long at = ptr(d, T(d) + T_FACES) + f->faces * FACE_SIZE;
         unsigned char *own = d->body + ptr(d, T(d) + T_TEXSTART) + f->faces * ENTRY_SIZE;
 
@@ -1745,6 +1785,7 @@ static int add_piece(Floor *f, Drm *room, long face, const int tile[3][3], const
         for (k = 0; k < 3; k++)
         {
             p16(d, at + k * 2, (int)(f->vertices + corner[k]));
+            face_corner(d, at, k, c[k]);
 
             for (i = 0; i < 2; i++)
             {
@@ -1754,6 +1795,9 @@ static int add_piece(Floor *f, Drm *room, long face, const int tile[3][3], const
 
         p16(d, at + F_FLAGS, g16(room, face + F_FLAGS));
         p16(d, at + F_ENTRY, (int)(f->faces * ENTRY_SIZE));
+
+        /* a cut through a corner leaves one without a size, which the next one replaces */
+        f->faces += ((c[1][0] - c[0][0]) * (c[2][1] - c[0][1]) != (c[1][1] - c[0][1]) * (c[2][0] - c[0][0]));
     }
 
     f->vertices += p->corners;
@@ -1761,14 +1805,53 @@ static int add_piece(Floor *f, Drm *room, long face, const int tile[3][3], const
     return !d->bad;
 }
 
-int cut_floor(Drm *d, Drm *scratch, const short (*outline)[2], int corners, int height)
+#define LOOKS           64
+
+int find_outline(Drm *d, const short axis[2], int z, int far, double times, short outline[OUTLINE_CORNERS + 1][2])
+{
+    int corners = 0, i;
+
+    for (i = 0; (i < LOOKS) && (corners <= OUTLINE_CORNERS); i++)
+    {
+        const double x = cos(i * 2 * M_PI / LOOKS), y = sin(i * 2 * M_PI / LOOKS);
+        long corner = ptr(d, T(d) + T_VERTICES), v;
+        short *here = outline[corners];
+        double most = 0;
+
+        for (v = 0; v < g32(d, T(d) + T_NUMVERTICES); v++, corner += VERTEX_SIZE)
+        {
+            int at[3];
+
+            read_place(d, corner, at);
+            at[0] -= axis[0];
+            at[1] -= axis[1];
+
+            if ((at[2] == z) && (hypot(at[0], at[1]) < far) && (at[0] * x + at[1] * y > most))
+            {
+                most = at[0] * x + at[1] * y;
+                here[0] = (short)(axis[0] + rint(at[0] * times));
+                here[1] = (short)(axis[1] + rint(at[1] * times));
+            }
+        }
+
+        if ((most > 0) && ((corners == 0) || ((memcmp(here, outline[corners - 1], sizeof(outline[0])) != 0) && (memcmp(here, outline[0], sizeof(outline[0])) != 0))))
+        {
+            corners++;
+        }
+    }
+
+    return corners;
+}
+
+/* The floor's parts outside the outline, in place of the floor. With `to`: a copy of those inside, at that height, and the floor stays */
+static int divide_floor(Drm *d, Drm *scratch, const short (*outline)[2], int corners, int height, const int *to)
 {
     static const short all[3] = { 0 };
     static const int box[6] = { 0 }, same[3] = { 0 };
     const short low[3] = { -0x8000, -0x8000, (short)(height - 5) }, high[3] = { 0x7FFF, 0x7FFF, (short)(height + 5) };
     long tree = find_tree(d, 0), leaf = ptr(d, tree + TREE_LEAVES), end = ptr(d, tree + TREE_LEAVES_END);
     Floor f = { scratch, 0, 0 };
-    int i, k, side, room = (corners <= OUTLINE_CORNERS);
+    int i, k, side, room = (corners > 2) && (corners <= OUTLINE_CORNERS);
 
     for (; (leaf < end) && !d->bad; leaf += LEAF_SIZE)
     {
@@ -1795,16 +1878,25 @@ int cut_floor(Drm *d, Drm *scratch, const short (*outline)[2], int corners, int 
                 Tile out = cut_piece(&in, tile, a, b, -1);
 
                 in = cut_piece(&in, tile, a, b, 1);
-                room = (out.corners < 3) || add_piece(&f, d, face, tile, &out);
+                room = (out.corners < 3) || (to != NULL) || add_piece(&f, d, face, tile, &out);
             }
 
             if (in.corners < 3)     /* the outline does not touch it */
             {
                 f = before;
             }
-            else
+            else if (to == NULL)
             {
                 drop_face(d, leaf, i);
+            }
+            else
+            {
+                room = room && add_piece(&f, d, face, tile, &in);
+
+                for (k = (int)before.vertices; k < f.vertices; k++)
+                {
+                    p16(scratch, ptr(scratch, T(scratch) + T_VERTICES) + k * VERTEX_SIZE + 4, *to);
+                }
             }
         }
     }
@@ -1817,6 +1909,16 @@ int cut_floor(Drm *d, Drm *scratch, const short (*outline)[2], int corners, int 
     put_tree(scratch, (find_tree(scratch, 0) - ptr(scratch, T(scratch) + T_TREES)) / TREE_SIZE, 0, (int)f.faces, box, g16(d, tree + TREE_FLAGS), 0);
 
     return take_group(d, scratch, 0, all, all, same);
+}
+
+int cut_floor(Drm *d, Drm *scratch, const short (*outline)[2], int corners, int height)
+{
+    return divide_floor(d, scratch, outline, corners, height, NULL);
+}
+
+int copy_floor(Drm *d, Drm *scratch, const short (*outline)[2], int corners, int height, int to)
+{
+    return divide_floor(d, scratch, outline, corners, height, &to);
 }
 
 int pack_normal(const double n[3], int c[3])

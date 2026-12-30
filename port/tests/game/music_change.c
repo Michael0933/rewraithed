@@ -34,7 +34,7 @@ static int uncut;
 int port_has_flag(const char *name) { return uncut && (strcmp(name, "-uncut") == 0); }
 
 /* the music's variables */
-enum { MOOD = 0, PLAY_ON = 3, BEATS = 8, FADE = 11, SKINNER_COUNT = 105, GLYPH_DONE = 114, FORGE_DONE = 116, SOLVED = 120, GLYPH_SEEN = 122, IN_BATTLE = 124, IN_GLYPH, IN_FORGE, END_NOW };
+enum { MOOD = 0, PLAY_ON = 3, BEATS = 8, FADE = 11, SKINNER_COUNT = 105, UNDERWORLD_DONE = 110, SMOKESTACK_DONE, GLYPH_DONE = 114, FORGE_DONE = 116, SOLVED = 120, GLYPH_SEEN = 122, IN_BATTLE = 124, IN_GLYPH, IN_FORGE, END_NOW };
 
 enum { COMBAT = 0x10, FORGE_ROOM = 0x100, GLYPH_ROOM = 0x200, BATTLE_ROOM = 0x400, SHAFT = 0x4000 };
 
@@ -371,9 +371,7 @@ void aadPlayTone(AadToneAtr *toneAtr, unsigned long waveStartAddr, AadProgramAtr
     notes[noteCount++].time = now + 1;
 }
 
-void port_uncut_music_wait(int state) { }
 long port_daylight_music(Level *room) { return room->unitFlags & SHAFT; }
-int port_uncut_music_change(const char *from, const char *to) { (void)from, (void)to; return 0; }
 
 /* --- the game --- */
 
@@ -1030,12 +1028,12 @@ static void test_battle(void)
     CHECK(is_heard("aa battle") && (aadMem->userVariables[SKINNER_COUNT] == 1));
 }
 
-/* The Abbey's bank remembers one solved forge. With -uncut the Force Glyph's altar has
- * that bank too, so each room says by its script if it is solved. */
+/* The music of an area remembers one solved forge and one solved glyph room. With
+ * -uncut two puzzles have the same bank, so each room says by its script if it is solved. */
 static void test_forge(void)
 {
     enum { NO_CHANGE = 9 };
-    static const struct { const char *name; long unit, flag; int uncut, variable, value, expected; } room[] =
+    static const struct { const char *name; long unit, flag; int uncut, variable, value, expected, glyph, smokestack; } room[] =
     {
         { "the altar, before the glyph", 1006, FORGE_ROOM, 1, 4, 0, 0 },
         { "the altar, with the beams on", 1006, FORGE_ROOM, 1, 4, 1, 0 },
@@ -1044,10 +1042,28 @@ static void test_forge(void)
         { "the Fire Forge, in its scene", 7008, FORGE_ROOM, 1, 0, 1, 1 },
         { "the Fire Forge, he has the fire", 7008, FORGE_ROOM, 1, 0, 2, 1 },
         { "the Water Forge, in its scene", 21429, FORGE_ROOM, 1, 0, 1, 1 },
-        { "a forge without a puzzle", 18356, FORGE_ROOM, 1, 0, 2, 0 },
+        { "the Spirit Forge, before its scene", 3408, FORGE_ROOM, 1, 0, 0, 0 },
+        { "the Spirit Forge, in its scene and after it", 3408, FORGE_ROOM, 1, 0, 1, 1 },
+        { "the Sunlight Forge, before its scene", 18356, FORGE_ROOM, 1, 0, 0, 0 },
+        { "the Sunlight Forge, after its scene", 18356, FORGE_ROOM, 1, 0, 1, 1 },
+        { "the Sound Forge, before its scene", -4755, FORGE_ROOM, 1, 0, 0, 0 },
+        { "the Sound Forge, after its scene", -4755, FORGE_ROOM, 1, 0, 1, 1 },
+        { "the Stone Forge, before its scene", -27782, FORGE_ROOM, 1, 0, 0, 0 },
+        { "the Stone Forge, after its scene", -27782, FORGE_ROOM, 1, 0, 1, 1 },
+        { "a forge without a puzzle", 1, FORGE_ROOM, 1, 0, 2, 0 },
         { "the disc's altar is a glyph's room", 1006, GLYPH_ROOM, 0, 4, 2, NO_CHANGE },
         { "the disc's Fire Forge", 21429, FORGE_ROOM, 0, 0, 2, NO_CHANGE },
-        { "a glyph's room with -uncut", 1006, GLYPH_ROOM, 1, 4, 2, NO_CHANGE }
+        { "a glyph's room with -uncut", 1006, GLYPH_ROOM, 1, 4, 2, NO_CHANGE },
+        { "the Fire Glyph's room, before the glyph", 1480, GLYPH_ROOM, 1, 2, 1, NO_CHANGE, 1 },
+        { "the Fire Glyph's room, he has the glyph", 1480, GLYPH_ROOM, 1, 2, 2, NO_CHANGE, 2 },
+        { "the disc's Fire Glyph", 1480, GLYPH_ROOM, 0, 2, 2, NO_CHANGE },
+        { "the Spirit Glyph's altar, before the sacrifice", -10920, GLYPH_ROOM, 1, 0, 0, NO_CHANGE, 0, 1 },
+        { "the Spirit Glyph's altar, after the sacrifice", -10920, GLYPH_ROOM, 1, 0, 1, NO_CHANGE, 0, 2 },
+        { "the Sunlight Glyph's room, in its puzzle", 9100, GLYPH_ROOM, 1, 0, 1, NO_CHANGE, 0, 1 },
+        { "the Sunlight Glyph's room, before the glyph", 9100, GLYPH_ROOM, 1, 0, 2, NO_CHANGE, 0, 1 },
+        { "the Sunlight Glyph's room, he has the glyph", 9100, GLYPH_ROOM, 1, 0, 3, NO_CHANGE, 0, 2 },
+        { "the disc's Sunlight Glyph", 9100, GLYPH_ROOM, 0, 0, 3, NO_CHANGE },
+        { "a damaged save: solved", 9100, GLYPH_ROOM, 1, 0, 4, NO_CHANGE, 0, 2 }
     };
     static Event event;
     static struct { long count; Event *event[1]; } list = { 1, { &event } };
@@ -1062,10 +1078,12 @@ static void test_forge(void)
         level.PuzzleInstances = (EventPointers *)&list;
         event = (Event){ .eventNumber = 1 };
         event.eventVariables[room[i].variable] = room[i].value;
-        aadMem->userVariables[FORGE_DONE] = NO_CHANGE;
+        aadMem->userVariables[FORGE_DONE] = aadMem->userVariables[UNDERWORLD_DONE] = aadMem->userVariables[SMOKESTACK_DONE] = NO_CHANGE;
         enter("aa", room[i].flag);
         frames(1);
         CHECK(aadMem->userVariables[FORGE_DONE] == room[i].expected);
+        CHECK(aadMem->userVariables[UNDERWORLD_DONE] == ((room[i].glyph != 0) ? room[i].glyph - 1 : NO_CHANGE));       /* `glyph` is one more */
+        CHECK(aadMem->userVariables[SMOKESTACK_DONE] == ((room[i].smokestack != 0) ? room[i].smokestack - 1 : NO_CHANGE));
     }
 
     uncut = 0;

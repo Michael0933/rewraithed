@@ -333,6 +333,9 @@ static void test_files(void)
     {
         CHECK((strcmp(fire_forge_route.file[i].name, file[i].name) == 0) && ((fire_forge_route.file[i].parts & served) == file[i].parts));
     }
+
+    scenario = "the Underworld's music, as in huba11";
+    CHECK(strcmp(fire_forge_route.file[HALL].music, "uw") == 0);
 }
 
 static void test_refusals(void)

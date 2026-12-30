@@ -86,7 +86,7 @@ static int edit_scene(Drm *d, int number, const Edit *edit, int edits)
 int uncut_turel_intro(Drm *d)
 {
     static const short stop[] = { STOP_RAZIEL };
-    static const short theme[] = { GAME, ATTR(ATTR_SETMUSICMODIFIER), NUM(13), SET, STOP_RAZIEL, END };
+    static const short theme[] = { MUSIC_SOLVED, STOP_RAZIEL, END };
     static const Edit start[] = { SWAP(stop, theme) };
 
     /* A tick ends with a timer, so what a tick gets goes before its timer. The shots keep their

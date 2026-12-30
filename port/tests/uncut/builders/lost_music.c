@@ -112,7 +112,7 @@ static void enter(unsigned char *file, long size, int plane)
     SOUND_ProcessMusicLoad();
 }
 
-/* the unit's music, and the flags that join its own */
+/* the unit's music, and the flags that join its own. A forge has its area's */
 static const char *music_of(const char *path, long *flags)
 {
     *flags = 0;
@@ -129,7 +129,7 @@ static const char *music_of(const char *path, long *flags)
 
     *flags = 0x100;
 
-    return "al";
+    return (strstr(path, "aluka") != NULL) ? "al" : (strstr(path, "cathy") != NULL) ? "wc" : (strstr(path, "forge") != NULL) ? "pl" : "uw";
 }
 
 int main(void)
@@ -196,9 +196,4 @@ int aadLoadDynamicSoundBank(char *sndFileName, char *smpFileName, int dynamicBan
     snprintf(loaded, sizeof(loaded), "%s", sndFileName);
 
     return 0;
-}
-
-void port_uncut_music_wait(int state)
-{
-    (void)state;
 }
