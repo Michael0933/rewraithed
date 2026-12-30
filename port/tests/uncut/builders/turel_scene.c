@@ -779,8 +779,20 @@ static void make_pillars(int count)
 
 enum { SHARED_RECORD = 16 + 24 + 8 + 24 + 12, SHARED_RECORD_SIZE = 24 + 4, DUMAH_RECORD = 16 + 24 + 8, DUMAH_RECORD_SIZE = 24 + 12 };
 
+static int repaired[2];
+
+/* uncut_tiles.c has a test of its own. Here the arena and mrlock11 go through it, and it says how many tiles were repaired. */
+int straighten_tiles(Drm *d, Drm *like)
+{
+    CHECK((like == NULL) && (g32(d, L_UNIT_ID) != images[BELOW_INDEX].unit));
+
+    return repaired[g32(d, L_UNIT_ID) == images[WAY_OUT_INDEX].unit];
+}
+
 static void make_images(void)
 {
+    repaired[0] = 104;
+    repaired[1] = 44;
     make_arena(AS_THE_DISC);
     make_others();
     make_dumah(0xBE, 0);
@@ -1858,6 +1870,7 @@ static void few_turelim_clips(int clips) { put16(images[TURELIM_INDEX].body + of
 static void few_turelim_kinds(int kinds) { images[TURELIM_INDEX].body[get32(images[TURELIM_INDEX].body + offsetof(Object, data)) + offsetof(MonsterAttributes, numSubAttributes)] = (unsigned char)kinds; }
 static void silent_turelim(int clip) { silent = clip; make_turelim(); silent = -1; }
 static void other_arena(int lack) { make_arena(lack); }
+static void other_tiles(int room) { repaired[room]++; }
 static void other_chute(int page) { chute_page = page; make_arena(AS_THE_DISC); chute_page = 0x8; }
 static void other_unit(int image) { put32(images[image].body + offsetof(Level, streamUnitID), 77); }
 static void has_music(int image) { put32(images[image].body + offsetof(Level, dynamicMusicName), 0x40); }
@@ -1933,6 +1946,8 @@ static const Refusal refusals[] =
     { "skinnr1's bank lacks the sound", no_donor_sound, ROCK_SNF_FILE, REFUSAL },
     { "nighta5's bank lacks the sound", no_donor_sound, RUSH_SNF_FILE, REFUSAL },
     { "cathy36's bank lacks the sound", no_donor_sound, STONE_SNF_FILE, REFUSAL },
+    { "the arena has one turned tile more", other_tiles, 0, "the tiles of mrlock6 or mrlock11 aren't as expected" },
+    { "mrlock11 has one turned tile more", other_tiles, 1, "the tiles of mrlock6 or mrlock11 aren't as expected" },
     { "the chute has another texture page", other_chute, 0xA, "the water of mrlock6 isn't as expected" },
 };
 

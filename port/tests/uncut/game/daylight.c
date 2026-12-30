@@ -27,10 +27,11 @@
     } \
 } while (0)
 
-#define VERTICES    4       /* 0 terrain, 1 a sunbeam, 2 and 3 a vertex object */
+#define VERTICES    5       /* 0 terrain, 1 a sunbeam, 2 and 3 a vertex object, 4 a floor that the sun shines on */
 #define WHITE       0x7FFF  /* 248 of 255 a channel */
 #define SPECTRAL    0x2108  /* 64 */
 #define SUNBEAM     0x40
+#define CLEAR       2       /* the bit of a clear face in a vertex's code */
 
 extern MusicLoadInfo musicInfo;
 
@@ -47,8 +48,8 @@ static Terrain terrain;
 static TVertex vertices[VERTICES];
 static MorphColor morph[VERTICES];
 static MorphVertex noMorph = {.vindex = -1};
-static TFace face = {.face = {1, 1, 1}};
-static BSPLeaf leaf = {.faceList = &face, .numFaces = 1};
+static TFace faces[2] = {{.face = {1, 1, 1}}, {.face = {4, 4, 4}}};
+static BSPLeaf leaf = {.faceList = faces, .numFaces = 2};
 static BSPTree trees[2];
 static long noPortals;
 static unsigned char noObjects = 255;
@@ -137,6 +138,8 @@ static void load(const char *name, long flags, int realm)
         morph[i].morphColor15 = SPECTRAL;
     }
 
+    vertices[1].code = CLEAR;
+
     trees[1] = (BSPTree){.bspRoot = (BSPNode *)&leaf, .startLeaves = &leaf, .endLeaves = &leaf + 1, .flags = SUNBEAM};
     terrain = (Terrain){.numVertices = VERTICES, .vertexList = vertices, .MorphDiffList = &noMorph, .MorphColorList = morph,
                         .numBSPTrees = 2, .BSPTreeArray = trees, .StreamUnits = &noPortals};
@@ -215,6 +218,7 @@ static void phase(int time, int r, int g, int b, int br, int bg, int bb, int bea
 
         CHECK(is(0, r, g, b));
         CHECK(is(1, beam, beam, beam));
+        CHECK(is(4, r, g, b));
         CHECK(back(br, bg, bb));
     }
 }
@@ -244,7 +248,7 @@ static void check_light(void)
     CHECK(is(0, 62, 62, 124));
     load("filtuna", 0, 0);
     CHECK(is(0, 248, 248, 248) && back(60, 61, 62));
-    CHECK(is(1, 0, 0, 0));
+    CHECK(is(1, 0, 0, 0) && is(4, 248, 248, 248));
 
     /* the arena of the third Kain fight needs its rays at night too */
     load("retreat3", 0, 0);
@@ -282,6 +286,7 @@ static void check_shift(int time, int r, int g, int b)
 
         CHECK(gameTrackerX.gameData.asmData.MorphType == realm);
         CHECK(realm ? is(0, 64, 64, 64) : is(0, r, g, b));
+        CHECK(realm ? is(4, 64, 64, 64) : is(4, r, g, b));
         CHECK((!uncut || (time != 0)) ? (vertices[1].r0 == (realm ? 64 : 248)) : (vertices[1].r0 == 0));
 
         /* the Spectral realm keeps its own light */
@@ -341,13 +346,13 @@ static void check_sun(void)
         raziel.currentStreamUnitID = 7;
         level.unitFlags = 0x2;
         trees[0].flags = 0;
-        CHECK(MON_CheckTerrain(&raziel, &trees[0], &face) == burns);
+        CHECK(MON_CheckTerrain(&raziel, &trees[0], &faces[0]) == burns);
         trees[0].flags = 0x8;       /* in the shade */
-        CHECK(MON_CheckTerrain(&raziel, &trees[0], &face) == 0);
+        CHECK(MON_CheckTerrain(&raziel, &trees[0], &faces[0]) == 0);
         level.unitFlags = 0;
-        CHECK(MON_CheckTerrain(&raziel, &trees[1], &face) == burns);
+        CHECK(MON_CheckTerrain(&raziel, &trees[1], &faces[0]) == burns);
         trees[0].flags = 0x20;      /* fire burns at any time */
-        CHECK(MON_CheckTerrain(&raziel, &trees[0], &face) == 0x20);
+        CHECK(MON_CheckTerrain(&raziel, &trees[0], &faces[0]) == 0x20);
     }
 }
 

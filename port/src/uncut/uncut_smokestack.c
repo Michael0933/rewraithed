@@ -25,6 +25,7 @@
  *    The device has one scene at a time. Both kinds are solid, and the dials turn.
  *    The device's parts stay as they were after a return.
  *  - The textures that each room shows of the others (uncut_textures.c).
+ *  - mrlock3 and mrlock4 have whole stones, as in February (uncut_tiles.c).
  *
  * Called from uncut_routes.c.
  */
@@ -42,6 +43,7 @@ enum
     CATHY52,                    /* up to here the files have textures */
     DEVICE, DIAL, DISC_DOOR,
     MRLOCK13,                   /* its pictures stay at their places */
+    FEBRUARY3, FEBRUARY4,
     FILES
 };
 
@@ -815,6 +817,11 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
         return "the balcony of mrlock2 is not as expected";
     }
 
+    if ((straighten_tiles(hall, &level[FEBRUARY3]) != 78) || (straighten_tiles(&level[MRLOCK4], &level[FEBRUARY4]) != 95))
+    {
+        return "the tiles of mrlock3 or mrlock4 are not as expected";
+    }
+
     return add_fireplaces(d, retail) ? NULL : "the fireplaces of mrlock2 are not as expected";
 }
 
@@ -855,7 +862,9 @@ const Route smokestack_route =
         { "trifrca", "trifrca", NULL, NEW_LEVEL },
         { "lrdial", "lrdial", NULL, NEW_LEVEL },
         { "mrdoora", "mrdoora", NULL, READ_LEVEL },     /* the disc's door in the canyon, for its sounds */
-        { "mrlock13", NULL, NULL, READ_BLOCK }      /* it has all of Turel's pictures */
+        { "mrlock13", NULL, NULL, READ_BLOCK },     /* it has all of Turel's pictures */
+        { "mrlock3", NULL, FEBRUARY, READ_LEVEL },  /* these have whole stones */
+        { "mrlock4", NULL, FEBRUARY_16, READ_LEVEL }
     },
     FILES, change_rooms
 };

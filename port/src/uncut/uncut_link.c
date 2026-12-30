@@ -627,8 +627,9 @@ static void loosen(Drm *d, long only, int by, int spectral)
 }
 
 /* The corners that `moved` marks have new places, at most `by` from the old ones. The
- * normals, the list of the corners that move in the spectral realm and the bounds follow. */
-static void settle(Drm *d, const unsigned char *moved, double by)
+ * normals, the list of the corners that move in the spectral realm and the bounds follow. The bounds are
+ * those of the terrain group at `tree`, or of all groups for 0. */
+static void settle(Drm *d, const unsigned char *moved, double by, long tree)
 {
     long nv = g32(d, T(d) + T_NUMVERTICES), i;
     int k, c;
@@ -660,7 +661,7 @@ static void settle(Drm *d, const unsigned char *moved, double by)
         }
     }
 
-    loosen(d, 0, (int)ceil(by), 0);
+    loosen(d, tree, (int)ceil(by), 0);
 }
 
 int fit_corners(Drm *d, const short low[3], const short high[3], Drm *from, const short shift[3], int reach)
@@ -702,7 +703,7 @@ int fit_corners(Drm *d, const short low[3], const short high[3], Drm *from, cons
 
     if (moves > 0)
     {
-        settle(d, moved, by);
+        settle(d, moved, by, 0);
     }
 
     free(moved);
@@ -746,7 +747,7 @@ int close_slit(Drm *d, int reach)
 
     if (moves > 0)
     {
-        settle(d, moved, reach);
+        settle(d, moved, reach, 0);
     }
 
     free(moved);
@@ -1096,8 +1097,7 @@ int take_pictures(Drm *d, Drm *from, const ImageMove *picture, int pictures, con
     return made;
 }
 
-/* Face `i` gets its own copy of its texture entry, which he can climb. Returns the offset of the copy. */
-static long climb_entry(Drm *d, long i)
+long own_entry(Drm *d, long i)
 {
     long face = ptr(d, T(d) + T_FACES) + i * FACE_SIZE, start = ptr(d, T(d) + T_TEXSTART), end = ptr(d, T(d) + T_TEXEND);
     long entry = start + (g16(d, face + F_ENTRY) & 0xFFFF);
@@ -1111,9 +1111,18 @@ static long climb_entry(Drm *d, long i)
     p16(d, face + F_ENTRY, (int)(end - start));
     insert(d, end, ENTRY_SIZE);
     memcpy(d->body + end, d->body + entry, d->bad ? 0 : ENTRY_SIZE);
-    p16(d, end + TEX_FLAGS, g16(d, end + TEX_FLAGS) | CLIMB);
 
     return end;
+}
+
+/* The same, and he can climb the face */
+static long climb_entry(Drm *d, long i)
+{
+    const long entry = own_entry(d, i);
+
+    p16(d, entry + TEX_FLAGS, g16(d, entry + TEX_FLAGS) | CLIMB);
+
+    return entry;
 }
 
 int let_climb(Drm *d, const short low[3], const short high[3])
@@ -1481,7 +1490,7 @@ static void join_leaves(Drm *d, long tree, long n)
  * all empty groups have one leaf together. */
 static long grow_tree(Drm *d, long index, long leaves)
 {
-    long tree = ptr(d, T(d) + T_TREES) + index * TREE_SIZE, root, nodes = leaves - 1;
+    long tree = ptr(d, T(d) + T_TREES) + index * TREE_SIZE, root, nodes = leaves - 1, i;
 
     if ((ptr(d, tree + TREE_LEAVES) + LEAF_SIZE == ptr(d, tree + TREE_LEAVES_END)) && (g16(d, ptr(d, tree + TREE_LEAVES) + LEAF_COUNT) == 0))
     {
@@ -1498,6 +1507,14 @@ static long grow_tree(Drm *d, long index, long leaves)
     root = ptr(d, ptr(d, T(d) + T_TREES) + index * TREE_SIZE);
     insert(d, root, leaves * NODE_SIZE);
     p32(d, ptr(d, T(d) + T_TREES) + index * TREE_SIZE, root);
+
+    for (tree = ptr(d, T(d) + T_TREES), i = 0; i < g32(d, T(d) + T_NUMTREES); i++, tree += TREE_SIZE)
+    {
+        if ((ptr(d, tree + TREE_LEAVES_END) == root + leaves * NODE_SIZE) && (ptr(d, tree + TREE_LEAVES) < root))
+        {
+            p32(d, tree + TREE_LEAVES_END, root);      /* the group before it still ends there */
+        }
+    }
 
     return leaves;
 }
@@ -1888,8 +1905,7 @@ static long wall_entry(Drm *d, const short like[3])
     return -1;
 }
 
-/* the part of a picture that a texture entry shows: the lowest u and v, then the highest */
-static void picture_box(const unsigned char *entry, int uv[4])
+void picture_box(const unsigned char *entry, int uv[4])
 {
     int k;
 
@@ -2011,18 +2027,31 @@ static long entry_showing(Drm *d, const Quad *q)
     return 0;
 }
 
-int add_quads(Drm *d, const short (*corner)[3], int corners, const Quad *quad, int quads)
+long find_corner(Drm *d, const short place[3])
+{
+    const long corners = ptr(d, T(d) + T_VERTICES);
+    long v;
+
+    for (v = 0; (v < g32(d, T(d) + T_NUMVERTICES)) && !d->bad; v++)
+    {
+        if (memcmp(d->body + corners + v * VERTEX_SIZE, place, sizeof(short) * 3) == 0)
+        {
+            return v;
+        }
+    }
+
+    return -1;
+}
+
+int add_group_quads(Drm *d, long group, const short (*corner)[3], int corners, const Quad *quad, int quads)
 {
     long nv = g32(d, T(d) + T_NUMVERTICES), nf = g32(d, T(d) + T_NUMFACES), index[QUAD_CORNERS], entries, faces = 0, nodes, tree, v;
     int added = 0, i, k, light[6];
 
     for (i = 0; i < corners; i++)
     {
-        for (v = 0; (v < nv) && (memcmp(d->body + ptr(d, T(d) + T_VERTICES) + v * VERTEX_SIZE, corner[i], 6) != 0); v++)
-        {
-        }
-
-        index[i] = (v < nv) ? v : nv + added++;
+        v = find_corner(d, corner[i]);
+        index[i] = (v >= 0) ? v : nv + added++;
     }
 
     for (i = 0; i < quads; i++)
@@ -2081,12 +2110,17 @@ int add_quads(Drm *d, const short (*corner)[3], int corners, const Quad *quad, i
         }
     }
 
-    nodes = grow_tree(d, 0, 1);
-    tree = ptr(d, T(d) + T_TREES);
+    nodes = grow_tree(d, group, 1);
+    tree = ptr(d, T(d) + T_TREES) + group * TREE_SIZE;
     fill_leaf(d, ptr(d, tree + TREE_LEAVES_END) - LEAF_SIZE, nf, faces);
     join_leaves(d, tree, nodes);
 
     return !d->bad;
+}
+
+int add_quads(Drm *d, const short (*corner)[3], int corners, const Quad *quad, int quads)
+{
+    return add_group_quads(d, 0, corner, corners, quad, quads);
 }
 
 /* --- walls that go on --- */
@@ -3152,6 +3186,69 @@ int bend_ring(Drm *d, int id, const short centre[2], int reach, int percent)
     free(by);
 
     return d->bad ? 0 : ring;
+}
+
+int move_corners(Drm *d, int id, const CornerMove *move, int moves, int spectral)
+{
+    const long tree = find_tree(d, id), count = g32(d, T(d) + T_NUMVERTICES);
+    unsigned char *moved = (unsigned char *)calloc((size_t)count + 1, 1);
+    int bends = 0, found = 0, here, i, k, m, at[3];
+    int (*by)[3] = spectral ? read_bends(d, &bends) : NULL;
+    double most = 0;
+    long leaf;
+
+    d->bad |= (tree == 0) || (moved == NULL) || (spectral && (by == NULL));
+
+    for (m = 0; (m < moves) && !d->bad; m++, found += here)
+    {
+        here = 0;
+
+        for (leaf = ptr(d, tree + TREE_LEAVES); (leaf < ptr(d, tree + TREE_LEAVES_END)) && !d->bad; leaf += LEAF_SIZE)
+        {
+            for (i = 0; (i < g16(d, leaf + LEAF_COUNT) * 3) && !d->bad; i++)
+            {
+                const long face = ptr(d, leaf + LEAF_FACES) + (i / 3) * FACE_SIZE, v = g16(d, face + (i % 3) * 2) & 0xFFFF;
+
+                face_corner(d, face, i % 3, at);
+
+                if ((v >= count) || moved[v] || (at[0] != move[m].at[0]) || (at[1] != move[m].at[1]) || (at[2] != move[m].at[2]))
+                {
+                    continue;
+                }
+
+                bends += spectral && (by[v][0] == 0) && (by[v][1] == 0) && (by[v][2] == 0);
+                moved[v] = here = 1;
+
+                for (k = 0; k < 3; k++)
+                {
+                    if (spectral)
+                    {
+                        by[v][k] = move[m].by[k];
+                    }
+                    else
+                    {
+                        p16(d, ptr(d, T(d) + T_VERTICES) + v * VERTEX_SIZE + k * 2, at[k] + move[m].by[k]);
+                    }
+                }
+            }
+        }
+
+        most = MAX(most, hypot(hypot(move[m].by[0], move[m].by[1]), move[m].by[2]));
+    }
+
+    if (!d->bad && spectral)
+    {
+        write_bends(d, by, bends, tree);
+    }
+    else if (!d->bad)
+    {
+        settle(d, moved, most, tree);
+    }
+
+    free(by);
+    free(moved);
+
+    return (found == moves) && !d->bad;
 }
 
 /* a face of the first terrain group of `d` has the corners of the other room's face, and leaves: 1, or 0 for no such face */

@@ -33,6 +33,7 @@
 #define UNIT_DAYLIGHT   0x8000  /* no unit on the disc has it. port_daylight_load sets it */
 
 #define TREE_SUNBEAM    0x40
+#define CLEAR           2       /* the bit of a clear face in TVertex.code */
 #define VMO_COLORS      0x4
 
 #define DAY             700
@@ -167,7 +168,8 @@ int port_daylight_always(const Level *level)
     return _stricmp(level->worldName, KAIN3_ARENA) == 0;
 }
 
-/* Sunbeams have their full colour by day and none at night. */
+/* Sunbeams have their full colour by day and none at night. A floor with the same flag, on
+ * which the sun shines (lair10), keeps its light. */
 static void sunbeams(Level *level, int fade)
 {
     static const int strength[4] = {0, FULL / 2, FULL, FULL / 2};
@@ -196,6 +198,11 @@ static void sunbeams(Level *level, int fade)
                     TVertex *v = &terrain->vertexList[corner[j]];
                     int material = v->rgb15;
                     int other = (terrain->MorphColorList != NULL) ? terrain->MorphColorList[corner[j]].morphColor15 : material;
+
+                    if (!(v->code & CLEAR))
+                    {
+                        continue;
+                    }
 
                     v->r0 = (between((material & 0x1F) << 3, (other & 0x1F) << 3, fade) * sun) >> 12;
                     v->g0 = (between((material >> 2) & 0xF8, (other >> 2) & 0xF8, fade) * sun) >> 12;

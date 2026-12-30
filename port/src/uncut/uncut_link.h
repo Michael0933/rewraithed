@@ -1,7 +1,8 @@
 /*
- * -uncut: helpers of the level builders, from three files. uncut_link.c makes a way between
+ * -uncut: helpers of the level builders, from four files. uncut_link.c makes a way between
  * two rooms that their data no longer has. uncut_place.c takes a whole room of a prototype.
  * uncut_textures.c moves the pictures in the texture blocks of rooms beside each other.
+ * uncut_tiles.c repairs the pictures of tiles.
  */
 #ifndef REWRAITHED_UNCUT_LINK_H
 #define REWRAITHED_UNCUT_LINK_H
@@ -84,6 +85,9 @@ void grow_terrain(Drm *d, int vertices, int faces, int trees);
 
 /* the place of corner `k` of the face at `face` */
 void face_corner(Drm *d, long face, int k, int at[3]);
+
+/* the first corner of the terrain's list at that place, or -1 */
+long find_corner(Drm *d, const short place[3]);
 
 /* 1 for a face that shows a picture. A trigger's shows none. */
 int is_drawn(Drm *d, long face);
@@ -224,6 +228,9 @@ typedef struct
 #define QUAD_CORNERS    40
 int add_quads(Drm *d, const short (*corner)[3], int corners, const Quad *quad, int quads);
 
+/* the same for the terrain group at place `group` of the list */
+int add_group_quads(Drm *d, long group, const short (*corner)[3], int corners, const Quad *quad, int quads);
+
 /* The walls that end in the air over the height `low` go on, up to `to`. Each tile at such an edge
  * comes again over itself, with its picture and the light of the edge. Where only a half of the
  * last tile is there, it gets the other one first. 1, or 0 for no such wall. */
@@ -346,6 +353,16 @@ int take_bends(Drm *d, Drm *from, const int shift[3], long corners, int floors, 
  * spectral realm: `percent` of the way to it. The number of them. */
 int bend_ring(Drm *d, int id, const short centre[2], int reach, int percent);
 
+/* A corner, and how far it goes */
+typedef struct
+{
+    short at[3], by[3];
+} CornerMove;
+
+/* Corners of the terrain group `id` go to new places, or with `spectral` only in the spectral realm.
+ * Another group's own corner at the same place stays. 1, or 0 for a corner that the group lacks. */
+int move_corners(Drm *d, int id, const CornerMove *move, int moves, int spectral);
+
 /* The colour behind the room's fog in the spectral realm is that of the room `from` */
 void take_sky(Drm *d, Drm *from);
 
@@ -403,6 +420,17 @@ int move_images(const LinkRoom *room, int rooms, const ImageMove *move, int move
  * `from`, has on the same corners: how many faces. `picture` has the pictures,
  * which are at their new places in the block of `d`. */
 int take_pictures(Drm *d, Drm *from, const ImageMove *picture, int pictures, const short low[3], const short high[3]);
+
+/* the part of a picture that a texture entry shows: the lowest u and v, then the highest */
+void picture_box(const unsigned char *entry, int uv[4]);
+
+/* Face `i` gets its own copy of its texture entry, which other faces can share. Returns the offset of the copy. */
+long own_entry(Drm *d, long i);
+
+/* The repair of tiles whose two halves do not go together (uncut_tiles.c). Their picture lies as in the room
+ * `like`, an earlier build or NULL. Else it lies on a wall as in most tiles with that picture, and on a floor
+ * it goes on from the tiles beside it. How many tiles, or 0 also for a room that is not as expected. */
+int straighten_tiles(Drm *d, Drm *like);
 
 #define CLIMB           0x200   /* TextureFT3.attr: a wall that Raziel can climb (PHYSICS_CheckFaceStick) */
 

@@ -517,12 +517,23 @@ static void make_blocks(void)
     }
 }
 
+static int lair2_tiles;
+
+/* uncut_tiles.c has a test of its own. Here only lair2 goes through it, and it says how many tiles were repaired. */
+int straighten_tiles(Drm *d, Drm *like)
+{
+    CHECK((like == NULL) && (g32(d, L_UNIT_ID) == hash_unit("lair2")));
+
+    return lair2_tiles;
+}
+
 static void make_images(void)
 {
     static const Shape doors[LEVELS] = { [LAIR33] = { { 74, 76, 52 }, 1 }, [RETREAT6] = { { 75, 77 } } };
     int room;
 
     missing = cut = -1;
+    lair2_tiles = 45;
     make_pictures();
     for (room = 0; room < LEVELS; room++)
     {
@@ -1081,6 +1092,7 @@ static void more_door(int face) { for (int c = 0; c < 3; c++) { put_corner(&room
 static void no_signal(int room) { p32(&rooms[room], offsetof(Level, startUnitLoadedSignal), 0); }
 static void other_stone(int id) { p32(&disc[IN_SKINNR14], g32(&disc[IN_SKINNR14], L_SOUNDS + 4) + 4, id); }
 
+static void other_tiles(int count) { lair2_tiles = count; }
 static void other_fan(int number) { p16(&rooms[LAIR2], event_of(&rooms[LAIR2]), number); }
 
 #define NO_FILE(room)   room " is missing or not as expected"
@@ -1103,6 +1115,7 @@ static const Refusal refusals[] =
     { "an event in lair33", own_event, LAIR33, NO_RIDE },
     { "a terrain group 2 in lair33", own_group, 2, NO_RIDE },
     { "no event 7 in lair2", other_fan, 8, NO_FAN },
+    { "lair2 has one turned tile more", other_tiles, 46, "the tiles of lair2 are not as expected" },
     { "no cathy8", no_file, ROOMS * 2 + IN_CATHY8, NO_FILE("cathy8") },
     { "another object in cathy15's scene", other_ride, 'x', NO_RIDE },
     { "another camera in cathy8's scene", other_opening, 'x', NO_FAN },

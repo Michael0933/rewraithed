@@ -11,6 +11,10 @@
  *  - The crank's scene starts with the pull. It waits until the water stands
  *    still, because the end of the move lowers the level again (EVENT.c,
  *    EVENT_ProcessMovingWater).
+ *  - The low water is deep enough to swim. In the Lost Levels Raziel stands in it, and no
+ *    jump from there gets him out of the pit. The raised water is where it was.
+ *  - The low water goes up to the walls, and the raised water has one picture.
+ *  - In the spectral realm, where he cannot swim, a ledge's edge is low enough for his jump.
  *  - The falling water is clear, its picture moves, and it sounds as the water
  *    in nighta5 does.
  *  - The room keeps the state of the puzzle, as the disc's rooms with water
@@ -42,9 +46,14 @@ enum { LOCKED = 1, UNLOCKED, RAISED };
 
 /* the terrain groups */
 #define OLD_WATER       1       /* the scene moves it */
+#define NEW_WATER       2       /* and shows this one when it is up */
 #define FALL            3
 #define FOAM            4       /* around the foot of the fall */
 #define SOLID_FALL      5       /* the fall again, not clear */
+
+/* The lowest water in which he swims and shoots out of it to the ledges beside the pit is 300
+ * higher than the Lost Levels'. 40 more make it sure. The doorway to mrlock5 is still too high. */
+#define LIFT            340
 
 #define FOAM_LIGHT      20      /* more shows where it ends */
 #define CLEAR           2       /* a vertex code's bit for a clear face */
@@ -216,6 +225,7 @@ static int raise_water(Drm *d, long ev)
 
     if (ok)
     {
+        w[find_statement(w, n, 0, move, COUNT(move)) + 4] -= LIFT;      /* it ends where it did */
         set_script(d, ev, E_CONDITIONS, 0, pulled, COUNT(pulled));
         set_script(d, ev, E_ACTIONS, 0, w, n);
         from = find_statement(w, n, 0, hide, COUNT(hide));
@@ -277,6 +287,126 @@ static int change_group(Drm *d, int id, int light)
     return d->bad ? 0 : faces;
 }
 
+/* The low water goes up to the walls. In the Lost Levels it ends up to 760 before them, in the corner beside
+ * mrlock5. The rest of its edge moves by about 100. 1, or 0 */
+static int widen_water(Drm *d)
+{
+    static const CornerMove edge[] =
+    {
+        { { -881, 22098, 2123 }, { 45, 11 } }, { { -626, 21336, 2123 }, { 59, 25 } }, { { -255, 20623, 2123 }, { 68, 42 } },
+        { { 222, 19977, 2123 }, { 71, 61 } }, { { 795, 19414, 2123 }, { 68, 81 } }, { { 1449, 18947, 2123 }, { 60, 99 } },
+        { { 2168, 18589, 2123 }, { 46, 114 } }, { { 2935, 18347, 2123 }, { 45, 57 } }, { { -2285, 26205, 2123 }, { -36, 105 } },
+        { { -1678, 26409, 2123 }, { -35, 104 } }, { { -1072, 26612, 2123 }, { -35, 104 } }, { { -465, 26815, 2123 }, { -34, 104 } }
+    };
+    /* A new one gets the light of the one before it. So the first is a dark one, as all the others at a wall are.
+     * The last four are the old edge, with white foam in three. */
+    static const short corner[][3] =
+    {
+        { -4543, 23269, 2123 }, { -4861, 23926, 2118 }, { -5137, 24081, 2118 }, { -4789, 24790, 2118 }, { -4370, 25486, 2118 },
+        { -4092, 25332, 2118 }, { -3520, 25899, 2123 }, { -3027, 26063, 2123 },
+        { -4312, 24026, 2118 }, { -3964, 24734, 2118 }, { -3574, 25433, 2123 }, { -2913, 25982, 2123 }
+    };
+    static const short beside[3] = { -3684, 24249, 2123 };      /* inside the water: the light for the foam's corners */
+#define WATER(a, b, c, e)       { { a, b, c, e }, 0, 0, 63 }, { { b, a, e, c }, 0, 0, 63 }      /* from above, and from below */
+#define WATER_HALF(a, b, c)     { { a, b, c, c }, 0, 0, 63 }, { { b, a, c, c }, 0, 0, 63 }
+    static const Quad quad[] =
+    {
+        WATER_HALF(0, 8, 1), WATER_HALF(8, 2, 1), WATER(8, 9, 3, 2), WATER(9, 5, 4, 3), WATER_HALF(9, 10, 5), WATER_HALF(10, 6, 5),
+        WATER(10, 11, 7, 6)
+    };
+    const long group = (find_tree(d, OLD_WATER) - ptr(d, T(d) + T_TREES)) / TREE_SIZE, leaf = ptr(d, find_tree(d, OLD_WATER) + TREE_LEAVES);
+    const int kind = g16(d, ptr(d, leaf + LEAF_FACES) + F_FLAGS);
+    long face = g32(d, T(d) + T_NUMFACES), inside;
+    int light[6], i;
+
+    if (!move_corners(d, OLD_WATER, edge, COUNT(edge), 0) || !add_group_quads(d, group, corner, COUNT(corner), quad, COUNT(quad)) ||
+        ((inside = find_corner(d, beside)) < 0))
+    {
+        return 0;
+    }
+
+    for (; face < g32(d, T(d) + T_NUMFACES); face++)
+    {
+        p16(d, ptr(d, T(d) + T_FACES) + face * FACE_SIZE + F_FLAGS, kind);
+    }
+
+    get_light(d, inside, light);
+
+    for (i = 8; i < 11; i++)
+    {
+        put_light(d, find_corner(d, corner[i]), light);
+    }
+
+    return !d->bad;
+}
+
+#define ODD_FACES       4       /* of the raised water, in the Lost Levels */
+
+/* The raised water has one picture, also on the faces that show another one. 1, or 0 */
+static int one_picture(Drm *d)
+{
+    const long tree = find_tree(d, NEW_WATER), first = ptr(d, T(d) + T_TEXSTART), faces = ptr(d, T(d) + T_FACES);
+    long leaf = (tree != 0) ? ptr(d, tree + TREE_LEAVES) : 0, odd[ODD_FACES], water = -1;
+    int odds = 0, i, k;
+
+    for (; (tree != 0) && (leaf < ptr(d, tree + TREE_LEAVES_END)) && !d->bad; leaf += LEAF_SIZE)
+    {
+        for (i = 0; (i < g16(d, leaf + LEAF_COUNT)) && !d->bad; i++)
+        {
+            const long face = ptr(d, leaf + LEAF_FACES) + i * FACE_SIZE, entry = g16(d, face + F_ENTRY) & 0xFFFF;
+
+            water = (water < 0) ? entry : water;
+
+            if ((g16(d, first + entry + TEX_PAGE) != g16(d, first + water + TEX_PAGE)) ||
+                (g16(d, first + entry + TEX_CLUT) != g16(d, first + water + TEX_CLUT)))
+            {
+                if (odds == ODD_FACES)
+                {
+                    return 0;
+                }
+
+                odd[odds++] = (face - faces) / FACE_SIZE;
+            }
+        }
+    }
+
+    for (i = 0; (i < odds) && !d->bad; i++)
+    {
+        const long entry = own_entry(d, odd[i]);
+        int whole[4], own[4];
+
+        p16(d, entry + TEX_PAGE, g16(d, ptr(d, T(d) + T_TEXSTART) + water + TEX_PAGE));
+        p16(d, entry + TEX_CLUT, g16(d, ptr(d, T(d) + T_TEXSTART) + water + TEX_CLUT));
+
+        if (d->bad)
+        {
+            return 0;
+        }
+
+        picture_box(d->body + ptr(d, T(d) + T_TEXSTART) + water, whole);
+        picture_box(d->body + entry, own);
+
+        for (k = 0; k < 6; k++)     /* u and v of the three corners: each is at one end of the picture */
+        {
+            unsigned char *at = d->body + entry + k / 2 * 4 + k % 2;
+
+            *at = (unsigned char)whole[(*at * 2 > own[k % 2] + own[2 + k % 2]) ? 2 + k % 2 : k % 2];
+        }
+    }
+
+    return (odds == ODD_FACES) && !d->bad;
+}
+
+/* In the spectral realm the water does not carry him, and the ledge beside the pit is about 130 too high for his jump.
+ * There its two front corners go down. With 260 each jump from near it gets him out, also at 30 FPS, and 40 more
+ * make it sure. With 340 he slides off the slope. 1, or 0 */
+static int lower_ledge(Drm *d)
+{
+    static const CornerMove edge[] = { { { -901, 24608, 3860 }, { 0, 0, -300 } }, { { -1020, 23813, 3860 }, { 0, 0, -300 } } };
+
+    return move_corners(d, 0, edge, COUNT(edge), 1);
+}
+
 /* --- the room --- */
 
 /* a still camera (two keys at one place) goes up or down to `z` */
@@ -305,13 +435,12 @@ int morlock_water(Drm *d, unsigned char *const image[WATER_ROOMS], Bank *sounds,
     static const short place[3] = { 4587, 23429, 5780 };        /* February's crank */
     static const short comes_back[4] = { INI_COMES_BACK };      /* the command, and the end of the list */
     static const short middle[3] = { 1000, 22600, 4000 };       /* of the falling water: all the cameras hear it */
-    long it = find_intro(d, "mmcrank", 1), morlock = find_intro(d, "morlock", 1);
-    long load = find_event(d, LOAD), lever = find_event(d, LEVER_SCENE), scene = find_event(d, CRANK_SCENE);
+    long it = find_intro(d, "mmcrank", 1), morlock = find_intro(d, "morlock", 1), low = find_intro(d, "marker", 1), tree = find_tree(d, OLD_WATER);
     int i;
 
-    if ((it == 0) || (g16(d, it + I_PLACE + 4) != LOST_CRANK_Z) || (morlock == 0) || (ptr(d, morlock + I_DATA) != 0) ||
-        (find_intro(d, "lngswch", 1) == 0) || (find_intro(d, "campath", 3) == 0) || (load == 0) || (lever == 0) || (scene == 0) ||
-        (g32(crank, L_SOUNDS) != 1))
+    if ((it == 0) || (g16(d, it + I_PLACE + 4) != LOST_CRANK_Z) || (low == 0) || (tree == 0) || (morlock == 0) || (ptr(d, morlock + I_DATA) != 0) ||
+        (find_intro(d, "lngswch", 1) == 0) || (find_intro(d, "campath", 3) == 0) || (find_event(d, LOAD) == 0) || (find_event(d, LEVER_SCENE) == 0) ||
+        (find_event(d, CRANK_SCENE) == 0) || (g32(crank, L_SOUNDS) != 1))
     {
         return 0;
     }
@@ -321,10 +450,12 @@ int morlock_water(Drm *d, unsigned char *const image[WATER_ROOMS], Bank *sounds,
         p16(d, it + I_PLACE + i * 2, place[i]);
     }
 
+    p16(d, low + I_PLACE + 4, g16(d, low + I_PLACE + 4) + LIFT);
+    p16(d, tree + FIELD(BSPTree, globalOffset.z), g16(d, tree + FIELD(BSPTree, globalOffset.z)) + LIFT);
     put_data(d, morlock, comes_back, COUNT(comes_back));
 
-    return move_camera(d, 1, 6319) && change_group(d, FALL, 0) && change_group(d, FOAM, FOAM_LIGHT) &&
+    return widen_water(d) && one_picture(d) && lower_ledge(d) && move_camera(d, 1, 6319) && change_group(d, FALL, 0) && change_group(d, FOAM, FOAM_LIGHT) &&
         move_pictures(d, image, WATER_ROOMS, moving, COUNT(moving)) && bank_seed(sounds, crankSounds) &&
         add_sounds(d, SOUND_ID, middle, crank, g32(crank, ptr(crank, L_SOUND_LIST) + SFXMKR_ID), sounds, crankSounds) &&
-        keep_lever(d, load) && push_lever(d, lever) && raise_water(d, scene);
+        keep_lever(d, find_event(d, LOAD)) && push_lever(d, find_event(d, LEVER_SCENE)) && raise_water(d, find_event(d, CRANK_SCENE));
 }

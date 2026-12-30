@@ -5,7 +5,8 @@
  * Turelim music. Turel's object gets the sounds and the evade weights of the
  * disc's Turelim. The arena is a boss's room for the music: his theme (uncut_boss_music.c).
  * The scene that brings him in is in uncut_turel_intro.c. The arena also gets markers for his ways
- * (uncut_turel_route.c), and water that looks like water (uncut_turel_water.c).
+ * (uncut_turel_route.c), and water that looks like water (uncut_turel_water.c). The arena and mrlock11
+ * have whole stones, and the planks of the door between them are upright (uncut_tiles.c).
  *
  * The Lost Levels' arena has nothing in the spectral realm. A Raziel who falls
  * there gets no health, and he needs all of it to shift at will. So it gets the two wraiths
@@ -25,6 +26,7 @@
 #include "common.h"
 #include "Game/MONSTER/MONSTER.h"
 
+#include "uncut_link.h"
 #include "uncut_script.h"
 #include "uncut_spirit_cast.h"  /* the fields of an object */
 #include "uncut_turel_banners.h"
@@ -257,7 +259,7 @@ int uncut_turel_scene(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
     /* the three rooms of the Lost Levels and Turel's object. Then the disc's
      * files: the Turelim's bank and object, and a unit with its bank for each
      * donor. Then Zephon's room and the one with the banners. */
-    enum { ARENA, BELOW, OBJECT = 3, TURELIM, TURELIM_OBJECT = TURELIM + COUNT(bankTo), DONOR, ZEPHON = DONOR + DONORS * 3, PILLARS9, FILES };
+    enum { ARENA, BELOW, MRLOCK11, OBJECT, TURELIM, TURELIM_OBJECT = TURELIM + COUNT(bankTo), DONOR, ZEPHON = DONOR + DONORS * 3, PILLARS9, FILES };
     static const char *const path[FILES] =
     {
         UNCUT_TUREL_MRLOCK6, UNCUT_TUREL_MRLOCK13, UNCUT_TUREL_MRLOCK11, UNCUT_TUREL_MORBOSS,
@@ -316,7 +318,9 @@ int uncut_turel_scene(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
         p32(&level[ARENA], L_UNIT_FLAGS, g32(&level[ARENA], L_UNIT_FLAGS) | FLAG_BATTLE);
 
         /* before the scene adds to the unit: each vertex must be the disc's */
-        ok = expect(uncut_turel_water(&level[ARENA]), report, reportSize, "the water of mrlock6 isn't as expected");
+        ok = expect(uncut_turel_water(&level[ARENA]), report, reportSize, "the water of mrlock6 isn't as expected") &&
+            expect((straighten_tiles(&level[ARENA], NULL) == 104) && (straighten_tiles(&level[MRLOCK11], NULL) == 44), report, reportSize,
+                   "the tiles of mrlock6 or mrlock11 aren't as expected");
     }
 
     if (ok)

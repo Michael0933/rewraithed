@@ -10,6 +10,7 @@
  *    A gliding Raziel rides up to the ledge, and a falling one glides down.
  *  - lair2's fan (event 7) starts with a scene, as the vents of the cathedral
  *    do (cathy8 event 1). lair9's puzzle starts it.
+ *  - lair2 has whole stones (uncut_tiles.c).
  *  - lair32, lair33 and treat14 have no light in the spectral realm. Theirs follows the
  *    material light in the way that it does in the rooms beside them: this port's choice.
  *  - The door of retreat7 opens (uncut_retreat_door.c).
@@ -689,6 +690,11 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
     if (!add_fan_scene(&level[LAIR2], &level[CATHY8]))
     {
         return "lair2's fan or the disc's cathy8 is not as expected";
+    }
+
+    if (straighten_tiles(&level[LAIR2], NULL) != 45)
+    {
+        return "the tiles of lair2 are not as expected";
     }
 
     for (i = LAIR2; i < LEVELS; i++)

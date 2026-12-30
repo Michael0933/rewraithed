@@ -441,6 +441,35 @@ static int in_block(const TextureFT3 *t)
         ((depth >= 2) || ((clut >= 512) && (clut + ((depth == 0) ? 16 : 256) <= 1024) && ((t->clut >> 6) < 256)));
 }
 
+/* Each leaf of a terrain group's list is whole, and each way through its tree ends at one of them. How many leaves the tree has */
+static int walk_tree(const BSPTree *tree, const BSPNode *node, int deep)
+{
+    const BSPLeaf *leaf = (const BSPLeaf *)node;
+
+    if (node->flags & 0x2)
+    {
+        CHECK((leaf >= tree->startLeaves) && (leaf < tree->endLeaves) && (((const char *)leaf - (const char *)tree->startLeaves) % sizeof(BSPLeaf) == 0));
+        return 1;
+    }
+
+    CHECK((deep < 1000) && ((const void *)node < (const void *)tree->startLeaves));
+
+    return walk_tree(tree, (const BSPNode *)node->front, deep + 1) + walk_tree(tree, (const BSPNode *)node->back, deep + 1);
+}
+
+static void check_trees(Level *level)
+{
+    int i;
+
+    for (i = 0; i < level->terrain->numBSPTrees; i++)
+    {
+        const BSPTree *tree = &level->terrain->BSPTreeArray[i];
+        const long bytes = (const char *)tree->endLeaves - (const char *)tree->startLeaves;
+
+        CHECK((bytes == 0) || ((bytes % sizeof(BSPLeaf) == 0) && (walk_tree(tree, tree->bspRoot, 0) == (int)(bytes / sizeof(BSPLeaf)))));      /* 0: an empty group of the disc */
+    }
+}
+
 static void check_faces(Level *level)
 {
     Terrain *t = level->terrain;
@@ -552,6 +581,7 @@ static void test_files(void)
         scenario = made[i].path;
         rooms++;
         check_faces(made[i].level);
+        check_trees(made[i].level);
         check_doorways(made[i].level, room, (int)strcspn(room, "."));
         file = (made[i].read != NULL) ? made[i].read(NULL, made[i].path, &size) : read_route(NULL, NULL, made[i].path, &size);
         check_objects(made[i].level, (file != NULL) ? (Level *)load(file, size) : NULL);

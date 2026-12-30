@@ -5,7 +5,7 @@
 #include "../../common/check.h"
 #include "../common/small_room.h"
 
-enum { ROOMS = 3 };
+enum { ROOMS = 3, STONE_ROOMS = ROOMS * 2, LEVELS = STONE_ROOMS + 2 };      /* then February's, then mrlock10 and mrlock12 */
 
 #define WALL(x)         { { { x, 0, 0 }, { (x) + 100, 0, 0 }, { (x) + 100, 0, 100 }, { x, 0, 100 } }, 0, NULL }
 #define UNLIT           (4 | (4 << 5) | (4 << 10))
@@ -13,8 +13,41 @@ enum { ROOMS = 3 };
 
 static const Piece4 piece[] = { WALL(0), WALL(1000), WALL(2000), WALL(3000) };
 
-static Drm level[ROOMS * 2];
-static LinkRoom room[ROOMS * 2];
+static Drm level[LEVELS];
+static LinkRoom room[LEVELS];
+
+/* uncut_tiles.c has a test of its own. Here each room says how many tiles were repaired. */
+static int tiles[LEVELS];
+
+int straighten_tiles(Drm *d, Drm *like)
+{
+    const int repaired = tiles[d - level];
+
+    CHECK((like == NULL) && !d->bad);
+    tiles[d - level] = 0;
+
+    return repaired;
+}
+
+/* a script that changes terrain groups, as lair_state looks for it */
+static void add_script(Drm *d, int number, int groups)
+{
+    static const short hit[] = { IF, OBJ(0), ATTR(ATTR_FORCED), NUM(1), AND, ENDIF }, key[] = { IF, GAME, ATTR(ATTR_KEYPAD), NUM(144), AND, ENDIF };
+    short hide[2 + 5 * 8 + 1] = { DO };
+    long ev = add_event(d, number);
+    int n = 2, i;
+
+    for (i = 0; i < groups; i++, n += 8)
+    {
+        const short one[] = { OBJ(event_object(d, ev, EVENT_ID_TGROUP, i + 1, g32(d, L_UNIT_ID), 0)), ATTR(ATTR_HIDE), NUM(1), SET };
+
+        memcpy(hide + n, one, sizeof(one));
+    }
+
+    hide[n] = DONE;
+    add_action(d, ev, hit, COUNT(hit), hide, n + 1, NULL);
+    add_action(d, ev, key, COUNT(key), hide, n + 1, NULL);
+}
 
 /* the spectral light of the piece's four corners */
 static void set_piece(Drm *d, int number, int light)
@@ -44,9 +77,12 @@ static int piece_has(Drm *d, int number, int light)
 /* The first piece has light in both rooms, twice as much here. The second one has none here. */
 static void make_rooms(void)
 {
+    static const int turned[LEVELS] = { 0, 37, 63, 0, 0, 0, 6, 76 };
     int i;
 
-    for (i = 0; i < ROOMS * 2; i++)
+    memcpy(tiles, turned, sizeof(tiles));
+
+    for (i = 0; i < LEVELS; i++)
     {
         const SmallRoom plan = { "lair", 0, piece, (i < ROOMS) ? 4 : 3, NULL, 0, 0, 0 };
 
@@ -62,6 +98,17 @@ static void make_rooms(void)
             set_piece(&level[i], 3, UNLIT);
         }
     }
+
+    add_script(&level[1], 1, 1);        /* lair4's door */
+    add_script(&level[2], 3, 5);        /* lair10's wall */
+}
+
+/* what is not as expected, or "" */
+static const char *room_report(void)
+{
+    const char *why = lair_light_route.change(level, room, NULL);
+
+    return (why != NULL) ? why : "";
 }
 
 int main(void)
@@ -71,6 +118,11 @@ int main(void)
     make_rooms();
     scenario = "the grey faces have light";
     CHECK(lair_light_route.change(level, room, NULL) == NULL);
+
+    for (i = 0; i < LEVELS; i++)
+    {
+        CHECK(tiles[i] == 0);           /* each room with turned tiles went through the repair */
+    }
 
     for (i = 0; i < 2; i++)
     {
@@ -89,12 +141,25 @@ int main(void)
         CHECK(lair_light_route.change(level, room, NULL) != NULL);
     }
 
+    for (i = 0; i < LEVELS; i++)
+    {
+        scenario = "a room with another count of turned tiles";
+        make_rooms();
+        tiles[i]--;
+        CHECK((strcmp(room_report(), "the tiles of lair4, lair10, mrlock10 or mrlock12 are not as expected") == 0) == ((i == 1) || (i == 2) || (i >= STONE_ROOMS)));
+    }
+
     scenario = "February has no light either";
     make_rooms();
     set_piece(&level[ROOMS], 1, UNLIT);
     CHECK(lair_light_route.change(level, room, NULL) != NULL);
 
-    for (i = 0; i < ROOMS * 2; i++)
+    scenario = "lair4 without its door";
+    make_rooms();
+    p16(&level[1], find_event(&level[1], 1), 2);
+    CHECK(strcmp(lair_light_route.change(level, room, NULL), "the door of lair4 or the wall of lair10 is not as expected") == 0);
+
+    for (i = 0; i < LEVELS; i++)
     {
         drm_free(&level[i]);
     }

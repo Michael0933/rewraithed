@@ -1892,6 +1892,79 @@ static void test_turn(void)
     drm_free(&d);
 }
 
+/* Two walls, each in its own terrain group, with a common edge at x 1000. The lists of the two groups touch, as in the game's rooms. */
+static void test_second_group(void)
+{
+    static const Piece4 piece[] = { SILL(0, 1000, 0, 0), SILL(1000, 2000, 0, 0) };
+    static const SmallRoom hall = { "hall", 0, piece, COUNT(piece), NULL, 0, 0, 0 };
+    static const CornerMove edge[] = { { { 1000, 0, 0 }, { 0, 60, 0 } }, { { 2000, 0, 0 }, { 30, 0, 40 } } }, none = { { 0, 0, 0 }, { 5, 0, 0 } };
+    static const short corner[][3] = { { 2000, 0, -300 }, { 3000, 0, -300 }, { 3000, 0, 0 }, { 2000, 0, 0 } };
+    static const Quad quad = { { 0, 1, 2, 3 }, -BLOCK_W, 0, 0, 0, 0 };     /* the entry of small_room.h names page 0 */
+    long first, second, leaf, v;
+    int spectral, i;
+    Drm d;
+
+    for (spectral = 0; spectral < 2; spectral++)
+    {
+        scenario = spectral ? "corners of one group move in the spectral realm" : "corners of one group move";
+        small_room(&d, &hall);
+        first = ptr(&d, T(&d) + T_TREES);
+        second = first + TREE_SIZE;
+        split_group(&d, first, 2);
+        split_group(&d, second, 2);
+
+        for (i = 0; i < 2; i++)     /* one wall for each group */
+        {
+            leaf = ptr(&d, first + i * TREE_SIZE + 4);
+            p16(&d, leaf + (1 - i) * LEAF_SIZE + LEAF_COUNT, 0);
+        }
+
+        p16(&d, second + TREE_ID, 7);
+        CHECK(!move_corners(&d, 7, edge, 2, 1));        /* the room has no list */
+        d.bad = 0;
+        add_moves(&d, NULL, 0);
+        CHECK(move_corners(&d, 7, edge, 2, spectral) && !d.bad);
+
+        for (v = 0; v < 8; v++)
+        {
+            const long at = ptr(&d, T(&d) + T_VERTICES) + v * VERTEX_SIZE;
+            const int moved = !spectral && (v >= 4) && (piece[1].at[v - 4][2] == 0);
+
+            /* the first wall has a corner at the same place, which stays */
+            CHECK(g16(&d, at) == piece[v / 4].at[v % 4][0] + ((moved && (piece[1].at[v - 4][0] == 2000)) ? 30 : 0));
+            CHECK(g16(&d, at + 2) == ((moved && (piece[1].at[v - 4][0] == 1000)) ? 60 : 0));
+            CHECK(g16(&d, at + 4) == piece[v / 4].at[v % 4][2] + ((moved && (piece[1].at[v - 4][0] == 2000)) ? 40 : 0));
+        }
+
+        for (v = ptr(&d, T(&d) + T_MORPHDIFF), i = 0; g16(&d, v + 6) >= 0; v += MORPH_SIZE, i++)
+        {
+            CHECK((g16(&d, v + 6) >= 4) && (g16(&d, v) == ((g16(&d, v + 8) == 2000) ? 30 : 0)) && (g16(&d, v + 2) == ((g16(&d, v + 8) == 2000) ? 0 : 60)));
+        }
+
+        CHECK(i == spectral * 2);
+        /* only the bounds of its own group get wider, by the longest move */
+        leaf = ptr(&d, ptr(&d, T(&d) + T_TREES) + 4);
+        CHECK((g16(&d, leaf + 0x2E) == 0) && (g16(&d, ptr(&d, ptr(&d, T(&d) + T_TREES) + TREE_SIZE + 4) + 0x2E) == 60));
+        CHECK(!move_corners(&d, 7, &none, 1, spectral) && !d.bad);              /* the first wall's corner */
+        drm_free(&d);
+    }
+
+    scenario = "the second group gets new faces";
+    small_room(&d, &hall);
+    split_group(&d, ptr(&d, T(&d) + T_TREES), 2);
+    split_group(&d, ptr(&d, T(&d) + T_TREES) + TREE_SIZE, 2);
+    add_moves(&d, NULL, 0);
+    point_at(&d, T(&d) + T_MORPHCOLOR, append(&d, 8 * 2));
+    CHECK(add_group_quads(&d, 1, corner, COUNT(corner), &quad, 1) && !d.bad);
+    first = ptr(&d, T(&d) + T_TREES);
+    second = first + TREE_SIZE;
+    CHECK((ptr(&d, first + 8) == ptr(&d, first + 4) + 2 * LEAF_SIZE) && (ptr(&d, first + 8) == ptr(&d, second)));     /* the first group ends where it did */
+    CHECK(ptr(&d, second + 8) == ptr(&d, second + 4) + 3 * LEAF_SIZE);
+    leaf = ptr(&d, second + 8) - LEAF_SIZE;
+    CHECK((g16(&d, leaf + LEAF_COUNT) == 2) && (ptr(&d, leaf + LEAF_FACES) == ptr(&d, T(&d) + T_FACES) + 4 * FACE_SIZE));
+    drm_free(&d);
+}
+
 int main(void)
 {
     test_unit_ids();
@@ -1913,6 +1986,7 @@ int main(void)
     test_way();
     test_rule();
     test_bends();
+    test_second_group();
     test_rail();
     test_dropped_faces();
     test_turn();

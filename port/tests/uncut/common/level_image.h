@@ -185,7 +185,8 @@ static long script(Image *im, const short *w, int n)
     return code;
 }
 
-/* an event: its objects, then `actions` pairs of a condition (0 for none) and an action */
+/* an event: its objects, then `actions` pairs of a condition (0 for none) and an action (0 for
+ * that of the next pair) */
 static void event(Image *im, int number, const long *objects, int count, const long *codes, int actions)
 {
     long at = reserve(im, sizeof(Event)), list = reserve(im, count * 4L + 4);
@@ -208,7 +209,10 @@ static void event(Image *im, int number, const long *objects, int count, const l
         {
             pointer(im, conditions + i * 4, codes[i * 2]);
         }
-        pointer(im, actionList + i * 4, codes[i * 2 + 1]);
+        if (codes[i * 2 + 1] != 0)
+        {
+            pointer(im, actionList + i * 4, codes[i * 2 + 1]);
+        }
     }
     im->events[im->eventCount++] = at;
 }
