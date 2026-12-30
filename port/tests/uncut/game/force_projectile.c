@@ -261,6 +261,28 @@ static void test_door(int rules)
     CHECK((read_group(ATTR_FORCED) == 0) && (trees[1].flags == 0));
 }
 
+/* Bars have a mark in their texture: a projectile flies through them. It stops at those of undrct12. */
+static void test_bars(int rules)
+{
+    static const struct { const char *room; int attr, stops; } row[] = {{"undrct12", 0x9001, 1}, {"UNDRCT12", 0x9001, 1}, {"undrct1", 0x9001, 0}, {"undrct1", 0x8001, 1}};
+    static TextureFT3 picture;
+    static TFace face;
+    int i;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        set_rules(rules);
+        hit(&raziel, FORCE, 1);
+        contact.prim1 = &face;
+        terrain.StartTextureList = &picture;
+        level.worldName = (char *)row[i].room;
+        picture.attr = (unsigned short)row[i].attr;
+        shot.xVel = 200;
+        CollidePhysicalObject(&shot, &gameTrackerX);
+        CHECK((shot.xVel == 0) == (row[i].stops && (uncut || (row[i].attr == 0x8001))));
+    }
+}
+
 static void test_ripples(int rules)
 {
     ObjectEffect effect = {.effectNumber = 15};
@@ -399,6 +421,7 @@ int main(void)
         test_reaver(rules);
         test_enemies_shot(rules);
         test_door(rules);
+        test_bars(rules);
         test_ripples(rules);
         test_dumah(rules);
     }

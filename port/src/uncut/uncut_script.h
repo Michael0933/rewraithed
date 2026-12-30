@@ -16,6 +16,7 @@
 #define END             5
 #define SET             3, END
 #define AND             4, END
+#define NOT_EQUAL       23, END
 #define IF              6, END
 #define ENDIF           7
 #define DO              8, END

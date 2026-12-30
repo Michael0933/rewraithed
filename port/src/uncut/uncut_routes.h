@@ -106,6 +106,7 @@ enum
     FEB_UNDRCT1, FEB_UNDRCT10, FEB_UNDRCT11, FEB_UNDRCT22,      /* February 16's, for their bends and the railing */
     UNDERCITY_ROOMS,            /* up to here the files have textures */
     HUBA4 = UNDERCITY_ROOMS, NIGHTA4,       /* the disc's, for the sounds of a door and a reward */
+    FEB_UNDRCT3,                /* February 16's, for the block's alcove */
     UNDERCITY_FILES
 };
 
@@ -113,8 +114,8 @@ enum
  * undrct1's stones (uncut_undercity_rooms.c). 1, or 0. */
 int undercity_textures(Drm *level, LinkRoom *room);
 
-/* undrct17's two switches open its upper doors. A gate that shuts on its block opens again
- * (uncut_undercity_rooms.c). 1, or 0. */
+/* undrct17's two switches open its upper doors. A gate that shuts on its block opens again,
+ * undrct5's takes the block of undrct8, and undrct12's the one behind the bars (uncut_undercity_rooms.c). 1, or 0. */
 int undercity_scripts(Drm *level);
 
 /* The Priestess' fight in undrct17 (uncut_priestess_scene.c), and its three scenes
@@ -128,7 +129,7 @@ int priestess_story(Drm *d, Drm *dumah, Bank *bank, const Bank *dumahBank);
 int undercity_water(Drm *level);
 
 /* undrct1's walkway gets an edge that Raziel can hold, undrct12 its bars, and the
- * ramps over stairs go. The main chamber's walls and the doorway between its two halves
+ * ramps over stairs go. Two levers get a step, and undrct3's block its alcove. The main chamber's walls and the doorway between its two halves
  * go up into the fog (uncut_undercity_rooms.c). 1, or 0. */
 int undercity_walls(Drm *level);
 

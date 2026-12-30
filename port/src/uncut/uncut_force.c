@@ -8,13 +8,15 @@
  * The Soul Reaver's projectiles follow the same rules for the throw and the
  * wall. Their hit does the blade's damage (REAVER.c).
  *
+ * A projectile stops at the bars of undrct12.
+ *
  * Also the end of a projectile that something absorbs (Turel's, and the bolt of
  * Raziel's possession), and the speed of a force field's pulse above 30 FPS.
  *
  * Changes razLaunchForce (RAZLIB.c), MON_DefaultMessageHandler (MONMSG.c) and
  * EVENT_GetTGroupValue (EVENT.c).
  *
- * Called from PhysObGetWeapon, GetPhysObCollisionType and CheckForceCollision
+ * Called from PhysObGetWeapon, GetPhysObCollisionType, CollidePhysicalObject and CheckForceCollision
  * (PHYSOBS.c). Also from MON_DefaultMessageHandler (MONMSG.c), MON_LaunchMonster
  * (MONLIB.c) and MON_ImpactEntry (MONSTER.c), and from FX_StartInstanceEffect,
  * FX_DrawFField (FX.c) and RONINBSS_Message (roninbss.c). All are fixups. Turel
@@ -98,6 +100,11 @@ int port_uncut_force_ripples(Instance *instance)
 {
     return (instance->parent != gameTrackerX.playerInstance) || (CheckPhysObFamily(instance, 7) == 0) ||
            (((evObjectBirthProjectileData *)instance->extraData)->joint != 0) || !port_uncut_force_plain();
+}
+
+int port_uncut_force_stops(const Level *level)
+{
+    return port_has_flag("-uncut") && (_stricmp(level->worldName, "undrct12") == 0);
 }
 
 void port_uncut_absorb(Instance *instance, int time, Instance *Force, int node)

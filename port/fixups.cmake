@@ -2227,6 +2227,11 @@ game_fixup(Game/EVENT.c
     FIND    "    case 125:\n        break;\n"
     REPLACE "    case 125:\n        if ((bspTree->flags & 0x4))\n        {\n            value = 1;\n\n            bspTree->flags &= ~0x4;\n        }\n\n        break;\n")
 
+# port_uncut_force_stops: a projectile flies through bars, but not through undrct12's.
+game_fixup(Game/PHYSOBS.c
+    FIND    "tface->textoff))->attr & 0x1000))\n        {\n            return;\n        }\n\n        vel.x"
+    REPLACE "tface->textoff))->attr & 0x1000))\n        {\n            extern int port_uncut_force_stops(const Level *level);\n\n            if (port_uncut_force_stops((Level *)collideInfo->level) == 0)\n            {\n                return;\n            }\n        }\n\n        vel.x")
+
 # port_uncut_force_ripples answers 0 for the plain projectile of the force.
 game_fixup(Game/FX.c
     FIND    "        if (InitFlag == 0)\n        {\n            FX_StartGenericBlastring("
@@ -2254,6 +2259,15 @@ game_fixup(Game/PHYSOBS.c
 game_fixup(Game/RAZIEL/SENSES.c
     FIND    "                    if ((Ptr->xyDistance < 525) && ((Ptr->zDelta > -256) && (Ptr->zDelta < 256))"
     REPLACE "                    extern int port_uncut_ramp_reach(Instance *block);\n\n                    if ((Ptr->xyDistance < 525) && ((Ptr->zDelta > -256) && (Ptr->zDelta < port_uncut_ramp_reach(Ptr->instance)))")
+
+# -uncut: the glyph menu does not wait for a crate that moves (port_uncut_menu_waits), and
+# the crate stands still while the menu is open. 0x40000 lets an object move there.
+game_fixup(Game/RAZIEL/RAZIEL.c
+    FIND    "                if (((Raziel.Senses.Flags & 0x80)) || ((gameTrackerX.streamFlags & 0x4)))\n"
+    REPLACE "                extern int port_uncut_menu_waits(void);\n\n                if (((Raziel.Senses.Flags & 0x80)) || (port_uncut_menu_waits() != 0))\n")
+game_fixup(Game/PHYSOBS.c
+    FIND    "        instance->object->oflags |= 0x40000;\n"
+    REPLACE "        extern int port_has_flag(const char *name);\n\n        if (port_has_flag(\"-uncut\") == 0)\n        {\n            instance->object->oflags |= 0x40000;\n        }\n")
 
 # A push block that overlaps what it stands on by a unit was thrown through the
 # floor at the end of a shift to the spectral realm (city20, the stacked

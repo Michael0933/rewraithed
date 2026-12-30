@@ -10,7 +10,7 @@ add_test(NAME uncut_map_files COMMAND ${PORT_TEST_RUNNER} $<TARGET_FILE:test_unc
 
 if(TARGET rewraithed-jly14)
     # these include files of soul-re, which call functions without a prototype
-    set_source_files_properties(uncut/game/possession_health.c uncut/game/reaver_element.c
+    set_source_files_properties(uncut/game/crate_menu.c uncut/game/possession_health.c uncut/game/reaver_element.c
         PROPERTIES COMPILE_OPTIONS -Wno-implicit-function-declaration)
 
     # the port's files that make level files
@@ -102,6 +102,8 @@ if(TARGET rewraithed-jly14)
         PARTIAL WRAP MON_SwitchStateDoEntry)
     game_regression(ramp uncut/game/ramp.c "uncut_ramp;PHYSOBS;PHYSICS;COLLIDE;MATH3D;STATE" RETAIL HASM PARTIAL
         WRAP G2EmulationInstancePlayAnimation PHYSICS_CheckLineInWorldMask)
+    game_regression(crate_menu uncut/game/crate_menu.c "uncut_crate_menu;INSTANCE;PHYSOBS;STATE" RETAIL HASM PARTIAL      # includes RAZIEL.c
+        WRAP G2EmulationInstanceInitSection G2EmulationQueryAnimation G2EmulationQueryFrame StateSwitchStateCharacterData)
     game_regression(glyphs_release uncut/game/glyphs_release.c "uncut_glyphs;uncut_image" RETAIL)
     game_regression(spirit_pickup uncut/game/spirit_pickup.c "uncut_spirit;uncut_glyphs;uncut_image;RAZIEL;STATE" RETAIL HASM PARTIAL)
     game_regression(forge_voices uncut/game/forge_voices.c "uncut_content" RETAIL PARTIAL)
