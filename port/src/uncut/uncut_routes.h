@@ -28,6 +28,7 @@ typedef enum
     WAY_PILLARS,                /* into the Pillars. Zephon comes before Kain */
     WAY_RETREAT,                /* from the Smokestack up to Kain's Retreat */
     WAY_KAIN3,                  /* the third Kain fight, in the rooms that WAY_RETREAT made */
+    WAY_RETREAT_SEAL,           /* the door for the amplified Reaver on the way to the bridge, when WAY_KAIN3 is made */
     WAY_PINNACLE,               /* over the bridge to the Cathedral's Pinnacle, and down behind Zephon */
     UNCUT_WAYS
 } UncutWay;
@@ -95,6 +96,7 @@ extern const Route sound_forge_route;   /* uncut_sound_forge.c */
 extern const Route pillars_way_route;   /* uncut_pillars_way.c */
 extern const Route lair_retreat_route;  /* uncut_lair_retreat.c */
 extern const Route kain3_route;         /* uncut_kain3.c */
+extern const Route retreat_seal_route;  /* uncut_retreat_seal.c */
 extern const Route pinnacle_route;      /* uncut_pinnacle.c */
 
 /* The files of the Undercity: a place in its list, and a bit of ImageMove.rooms for those with textures */

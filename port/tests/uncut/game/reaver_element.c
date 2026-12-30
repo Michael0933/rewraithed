@@ -510,6 +510,12 @@ static void check_amplified(int number)
     interact.conditions = 0x200;
     CHECK((Raziel.HitPoints < GetMaxHealth()) && in_reach(0, -300, 100));
 
+    scenario = "the amplified Reaver goes into a door for the Reaver at any health";
+    interact.conditions = 1 << REAVER_MATERIAL;
+    interact.auxConditions = 1 << REAVER_FIRE;          /* as srdoor */
+    CHECK((Raziel.HitPoints < GetMaxHealth()) && in_reach(0, -300, 100) && holds(MATERIAL_BLADE));
+    interact.auxConditions = 0;
+
     scenario = "the spectral blade stays, and the amplified one comes back at any health";
     enter_realm(2);
     frames(10);

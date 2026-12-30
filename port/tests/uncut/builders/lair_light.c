@@ -3,6 +3,7 @@
  * lacks the last one. */
 #include "uncut_routes.h"
 #include "../../common/check.h"
+#include "../common/fog.h"
 #include "../common/small_room.h"
 
 enum { ROOMS = 3, STONE_ROOMS = ROOMS * 2, LEVELS = STONE_ROOMS + 2 };      /* then February's, then mrlock10 and mrlock12 */
@@ -132,6 +133,11 @@ int main(void)
 
     scenario = "the shafts of daylight are dark, and nothing else changes";
     CHECK(piece_has(&level[2], 0, LIT(20, 10)) && piece_has(&level[2], 1, 0) && piece_has(&level[2], 2, UNLIT) && piece_has(&level[2], 3, UNLIT));
+
+    scenario = "lair1 gets a fog, and the others keep theirs";
+    check_fog((Level *)level[0].body, 7000, 10000);
+    check_fog((Level *)level[1].body, 0, 0);
+    check_fog((Level *)level[2].body, 0, 0);
 
     for (i = 0; i < ROOMS * 2; i++)
     {

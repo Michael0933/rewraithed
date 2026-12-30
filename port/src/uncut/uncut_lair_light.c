@@ -5,6 +5,7 @@
  *
  *  - February has light on most of these faces. The others get that of the nearest one.
  *  - lair10's shafts of daylight are dark there, as in February. So they do not show.
+ *  - lair1 has no fog in the Lost Levels, so its far walls appeared at once. It gets that of lair32.
  *
  * lair4, lair10, mrlock10 and mrlock12 have whole stones (uncut_tiles.c).
  * The scripts of lair4 and lair10 change too (uncut_lair_state.c).
@@ -31,6 +32,8 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
             return "the light of lair1, lair4 or lair10 is not as expected";
         }
     }
+
+    set_fog(&level[LAIR1], 7000, 10000);
 
     if ((straighten_tiles(&level[LAIR4], NULL) != 37) || (straighten_tiles(&level[LAIR10], NULL) != 63) ||
         (straighten_tiles(&level[MRLOCK10], NULL) != 6) || (straighten_tiles(&level[MRLOCK12], NULL) != 76))

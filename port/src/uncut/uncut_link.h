@@ -204,6 +204,11 @@ int find_outline(Drm *d, const short axis[2], int z, int far, double times, shor
 /* The part of the floor that is inside the outline joins the room a second time, at the height `to`. The rest is as in cut_floor */
 int copy_floor(Drm *d, Drm *scratch, const short (*outline)[2], int corners, int height, int to);
 
+/* The faces of the first terrain group in the box that cross the upright plane through the line from `a` to `b`
+ * end there: each one is in two parts, with its picture and its light. The game sorts a face by its farthest
+ * corner, so a long tile hides what stands on it. `scratch` is as in cut_floor. 1, or 0 for none. */
+int cut_tiles(Drm *d, Drm *scratch, const short low[3], const short high[3], const short a[2], const short b[2]);
+
 /* `n` groups with no faces, after the one at place `after` of the list */
 void add_empty_groups(Drm *d, int after, int n);
 
@@ -307,6 +312,9 @@ int take_light(Drm *d, Drm *like, const int shift[3], int material);
  * one's, of 31. put_light: a room without the second one is not as expected (`bad`). */
 void get_light(Drm *d, long v, int light[6]);
 void put_light(Drm *d, long v, const int light[6]);
+
+/* The corners from number `first` on get the light of the nearest corner of the first `faces` faces */
+void light_new(Drm *d, long first, long faces);
 
 /* The corners round doorway `num` get the light of the room `from`, so no line
  * shows where the two rooms meet. `there` is the doorway on the other side. Each

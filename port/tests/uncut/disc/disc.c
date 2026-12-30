@@ -202,6 +202,7 @@ static const struct
     { "the Priestess' object", uncut_priestess_object, read_both },
     { "the way to the Retreat", NULL, NULL, WAY_RETREAT },
     { "the third Kain fight", NULL, NULL, WAY_KAIN3 },      /* it changes the rooms of the way before it (waits) */
+    { "the door before the bridge", NULL, NULL, WAY_RETREAT_SEAL },
     { "the Undercity", NULL, NULL, WAY_UNDERCITY },
     { "the Spirit Forge", NULL, NULL, WAY_SPIRIT_FORGE },
     { "the Fire Forge", NULL, NULL, WAY_FIRE_FORGE },
@@ -237,11 +238,12 @@ static int find_made(const char *path, int from, int to)
     return (from < to) ? from : -1;
 }
 
-/* The third Kain fight and the way over the bridge change these after earlier builders (uncut_files.c). They read their files, and
- * their own replace them */
+/* The third Kain fight, the door before the bridge and the way over the bridge change these (uncut_files.c). They
+ * read the files of earlier builders, and their own replace them */
 static int waits(const char *path)
 {
-    return (strstr(path, "\\retreat\\") != NULL) || (strstr(path, "\\treat14.") != NULL) || (strstr(path, "\\cathy55.drm") != NULL);
+    return (strstr(path, "\\retreat\\") != NULL) || (strstr(path, "\\treat11.") != NULL) || (strstr(path, "\\treat12.crm") != NULL) ||
+        (strstr(path, "\\treat14.") != NULL) || (strstr(path, "\\cathy55.drm") != NULL);
 }
 
 /* `ctx` has the number of files that earlier builders made. NULL: only the player's own files */
@@ -543,6 +545,27 @@ static void check_objects(Level *level, Level *before)
     }
 }
 
+/* The game draws no face that is 12288 away (MAX_DEPTH in port/src/hasm). With a fog that ends later, whole walls
+ * appear at once. The rooms of `small` have none, and are not that long. */
+static void check_fog(const Level *level, const char *room)
+{
+    static const char *const small[] = { "lair9.", "aluka13.", "aluka47.", "forge6." };
+    int i;
+
+    for (i = 0; i < COUNT(small); i++)
+    {
+        if (strncmp(room, small[i], strlen(small[i])) == 0)
+        {
+            return;
+        }
+    }
+
+    if ((level->holdFogFar > 12288) || (level->spectralFogFar > 12288))
+    {
+        fault("no fog in", room);
+    }
+}
+
 static void test_files(void)
 {
     int i, k, rooms = 0;
@@ -592,6 +615,7 @@ static void test_files(void)
         rooms++;
         check_faces(made[i].level);
         check_trees(made[i].level);
+        check_fog(made[i].level, room);
         check_doorways(made[i].level, room, (int)strcspn(room, "."));
         file = (made[i].read != NULL) ? made[i].read(NULL, made[i].path, &size) : read_route(NULL, NULL, made[i].path, &size);
         check_objects(made[i].level, (file != NULL) ? (Level *)load(file, size) : NULL);
@@ -809,7 +833,8 @@ static int wrong_share(const Room *room, const Room *next)
  * is wrong. A limit can only go down, unless faces with a right picture go (the ramps
  * of undrct12). Or nobody sees the new faces: the strip that Raziel climbs in mrlock2 is
  * behind the fog, 13,000 from the doorway of mrlock1. The finished walls of cathy56 and cathy63 need more
- * pictures than the one that covered them: what a doorway shows of them has its place, and most of the rest has one colour. */
+ * pictures than the one that covered them: what a doorway shows of them has its place, and most of the rest has one colour.
+ * So has the door of treat11 from retreat1, which shows a few points of it at the top of the stairs. */
 static const struct
 {
     const char *next, *room;
@@ -823,7 +848,7 @@ static const struct
     { "lair9", "lair31", 11 }, { "nightb5", "adda1", 10 }, { "undrct12", "undrct11", 7 }, { "lair2", "lair24", 4 },
     { "mrlock2", "mrlock1", 5 }, { "oracle1", "oracle23", 4 }, { "mrlock9", "lair4", 3 }, { "oracle2", "adda1", 3 },
     { "adda1", "nightb5", 2 }, { "lair2", "lair23", 2 }, { "lair2", "lair25", 2 }, { "mrlock3", "lair9", 2 },
-    { "mrlock7", "mrlock1", 6 }, { "treat11", "retreat1", 2 }, { "lair4", "lair11", 1 }, { "lair4", "lair12", 1 },
+    { "mrlock7", "mrlock1", 6 }, { "treat11", "retreat1", 5 }, { "lair4", "lair11", 1 }, { "lair4", "lair12", 1 },
     { "mrlock6", "mrlock5", 1 }, { "mrlock7", "mrlock8", 1 }, { "oracle5", "oracle3", 1 },
     { "retreat1", "treat11", 1 }, { "undrct3", "undrct26", 1 }, { "undrct15", "undrct16", 1 },
     { "treat14", "cathy56", 22 }, { "cathy55", "cathy63", 18 }, { "cathy63", "cathy56", 33 }, { "cathy63", "cathy55", 19 },

@@ -1543,13 +1543,14 @@ game_fixup(Game/RAZIEL/HEALTH.c
     REPLACE "gameTrackerX.timeMult) / 4096;\n\n            if ((Raziel.soulReaver != NULL) && !port_uncut_reaver_amplifies())\n")
 
 # What asks for Fire takes it too: the sound of a blow, and a torch, which he then
-# lights at any health. It asks for no source of an element.
+# lights at any health. It asks for no source of an element. A door for the Reaver
+# (srdoor) asks for the Material one, 0x4, so it is that too.
 game_fixup(Game/RAZIEL/RAZIEL.c
     FIND    "if (Raziel.currentSoulReaver == 6)\n"
     REPLACE "if ((Raziel.currentSoulReaver == 6) || port_uncut_reaver_amplifies())\n")
 game_fixup(Game/RAZIEL/SENSES.c
     FIND    "                    if (Raziel.HitPoints == GetMaxHealth())\n"
-    REPLACE "                    if (port_uncut_reaver_amplifies())\n                    {\n                        testConditions |= 0x200;\n                    }\n                    else if (Raziel.HitPoints == GetMaxHealth())\n")
+    REPLACE "                    if (port_uncut_reaver_amplifies())\n                    {\n                        testConditions |= 0x204;\n                    }\n                    else if (Raziel.HitPoints == GetMaxHealth())\n")
 
 # -uncut: the third Kain fight (port/src/uncut/uncut_kain3_rules.c). Which blow is a hit, how
 # long he charges, and when he is beaten. The list of his clips ends after three hits.

@@ -11,6 +11,7 @@
  * the images that the table looks for, of random colours. */
 #include "../../../src/uncut/uncut_undercity_rooms.c"
 #include "../../common/check.h"
+#include "../common/fog.h"
 #include "../common/image_moves.h"
 #include "../common/small_room.h"
 #include "Game/CAMERA.h"
@@ -630,8 +631,8 @@ static void make_room(int room)
     {
         long fog = (i == 0) ? LEVEL(fogFar) : (i == 1) ? LEVEL(spectralFogFar) : (i == 2) ? LEVEL(waterFogFar) : LEVEL(holdFogFar);
 
-        p16(d, fog, (room == UNDRCT1) ? 8000 : 7000);
-        p16(d, fog + 2, (room == UNDRCT1) ? 6000 : 5000);
+        p16(d, fog, (room == UNDRCT12) ? 20000 : (room == UNDRCT1) ? 8000 : 7000);
+        p16(d, fog + 2, (room == UNDRCT12) ? 19999 : (room == UNDRCT1) ? 6000 : 5000);
     }
 
     signals = append(d, DOORS * 40);
@@ -1571,13 +1572,6 @@ static void check_twin_doorways(void)
     check_doorway(level, 2, lower, lower, 0);
 }
 
-/* where the level's four fogs start and end */
-static void check_fog(Level *level, int near, int far)
-{
-    CHECK((level->fogNear == near) && (level->spectralFogNear == near) && (level->waterFogNear == near) && (level->holdFogNear == near));
-    CHECK((level->fogFar == far) && (level->spectralFogFar == far) && (level->waterFogFar == far) && (level->holdFogFar == far));
-}
-
 /* what February's rooms need on the disc, and their fog */
 static void check_pipe_rooms(void)
 {
@@ -2438,6 +2432,9 @@ static void check_far_doorways(void)
         CHECK((level->fogFar < row[i].far) && (level->fogFar > row[i].far - 200));
         check_fog(level, level->fogFar - 2000, level->fogFar);
     }
+
+    scenario = "undrct12 has no fog of its own, and gets that of undrct11";
+    check_fog(load_built(UNDRCT12), 5000, 7000);
 }
 
 /* The chamber's third water stands at the top of the upper doorway to undrct4. So the passage behind it is

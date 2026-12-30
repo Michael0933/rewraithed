@@ -11,6 +11,8 @@
  *  - lair2's fan (event 7) starts with a scene, as the vents of the cathedral
  *    do (cathy8 event 1). lair9's puzzle starts it.
  *  - lair2 has whole stones (uncut_tiles.c).
+ *  - lair2 and three rooms of the Retreat get a fog. In the Lost Levels theirs starts past the distance
+ *    where the game stops drawing a face, so walls appeared at once.
  *  - lair32, lair33 and treat14 have no light in the spectral realm. Theirs follows the
  *    material light in the way that it does in the rooms beside them: this port's choice.
  *  - The door of retreat7 opens (uncut_retreat_door.c).
@@ -653,6 +655,11 @@ static const SharedImage copies[] =
 
 static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
 {
+    /* lair2 has the fog of lair32, and the Retreat's hall that of treat10. The throne room's starts behind the arena. */
+    static const struct { int room, start, end; } fog[] =
+    {
+        { LAIR2, 7000, 10000 }, { RETREAT1, 8671, 11000 }, { RETREAT2, 8671, 11000 }, { RETREAT3, 10000, 11500 }
+    };
     Drm *const shaft[] = { &level[LAIR2], &level[RETREAT6] }, *const gate[] = { &level[TREAT13] };      /* the lit rooms beside them */
     int i;
 
@@ -695,6 +702,11 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
     if (straighten_tiles(&level[LAIR2], NULL) != 45)
     {
         return "the tiles of lair2 are not as expected";
+    }
+
+    for (i = 0; i < COUNT(fog); i++)
+    {
+        set_fog(&level[fog[i].room], fog[i].start, fog[i].end);
     }
 
     for (i = LAIR2; i < LEVELS; i++)

@@ -100,9 +100,9 @@ static unsigned char *read_sunlight(void *ctx, const char *path, long *size)
     return read_own("forge", "sunlight", path, size, port_mod_read_disc);
 }
 
-/* The third Kain fight and the way over the bridge change rooms that earlier builders make, and the first file
- * for a path is the one that the game gets. So these files wait until all ways have run. A way reads the one
- * that waits in place of the disc's, and a later file replaces it. */
+/* Three ways change rooms that earlier builders make: the third Kain fight, the door behind it, and the
+ * way over the bridge. The first file for a path is the one that the game gets. So these files wait until
+ * all ways have run. A way reads the one that waits in place of the disc's, and a later file replaces it. */
 static struct
 {
     const char *path, *from;
@@ -112,6 +112,8 @@ static struct
 {
     { "\\kain2\\area\\retreat\\bin\\retreat3.drm" }, { "\\kain2\\area\\retreat\\bin\\retreat3.crm" }, { "\\kain2\\area\\retreat\\bin\\retreat5.crm" },
     { "\\kain2\\area\\retreat\\bin\\retreat6.drm" }, { "\\kain2\\area\\retreat\\bin\\retreat7.drm" },
+    { "\\kain2\\area\\retreat\\bin\\retreat1.crm" }, { "\\kain2\\area\\treat\\bin\\treat11.drm" }, { "\\kain2\\area\\treat\\bin\\treat11.crm" },
+    { "\\kain2\\area\\treat\\bin\\treat12.crm" },
     { "\\kain2\\area\\treat\\bin\\treat14.drm" }, { "\\kain2\\area\\treat\\bin\\treat14.crm" }, { "\\kain2\\area\\cathy\\bin\\cathy55.drm" }
 };
 
@@ -293,6 +295,8 @@ static const Way lost_ways[] =
 /* also with a prototype's areas chosen */
 static const Way retreat_way = { WAY_RETREAT, "from the Smokestack to Kain's Retreat: ", "no way from the Smokestack to Kain's Retreat", .noPrototype = 1 };
 static const Way kain3_way = { WAY_KAIN3, "", "no third Kain fight", .noPrototype = 1 };       /* after it (waiting) */
+
+static const Way seal_way = { WAY_RETREAT_SEAL, "", "no door before the bridge to the Pinnacle", .noPrototype = 1 };
 
 static void start_ways(const Way *way, int count)
 {
@@ -480,6 +484,12 @@ void port_uncut_files_lost(void)
     }
 
     start_ways(&kain3_way, 1);
+
+    if (uncut_way_made(WAY_KAIN3))      /* else nothing could open it */
+    {
+        start_ways(&seal_way, 1);
+    }
+
     end_waiting();
 
     /* after the ways, whose rooms name their music */

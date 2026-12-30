@@ -568,10 +568,11 @@ static int bend_rooms(Drm *level)
 /* --- the fog --- */
 
 /* The game does not draw a room two doorways away. In these rooms a doorway to one room shows a doorway to
- * another one, with only the background's colour behind it. The fog ends before the nearest such pair. */
+ * another one, with only the background's colour behind it. The fog ends before the nearest such pair.
+ * undrct12 has no fog in the Lost Levels, and gets that of undrct11. */
 static void hide_far_doorways(Drm *level)
 {
-    static const struct { int room, end; } fog[] = { { UNDRCT8, 7000 }, { UNDRCT10, 5700 }, { UNDRCT21, 7000 } };
+    static const struct { int room, end; } fog[] = { { UNDRCT8, 7000 }, { UNDRCT10, 5700 }, { UNDRCT12, 7000 }, { UNDRCT21, 7000 } };
     int i;
 
     for (i = 0; i < COUNT(fog); i++)

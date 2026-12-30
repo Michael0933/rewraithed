@@ -43,7 +43,7 @@ enum { SECTOR = 2048, BIGFILE = 40, SECTORS = 64, HEAD = 4, ENTRY = 16 };
 enum
 {
     NOWHERE = '-', DISC = 'd', LOST_FOLDER = 'l', EDIT = 'e', UNCUT = 'u', SUNLIGHT = 's', VISION = 'v', MODS = 'm', BUILT = 'b', FIGHT = 'f',
-    BRIDGE = 'p', MUSIC = 'n'
+    BRIDGE = 'p', MUSIC = 'n', DOOR = 'a'
 };
 
 /* the builders in the order of their calls: the first file for a path is the one that the game gets */
@@ -64,18 +64,18 @@ static const struct
 } starts[] =
 {
     { "the game", "", 1, 0, 1, 1, "" },
-    { "-uncut", "", 1, 1, 1, 1, FORGES "huba16 " DISC_WAYS "kain2 " TUREL "retreat " UNDERCITY "kain3 lost-music maps " PROTO_FILES },
+    { "-uncut", "", 1, 1, 1, 1, FORGES "huba16 " DISC_WAYS "kain2 " TUREL "retreat " UNDERCITY "kain3 seal lost-music maps " PROTO_FILES },
     { "-uncut without the Lost Levels", "", 0, 1, 1, 1, "huba16 " DISC_WAYS "kain2 maps " PROTO_FILES },
     { "the Lost Levels", "lost", 1, 0, 1, 1, "" },
-    { "the Lost Levels with -uncut", "lost", 1, 1, 1, 1, TUREL "retreat " UNDERCITY "kain3 lost-music " PROTO_FILES },
+    { "the Lost Levels with -uncut", "lost", 1, 1, 1, 1, TUREL "retreat " UNDERCITY "kain3 seal lost-music " PROTO_FILES },
     { "-uncut, no builder can make its files", "", 1, 1, 1, 0,
         FORGES "huba16 " DISC_WAYS "kain2 " TUREL "retreat " UNDERCITY "kain3 lost-music maps " PROTO_FILES },
-    { "-uncut without the prototypes", "", 1, 1, 0, 1, FORGES "huba16 kain2 " TUREL "retreat kain3 lost-music maps forge-music " },
-    { "April's areas with -uncut", APRIL, 1, 1, 1, 1, TUREL "retreat kain3 lost-music " PROTO_FILES },
+    { "-uncut without the prototypes", "", 1, 1, 0, 1, FORGES "huba16 kain2 " TUREL "retreat kain3 seal lost-music maps forge-music " },
+    { "April's areas with -uncut", APRIL, 1, 1, 1, 1, TUREL "retreat kain3 seal lost-music " PROTO_FILES },
     { "-uncut, the third Kain fight is refused", "", 1, 1, 1, NO_FIGHT,
         FORGES "huba16 " DISC_WAYS "kain2 " TUREL "retreat " UNDERCITY "kain3 lost-music maps " PROTO_FILES },
     { "-uncut without Defiance", "", 1, 1, 1, NO_PINNACLE,
-        FORGES "huba16 " DISC_WAYS "kain2 " TUREL "retreat " UNDERCITY "kain3 lost-music maps " PROTO_FILES },
+        FORGES "huba16 " DISC_WAYS "kain2 " TUREL "retreat " UNDERCITY "kain3 seal lost-music maps " PROTO_FILES },
 };
 
 #define FIRST_FILE      "\\kain2\\object\\first\\first.drm"
@@ -83,6 +83,7 @@ static const struct
 #define THEME_FILE      "\\kain2\\object\\third\\third.drm"
 #define BRIDGE_FILE     "\\kain2\\area\\treat\\bin\\treat14.drm"
 #define NEST_FILE       "\\kain2\\area\\cathy\\bin\\cathy55.drm"
+#define DOOR_FILE       "\\kain2\\area\\treat\\bin\\treat11.drm"
 #define LAST_FILE       "\\kain2\\object\\last\\last.drm"
 #define WAITS           "\\kain2\\area\\retreat\\bin\\retreat3.drm"
 #define WAITS_TOO       "\\kain2\\area\\retreat\\bin\\retreat6.drm"
@@ -109,6 +110,7 @@ static const struct
     { "a file of the Lost Levels' builders", LOST_FILE, 0, "lem", "mbmebebbbb" },
     { "a room of the Retreat that the third Kain fight changes", WAITS, 0, "l", "-f-lflffbf" },
     { "a room that waits for the fight, which leaves it", WAITS_TOO, 0, "l", "-b-lblbbbb" },
+    { "the room of the door that opens after the fight. Without the fight it has no door", DOOR_FILE, 0, "l", "-a-lalaaba" },
     { "a theme that the player has too", THEME_FILE, 0, "m", "mmmmmmmmmm" },
     { "an object of April that the player has too", UNCUT_MORLOCK_DRM, 0, "m", "mmmmmmmmmm" },
     { "an object of April", LAST_FILE, 0, "", "-bb-b--bbb" },
@@ -355,22 +357,29 @@ void uncut_lost_music(UncutReadFile read, UncutAddFile add)
     add_mark(add, BRIDGE_FILE, MUSIC, NULL);
 }
 
+static int ways_made[UNCUT_WAYS];
+
+int uncut_way_made(UncutWay way)
+{
+    return ways_made[way];
+}
+
 int uncut_way(UncutWay way, RouteRead read, UncutAddFile add, void *ctx, char *report, size_t size)
 {
     static const char *const name[UNCUT_WAYS] =
     {
         [WAY_SMOKESTACK] = "smokestack", [WAY_UNDERCITY] = "undercity", [WAY_SPIRIT_FORGE] = "spirit-forge", [WAY_FIRE_FORGE] = "fire-forge",
         [WAY_SOUND_GLYPH] = "sound-glyph", [WAY_SUNLIGHT_GLYPH] = "sunlight-glyph", [WAY_FORCE_GLYPH] = "force-glyph",
-        [WAY_SOUND_FORGE] = "sound-forge", [WAY_PILLARS] = "pillars", [WAY_RETREAT] = "retreat", [WAY_KAIN3] = "kain3", [WAY_PINNACLE] = "pinnacle"
+        [WAY_SOUND_FORGE] = "sound-forge", [WAY_PILLARS] = "pillars", [WAY_RETREAT] = "retreat", [WAY_KAIN3] = "kain3", [WAY_RETREAT_SEAL] = "seal", [WAY_PINNACLE] = "pinnacle"
     };
     /* the files that wait until all ways have run, and what each way makes of them */
     static const struct { UncutWay way; const char *path; int from; } changes[] =
     {
-        { WAY_PILLARS, NEST_FILE, BUILT }, { WAY_RETREAT, WAITS, BUILT }, { WAY_RETREAT, WAITS_TOO, BUILT }, { WAY_RETREAT, BRIDGE_FILE, BUILT },
-        { WAY_KAIN3, WAITS, FIGHT }, { WAY_PINNACLE, BRIDGE_FILE, BRIDGE }, { WAY_PINNACLE, NEST_FILE, BRIDGE }
+        { WAY_PILLARS, NEST_FILE, BUILT }, { WAY_RETREAT, WAITS, BUILT }, { WAY_RETREAT, WAITS_TOO, BUILT }, { WAY_RETREAT, BRIDGE_FILE, BUILT }, { WAY_RETREAT, DOOR_FILE, BUILT },
+        { WAY_KAIN3, WAITS, FIGHT }, { WAY_RETREAT_SEAL, DOOR_FILE, DOOR }, { WAY_PINNACLE, BRIDGE_FILE, BRIDGE }, { WAY_PINNACLE, NEST_FILE, BRIDGE }
     };
     static int waiting[COUNT(cases)];
-    int retreats = (way == WAY_RETREAT) || (way == WAY_KAIN3);
+    int retreats = (way == WAY_RETREAT) || (way == WAY_KAIN3) || (way == WAY_RETREAT_SEAL);
     int lost = retreats || (way == WAY_UNDERCITY) || (way == WAY_SPIRIT_FORGE) || (way == WAY_FIRE_FORGE) || (way == WAY_PINNACLE);
     int i, k, made = build(name[way], NULL, "", add, lost ? LOST_FILE : FIRST_FILE, ctx, report, size);
 
@@ -382,12 +391,14 @@ int uncut_way(UncutWay way, RouteRead read, UncutAddFile add, void *ctx, char *r
         CHECK(origin(read(ctx, NULL, path, &length)) == (waiting[i] ? waiting[i] : found_in("delv", i)));
         CHECK(origin(read(ctx, LOST, path, &length)) == found_in("elv", i));
 
-        if (!retreats)      /* those two start without the prototypes' discs */
+        if (!retreats)      /* those three start without the prototypes' discs */
         {
             CHECK(origin(read(ctx, APRIL, path, &length)) == '0' + PROTO_DISC_APRIL);
             CHECK(origin(read(ctx, FEBRUARY, path, &length)) == '0' + PROTO_DISC_FEBRUARY);
         }
     }
+
+    ways_made[way] = made;
 
     for (i = 0; made && (i < COUNT(changes)); i++)
     {
@@ -579,7 +590,7 @@ static void check_log(const char *file)
     static const char *const waits[] =
     {
         "-uncut's ways between the areas replaces " WAITS, "-uncut's ways between the areas replaces " WAITS_TOO,
-        "-uncut's ways between the areas replaces " BRIDGE_FILE
+        "-uncut's ways between the areas replaces " BRIDGE_FILE, "-uncut's ways between the areas replaces " DOOR_FILE
     };
     static char text[60000];
     char *report, *line, *next;

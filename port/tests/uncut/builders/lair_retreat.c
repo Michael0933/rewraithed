@@ -8,6 +8,7 @@
  * paths (SPLINE.c) and runs the scripts (EVENT.c). The stubs write what the
  * scripts do into a trace. */
 #include "../../../src/uncut/uncut_lair_retreat.c"
+#include "../common/fog.h"
 #include "../common/image_moves.h"
 #include "uncut_link.h"
 #include "../common/level_image.h"
@@ -1015,6 +1016,17 @@ static void check_image(int room, int index, const unsigned char *before, unsign
     }
 }
 
+/* The game draws no face that is 12288 away. The fog must end before that. */
+static void check_fogs(void)
+{
+    start_game("the far walls are behind a fog, in both realms");
+    check_fog(levels[LAIR2], 7000, 10000);
+    check_fog(levels[RETREAT1], 8671, 11000);
+    check_fog(levels[RETREAT2], 8671, 11000);
+    check_fog(levels[RETREAT3], 10000, 11500);
+    check_fog(levels[RETREAT4], 0, 0);          /* its own stays, which is empty here */
+}
+
 static void check_textures(void)
 {
     start_game("the textures and the music");
@@ -1156,6 +1168,7 @@ int main(void)
     load_door(0);
     check_door_sounds();
     check_textures();
+    check_fogs();
     check_light();
     for (int i = 0; i < COUNT(refusals); i++)
     {

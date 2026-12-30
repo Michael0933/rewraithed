@@ -573,6 +573,26 @@ static long nearest_corner(Drm *d, long faces, const int at[3], double *far)
     return best;
 }
 
+void light_new(Drm *d, long first, long faces)
+{
+    long v;
+    int at[3], light[6];
+
+    for (v = first; (v < g32(d, T(d) + T_NUMVERTICES)) && !d->bad; v++)
+    {
+        double far;
+        long from;
+
+        read_place(d, ptr(d, T(d) + T_VERTICES) + v * VERTEX_SIZE, at);
+
+        if ((from = nearest_corner(d, faces, at, &far)) >= 0)
+        {
+            get_light(d, from, light);
+            put_light(d, v, light);
+        }
+    }
+}
+
 /* 1 for a place in the portal's box, or up to `reach` outside it */
 static int near_portal(Drm *d, long portal, const int at[3], int reach)
 {
@@ -1777,6 +1797,7 @@ static int add_piece(Floor *f, Drm *room, long face, const int tile[3][3], const
     {
         const int corner[3] = { 0, n - 1, n };
         int c[3][3];
+        double size[3];
         long at = ptr(d, T(d) + T_FACES) + f->faces * FACE_SIZE;
         unsigned char *own = d->body + ptr(d, T(d) + T_TEXSTART) + f->faces * ENTRY_SIZE;
 
@@ -1797,7 +1818,8 @@ static int add_piece(Floor *f, Drm *room, long face, const int tile[3][3], const
         p16(d, at + F_ENTRY, (int)(f->faces * ENTRY_SIZE));
 
         /* a cut through a corner leaves one without a size, which the next one replaces */
-        f->faces += ((c[1][0] - c[0][0]) * (c[2][1] - c[0][1]) != (c[1][1] - c[0][1]) * (c[2][0] - c[0][0]));
+        corners_normal(c, size);
+        f->faces += (size[0] != 0) || (size[1] != 0) || (size[2] != 0);
     }
 
     f->vertices += p->corners;
@@ -1843,11 +1865,57 @@ int find_outline(Drm *d, const short axis[2], int z, int far, double times, shor
     return corners;
 }
 
-/* The floor's parts outside the outline, in place of the floor. With `to`: a copy of those inside, at that height, and the floor stays */
-static int divide_floor(Drm *d, Drm *scratch, const short (*outline)[2], int corners, int height, const int *to)
+/* the pieces join the first terrain group of `d` */
+static int join_pieces(Drm *d, const Floor *f)
 {
     static const short all[3] = { 0 };
     static const int box[6] = { 0 }, same[3] = { 0 };
+    Drm *from = f->d;
+
+    put_tree(from, (find_tree(from, 0) - ptr(from, T(from) + T_TREES)) / TREE_SIZE, 0, (int)f->faces, box, g16(d, find_tree(d, 0) + TREE_FLAGS), 0);
+
+    return take_group(d, from, 0, all, all, same);
+}
+
+int cut_tiles(Drm *d, Drm *scratch, const short low[3], const short high[3], const short a[2], const short b[2])
+{
+    static const Tile whole = { { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } }, 3 };
+    long tree = find_tree(d, 0), leaf = ptr(d, tree + TREE_LEAVES), end = ptr(d, tree + TREE_LEAVES_END);
+    Floor f = { scratch, 0, 0 };
+    int i, k, room = 1;
+
+    for (; (leaf < end) && !d->bad; leaf += LEAF_SIZE)
+    {
+        for (i = g16(d, leaf + LEAF_COUNT) - 1; (i >= 0) && !d->bad && room; i--)
+        {
+            long face = ptr(d, leaf + LEAF_FACES) + i * FACE_SIZE;
+            Tile left, right;
+            int tile[3][3];
+
+            for (k = 0; k < 3; k++)
+            {
+                face_corner(d, face, k, tile[k]);
+            }
+
+            left = cut_piece(&whole, tile, a, b, 1);
+            right = cut_piece(&whole, tile, a, b, -1);
+
+            /* a face in the plane itself is whole on both sides */
+            if (face_in_box(d, face, low, high) && is_drawn(d, face) && (left.corners >= 3) && (right.corners >= 3) &&
+                (memcmp(left.of, right.of, sizeof(left.of)) != 0))
+            {
+                room = add_piece(&f, d, face, tile, &left) && add_piece(&f, d, face, tile, &right);
+                drop_face(d, leaf, i);
+            }
+        }
+    }
+
+    return room && (f.faces > 0) && join_pieces(d, &f);
+}
+
+/* The floor's parts outside the outline, in place of the floor. With `to`: a copy of those inside, at that height, and the floor stays */
+static int divide_floor(Drm *d, Drm *scratch, const short (*outline)[2], int corners, int height, const int *to)
+{
     const short low[3] = { -0x8000, -0x8000, (short)(height - 5) }, high[3] = { 0x7FFF, 0x7FFF, (short)(height + 5) };
     long tree = find_tree(d, 0), leaf = ptr(d, tree + TREE_LEAVES), end = ptr(d, tree + TREE_LEAVES_END);
     Floor f = { scratch, 0, 0 };
@@ -1901,14 +1969,7 @@ static int divide_floor(Drm *d, Drm *scratch, const short (*outline)[2], int cor
         }
     }
 
-    if (!room)
-    {
-        return 0;
-    }
-
-    put_tree(scratch, (find_tree(scratch, 0) - ptr(scratch, T(scratch) + T_TREES)) / TREE_SIZE, 0, (int)f.faces, box, g16(d, tree + TREE_FLAGS), 0);
-
-    return take_group(d, scratch, 0, all, all, same);
+    return room && join_pieces(d, &f);
 }
 
 int cut_floor(Drm *d, Drm *scratch, const short (*outline)[2], int corners, int height)
