@@ -112,7 +112,8 @@ static void enter(unsigned char *file, long size, int plane)
     SOUND_ProcessMusicLoad();
 }
 
-/* the unit's music, and the flags that join its own. A forge has its area's */
+/* the unit's music, and the flags that join its own. A forge has its area's,
+ * and the Fire Forge has Kain's */
 static const char *music_of(const char *path, long *flags)
 {
     *flags = 0;
@@ -129,7 +130,7 @@ static const char *music_of(const char *path, long *flags)
 
     *flags = 0x100;
 
-    return (strstr(path, "aluka") != NULL) ? "al" : (strstr(path, "cathy") != NULL) ? "wc" : (strstr(path, "forge") != NULL) ? "pl" : "uw";
+    return (strstr(path, "aluka") != NULL) ? "al" : (strstr(path, "cathy") != NULL) ? "wc" : (strstr(path, "forge") != NULL) ? "pl" : "kn";
 }
 
 int main(void)
@@ -149,7 +150,7 @@ int main(void)
     CHECK(loaded[0] == '\0');
     free(file);
 
-    scenario = "each unit plays its area's music";
+    scenario = "each unit plays its music";
     build();
     CHECK(adds == UNITS);
 

@@ -20,14 +20,14 @@ enum { BEAT = 480, UPDATES = 60 };      /* ticks and updates of the sequencer in
 enum { FILE_SIZE = 0xA000, SOUND = 64, MAX_FILES = 12, AREA_VOLUME = 90 };
 
 /* the music's variables */
-enum { MOOD = 0, BEATS = 8, LAST_MOOD = 4, SOLVED = 120, OLD_ROOM, BATTLE_ROOM = 124, FORGE_ROOM = 126 };
+enum { MOOD = 0, PLACE = 3, BEATS = 8, LAST_MOOD = 4, SOLVED = 120, OLD_ROOM, BATTLE_ROOM = 124, FORGE_ROOM = 126 };
 
 typedef struct { const char *name; int size; unsigned long sum; int programs, tones, waves, sequences, labels; } MusicShape;
 
-/* The labels of a control track. The area's music starts at the first one, and waits at the
- * others: calm, in danger and in combat (0: no wait). `count`: the variable that gets one
- * more with each "solved" flag, or 0 */
-typedef struct { int start, calm, danger, combat, count; } MusicPlaces;
+/* The labels of a control track. The area's music starts at the first one. It waits at the
+ * others: calm, in danger, in combat, and while PLACE is 1. 0: no wait. `count`: the
+ * variable that gets one more with each "solved" flag, or 0 */
+typedef struct { int start, calm, danger, combat, count, place; } MusicPlaces;
 
 /* the test's own */
 static MusicShape shape_of(int file);
@@ -112,6 +112,11 @@ static void area_control(MusicPlaces p)
         here(ON);
     }
 
+    if (p.place != 0)
+    {
+        if_equal(PLACE, 1, p.place);
+    }
+
     if_equal(MOOD, 3, (p.danger != 0) ? p.danger : 4);
     if_equal(MOOD, 4, p.combat);
     here(4);
@@ -129,6 +134,14 @@ static void area_control(MusicPlaces p)
             if_equal(MOOD, i, label);
             go(p.calm);
         }
+    }
+
+    if (p.place != 0)
+    {
+        here(p.place);
+        command(4 * BEAT, 49, 1, 0, 0, 0);
+        if_equal(PLACE, 1, p.place);
+        go(p.calm);
     }
 
     here(COUNT_ONE);

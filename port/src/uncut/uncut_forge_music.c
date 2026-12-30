@@ -2,12 +2,13 @@
  * -uncut: each forge has a music of its own, as the Abbey's forge has.
  *
  * The disc has the forges' slow piece only with the Abbey's sounds: alma's sequence 4 until
- * the forge is used, and 5 after that. Here it gets the sounds of each forge's own area. The
- * piece plays from the door on. When Raziel uses the forge, the second part plays until he
- * goes out. A forge that was used has the area's music.
+ * the forge is used, and 5 after that. Here it gets the sounds of each forge's own area, and
+ * those of Kain's music in the Fire Forge. The piece plays from the door on. When Raziel uses
+ * the forge, the second part plays until he goes out. A forge that was used has the area's
+ * music.
  *
  * In the spectral realm the forge has the Abbey's spectral version (alsp's sequence 5), with
- * the sounds of the area. That one has no second part.
+ * sounds from the same music. That one has no second part.
  *
  * The Stone Forge is in Dumah's area, whose files have the bosses' themes too. So
  * uncut_boss_music.c gets its music from here. uncut_forge_music makes the two files too, for a
@@ -112,24 +113,22 @@ typedef struct { int part, program, note; long from, step, length; int velocity;
 
 /* An area's music file, and three values of its MusicArea. volume: the piece is as loud as the
  * area's calm music, or 1 dB louder. */
-typedef struct { const char *name; int waits[3], restart, volume; } ForgeArea;
+typedef struct { const char *name; int waits[4], restart, volume; } ForgeArea;
 
 typedef struct
 {
     ForgeArea area[2];                  /* material and spectral */
     Voice voice[22], spectral[13];      /* spectral: empty for the disc's sequence as it is */
-    unsigned char program[4][2];        /* the numbers of that one's programs in this area: the disc's, the area's */
     Stroke stroke[5];
 } Forge;
 
-/* the Stone Forge is the last one: it changes the disc's spectral piece */
 enum { SPIRIT, FIRE, SUNLIGHT, SOUND, STONE, FORGES };
 
 static const Forge forges[FORGES] =
 {
     [SPIRIT] =
     {
-        .area = { { "ctma", { 5, 51, 46 }, 45 }, { "ctsp", { 5, 51, 46 }, 45 } },
+        .area = { { "ctma", { 5, 51, 46 }, 45 }, { "ctsp", { 5, 51, 46 }, 45, 94 } },
         .voice =
         {
             { START_CHORD, 1, 0, 1611, 1440 }, { MELODY, 4, 0, 1424 }, { LOW_EARLY, 6, 0, 1424 }, { LAST_HIGH, 4, 24, 601 },
@@ -146,20 +145,26 @@ static const Forge forges[FORGES] =
         /* ctsp has not all sounds of alsp. The nearest ones are single notes of other programs */
         .spectral =
         {
-            { SPECTRAL_DRUM, 21, 0, 1024 }, { SPECTRAL_CHORDS, 34, 0, 1024 }, { SPECTRAL_PAD, 1, 0, 1024 }, { SPECTRAL_LOW, 9, 8, 1024 },
-            { SPECTRAL_VOICE, 33, 0, 1024 }, { SPECTRAL_HIGH, 27, 0, 1024 }, { SPECTRAL_HIT_1, 9, -10, 1024 }, { SPECTRAL_HIT_2, 9, -6, 1024 },
-            { SPECTRAL_HIT_3, 9, -8, 1024 }, { SPECTRAL_HIT_4, 18, -5, 1024 }, { SPECTRAL_HIT_5, 24, -40, 1024 }, { SPECTRAL_PULSE, 21, 24, 1024 }
+            { SPECTRAL_CHORDS, 34, 0, 1024 }, { SPECTRAL_PAD, 1, 0, 1013 }, { SPECTRAL_DRUM, 21, 0, 1024 }, { SPECTRAL_LOW, 9, 8, 1070 }, { SPECTRAL_PULSE, 21, 24, 825 },
+            { SPECTRAL_VOICE, 33, 0, 1024 }, { SPECTRAL_HIGH, 27, 0, 919 }, { SPECTRAL_HIT_1, 9, -10, 950 }, { SPECTRAL_HIT_2, 9, -6, 671 }, { SPECTRAL_HIT_3, 9, -8, 736 },
+            { SPECTRAL_HIT_4, 18, -5, 1092 }, { SPECTRAL_HIT_5, 33, -8, 1048 }
         }
     },
     [FIRE] =
     {
-        .area = { { "uwma", { 5, 33, 28 }, 27, 81 }, { "uwsp", { 5, 35, 30 }, 29 } },
+        .area = { { "knma", { 5, 26, 21, 33 }, 17 }, { "knsp", { 5, 27, 22, 33 }, 18 } },
         .voice =
         {
-            { PULSE, 15, 12, 1619 }, { ROLL, 4, 2, 950 }, { BOOM, 4, 11, 1083 }, { SPECTRAL_CHORDS, 16, 0, 1108 }, { SPECTRAL_PAD, 1, 0, 1138 },
-            { START_HIGH, 17, 0, 1263 }, { START_LOW, 17, 0, 1108 }, { SPECTRAL_HIGH, 5, -7, 998 },
-            { USED_PULSE, 15, 12, 1420 }, { USED_PULSE_HIGH, 15, 12, 1420 }, { USED_BASS, 15, 12, 1420 }, { USED_ROLL, 4, 3, 1235 }, { USED_BOOM, 4, 11, 950 },
-            { USED_CHORDS_EARLY, 16, -12, 958 }, { USED_MELODY_EARLY, 16, -12, 1846 }, { USED_FIRST, 17, 0, 898 }, { USED_UPPER, 17, 0, 1263 }, { USED_HIGH, 5, 5, 518 }
+            { PULSE, 5, 0, 1928 }, { ROLL, 5, 6, 1157 }, { BOOM, 5, 15, 1024 }, { USED_PULSE, 5, 0, 1664 }, { USED_PULSE_HIGH, 5, 0, 1596 }, { USED_BASS, 5, 12, 1426 },
+            { USED_ROLL, 5, 7, 1249 }, { USED_BOOM, 5, 15, 877 }, { SPECTRAL_CHORDS, 1, 0, 1195 }, { SPECTRAL_PAD, 1, 0, 1287 }, { START_HIGH, 3, 0, 1379 },
+            { START_LOW, 3, 0, 1142 }, { SPECTRAL_HIGH, 8, 12, 1555 }, { USED_CHORDS_EARLY, 1, -12, 1052 }, { USED_MELODY_EARLY, 1, -12, 1576 }, { USED_FIRST, 3, 0, 1039 },
+            { USED_UPPER, 3, 0, 1461 }, { USED_HIGH, 8, 12, 815 }
+        },
+        .spectral =
+        {
+            { SPECTRAL_CHORDS, 19, 0, 1223 }, { SPECTRAL_PAD, 2, 0, 953 }, { SPECTRAL_DRUM, 21, 0, 1486 }, { SPECTRAL_LOW, 7, 12, 1354 }, { SPECTRAL_PULSE, 21, 24, 564 },
+            { SPECTRAL_VOICE, 3, 0, 901 }, { SPECTRAL_HIGH, 27, 0, 854 }, { SPECTRAL_HIT_1, 30, 0, 905 }, { SPECTRAL_HIT_2, 30, 0, 1060 }, { SPECTRAL_HIT_3, 30, 0, 854 },
+            { SPECTRAL_HIT_4, 30, 0, 1080 }, { SPECTRAL_HIT_5, 3, -5, 819 }
         }
     },
     [SUNLIGHT] =
@@ -196,15 +201,20 @@ static const Forge forges[FORGES] =
     },
     [STONE] =
     {
-        .area = { { "ucma", { 5, 20 }, 19, 104 }, { "ucsp", { 5, 21 }, 19, 93 } },
+        .area = { { "ucma", { 5, 20 }, 19, 94 }, { "ucsp", { 5, 21 }, 19, 72 } },
         .voice =
         {
-            { PULSE, 19, 12, 1431 }, { ROLL, 10, 37, 868 }, { BOOM, 20, 29, 931 }, { SPECTRAL_CHORDS, 16, 24, 731 }, { SPECTRAL_PAD, 16, 24, 1271 },
-            { START_HIGH, 15, -12, 494 }, { START_LOW, 15, -12, 402 }, { SPECTRAL_HIGH, 12, 0, 1054 },
-            { USED_PULSE, 19, 12, 1189 }, { USED_PULSE_HIGH, 19, 12, 965 }, { USED_BASS, 19, 12, 1090 }, { USED_ROLL, 10, 37, 1249 }, { USED_BOOM, 10, 33, 1077 },
-            { USED_CHORDS_EARLY, 16, 12, 689 }, { USED_MELODY_EARLY, 16, 12, 1093 }, { USED_FIRST, 15, -12, 452 }, { USED_UPPER, 15, -12, 635 }, { USED_HIGH, 12, 12, 399 }
+            { PULSE, 21, 0, 1466 }, { USED_PULSE, 21, 0, 1238 }, { USED_PULSE_HIGH, 4, 0, 1768 }, { USED_BASS, 4, 0, 1165 }, { ROLL, 10, 43, 833 }, { BOOM, 10, 52, 1083 },
+            { USED_ROLL, 10, 44, 1197 }, { USED_BOOM, 10, 52, 912 }, { SPECTRAL_CHORDS, 16, 24, 891 }, { SPECTRAL_PAD, 16, 24, 1628 }, { USED_CHORDS_EARLY, 16, 12, 847 },
+            { USED_MELODY_EARLY, 16, 12, 1375 }, { START_HIGH, 13, 0, 867 }, { START_LOW, 13, 0, 704 }, { USED_FIRST, 13, 0, 644 }, { USED_UPPER, 13, 0, 906 },
+            { SPECTRAL_HIGH, 13, 0, 801 }, { USED_HIGH, 13, 0, 457 }
         },
-        .program = { { 1, 34 }, { 29, 44 }, { 35, 42 } }
+        .spectral =
+        {
+            { SPECTRAL_CHORDS, 34, 0, 1469 }, { SPECTRAL_PAD, 34, 0, 1813 }, { SPECTRAL_DRUM, 21, 0, 1141 }, { SPECTRAL_LOW, 44, 0, 1195 }, { SPECTRAL_PULSE, 0, 0, 894 },
+            { SPECTRAL_VOICE, 33, 0, 1176 }, { SPECTRAL_HIGH, 42, 0, 1074 }, { SPECTRAL_HIT_1, 31, 0, 1021 }, { SPECTRAL_HIT_2, 31, 0, 1018 },
+            { SPECTRAL_HIT_3, 31, 0, 1022 }, { SPECTRAL_HIT_4, 31, 0, 1015 }, { SPECTRAL_HIT_5, 31, 0, 1023 }
+        }
     }
 };
 
@@ -327,7 +337,7 @@ static void add_area(Work *w, const ForgeArea *of, const Piece *control, const N
 {
     const MusicArea area =
     {
-        { of->waits[0], of->waits[1], of->waits[2] }, of->restart, FORGE_ROOM, IF_LESS, FORGE_SOLVED, 1, .solved = parts > 1, .volume = of->volume
+        { of->waits[0], of->waits[1], of->waits[2], of->waits[3] }, of->restart, FORGE_ROOM, IF_LESS, FORGE_SOLVED, 1, .solved = parts > 1, .volume = of->volume
     };
     const Piece made = add_sequences(&w->file, control, &area, music);
 
@@ -347,11 +357,6 @@ static void add_forge(Work *w, const Forge *forge, const Piece *material, const 
     }
 
     add_area(w, &forge->area[0], material, music, 2, add, ctx);
-
-    for (i = 0; forge->program[i][0] != 0; i++)
-    {
-        set_program(&w->piece[SPECTRAL], forge->program[i][0], forge->program[i][1]);
-    }
 
     music[0] = (forge->spectral[0].loudness != 0) ? make_part(w, PUZZLE, forge->spectral, &none) :
         (NewSequence){ w->piece[SPECTRAL].sequence, w->piece[SPECTRAL].length };

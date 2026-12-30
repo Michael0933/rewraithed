@@ -11,7 +11,7 @@
 /* the variable of an area's music that says if its forge was used, as in the Abbey's music */
 #define FORGE_SOLVED    116
 
-/* Gives `add` the music files of all areas with a forge, made from the disc. Without a
+/* Gives `add` the music files that the forges' rooms name, made from the disc's. Without a
  * file that it reads, it returns 0 and gives none, and `report` names that file. */
 int uncut_forge_music(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t reportSize);
 

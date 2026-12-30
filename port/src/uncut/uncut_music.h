@@ -51,7 +51,8 @@ typedef struct
 /* where the control track of an area starts the new sequence, and until when it plays */
 typedef struct
 {
-    int waits[3];               /* the labels where the control track waits: calm, danger, combat. 0: none */
+    int waits[4];               /* the labels where the control track waits: calm, danger, combat, and
+                                 * that of Kain's music in rooms with the flag 0x4000. 0: none */
     int restart;                /* the label that starts the area's sequences */
     int room;                   /* the variable of the room's flag */
     int test, variable, value;  /* the theme plays while this is true. Each "solved" flag adds one to the variable */

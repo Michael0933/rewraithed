@@ -20,6 +20,8 @@ static const MusicFile files[] =
     { "alsp", 21292, 0x512B956B, 488, 2160, 6, 42 },
     { "ctma", 22544, 0xC9977EE1, 184, 1428, 6, 56 },
     { "ctsp", 24288, 0xCB073C84, 472, 1928, 6, 58 },
+    { "knma", 26596, 0x6E554F61, 152, 884, 4, 34 },
+    { "knsp", 24724, 0x710E9B6A, 432, 1636, 5, 35 },
     { "mlma", 25508, 0x6B35B8B5, 248, 1708, 7, 37 },
     { "mlsp", 29960, 0x67B14949, 472, 3128, 6, 48 },
     { "plma", 14804, 0x89E6BB09, 240, 1340, 4, 42 },
@@ -27,8 +29,6 @@ static const MusicFile files[] =
     { "ucma", 33328, 0xE7A9887D, 232, 1728, 5, 33 },
     { "ucsp", 31020, 0x1B17E557, 472, 1972, 4, 31 },
     { "undrcty1", 38152, 0xDD57B4A7, 280, 1416, 5, 22 },        /* May's name of ucma */
-    { "uwma", 16384, 0xC2B6898F, 192, 1048, 5, 39 },
-    { "uwsp", 15532, 0x6E430817, 472, 3128, 4, 40 },
     { "wcma", 25828, 0xEAAC0AE9, 216, 1412, 5, 40 },
     { "wcsp", 25968, 0xDD61550F, 472, 3128, 5, 37 }
 };
@@ -413,8 +413,8 @@ static void put_control(Out *o, const MusicArea *area, int sequence, int labels,
 
 Piece add_sequences(Out *o, const Piece *control, const MusicArea *area, const NewSequence *music)
 {
-    enum { NEW_LABELS = 7, MAX_LABELS = 96 };
-    const int count = area->solved ? 2 : 1;
+    enum { MAX_LABELS = 96 };
+    const int count = area->solved ? 2 : 1, newLabels = (area->waits[3] != 0) ? 8 : 7;
     const MusicFile *is = &control->is;
     const unsigned char *oldLabels = control->file + is->offsets + is->sequences * 4, *old = oldLabels + is->labels * 4;
     long oldSize = control->file + is->size - old, start;
@@ -424,8 +424,8 @@ Piece add_sequences(Out *o, const Piece *control, const MusicArea *area, const N
     int i;
 
     made.is.sequences += count;
-    made.is.labels += NEW_LABELS;
-    o->size = 0;
+    made.is.labels += newLabels;
+    memset(o, 0, sizeof(*o));       /* the bytes between two sequences too */
     put(o, control->file, oldLabels - control->file);
     header->numSequences = made.is.sequences;
     header->numLabels = made.is.labels;

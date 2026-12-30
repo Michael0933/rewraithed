@@ -1,11 +1,11 @@
-/* uncut_forge_music.c: the forges' piece goes from the Abbey's music files into those of the
- * areas with a forge. The files here are the test's own, with invented notes. The game's
+/* uncut_forge_music.c: the forges' piece goes from the Abbey's music files into those
+ * that the forges' rooms name. The files here are the test's own, with invented notes. The game's
  * sequencer (AADLIB.c) plays the result. A beat of the piece is half a second, one of the
  * area's music a quarter. */
 #include "uncut_forge_music.h"
 
-/* a forge's area has a file for each realm */
-enum { ALMA, ALSP, CTMA, CTSP, UWMA, UWSP, PLMA, PLSP, WCMA, WCSP, UCMA, UCSP, FILES, MAY = -1 };
+/* a music has a file for each realm */
+enum { ALMA, ALSP, CTMA, CTSP, KNMA, KNSP, PLMA, PLSP, WCMA, WCSP, UCMA, UCSP, FILES, MAY = -1 };
 
 #include "../common/music_file.h"
 
@@ -17,7 +17,7 @@ static const MusicShape shape[FILES] =
 {
     { "alma", 24824, 0x027AF3B6, 24, 54, 23, 7, 50 }, { "alsp", 21292, 0x512B956B, 56, 98, 26, 6, 42 },
     { "ctma", 22544, 0xC9977EE1, 18, 72, 23, 6, 56 }, { "ctsp", 24288, 0xCB073C84, 54, 86, 20, 6, 58 },
-    { "uwma", 16384, 0xC2B6898F, 19, 47, 26, 5, 39 }, { "uwsp", 15532, 0x6E430817, 54, 156, 40, 4, 40 },
+    { "knma", 26596, 0x6E554F61, 14, 38, 31, 4, 34 }, { "knsp", 24724, 0x710E9B6A, 49, 70, 21, 5, 35 },
     { "plma", 14804, 0x89E6BB09, 25, 61, 31, 4, 42 }, { "plsp", 19788, 0xDD91E0B3, 54, 156, 40, 5, 40 },
     { "wcma", 25828, 0xEAAC0AE9, 22, 69, 23, 5, 40 }, { "wcsp", 25968, 0xDD61550F, 54, 156, 40, 5, 37 },
     { "ucma", 33328, 0xE7A9887D, 24, 86, 30, 5, 33 }, { "ucsp", 31020, 0x1B17E557, 54, 89, 19, 4, 31 }
@@ -25,7 +25,7 @@ static const MusicShape shape[FILES] =
 
 static const MusicPlaces places[FILES] =
 {
-    [CTMA] = { 45, 5, 51, 46 }, [CTSP] = { 45, 5, 51, 46 }, [UWMA] = { 27, 5, 33, 28 }, [UWSP] = { 29, 5, 35, 30 }, [PLMA] = { 27, 5, 36, 31 }, [PLSP] = { 27, 5, 35, 30 },
+    [CTMA] = { 45, 5, 51, 46 }, [CTSP] = { 45, 5, 51, 46 }, [KNMA] = { 17, 5, 26, 21, 0, 33 }, [KNSP] = { 18, 5, 27, 22, 0, 33 }, [PLMA] = { 27, 5, 36, 31 }, [PLSP] = { 27, 5, 35, 30 },
     [WCMA] = { 24, 5, 35, 30 }, [WCSP] = { 24, 5, 32, 27 }, [UCMA] = { 19, 5, 0, 20, DUMAH_COUNT }, [UCSP] = { 19, 5, 0, 21 }
 };
 
@@ -129,7 +129,7 @@ static int build(void)
 }
 
 /* What plays: a part of the piece and nothing else, or the area's own music. Seven files give
- * the piece another volume than their own music. */
+ * the piece another volume than their own music: not the City's material one, nor Kain's. */
 static int now_plays(int file)
 {
     AadSequenceSlot **slot = aadMem->sequenceSlots;
@@ -137,7 +137,7 @@ static int now_plays(int file)
 
     CHECK((slot[0]->status & 1) && (slot[1]->status & 1));
     CHECK((part != AREA_PLAYS) ? !((slot[2]->status | slot[3]->status) & 1) : (slot[2]->status & slot[3]->status & 1));
-    CHECK(((part != AREA_PLAYS) && (file > CTSP) && (file != UWSP)) ? (slot[1]->slotVolume != AREA_VOLUME) : (slot[1]->slotVolume == AREA_VOLUME));
+    CHECK(((part != AREA_PLAYS) && (file != CTMA) && (file != KNMA) && (file != KNSP)) ? (slot[1]->slotVolume != AREA_VOLUME) : (slot[1]->slotVolume == AREA_VOLUME));
 
     return part;
 }
@@ -153,10 +153,12 @@ static void test_rooms(void)
         { "in combat", 0, 4, 0, { { IN, 1, P }, { MOOD, 0, P }, { MOOD, 4, P }, { SOLVED, 1, U }, { IN, 0, A } }, 1 },
         { "Raziel goes out and in before he uses it", 0, 0, 0, { { IN, 1, P }, { IN, 0, A }, { IN, 1, P }, { IN, 0, A }, { MOOD, 4, A } }, 0 },
         { "a save from after the forge", 0, 0, 1, { { IN, 1, A }, { MOOD, 3, A }, { MOOD, 4, A }, { IN, 0, A }, { MOOD, 0, A } }, 1 },
+        { "from a room where the area's music waits at its fourth place", 0, 0, 0, { { PLACE, 1, A }, { IN, 1, P }, { SOLVED, 1, U }, { IN, 0, A }, { IN, 1, A } }, 1 },
         { "a boss's flag is not the forge's", 0, 0, 0, { { BATTLE_ROOM, 1, A }, { MOOD, 3, A }, { MOOD, 4, A }, { BATTLE_ROOM, 0, A }, { MOOD, 0, A } }, 0 },
         { "spectral, from the door on", 1, 0, 0, { { IN, 1, P }, { MOOD, 4, P }, { IN, 0, A }, { IN, 1, P }, { SOLVED, 1, A } }, 1 },
         { "spectral, an enemy sees Raziel at the door", 1, 3, 0, { { IN, 1, P }, { MOOD, 0, P }, { MOOD, 3, P }, { IN, 0, A }, { MOOD, 0, A } }, 0 },
         { "spectral, in combat", 1, 4, 0, { { IN, 1, P }, { MOOD, 0, P }, { IN, 0, A }, { MOOD, 4, A }, { IN, 1, P } }, 0 },
+        { "spectral, from the fourth place", 1, 0, 0, { { PLACE, 1, A }, { IN, 1, P }, { IN, 0, A }, { IN, 1, P }, { SOLVED, 1, A } }, 1 },
         { "spectral, after the forge was used", 1, 0, 1, { { IN, 1, A }, { MOOD, 3, A }, { MOOD, 4, A }, { IN, 0, A }, { MOOD, 0, A } }, 1 }
     };
     static char name[100];
@@ -346,13 +348,21 @@ static void test_areas(void)
 {
     static const Expected fire[] =
     {
-        { 0, 16, 41 }, { 4, 1, 51 }, { 8, 5, 58 }, { 31, 16, 29 }, { 36, 5, 64 }, { 48, 15, 53 }, { 54, 4, 26 }, { 64, 4, 27 }
+        { 0, 1, 41, 64 }, { 4, 1, 51 }, { 8, 8, 77 }, { 31, 1, 29 }, { 36, 8, 83 }, { 48, 5, 41, 66 }, { 54, 5, 30 }, { 64, 5, 31 }
     };
-    /* the disc's sequence, whose programs 1, 29 and 35 have other numbers here */
+    static const Expected fire_spectral[] =
+    {
+        { 0, 19, 41, 66 }, { 4, 2, 51 }, { 8, 27, 65 }, { 12, 7, 53 }, { 16, 30, 61 }, { 20, 3, 59 }, { 24, 21, 84 }, { 31, 19, 29 }, { 36, 27, 71 }
+    };
     static const Expected stone[] =
     {
-        { 0, 34, 41 }, { 4, 34, 51 }, { 8, 42, 65 }, { 12, 44, 41 }, { 16, 31, 61 }, { 20, 31, 64 }, { 24, 0, 60 }, { 31, 34, 29 }, { 36, 42, 71 }
+        { 0, 16, 65, 48 }, { 4, 16, 75 }, { 8, 13, 65 }, { 31, 16, 53 }, { 36, 13, 71 }, { 48, 21, 41, 50 }, { 54, 10, 67 }, { 64, 10, 68 }
     };
+    static const Expected stone_spectral[] =
+    {
+        { 0, 34, 41, 79 }, { 4, 34, 51, 98 }, { 8, 42, 65 }, { 12, 44, 41 }, { 16, 31, 61 }, { 20, 31, 64 }, { 24, 0, 60 }, { 31, 34, 29 }, { 36, 42, 71 }
+    };
+    /* the disc's sequence as it is */
     static const Expected sunlight[] =
     {
         { 0, 34, 41 }, { 4, 1, 51 }, { 8, 35, 65 }, { 12, 29, 41 }, { 16, 31, 61 }, { 20, 31, 64 }, { 24, 0, 60 }, { 31, 34, 29 }, { 36, 35, 71 }
@@ -360,7 +370,7 @@ static void test_areas(void)
     /* the City has not all sounds of it, so single notes have other programs */
     static const Expected spirit[] =
     {
-        { 0, 34, 41, 55 }, { 4, 1, 51 }, { 8, 27, 65 }, { 12, 9, 49 }, { 16, 9, 55 }, { 20, 24, 24 }, { 24, 21, 84 }, { 31, 34, 29 }, { 36, 27, 71 },
+        { 0, 34, 41, 55 }, { 4, 1, 51 }, { 8, 27, 65 }, { 12, 9, 49 }, { 16, 9, 55, 36 }, { 20, 33, 56 }, { 24, 21, 84 }, { 31, 34, 29 }, { 36, 27, 71 },
         /* and from beat 7.75 again */
         { 159, 34, 29 }, { 164, 27, 71 }
     };
@@ -368,10 +378,12 @@ static void test_areas(void)
     scenario = "the notes of the other forges";
     new_files();
     CHECK(build());
-    check_part("the Fire Forge", UWMA, fire, COUNT(fire), 19);
+    check_part("the Fire Forge", KNMA, fire, COUNT(fire), 19);
+    check_part("the Fire Forge, spectral", KNSP, fire_spectral, COUNT(fire_spectral), 19);
     check_part("the Spirit Forge, spectral", CTSP, spirit, COUNT(spirit), 42);
     check_part("the Sunlight Forge, spectral", PLSP, sunlight, COUNT(sunlight), 19);
-    check_part("the Stone Forge, spectral", UCSP, stone, COUNT(stone), 19);
+    check_part("the Stone Forge", UCMA, stone, COUNT(stone), 19);
+    check_part("the Stone Forge, spectral", UCSP, stone_spectral, COUNT(stone_spectral), 19);
 }
 
 /* a file is missing, has one more word, or has one other bit */
