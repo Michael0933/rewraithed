@@ -42,7 +42,7 @@ jobs:
       - name: Set up Android toolchain
         run: |
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
-          sdkmanager "platforms;android-35" "build-tools;34.0.0" "ndk;$NDK_VERSION"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;34.0.0" "ndk;$NDK_VERSION"
           sudo apt-get update
           sudo apt-get install -y ninja-build
           cd "$RUNNER_TEMP"
@@ -51,11 +51,12 @@ jobs:
           unzip -q gradle.zip
           echo "$RUNNER_TEMP/gradle-8.9/bin" >> "$GITHUB_PATH"
       - name: Build ARM64 APK and run Android tests
+        id: build
         run: python3 tools/build_android.py --ndk-version "$NDK_VERSION" --test ${{ matrix.flags }}
       - name: Verify signed package and native entry points
         run: bash port/tests/ci/android_apk.sh ${{ matrix.variant }} build-android/${{ matrix.apk }}
       - name: Upload test results
-        if: always()
+        if: always() && steps.build.outcome != 'skipped' && steps.build.outcome != 'cancelled'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-${{ matrix.variant }}-tests
