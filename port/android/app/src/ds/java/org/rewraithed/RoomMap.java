@@ -11,6 +11,8 @@ import android.view.ScaleGestureDetector;
 /** Local terrain survey. North is world +Y. See room_map.c for the snapshot format. */
 final class RoomMap extends CompanionPage {
     private static native int[] readGeometry(boolean request);
+    interface GeometrySource { int[] read(boolean request); }
+    private final GeometrySource geometry;
     private static final float CX = 250, CY = 250, TOP = 50, BOTTOM = 460;
     private static final int LOW = 0xff1d4346, FLOOR = 0xff29625c, HIGH = 0xff426e65;
     private final Runnable close;
@@ -71,7 +73,12 @@ final class RoomMap extends CompanionPage {
     }
 
     RoomMap(Context context, Runnable close) {
+        this(context, close, RoomMap::readGeometry);
+    }
+
+    RoomMap(Context context, Runnable close, GeometrySource geometry) {
         super(context, 545);
+        this.geometry = geometry;
         this.close = close;
         heart.moveTo(0, 7);
         heart.cubicTo(-17, -4, -5, -12, 0, -5);
@@ -160,7 +167,7 @@ final class RoomMap extends CompanionPage {
         if (request) waiting = true;
         boolean rebuild = Math.abs(state[38] - altitude) > 500;
         if (waiting) {
-            int[] next = readGeometry(request);
+            int[] next = geometry.read(request);
             if (next != null && (next[0] != room || next[1] != realm || next[2] != generation)) {
                 // A stream change can land between the two native reads.
                 streams = 0;

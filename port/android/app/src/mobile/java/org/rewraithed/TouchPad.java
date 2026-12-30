@@ -9,10 +9,13 @@ import android.util.SparseIntArray;
 import android.view.MotionEvent;
 import android.view.View;
 
+import java.util.function.IntConsumer;
+
 /** Independent fingers drive the directional pad and held actions. The native
  * mask uses the action order in PadBindings, independent of physical bindings. */
 final class TouchPad extends View {
     private static native void setActions(int mask);
+    private final IntConsumer actions;
     private static final int UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8;
     private static final int JUMP = 16, FEED = 32, ATTACK = 64, FORCE = 128;
     private static final int CROUCH = 256, TURN_RIGHT = 512, SNEAK = 1024, TURN_LEFT = 2048;
@@ -57,7 +60,12 @@ final class TouchPad extends View {
     };
 
     TouchPad(Context context) {
+        this(context, TouchPad::setActions);
+    }
+
+    TouchPad(Context context, IntConsumer actions) {
         super(context);
+        this.actions = actions;
         ink.setTextAlign(Paint.Align.CENTER);
         arrow.moveTo(-7, -46);
         arrow.lineTo(0, -55);
@@ -103,7 +111,7 @@ final class TouchPad extends View {
         fingers.clear();
         stickX = stickY = 0;
         held = 0;
-        setActions(-1);
+        actions.accept(-1);
         invalidate();
     }
 
@@ -135,7 +143,7 @@ final class TouchPad extends View {
                 mask |= direction(event.getX(i) / scale, (event.getY(i) - top) / scale);
             else mask |= target;
         }
-        if (mask != held) setActions(mask);
+        if (mask != held) actions.accept(mask);
         held = mask;
         invalidate();
         return true;

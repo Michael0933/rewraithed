@@ -25,7 +25,7 @@ elseif(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
     set(_wasi_hash URL_HASH SHA256=257b6c4cf1fa06006418c59e7c53a5ccf7d7020a8f18698ddef5550c17db3109)
 else()
     set(_wasi x86_64-linux)
-    set(_wasi_hash "")
+    set(_wasi_hash URL_HASH SHA256=92848e3c1e3ba924d88489232ab916af7e7ff143ae9dd5f0e437ee0ba4e88d72)
 endif()
 FetchContent_Declare(wasi_sdk
     URL https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sdk-35.0-${_wasi}.tar.gz

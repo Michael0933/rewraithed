@@ -5,6 +5,27 @@ The script lists the SDK, NDK, JDK and Gradle requirements with `--help`.
 Install `build-android/rewraithed.apk` on an Android 10 or later device with
 OpenGL ES 3.0. The debug build uses the package name `org.rewraithed`.
 
+## Testing
+
+Run these commands from the repository root with the Android build tools installed.
+
+```sh
+python3 tools/build_android.py --test
+python3 tools/build_android.py --ds --test
+```
+
+The tests use Robolectric on the host JVM. They need no disc, connected device
+or emulator. Both variants check controller bindings and launcher settings.
+Mobile also tests the disc picker, simultaneous movement and actions, and
+releasing touches. DS tests screen selection and map interactions with a
+synthetic room. The tests replace the native input and map calls, so gameplay
+and physical display behavior still need a device check.
+
+The [Android workflow](../../.github/workflows/android.yml) builds both ARM64
+debug APKs independently. It verifies signatures, app identities, launcher
+activities and native entry points. Successful jobs publish APKs for three days
+and test reports for seven days as GitHub Actions artifacts.
+
 ## First launch
 
 Choose your own US PlayStation Soul Reaver disc image in the Android file picker.
