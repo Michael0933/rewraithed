@@ -2025,6 +2025,73 @@ game_fixup(Game/COLLIDE.c
     FIND    "                        cameraStreamID = WarpRoomArray[number].streamUnit->StreamUnitID;\n"
     REPLACE "                        cameraStreamID = (WarpRoomArray[number].streamUnit != NULL) ? WarpRoomArray[number].streamUnit->StreamUnitID : 0;\n")
 
+if(REWRAITHED_ANDROID_GAME AND GAME_VERSION STREQUAL "RETAIL")
+    # Stay inside the game's existing follow-camera and aiming checks.
+    game_fixup(Game/CAMERA.c
+        FIND "            if (((controlCommand[0] & 0x400)) && (lookmode == 0))"
+        REPLACE "            extern void port_android_orbit(Camera *);\n            if (!lookmode && !(controlCommand[0] & 0xC00)) port_android_orbit(camera);\n            if (((controlCommand[0] & 0x400)) && (lookmode == 0))")
+    game_fixup(Game/CAMERA.c
+        FIND "    cameraPlayerRotX = (((camera->targetFocusRotation.x + camera->tilt + camera->extraXRot) & 0xFFF));"
+        REPLACE "    extern int port_android_pitch(Camera *);\n    cameraPlayerRotX = (camera->targetFocusRotation.x + camera->tilt + camera->extraXRot + port_android_pitch(camera)) & 0xFFF;")
+    game_fixup(Game/RAZIEL/RAZIEL.c
+        FIND "        port_mouse_look(rotx, rotz);"
+        REPLACE "        extern void port_android_aim(short *, short *);\n        port_android_aim(rotx, rotz);\n        port_mouse_look(rotx, rotz);")
+endif()
+
+if(REWRAITHED_ANDROID_GAME AND REWRAITHED_ANDROID_DS AND GAME_VERSION STREQUAL "RETAIL")
+    # Identify the serialized save before restore mutates it. No card format changes.
+    game_fixup(Game/SAVEINFO.c
+        FIND "    buffer = savedInfoTracker.MemoryCardBuffer;"
+        REPLACE "    extern void port_panel_save(const void *, int, int);\n    port_panel_save(NULL, 0, 0);\n    buffer = savedInfoTracker.MemoryCardBuffer;")
+    game_fixup(Game/SAVEINFO.c
+        FIND "    SAVE_RestoreGlobalSavePointer();\n    SAVE_RestoreGlobalSaveTracker();"
+        REPLACE "    SAVE_RestoreGlobalSavePointer();\n    extern void port_panel_save(const void *, int, int);\n    if (GlobalSave) port_panel_save(savedInfoTracker.InfoStart, GlobalSave->sizeUsedInBlock, 1);\n    SAVE_RestoreGlobalSaveTracker();")
+    game_fixup(Game/SAVEINFO.c
+        FIND "    GlobalSave->sizeUsedInBlock = *(unsigned short *)&savedInfoTracker.InfoEnd - *(unsigned short *)&savedInfoTracker.InfoStart;"
+        REPLACE "    GlobalSave->sizeUsedInBlock = *(unsigned short *)&savedInfoTracker.InfoEnd - *(unsigned short *)&savedInfoTracker.InfoStart;\n    extern void port_panel_save(const void *, int, int);\n    port_panel_save(savedInfoTracker.InfoStart, GlobalSave->sizeUsedInBlock, 2);")
+    # Keep the spiral simulation running. Restore the ordering table before
+    # submitting its polygons and glow if the lower screen is drawing it.
+    game_fixup(Game/FX.c
+        FIND "    poly = (POLY_2G4 *)primPool->nextPrim;"
+        REPLACE "    unsigned long *panelPrevious = ot[1];\n    poly = (POLY_2G4 *)primPool->nextPrim;")
+    game_fixup(Game/FX.c
+        FIND "        drtpage = (DR_TPAGE *)poly;"
+        REPLACE "        extern int host_panel_spiral(const void *segments);\n        if (host_panel_spiral(poly - 64)) {\n            ot[1] = panelPrevious;\n            return;\n        }\n        drtpage = (DR_TPAGE *)poly;")
+    # Touch carries the requested spell through the normal glyph command.
+    # Preserve it when walking has to come to a stop before casting.
+    game_fixup(Game/GLYPH.c
+        FIND "static short fx_going = 0;"
+        REPLACE "static short fx_going = 0;\nint port_panel_fx_busy(void) { return fx_going != 0; }")
+    game_fixup(Game/RAZIEL/RAZIEL.c
+        FIND "            GetControllerMessages(controlCommand);"
+        REPLACE "            GetControllerMessages(controlCommand);\n            extern int port_panel_input(void);\n            int touch = port_panel_input();\n            if (touch) EnMessageQueueData(&Raziel.State.SectionList[0].Event, 0x80000010, -touch);")
+    game_fixup(Game/RAZIEL/RAZIEL.c
+        FIND "Defer, 0x80000010, 0);"
+        REPLACE "Defer, 0x80000010, Ptr->Data);")
+    game_fixup(Game/RAZIEL/RAZIEL.c
+        FIND "Defer, Ptr->ID, 0);"
+        REPLACE "Defer, Ptr->ID, Ptr->ID == 0x80000010 ? Ptr->Data : 0);")
+    foreach(source IN ITEMS RAZIEL SWIM)
+        set(handler "StateHandlerGlyphs")
+        if(source STREQUAL "SWIM")
+            set(handler "&StateHandlerGlyphs")
+        endif()
+        game_fixup(Game/RAZIEL/${source}.c
+            FIND "StateSwitchStateCharacterData(In, ${handler}, 0);"
+            REPLACE "extern int port_panel_ready(Instance *, int);\n                int spell = Ptr->Data < 0 && Ptr->Data >= -8 ? -Ptr->Data : 0;\n                if (spell && !port_panel_ready(Raziel.GlyphSystem, spell)) break;\n                StateSwitchStateCharacterData(In, ${handler}, -spell);")
+    endforeach()
+    game_fixup(Game/RAZIEL/RAZIEL.c
+        FIND "                if (Ptr->Data == 0)\n                {\n                    INSTANCE_Post(Raziel.GlyphSystem, 0x80000010, (intptr_t)In->CharacterInstance);"
+        REPLACE "                if (Ptr->Data < 0) {\n                    extern void port_panel_accept(int);\n                    port_panel_accept(-Ptr->Data);\n                } else if (Ptr->Data == 0)\n                {\n                    INSTANCE_Post(Raziel.GlyphSystem, 0x80000010, (intptr_t)In->CharacterInstance);")
+    game_fixup(Game/RAZIEL/RAZIEL.c
+        FIND "            if (Ptr->Data != 0)\n            {\n                EnMessageQueueData(&In->SectionList[CurrentSection].Defer, 0x80007, 0);"
+        REPLACE "            if (Ptr->Data > 0)\n            {\n                EnMessageQueueData(&In->SectionList[CurrentSection].Defer, 0x80007, 0);")
+    # Read the wheel while the game owns a live glyph instance.
+    game_fixup(Game/GLYPH.c
+        FIND "    data->process(instance, 0, 0);\n\n    instance->oldPos"
+        REPLACE "    data->process(instance, 0, 0);\n\n    extern void port_panel_glyphs(Instance *instance);\n    port_panel_glyphs(instance);\n\n    instance->oldPos")
+endif()
+
 # The port's own achievements (port/src/achievement_menu.c): an entry under Options in the
 # main menu and in the pause menu. The list hides the HUD and the health. Not in July.
 if(GAME_VERSION STREQUAL "RETAIL")

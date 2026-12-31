@@ -44,17 +44,17 @@ static inline U64 remainder64(I64 x, I64 y)
 #undef I32_TRUNC_SAT_S_F64
 #undef I32_TRUNC_SAT_U_F32
 #undef I32_TRUNC_SAT_U_F64
-#define I32_TRUNC_SAT_S_F32(x) truncate32(x)
-#define I32_TRUNC_SAT_S_F64(x) truncate32(x)
-#define I32_TRUNC_SAT_U_F32(x) (U32)truncate64(x)
-#define I32_TRUNC_SAT_U_F64(x) (U32)truncate64(x)
+#define I32_TRUNC_SAT_S_F32(x) truncate_to_32(x)
+#define I32_TRUNC_SAT_S_F64(x) truncate_to_32(x)
+#define I32_TRUNC_SAT_U_F32(x) (U32)truncate_to_64(x)
+#define I32_TRUNC_SAT_U_F64(x) (U32)truncate_to_64(x)
 
-static inline U32 truncate32(F64 x)
+static inline U32 truncate_to_32(F64 x)
 {
     return (x > -2147483649.0 && x < 2147483648.0) ? (U32)(I32)x : 0x80000000u;
 }
 
-static inline U64 truncate64(F64 x)
+static inline U64 truncate_to_64(F64 x)
 {
     return (x >= -9223372036854775808.0 && x < 9223372036854775808.0) ? (U64)(I64)x : 1ull << 63;
 }

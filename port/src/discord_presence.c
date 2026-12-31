@@ -44,6 +44,11 @@ static const struct { const char *prefix; const char *region; } regions[] = {
     { "city", "City" },
     { "cliff", "Cliffs" },
     { "under", "Underworld" },
+    { "undrct", "Undercity" },
+    { "lair", "Smokestack" },
+    { "treat", "Retreat" },
+    { "retreat", "Retreat" },
+    { "forge", "Sunlight Forge" },
     { "mrlock", "Morlock" },
     { "huba", "Hub A" },
     { "hubb", "Hub B" },
@@ -52,7 +57,7 @@ static const struct { const char *prefix; const char *region; } regions[] = {
     { "chrono", "Chronoplast" },
 };
 
-static const char *region_of(const char *unit)
+const char *port_region_of(const char *unit)
 {
     char prefix[16];
     size_t n = 0;
@@ -104,7 +109,7 @@ void port_discord_snapshot(char *details, size_t detailsSize, char *state, size_
     switch (mainTrackerX.mainState)
     {
     case 1:     /* in game */
-        region = region_of(unit);
+        region = port_region_of(unit);
         *realm = (gameTrackerX.gameData.asmData.MorphType != 0) ? 2 : 1;
 
         SDL_snprintf(details, detailsSize, "%s", (region != NULL) ? region : "Exploring Nosgoth");

@@ -20,6 +20,16 @@ long TimerTick(void)
  * re-read values that interrupt handlers change. */
 int CheckVolatile(void *value)
 {
+#ifdef __wasm__
+    /* w2c2 compiles the caller and this function together. Without a host
+     * call the second optimizer can turn a display wait into a permanent
+     * branch to itself. Yield only while a callback is still pending. */
+    if (value != NULL)
+    {
+        extern void SDL_Delay(unsigned int ms);
+        SDL_Delay(1);
+    }
+#endif
     return (int)(intptr_t)value;
 }
 

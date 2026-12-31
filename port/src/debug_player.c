@@ -144,6 +144,10 @@ void port_test_teleport(int frame)
     const char *tp = getenv("REWRAITHED_TEST_TP");
 
     all_glyphs();
+#ifdef PORT_ANDROID_PANEL
+    extern void port_panel_publish(void);
+    port_panel_publish();
+#endif
 
     while ((tp != NULL) && (*tp != 0) && (gameTrackerX.playerInstance != NULL))
     {

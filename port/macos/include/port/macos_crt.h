@@ -30,20 +30,6 @@ static inline ssize_t mac_program(char *out, size_t size)
 }
 #define readlink(link, out, size) mac_program(out, size)
 
-/* win32.c reads *rest after the last part. Linux sets an empty string there, and macOS sets NULL. */
-static inline char *mac_strtok_r(char *text, const char *separators, char **rest)
-{
-    char *part = strtok_r(text, separators, rest);
-
-    if (!*rest)
-    {
-        *rest = (char *)"";
-    }
-    return part;
-}
-#undef strtok_r
-#define strtok_r(text, separators, rest) mac_strtok_r(text, separators, rest)
-
 static inline void explicit_bzero(void *p, size_t size)
 {
     memset(p, 0, size);

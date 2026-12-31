@@ -71,7 +71,11 @@ int port_host_path(const char *path, char *out)
                 closedir(dir);
             }
         }
-        strcat(out, *state ? "/" : "");
+        /* Android and macOS can clear state after the last component. */
+        if (state && *state)
+        {
+            strcat(out, "/");
+        }
     }
     return 1;
 }

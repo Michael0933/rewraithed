@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_mode">GAME MODE</string>
+    <string name="separate_saves">Uncut restores cut content. Each mode has its own saves.</string>
+    <string name="retail">Normal</string>
+    <string name="uncut">Uncut</string>
+    <string name="start_again">Start again</string>
+    <string name="share_report">Share this crash report</string>
+</resources>

@@ -1409,10 +1409,15 @@ u_short PsyX_PortExtraButtons(void)
     const Uint8 *keys = SDL_GetKeyboardState(NULL);
     u_short ret = 0xFFFF;
     int i;
+    int touch = 0;
+#ifdef PORT_ANDROID_TOUCH
+    extern int host_touch_actions(void);
+    touch = host_touch_actions();
+#endif
 
     for (i = 0; i < 14; i++)
     {
-        if ((g_port_alt_keys[i] > 0) && keys[g_port_alt_keys[i]])
+        if ((touch & (1 << i)) || ((g_port_alt_keys[i] > 0) && keys[g_port_alt_keys[i]]))
         {
             ret &= ~port_bind_bits[i];
         }

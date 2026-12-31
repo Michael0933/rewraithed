@@ -1,0 +1,37 @@
+// tools/build_android.py gives: work (its build folder, with libmain.so and the icon), sdl (SDL's
+// sources, for its activity) and version.
+plugins {
+    id 'com.android.application'
+}
+
+def dualScreen = project.findProperty('dualScreen')?.toBoolean() ?: false
+
+android {
+    namespace 'org.rewraithed'
+    compileSdk 35
+    buildFeatures { buildConfig = true }
+
+    defaultConfig {
+        applicationId = dualScreen ? 'org.rewraithed.ds' : 'org.rewraithed'
+        buildConfigField 'boolean', 'DUAL_SCREEN', dualScreen.toString()
+        resValue 'string', 'app_name', dualScreen ? 'Rewraithed DS' : 'Rewraithed'
+        minSdk 29
+        targetSdk 34
+        versionCode 1
+        versionName project.property('version_name')
+    }
+    sourceSets.main {
+        java.srcDir(dualScreen ? 'src/ds/java' : 'src/mobile/java')
+        java.srcDirs += "${project.property('sdl')}/android-project/app/src/main/java"
+        jniLibs.srcDirs = ["${project.property('work')}/jniLibs"]
+        res.srcDirs += "${project.property('work')}/res"
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
