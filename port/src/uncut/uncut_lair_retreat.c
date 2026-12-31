@@ -7,7 +7,7 @@
  *    (uncut_textures.c). The doorways fit, so no vertex moves.
  *  - The textures that the Retreat's other rooms show of each other.
  *  - Two scenes in lair33, those of the cathedral's shaft (cathy15 event 1).
- *    A gliding Raziel rides up to the ledge, and a falling one glides down.
+ *    A gliding Raziel rides up to the ledge, and a falling one glides down. Both end with the normal camera.
  *  - lair2's fan (event 7) starts with a scene, as the vents of the cathedral
  *    do (cathy8 event 1). lair9's puzzle starts it.
  *  - lair2 has whole stones (uncut_tiles.c).
@@ -162,9 +162,14 @@ static int add_ride(Drm *d, long ev, Drm *cathy15, int action, const int *index)
         PUT_AT(index[LEDGE_MARKER]),
         TIMER(2)        /* in the tick of STARTCONTROL the place is lost */
     };
+    /* cathy15 leaves the camera far away, and the cathedral's next rooms take it back. The Retreat's
+     * do not, so the ride up ends as the ride down. */
+    const short far_away[] = { CAMERA(ATTR_DISTANCE) }, mode[] = { CAMERA(ATTR_MODE) };
+    const short normal[] = { CAMERA(ATTR_DISTANCE), NUM(1600), SET, CAMERA(ATTR_TILT), NUM(5), SET };
     const Edit up[] =
     {
-        { black, COUNT(black), NULL, 0, fog, COUNT(fog) }, { lands, COUNT(lands), NULL, 0, door, COUNT(door) }, { wait, COUNT(wait), NULL, 0, NULL, 0 }
+        { black, COUNT(black), NULL, 0, fog, COUNT(fog) }, { lands, COUNT(lands), NULL, 0, door, COUNT(door) }, { wait, COUNT(wait), NULL, 0, NULL, 0 },
+        SWAP_TO(far_away, mode, normal)
     };
 
     return add_disc_scene(d, ev, cathy15, 1, action, shaft_parts, COUNT(shaft_parts), index, up, (action == RIDE_UP) ? COUNT(up) : 0);

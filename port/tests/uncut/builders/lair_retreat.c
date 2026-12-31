@@ -443,7 +443,8 @@ static void make_disc_rooms(void)
     static const short up_do[] =
     {
         DO, FLOOR(F1, 0), MOVE_TO(M2), PATH(S1, ATTR_PLAYTO, 77), TIMER(15), FLOOR(F2, 0), FILM(C200, C201), MOVE_TO(M4),
-        PATH(S2, ATTR_PLAYTO, 44), TIMER(3), FLOOR(F1, 1), FLOOR(F2, 1), MOVE_TO(M5), TIMER(9), PATH(S1, ATTR_FRAME, 1), VARIABLE(SELF, 4), NUM(1), SET, DONE
+        PATH(S2, ATTR_PLAYTO, 44), TIMER(3), FLOOR(F1, 1), FLOOR(F2, 1), MOVE_TO(M5), TIMER(9), PATH(S1, ATTR_FRAME, 1), VARIABLE(SELF, 4), NUM(1), SET,
+        CAMERA(ATTR_SMOOTH), NUM(60), SET, CAMERA(ATTR_DISTANCE), NUM(3700), SET, CAMERA(ATTR_TILT), NUM(12), SET, CAMERA(ATTR_MODE), NUM(13), SET, DONE
     };
     static const short down_if[] = { IF, OBJ(DOWN), ATTR(ATTR_CROSSED), NUM(1), AND, ENDIF };
     static const short down_do[] = { DO, FLOOR(F3, 0), MOVE_TO(M6), PATH(S3, ATTR_FRAME, 5), TIMER(4), FILM(C7, C6), MOVE_TO(M7), DONE };
@@ -871,7 +872,11 @@ static void check_ride(void)
            "wait 6\n"
            "position raziel 4428 -1040 3873 floors 000\n"
            "wait 2\n"
-           "spline spldum#1 frame 1\n");
+           "spline spldum#1 frame 1\n"
+           "camera smooth 60\n"         /* no room of the Retreat takes a far camera back */
+           "camera distance 1600\n"
+           "camera tilt 5\n"
+           "camera mode 13\n");
     CHECK(raziel.currentStreamUnitID == levels[RETREAT6]->streamUnitID);
     CHECK((levels[RETREAT6]->fogFar == 11000) && (levels[RETREAT6]->fogNear == 8671));
     cross(400, 5);
@@ -1145,6 +1150,21 @@ static void other_depth(int bits) { rooms[RETREAT7].body[textures_of(RETREAT7) +
 static void own_event(int room) { point_at(&rooms[room], offsetof(Level, PuzzleInstances), append(&rooms[room], 4)); }
 static void own_group(int id) { p16(&rooms[LAIR33], g32(&rooms[LAIR33], g32(&rooms[LAIR33], 0) + T_TREES) + 0x1A, id); }
 static void other_ride(int letter) { disc[IN_CATHY15].body[intros_of(IN_CATHY15)] = letter; }
+/* a ride that ends without this statement of the camera */
+static void other_end(int attribute)
+{
+    static const short distance[] = { CAMERA(ATTR_DISTANCE), 12, 3700 }, mode[] = { CAMERA(ATTR_MODE), 12, 13 };
+    const short *words = (attribute == ATTR_DISTANCE) ? distance : mode;
+    Drm *d = &disc[IN_CATHY15];
+    long at = 0;
+
+    while ((at + (long)sizeof(distance) < d->size) && (memcmp(d->body + at, words, sizeof(distance)) != 0))
+    {
+        at += 2;
+    }
+    CHECK(at + (long)sizeof(distance) < d->size);
+    p16(d, at + 4 * 2, ATTR_SMOOTH);
+}
 static void other_opening(int letter) { disc[IN_CATHY8].body[intros_of(IN_CATHY8) + INTRO_SIZE] = letter; }
 static void other_unit(int id) { p32(&disc[IN_CATHY8], g32(&disc[IN_CATHY8], g32(&disc[IN_CATHY8], event_of(&disc[IN_CATHY8]) + offsetof(Event, instanceList))) + 4, id); }
 static void fewer_actions(int actions) { disc[IN_CATHY8].body[event_of(&disc[IN_CATHY8]) + 4] = actions; }
@@ -1203,6 +1223,8 @@ static const Refusal refusals[] =
     { "a gate without sounds", no_gate, 1, NO_LEAF },
     { "no cathy8", no_file, ROOMS * 2 + IN_CATHY8, NO_FILE("cathy8") },
     { "another object in cathy15's scene", other_ride, 'x', NO_RIDE },
+    { "no distance at the end of cathy15's scene", other_end, ATTR_DISTANCE, NO_RIDE },
+    { "no mode at the end of cathy15's scene", other_end, ATTR_MODE, NO_RIDE },
     { "another camera in cathy8's scene", other_opening, 'x', NO_FAN },
     { "another unit's event in cathy8's scene", other_unit, 7, NO_FAN },
     { "fewer actions in cathy8", fewer_actions, 3, NO_FAN },
