@@ -233,13 +233,15 @@ game_fixup(Game/MONSTER/MONSTER.c
     FIND    "        if (target->distance < (range + MON_GetAnim(instance, mv->subAttr->animList, 2)->distance)) "
     REPLACE "        if (((target != NULL) ? target->distance : 0) < (range + MON_GetAnim(instance, mv->subAttr->animList, 2)->distance)) ")
 
-# Nor has it to have an enemy, as when it lost sight of the last one.
-game_fixup(Game/MONSTER/MONSTER.c
-    FIND    "            if (mv->enemy->distance < mv->subAttr->combatAttributes->combatRange)\n"
-    REPLACE "            if ((mv->enemy != NULL) && (mv->enemy->distance < mv->subAttr->combatAttributes->combatRange))\n")
-game_fixup(Game/MONSTER/MONSTER.c
-    FIND    "            if (mv->subAttr->combatAttributes->combatRange < mv->enemy->distance)\n"
-    REPLACE "            if ((mv->enemy == NULL) || (mv->subAttr->combatAttributes->combatRange < mv->enemy->distance))\n")
+# Nor has it to have an enemy, as when it lost sight of the last one. The July game does not read the enemy here.
+if(GAME_VERSION STREQUAL "RETAIL")
+    game_fixup(Game/MONSTER/MONSTER.c
+        FIND    "            if (mv->enemy->distance < mv->subAttr->combatAttributes->combatRange)\n"
+        REPLACE "            if ((mv->enemy != NULL) && (mv->enemy->distance < mv->subAttr->combatAttributes->combatRange))\n")
+    game_fixup(Game/MONSTER/MONSTER.c
+        FIND    "            if (mv->subAttr->combatAttributes->combatRange < mv->enemy->distance)\n"
+        REPLACE "            if ((mv->enemy == NULL) || (mv->subAttr->combatAttributes->combatRange < mv->enemy->distance))\n")
+endif()
 
 # Spectral death effect: the displayed page is copied and drawn over itself
 # while the underworld loads. The port puts the frame being shown into VRAM
@@ -2229,12 +2231,18 @@ game_fixup(Game/EVENT.c
 
 # -uncut: at night worshippers are in the Human Citadel, in place of its people
 # (port/src/uncut/uncut_citadel_night.c). A living hunter's record is not used then.
+# After the Pinnacle's valve vampires hunt Raziel in the Cathedral (port/src/uncut/uncut_last_rush.c).
 game_fixup(Game/STREAM.c
     FIND    "    LoadLevelObjects(streamUnit);\n"
-    REPLACE "    {\n        extern void port_citadel_load(StreamUnit *unit);\n\n        port_citadel_load(streamUnit);\n    }\n\n    LoadLevelObjects(streamUnit);\n")
+    REPLACE "    {\n        extern void port_citadel_load(StreamUnit *unit);\n        extern void port_last_rush_load(StreamUnit *unit);\n\n        port_citadel_load(streamUnit);\n        port_last_rush_load(streamUnit);\n    }\n\n    LoadLevelObjects(streamUnit);\n")
 game_fixup(Game/INSTANCE.c
     FIND    "    if ((intro < &level->introList[level->numIntros]) && (INSTANCE_FindWithID(intro->UniqueID) == 0))\n"
-    REPLACE "    extern int port_citadel_forgets(SavedIntroWithIntro *saved, Intro *intro, int *deleted);\n\n    if ((intro < &level->introList[level->numIntros]) && (INSTANCE_FindWithID(intro->UniqueID) == 0) && !port_citadel_forgets(savedIntro, intro, deleted))\n")
+    REPLACE "    extern int port_citadel_forgets(SavedIntroWithIntro *saved, Intro *intro, int *deleted);\n    extern int port_last_rush_forgets(SavedIntroWithIntro *saved, Intro *intro, int *deleted);\n\n    if ((intro < &level->introList[level->numIntros]) && (INSTANCE_FindWithID(intro->UniqueID) == 0) && !port_citadel_forgets(savedIntro, intro, deleted) &&\n        !port_last_rush_forgets(savedIntro, intro, deleted))\n")
+
+# The dead of this hunt come back only where the camera does not see it.
+game_fixup(Game/MONSTER/MONAPI.c
+    FIND    "        if (regen->regenTime < time)\n"
+    REPLACE "        extern int port_last_rush_returns(const MONAPI_Regenerator *regen, unsigned long time);\n\n        if (port_last_rush_returns(regen, time))\n")
 
 # The music's extra variable selects the night mix outdoors.
 game_fixup(Game/RAZIEL/RAZIEL.c

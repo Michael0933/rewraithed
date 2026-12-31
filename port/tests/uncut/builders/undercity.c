@@ -1968,6 +1968,8 @@ static StreamUnit *load(int room);
 
 static char tracked[16];                /* the object that the game loads */
 
+int port_last_rush_forgets(SavedIntroWithIntro *saved, Intro *intro, int *deleted) { (void)saved, (void)intro, (void)deleted; return 0; }     /* it has its own test */
+
 /* The game starts to load an object that it has not, and for one with no file
  * it never ends. The test stops there. */
 ObjectTracker *STREAM_GetObjectTracker(char *name)

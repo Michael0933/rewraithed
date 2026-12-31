@@ -15,6 +15,7 @@
  */
 #include "common.h"
 #include "achievement_list.h"
+#include "event_variable.h"
 #include "settings.h"
 #include "uncut_possession.h"
 #include "Game/INSTANCE.h"
@@ -550,40 +551,9 @@ static void tell(void)
 
 /* --- what a save has --- */
 
-/* The room in memory is newer than its record in the save. */
-static int event_variable(const EventVariable *v)
-{
-    Level *level = STREAM_GetLevelWithID(v->unit);
-    SavedBasic *saved;
-    int i;
-
-    if ((level != NULL) && (level->PuzzleInstances != NULL))
-    {
-        for (i = 0; i < level->PuzzleInstances->numPuzzles; i++)
-        {
-            Event *event = level->PuzzleInstances->eventInstances[i];
-
-            if (event->eventNumber == v->event)
-            {
-                return event->eventVariables[v->variable];
-            }
-        }
-    }
-
-    saved = SAVE_GetSavedEvent(v->unit, v->event);
-
-    if (saved == NULL)
-    {
-        return 0;
-    }
-
-    return (saved->savedID == SAVED_ID_EVENT) ? ((SavedEvent *)saved)->eventVariables[v->variable]
-                                              : (signed char)((SavedEventSmallVars *)saved)->eventVariables[v->variable];
-}
-
 static int is_reached(const EventVariable *v)
 {
-    return event_variable(v) >= v->least;
+    return port_event_variable(v->unit, v->event, v->variable) >= v->least;
 }
 
 /* how many of these pieces are gone */

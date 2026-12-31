@@ -9,4 +9,7 @@
 void port_citadel_load(StreamUnit *unit);
 int port_citadel_forgets(SavedIntroWithIntro *saved, Intro *intro, int *deleted);
 
+/* The same for one record of a monster: 1 if he lived, and it is deleted. 0 for a body. */
+int port_forget_living(SavedIntroWithIntro *saved, int *deleted);
+
 #endif

@@ -771,14 +771,6 @@ static void trace_animations(const char *want)
     expect(want);
 }
 
-long cameraMode, playerCameraMode;      /* DEBUG.c */
-
-/* the room's fog, which the camera sets */
-void LIGHT_CalcDQPTable(Level *level)
-{
-    (void)level;
-}
-
 #define CONTROL_OFF     0x10    /* gameFlags */
 
 static SplineKey old_key[2];

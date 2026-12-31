@@ -495,6 +495,15 @@ __attribute((weak)) void CAMERA_RestoreMode(Camera *camera)
     note("camera restore");
 }
 
+/* what CAMERA.c needs: two variables of DEBUG.c, and the room's fog */
+__attribute((weak)) long cameraMode;
+__attribute((weak)) long playerCameraMode;
+
+__attribute((weak)) void LIGHT_CalcDQPTable(Level *level)
+{
+    (void)level;
+}
+
 void LOAD_PlayXA(int number)
 {
     note("voice %d", number);

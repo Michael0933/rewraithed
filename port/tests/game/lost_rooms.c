@@ -42,7 +42,7 @@ enum { SECTOR = 2048, BIGFILE = 40, SECTORS = 80, HEAD = 4, ENTRY = 16 };
 /* the first byte of a file says where it comes from */
 enum
 {
-    NOWHERE = '-', DISC = 'd', LOST_FOLDER = 'l', EDIT = 'e', UNCUT = 'u', SUNLIGHT = 's', VISION = 'v', MODS = 'm', BUILT = 'b', FIGHT = 'f',
+    NOWHERE = '-', DISC = 'd', LOST_FOLDER = 'l', EDIT = 'e', UNCUT = 'u', SUNLIGHT = 's', VISION = 'v', MODS = 'm', BUILT = 'b', FIGHT = 'f', HUNT = 'h',
     BRIDGE = 'p', MUSIC = 'n', DOOR = 'a', REED = 'r'
 };
 
@@ -50,7 +50,7 @@ enum
 #define FORGES          "sunlight-forge water-forge "
 #define DISC_WAYS       "pillars smokestack sound-glyph sunlight-glyph force-glyph sound-forge cathedral reed "
 #define TUREL           "turel priestess "
-#define UNDERCITY       "undercity citadel spirit-forge fire-forge pinnacle "
+#define UNDERCITY       "undercity citadel spirit-forge fire-forge pinnacle last-rush "
 #define PROTO_FILES     "boss-music forge-music cast worshipper icons ramps "
 
 #define NO_FIGHT        2
@@ -70,7 +70,7 @@ static const struct
     { "the Lost Levels with -uncut", "lost", 1, 1, 1, 1, TUREL "retreat " UNDERCITY "kain3 seal lost-music " PROTO_FILES },
     { "-uncut, no builder can make its files", "", 1, 1, 1, 0,
         FORGES DISC_WAYS "kain2 " TUREL "retreat pipe-views " UNDERCITY "kain3 lost-music maps " PROTO_FILES },
-    { "-uncut without the prototypes", "", 1, 1, 0, 1, FORGES "kain2 " TUREL "retreat pipe-views citadel kain3 seal lost-music maps forge-music " },
+    { "-uncut without the prototypes", "", 1, 1, 0, 1, FORGES "kain2 " TUREL "retreat pipe-views citadel last-rush kain3 seal lost-music maps forge-music " },
     { "April's areas with -uncut", APRIL, 1, 1, 1, 1, TUREL "retreat kain3 seal lost-music " PROTO_FILES },
     { "-uncut, the third Kain fight is refused", "", 1, 1, 1, NO_FIGHT,
         FORGES DISC_WAYS "kain2 " TUREL "retreat pipe-views " UNDERCITY "kain3 lost-music maps " PROTO_FILES },
@@ -125,7 +125,8 @@ static const struct
     { "Zephon's room, which it changes too", NEST_FILE, 1, "m", "mpbmpmmmpb" },
     { "the reed's room, which has the ring before that", REED_ROOM("cathy65.drm"), 1, "", "drrdddddrr" },
     { "its pictures", REED_ROOM("cathy65.crm"), 1, "", "drrdddddrr" },
-    { "the fans' room, which has a pipe before that", REED_ROOM("cathy19.drm"), 1, "", "drrdddddrr" },
+    { "the fans' room, which has a pipe before that, and vampires after it", REED_ROOM("cathy19.drm"), 1, "", "dhrdhdhdhh" },
+    { "a room with a pipe and with vampires", REED_ROOM("cathy38.drm"), 1, "", "dhbdhdhdhh" },
     { "the fans' pictures", REED_ROOM("cathy19.crm"), 1, "", "drrdddddrr" },
     { "the pictures of a room that shows both", REED_ROOM("cathy21.crm"), 1, "", "drrdddddrr" },
 };
@@ -399,7 +400,7 @@ int uncut_way(UncutWay way, RouteRead read, UncutAddFile add, void *ctx, char *r
         [WAY_SMOKESTACK] = "smokestack", [WAY_UNDERCITY] = "undercity", [WAY_CITADEL] = "citadel", [WAY_SPIRIT_FORGE] = "spirit-forge", [WAY_FIRE_FORGE] = "fire-forge",
         [WAY_SOUND_GLYPH] = "sound-glyph", [WAY_SUNLIGHT_GLYPH] = "sunlight-glyph", [WAY_FORCE_GLYPH] = "force-glyph",
         [WAY_SOUND_FORGE] = "sound-forge", [WAY_PILLARS] = "pillars", [WAY_RETREAT] = "retreat", [WAY_KAIN3] = "kain3", [WAY_RETREAT_SEAL] = "seal",
-        [WAY_CATHEDRAL] = "cathedral", [WAY_REED] = "reed", [WAY_PINNACLE] = "pinnacle"
+        [WAY_CATHEDRAL] = "cathedral", [WAY_REED] = "reed", [WAY_PINNACLE] = "pinnacle", [WAY_LAST_RUSH] = "last-rush"
     };
     /* the files that wait until all ways have run, and what each way makes of them */
     static const struct { UncutWay way; const char *path; int from; } changes[] =
@@ -409,9 +410,10 @@ int uncut_way(UncutWay way, RouteRead read, UncutAddFile add, void *ctx, char *r
         { WAY_CATHEDRAL, REED_ROOM("cathy65.drm"), BUILT }, { WAY_CATHEDRAL, REED_ROOM("cathy65.crm"), BUILT }, { WAY_CATHEDRAL, REED_ROOM("cathy19.drm"), BUILT },
         { WAY_CATHEDRAL, REED_ROOM("cathy19.crm"), BUILT }, { WAY_CATHEDRAL, REED_ROOM("cathy21.crm"), BUILT },
         { WAY_REED, REED_ROOM("cathy65.drm"), REED }, { WAY_REED, REED_ROOM("cathy65.crm"), REED }, { WAY_REED, REED_ROOM("cathy19.drm"), REED },
-        { WAY_REED, REED_ROOM("cathy19.crm"), REED }, { WAY_REED, REED_ROOM("cathy21.crm"), REED }
+        { WAY_REED, REED_ROOM("cathy19.crm"), REED }, { WAY_REED, REED_ROOM("cathy21.crm"), REED },
+        { WAY_CATHEDRAL, REED_ROOM("cathy38.drm"), BUILT }, { WAY_LAST_RUSH, REED_ROOM("cathy38.drm"), HUNT }, { WAY_LAST_RUSH, REED_ROOM("cathy19.drm"), HUNT }
     };
-    int alone = (way == WAY_RETREAT) || (way == WAY_KAIN3) || (way == WAY_RETREAT_SEAL) || (way == WAY_CITADEL);
+    int alone = (way == WAY_RETREAT) || (way == WAY_KAIN3) || (way == WAY_RETREAT_SEAL) || (way == WAY_CITADEL) || (way == WAY_LAST_RUSH);
     int lost = alone || (way == WAY_UNDERCITY) || (way == WAY_SPIRIT_FORGE) || (way == WAY_FIRE_FORGE) || (way == WAY_PINNACLE);
     int i, k, made = build(name[way], NULL, "", add, lost ? LOST_FILE : FIRST_FILE, ctx, report, size);
 
@@ -423,7 +425,7 @@ int uncut_way(UncutWay way, RouteRead read, UncutAddFile add, void *ctx, char *r
         CHECK(origin(read(ctx, NULL, path, &length)) == (waiting[i] ? waiting[i] : found_in("delv", i)));
         CHECK(origin(read(ctx, LOST, path, &length)) == found_in("elv", i));
 
-        if (!alone)         /* those four start without the prototypes' discs */
+        if (!alone)         /* those five start without the prototypes' discs */
         {
             CHECK(origin(read(ctx, APRIL, path, &length)) == '0' + PROTO_DISC_APRIL);
             CHECK(origin(read(ctx, FEBRUARY, path, &length)) == '0' + PROTO_DISC_FEBRUARY);

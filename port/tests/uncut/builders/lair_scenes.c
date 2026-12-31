@@ -1,5 +1,6 @@
 /* uncut_lair_scenes.c: the sounds of the Smokestack's doors, dials and device, and its scenes. The
- * rooms are small ones of the test's own, with scripts in the form of the Lost Levels'. */
+ * rooms are small ones of the test's own, with scripts in the form of the Lost Levels'. The times that the
+ * builder does not look for are the test's own. */
 #include "uncut_routes.h"
 #include "../../common/check.h"
 #include "../common/small_room.h"
@@ -96,8 +97,8 @@ static void make_lair2(Drm *d, const SmallObject *object)
 
     for (i = 0; i < 3; i++)
     {
-        static const short both[] = { DO, HOLD, PLAYTO(0, 75), PLAYTO(1, 50), CAMERA_START, TIMER(115), CAMERA(ATTR_RESTOREMODE), END, FREE, DONE };
-        static const short one[] = { DO, HOLD, TIMER(30), PLAYTO(1, 50), CAMERA_START, TIMER(115), CAMERA(ATTR_RESTOREMODE), END, FREE, DONE };
+        static const short both[] = { DO, HOLD, PLAYTO(0, 21), PLAYTO(1, 17), CAMERA_START, TIMER(19), CAMERA(ATTR_RESTOREMODE), END, FREE, DONE };
+        static const short one[] = { DO, HOLD, TIMER(8), PLAYTO(1, 17), CAMERA_START, TIMER(19), CAMERA(ATTR_RESTOREMODE), END, FREE, DONE };
         const long ev = add_event(d, i + 1);
 
         event_object(d, ev, EVENT_ID_INSTANCE, 0, g32(d, L_UNIT_ID), (i == 2) ? 99 : 10 + i);
@@ -115,12 +116,12 @@ static void test_levers(void)
     /* the objects 2 and 3 are the event itself and the room's signal */
     static const short with_double[] =
     {
-        DO, HOLD, PLAYTO(0, 75), PLAYTO(1, 50), CAMERA_START, STARTS(0, 0), TIMER(24), STARTS(0, 1), TIMER(18), ONE(1, ATTR_HIDE), TIMER(73),
+        DO, HOLD, PLAYTO(0, 21), PLAYTO(1, 17), CAMERA_START, STARTS(0, 0), TIMER(24), STARTS(0, 1), TIMER(18), ONE(1, ATTR_HIDE), TIMER(73),
         CAMERA(ATTR_RESTOREMODE), END, FREE, DONE
     };
     static const short alone[] =
     {
-        DO, HOLD, TIMER(30), PLAYTO(1, 50), STARTS(1, 0), CAMERA_START, TIMER(42), ONE(1, ATTR_HIDE), TIMER(73), CAMERA(ATTR_RESTOREMODE), END, FREE, DONE
+        DO, HOLD, TIMER(8), PLAYTO(1, 17), STARTS(1, 0), CAMERA_START, TIMER(42), ONE(1, ATTR_HIDE), TIMER(73), CAMERA(ATTR_RESTOREMODE), END, FREE, DONE
     };
     static const short loaded[] = { LOADED_WITH(3, 2, 1, AND) }, hidden[] = { DO, ONE(1, ATTR_HIDE), DONE };
     Bank sounds = { 0 }, disc;
@@ -287,7 +288,7 @@ static const struct { const char *name; short dialEvent, dndoor, open, close, cl
 static void make_lair9(Drm *d)
 {
     static const SmallRoom plan = { "lair9", 0, &wall, 1, lair9_objects, COUNT(lair9_objects), 0, 0 };
-    static const short turns[] = { DO, HOLD, CAMERA_START, TIMER(115), CAMERA(ATTR_RESTOREMODE), END, FREE, DONE };
+    static const short turns[] = { DO, HOLD, CAMERA_START, TIMER(19), CAMERA(ATTR_RESTOREMODE), END, FREE, DONE };
     long ev;
 
     small_room(d, &plan);
@@ -304,8 +305,8 @@ static void make_dial(Drm *d, int room)
 {
     static const short turns[] =
     {
-        DO, PLAYTO(0, 50), TIMER(55), HOLD, WIPE(-15), CAMERA(ATTR_SMOOTH), NUM(0), SET, CAMERA(ATTR_SPLINE0), OBJ(1), SET, CAMERA_TARGET(2),
-        OBJ(3), ATTR(ATTR_ANIMATE), ATTR(ATTR_START), NUM(1), SET, CAMERA_START, TIMER(115), CAMERA(ATTR_RESTOREMODE), END, FREE, WIPE(15), FRAME(4, 75), DONE
+        DO, PLAYTO(0, 17), TIMER(8), HOLD, WIPE(-15), CAMERA(ATTR_SMOOTH), NUM(0), SET, CAMERA(ATTR_SPLINE0), OBJ(1), SET, CAMERA_TARGET(2),
+        OBJ(3), ATTR(ATTR_ANIMATE), ATTR(ATTR_START), NUM(1), SET, CAMERA_START, TIMER(19), CAMERA(ATTR_RESTOREMODE), END, FREE, WIPE(15), FRAME(4, 21), DONE
     };
     static const short nothing[] = { DO, DONE }, down[] = { DO, PLAYTO(0, 75), DONE }, up[] = { DO, PLAYTO(0, 0), DONE };
     const SmallObject object[] = { { "lrdial", 0, DIAL_ID, { 0 }, 1 }, { "dndoor", dials[room].dndoor, SINK_ID, { 0 }, 1 } };
@@ -351,9 +352,9 @@ static void test_dials(void)
     enum { HIDDEN = 5, DEVICE, NOISE, EYE, LOOK };       /* the objects that join the event */
     static const short scene[] =
     {
-        DO, PLAYTO(0, 50), STARTS(0, 0), ONE(HIDDEN, ATTR_HIDE), TIMER(55), HOLD, WIPE(-15), CAMERA(ATTR_SMOOTH), NUM(0), SET, CAMERA(ATTR_SPLINE0), OBJ(EYE), SET,
+        DO, PLAYTO(0, 17), STARTS(0, 0), ONE(HIDDEN, ATTR_HIDE), TIMER(55), HOLD, WIPE(-15), CAMERA(ATTR_SMOOTH), NUM(0), SET, CAMERA(ATTR_SPLINE0), OBJ(EYE), SET,
         CAMERA_TARGET(LOOK), OBJ(3), ATTR(ATTR_ANIMATE), ATTR(ATTR_START), NUM(1), SET, STARTS(DEVICE, 0), CAMERA_START, TIMER(115), ONE(HIDDEN, ATTR_UNHIDE),
-        PLAYTO(4, 75), STARTS(NOISE, 0), TIMER(24), STARTS(NOISE, 1), TIMER(56), CAMERA(ATTR_RESTOREMODE), END, FREE, WIPE(15), FRAME(4, 75), DONE
+        PLAYTO(4, 75), STARTS(NOISE, 0), TIMER(24), STARTS(NOISE, 1), TIMER(56), CAMERA(ATTR_RESTOREMODE), END, FREE, WIPE(15), FRAME(4, 21), DONE
     };
     static const short once[] = { DO, HOLD, CAMERA_START, STARTS(0, 0), TIMER(115), CAMERA(ATTR_RESTOREMODE), END, FREE, DONE };
     static const short again[] =

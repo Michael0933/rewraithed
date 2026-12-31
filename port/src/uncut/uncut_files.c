@@ -100,8 +100,8 @@ static unsigned char *read_sunlight(void *ctx, const char *path, long *size)
     return read_own("forge", "sunlight", path, size, port_mod_read_disc);
 }
 
-/* Four ways change rooms of earlier builders: the third Kain fight, the door behind it, the way over the
- * bridge, and the reed of the Cathedral. The first file for a path is the one that the game
+/* Five ways change rooms of earlier builders: the third Kain fight, the door behind it, the way over the
+ * bridge, the reed of the Cathedral, and the hunt in it. The first file for a path is the one that the game
  * gets. So these files wait until all ways have run. A way reads the one that waits in place of the
  * disc's, and a later file replaces it. */
 static struct
@@ -117,7 +117,9 @@ static struct
     { "\\kain2\\area\\treat\\bin\\treat12.crm" },
     { "\\kain2\\area\\treat\\bin\\treat14.drm" }, { "\\kain2\\area\\treat\\bin\\treat14.crm" }, { "\\kain2\\area\\cathy\\bin\\cathy55.drm" },
     { "\\kain2\\area\\cathy\\bin\\cathy65.drm" }, { "\\kain2\\area\\cathy\\bin\\cathy65.crm" }, { "\\kain2\\area\\cathy\\bin\\cathy19.drm" },
-    { "\\kain2\\area\\cathy\\bin\\cathy19.crm" }, { "\\kain2\\area\\cathy\\bin\\cathy21.crm" }
+    { "\\kain2\\area\\cathy\\bin\\cathy19.crm" }, { "\\kain2\\area\\cathy\\bin\\cathy21.crm" },
+    { "\\kain2\\area\\cathy\\bin\\cathy8.drm" }, { "\\kain2\\area\\cathy\\bin\\cathy38.drm" }, { "\\kain2\\area\\cathy\\bin\\cathy40.drm" },
+    { "\\kain2\\area\\cathy\\bin\\cathy67.drm" }, { "\\kain2\\area\\cathy\\bin\\cathy68.drm" }, { "\\kain2\\area\\cathy\\bin\\cathy69.drm" }
 };
 
 #define WAITING     ((int)(sizeof(waiting) / sizeof(waiting[0])))
@@ -318,7 +320,8 @@ static const Way lost_ways[] =
     { WAY_SPIRIT_FORGE, "", "no Spirit Forge" },
     { WAY_FIRE_FORGE, "", "no Fire Forge", { "huba12" }, "aluka47" },
     /* last: it changes what two builders made (waiting) */
-    { WAY_PINNACLE, "", "no way from Kain's Retreat to the Cathedral's Pinnacle", { "cathy56", "cathy63" }, "cathy55" }
+    { WAY_PINNACLE, "", "no way from Kain's Retreat to the Cathedral's Pinnacle", { "cathy56", "cathy63" }, "cathy55" },
+    { WAY_LAST_RUSH, "", "no vampires on the way down from the Pinnacle", .noPrototype = 1 }       /* after it (waiting) */
 };
 
 /* also with a prototype's areas chosen */

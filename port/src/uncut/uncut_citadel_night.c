@@ -130,22 +130,15 @@ void port_citadel_load(StreamUnit *unit)
     }
 }
 
-/* A hunter's record has his place and his state, but not his wounds. So a hunter who lives
- * loses nothing without it, and the worshipper can take his place. A body stays. */
-int port_citadel_forgets(SavedIntroWithIntro *saved, Intro *intro, int *deleted)
+/* The save forgets a monster who lives, so another one can take his place. A body stays. */
+int port_forget_living(SavedIntroWithIntro *saved, int *deleted)
 {
-    if (!port_has_flag("-uncut") || !(intro->flags & NOT_SAVED) || (strcmp(intro->name, WORSHIPPER) != 0))
-    {
-        return 0;
-    }
-
     switch (((MonsterSaveInfo *)(saved + 1))->state)
     {
     case MONSTER_STATE_IMPALEDEATH:
     case MONSTER_STATE_GENERALDEATH:
     case MONSTER_STATE_DEAD:
     case MONSTER_STATE_TERRAINIMPALEDEATH:
-        strcpy(intro->name, HUNTER);        /* a villager has no record: he comes back each time (INI_COMES_BACK) */
         return 0;
     }
 
@@ -153,4 +146,23 @@ int port_citadel_forgets(SavedIntroWithIntro *saved, Intro *intro, int *deleted)
     *deleted = 1;
 
     return 1;
+}
+
+/* A hunter's record has his place and his state, but not his wounds. So a hunter who lives
+ * loses nothing without it. */
+int port_citadel_forgets(SavedIntroWithIntro *saved, Intro *intro, int *deleted)
+{
+    if (!port_has_flag("-uncut") || !(intro->flags & NOT_SAVED) || (strcmp(intro->name, WORSHIPPER) != 0))
+    {
+        return 0;
+    }
+
+    if (port_forget_living(saved, deleted))
+    {
+        return 1;
+    }
+
+    strcpy(intro->name, HUNTER);        /* a villager has no record: he comes back each time (INI_COMES_BACK) */
+
+    return 0;
 }

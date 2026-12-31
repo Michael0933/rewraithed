@@ -1,5 +1,5 @@
 /*
- * -uncut: ways between rooms as in the prototypes, in sixteen groups:
+ * -uncut: ways between rooms as in the prototypes, in seventeen groups:
  *
  *  - The snow canyon leads to the Smokestack (uncut_smokestack.c), with two
  *    caves beside it (uncut_morlock_caves.c). The Smokestack has light in the
@@ -27,6 +27,7 @@
  *  - The great reed is in the ring round its fans (uncut_cathedral_reed.c).
  *  - The bridge behind Kain's Retreat leads to the Cathedral's Pinnacle. Its pipes open the way
  *    down behind Zephon (uncut_pinnacle.c).
+ *  - Vampires hunt Raziel on that way, from the valve to the organ (uncut_last_rush.c).
  *
  * This file reads the rooms of a group and lets its ways change them in memory.
  * It serves them when nothing is wrong. A fault in one group leaves the others.
@@ -184,7 +185,8 @@ static const struct
     [WAY_RETREAT_SEAL] = { { &retreat_seal_route }, "a door before the bridge opens for the Reaver after the third Kain fight" },
     [WAY_CATHEDRAL] = { { &cathedral_route }, "the sounding pipes of the Cathedral are open, with webs" },
     [WAY_REED] = { { &cathedral_reed_route }, "the reed in cathy65 opens a column" },
-    [WAY_PINNACLE] = { { &pinnacle_route }, "the bridge behind Kain's Retreat leads to the Cathedral's Pinnacle, and down behind Zephon" }
+    [WAY_PINNACLE] = { { &pinnacle_route }, "the bridge behind Kain's Retreat leads to the Cathedral's Pinnacle, and down behind Zephon" },
+    [WAY_LAST_RUSH] = { { &last_rush_route }, "vampires of all clans hunt Raziel until the organ of the Pinnacle sounds" }
 };
 
 /* the blocks that the ways before way `r` have changed */

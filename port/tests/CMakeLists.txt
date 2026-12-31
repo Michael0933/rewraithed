@@ -148,9 +148,9 @@ if(TARGET rewraithed-jly14)
     game_regression(achievements game/achievements.c "achievements;cutscene_hooks;GAMELOOP;STREAM" RETAIL PARTIAL
         WRAP SDL_GetTicks GAMELOOP_DisplayFrame_psx PreloadAllConnectedUnits STREAM_LoadMainVram)
     target_link_libraries(test_achievements_retail PRIVATE rcheevos)
-    game_regression(achievement_list game/achievement_list.c "achievement_list;replace_file;uncut_glyphs;uncut_reaver;uncut_reaver_blast;SAVEINFO;EVENT;MONMSG;MONSTER;MONLIB;SLUAGH;STATE" RETAIL
+    game_regression(achievement_list game/achievement_list.c "achievement_list;event_variable;replace_file;uncut_glyphs;uncut_reaver;uncut_reaver_blast;SAVEINFO;EVENT;MONMSG;MONSTER;MONLIB;SLUAGH;STATE" RETAIL
         HASM PARTIAL WRAP MON_PlayAnim MON_SetUpKnockBack)
-    game_regression(achievement_menu game/achievement_menu.c "achievement_list;achievement_menu;replace_file;FONT;MENU;MENUDEFS;MENUUTIL" RETAIL PARTIAL)
+    game_regression(achievement_menu game/achievement_menu.c "achievement_list;event_variable;achievement_menu;replace_file;FONT;MENU;MENUDEFS;MENUUTIL" RETAIL PARTIAL)
     game_regression(debug_menu game/debug_menu.c "DEBUG" PARTIAL)
 
     game_regression(melchiah native/melchiah.c "skinbos;MONAPI;MATH3D;STATE")

@@ -61,6 +61,8 @@ void PLANAPI_InitPlanMkrList(StreamUnit *unused) { (void)unused; }
 void EVENT_AddStreamToInstanceList(StreamUnit *unused) { (void)unused; }
 void port_daylight_load(StreamUnit *unused) { (void)unused; }
 void port_daylight_restore(void) { }
+void port_last_rush_load(StreamUnit *unused) { (void)unused; }
+int port_last_rush_forgets(SavedIntroWithIntro *saved, Intro *intro, int *deleted) { (void)saved, (void)intro, (void)deleted; return 0; }
 
 /* The room by day, loaded by the game at this time. `named`: its list has the worshipper. */
 static void load(int time, int named)

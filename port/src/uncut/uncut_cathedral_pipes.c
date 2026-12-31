@@ -12,7 +12,7 @@
  *    game does not send.
  *  - The pipes are silent until the valve of the Pinnacle starts them. From then on they sound: a pipe with a web
  *    chokes, and a clear one has its note.
- *  - In a pipe the camera goes near to Raziel, as in April.
+ *  - In a pipe the camera tilts, as in April.
  *
  * The last room of the way, the Cathedral's Pinnacle, asks if all webs are gone (uncut_pinnacle_pipes.c).
  * Called from uncut_routes.c.
@@ -385,14 +385,15 @@ static void add_web(Stage *s, int i)
     ACTION_IF(s, IS(PIPES_STARTED, 1), IS(BURNED(var), 1), IS_LESS(HEARD(var), CLEAR));
 }
 
-/* April's camera of the pipes */
+/* April's tilt of the camera in a pipe. This port leaves out April's mode statements: the way in saves no mode, so the
+ * way out would take the mode of an older scene. */
 static void add_camera(Stage *s, const short touch[2])
 {
-    enum { NEAR_HIM = 13, TILT = -20 };
+    enum { TILT = -20 };
 
-    WORDS(s, CAMERA(ATTR_MODE), NUM(NEAR_HIM), SET, CAMERA(ATTR_TILT), NUM(TILT), SET);
+    WORDS(s, CAMERA(ATTR_TILT), NUM(TILT), SET);
     ACTION_IF(s, ANSWERS(SIGNAL_NO(touch[0]), ATTR_CROSSED));
-    WORDS(s, CAMERA(ATTR_RESTOREMODE), END, CAMERA(ATTR_TILT), NUM(0), SET);
+    WORDS(s, CAMERA(ATTR_TILT), NUM(0), SET);
     ACTION_IF(s, ANSWERS(SIGNAL_NO(touch[1]), ATTR_CROSSED));
 }
 

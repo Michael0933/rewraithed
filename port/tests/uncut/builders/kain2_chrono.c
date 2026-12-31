@@ -162,8 +162,8 @@ static void make_hint(void)
     AT(1, PLAYER, ATTR(ATTR_STOPCONTROL), END);
     AT(3, PLAYER, ATTR(ATTR_SETPOSITION), OBJ(0), ATTR(ATTR_POSITION), SET);
     AT(5, PLAYER, ATTR(ATTR_SETROTATION), OBJ(0), ATTR(ATTR_ROTATION), SET);
-    AT(8, CAMERA(ATTR_SPLINE1), OBJ(2), SET);
-    AT(9, CAMERA(ATTR_SPLINE0), OBJ(1), SET);
+    AT(8, CAMERA(ATTR_SPLINE1), OBJ(1), SET);
+    AT(9, CAMERA(ATTR_SPLINE0), OBJ(2), SET);
     AT(10, CAMERA(ATTR_MODE), NUM(5), SET);
     AT(11, TIMER(6));
     AT(12, VOICE(403));
@@ -223,8 +223,8 @@ static void make_elder(int briefing_count)
     objects[1] = object(im, EVENT_ID_INSTANCE, 0, im->unit, ELDER_PATH_ID);
     scene(im, -7, objects, 2, briefing, COUNT(briefing));
     objects[0] = object(im, EVENT_ID_INSTANCE, 0, im->unit, HINT_ID);
-    objects[1] = object(im, EVENT_ID_INSTANCE, 0, im->unit, HINT_CAMERA_ID);
-    objects[2] = object(im, EVENT_ID_INSTANCE, 0, im->unit, HINT_TARGET_ID);
+    objects[1] = object(im, EVENT_ID_INSTANCE, 0, im->unit, HINT_TARGET_ID);
+    objects[2] = object(im, EVENT_ID_INSTANCE, 0, im->unit, HINT_CAMERA_ID);
     make_hint();
     scene(im, -16, objects, 3, long_words, long_count);
     finish(im);

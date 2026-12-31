@@ -1,7 +1,7 @@
 /* uncut_cathedral_pipes.c: April's sounding pipes in the retail rooms of the Silenced Cathedral. The rooms are
  * the test's own. Only the places, the numbers and the picture table that the builder looks for are the game's.
- * The game's loader then reads the built rooms, and its event code (EVENT.c) runs their scripts. The builder's
- * file is included, for its tables. */
+ * The game's loader then reads the built rooms, and its event code (EVENT.c) runs their scripts, with its camera
+ * (CAMERA.c). The builder's file is included, for its tables. */
 #include "../../../src/uncut/uncut_cathedral_pipes.c"
 #include "../../common/check.h"
 #include "../common/small_room.h"
@@ -520,6 +520,15 @@ static void cross(int unit, int number)
     CHECK(found);
 }
 
+/* a trigger of a pipe tilts the camera, and changes neither its mode nor its stack */
+static void go_through(int unit, int number, long tilt)
+{
+    const int mode = theCamera.mode, stack = theCamera.stack;
+
+    cross(unit, number);
+    CHECK((theCamera.mode == mode) && (theCamera.stack == stack) && (theCamera.signalRot.x == tilt));
+}
+
 static void test_webs(void)
 {
     /* April's numbers */
@@ -584,16 +593,31 @@ static void test_webs(void)
     run(2);
     CHECK(*variable(HALL_UNIT, 2) == 1);
 
-    start("the camera goes near to him in each pipe, and back when he leaves it");
-
     for (i = 0; i < COUNT(way); i++)
     {
-        trace[0] = 0;
-        cross(way[i].unit, way[i].in);
-        CHECK(heard("camera mode 13\n") && !heard("restore"));
-        trace[0] = 0;
-        cross(way[i].unit, way[i].out);
-        CHECK(heard("camera restore\n") && !heard("mode 13"));
+        /* the modes that older scenes gave the camera: none, no RESTOREMODE at the end, and two scenes of that kind */
+        static const int before[][4] = { { 0 }, { 5, 13 }, { 5, 16, 13 } };
+        int k, modes, trip;
+
+        for (k = 0; k < COUNT(before); k++)
+        {
+            start("the camera tilts in each pipe, and follows him out of it, also after a scene that left its mode");
+            theCamera.mode = 13;
+            theCamera.stack = theCamera.targetStack = -1;
+
+            for (modes = 0; before[k][modes] != 0; modes++)
+            {
+                CAMERA_SetMode(&theCamera, before[k][modes]);
+            }
+
+            CHECK((theCamera.mode == 13) && (theCamera.stack == modes - 1));
+
+            for (trip = 0; trip < 2; trip++)
+            {
+                go_through(way[i].unit, way[i].in, 20 * 4096 / 360);      /* the script's -20: EVENT.c turns an angle round */
+                go_through(way[i].unit, way[i].out, 0);
+            }
+        }
     }
 }
 

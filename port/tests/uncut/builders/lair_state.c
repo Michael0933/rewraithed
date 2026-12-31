@@ -54,7 +54,7 @@ static void make_lair4(int number, int groups)
 /* `first` is what the first condition waits for, and `second` is the second one's */
 static void make_lair10(int number, int groups, int first, int second)
 {
-    enum { MARKER, WALL, BROKEN, BEAMS, SHAFT, FLOOR, SELF };
+    enum { WALL, BROKEN, MARKER, BEAMS, SHAFT, FLOOR, SELF };
     const short marker_hit[] = { IF, OBJ(MARKER), ATTR(first), NUM(1), AND, VARIABLE(SELF, 0), NUM(0), AND, ENDIF };
     const short debug_key[] = { IF, GAME, ATTR(second), NUM(144), AND, VARIABLE(SELF, 0), NUM(0), AND, ENDIF };
     static const short breaks[] =

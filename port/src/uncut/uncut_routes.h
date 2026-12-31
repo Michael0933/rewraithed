@@ -33,6 +33,7 @@ typedef enum
     WAY_CATHEDRAL,              /* into the sounding pipes of the Cathedral */
     WAY_REED,                   /* the reed in the ring round its fans, in the rooms that WAY_CATHEDRAL made */
     WAY_PINNACLE,               /* over the bridge to the Cathedral's Pinnacle, and down behind Zephon */
+    WAY_LAST_RUSH,              /* vampires for the way down from the Pinnacle, in the rooms that WAY_CATHEDRAL made */
     UNCUT_WAYS
 } UncutWay;
 
@@ -114,6 +115,7 @@ extern const Route retreat_seal_route;  /* uncut_retreat_seal.c */
 extern const Route cathedral_route;     /* uncut_cathedral_pipes.c */
 extern const Route cathedral_reed_route; /* uncut_cathedral_reed.c */
 extern const Route pinnacle_route;      /* uncut_pinnacle.c */
+extern const Route last_rush_route;     /* uncut_last_rush.c */
 
 /* The files of the Undercity: a place in its list, and a bit of ImageMove.rooms for those with textures */
 enum
