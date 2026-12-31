@@ -40,12 +40,21 @@ void port_daylight_restore(void)
 }
 
 static int noFight;     /* the fight's room is not as expected */
+static int noLine;      /* nor is city9, for the scene after the fight */
 
 /* it has its own test (priestess_scene.c) */
 int priestess_fight(Drm *level, Bank *sounds)
 {
     CHECK((level[HUBA4].size > 0) && (level[NIGHTA4].size > 0) && (sounds[NIGHTA4].smf[0] == NIGHTA4));
     return !noFight && (sounds[UNDRCT17].snf == NULL) && bank_seed(&sounds[UNDRCT17], &sounds[HUBA4]);
+}
+
+/* so has this one (story_lines.c) */
+int story_line(Drm *d, StoryBoss boss)
+{
+    CHECK((g32(d, L_UNIT_ID) == hash_unit("city9")) && (boss == AFTER_PRIESTESS));
+
+    return !noLine;
 }
 
 /* --- small rooms --- */
@@ -1283,7 +1292,7 @@ static void make_rooms(void)
     int room, i;
 
     missing = cut = -1;
-    noFight = 0;
+    noFight = noLine = 0;
 
     for (room = 0; room < UNDERCITY_FILES; room++)
     {
@@ -3139,6 +3148,7 @@ static void check_missing(void)
 
 static void end_early(int room, int at) { (void)at; cut = room; }
 static void no_fight(int room, int at) { (void)room; noFight = at; }
+static void no_line(int room, int at) { (void)room; noLine = at; }
 
 /* signal or portal `at` of a room has another number, its vertex another x, its picture another table */
 static void other_signal(int room, int at) { p32(&rooms[room], list_of(room, T_SIGNALS) + at * 40 + 4, 24); }
@@ -3292,6 +3302,7 @@ int main(void)
         { "another ramp by undrct12's second block", other_vertex, UNDRCT12, ROOM_VERTICES + HALL_VERTICES + STAIR_VERTICES, NO_WALL },
         { "a switch that undrct17 lacks", other_intro, UNDRCT17, 1, NO_SCRIPT },
         { "no fight in undrct17", no_fight, UNDRCT17, 1, "the Priestess' room is not as expected" },
+        { "no place for the scene in city9", no_line, CITY9, 1, "city9 has no place for the scene after the Priestess" },
         { "another doorway 1 in city10", other_portal, CITY10, 0, "the cellar's doorways are not as expected" },
         { "another doorway 2 in city10", other_portal, CITY10, 1, "the cellar's doorways are not as expected" },
         { "another doorway 3 in city10", other_portal, CITY10, 2, "the cellar's doorways are not as expected" },

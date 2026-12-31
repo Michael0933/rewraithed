@@ -48,6 +48,15 @@ int uncut_way_made(UncutWay way);
 int first_order_out5(Drm *d);
 int first_order_under1(Drm *d);
 
+/* The Elder God's lines after the last bosses (uncut_story_lines.c): 1, or 0. `story_line` is the scene on the
+ * way out of the fight, in city9, lair11 or retreat1. The others change his place under1, the top of the ramp
+ * behind Rahab (aluka44), and Ariel's scenes. */
+typedef enum { AFTER_PRIESTESS, AFTER_TUREL, AFTER_KAIN3, STORY_BOSSES } StoryBoss;
+int story_line(Drm *d, StoryBoss boss);
+int story_lines_under1(Drm *d);
+int story_line_aluka44(Drm *d);
+int ariel_leaves(Drm *pillars1);
+
 /* --- the parts of a way, for uncut_routes.c --- */
 
 #define READ_LEVEL      1       /* the .drm */

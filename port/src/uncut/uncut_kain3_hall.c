@@ -12,8 +12,6 @@
  * hall. Its camera is the first one here. Three others are the Chronoplast's own of the meeting
  * there (chrono1 event -1), turned to the two actors. The rest is this port's.
  *
- * After Kain's death the Elder God speaks one time in the climb (retreat6): "From this summit".
- *
  * Called from uncut_kain3.c.
  */
 #include "uncut_kain3.h"
@@ -45,9 +43,6 @@ static const short climb_top[3] = { 6403, -7634, 1330 };
 
 /* The abilities of the five elements that hurt him: Sunlight, Water, Stone, Fire and Sound */
 #define ALL_ELEMENTS    HAS_ABILITY(12), HAS_ABILITY(13), HAS_ABILITY(14), HAS_ABILITY(15), HAS_ABILITY(17)
-
-#define SUMMIT_LINE     VARIABLE(EVENT_NO(1), 0)   /* of retreat6: 1 when the Elder God has said it */
-#define WHOLE_ROOM      30000                   /* a box is in one room only */
 
 #define CIRCLE_KEYS     3       /* the vision goes further round, but there the hall has the door's wall */
 #define CIRCLE_HEIGHT   1092
@@ -261,7 +256,7 @@ static void other_scenes(Stage *s)
     ACTION(s);
 
     stage_event(s, DOOR);
-    WORDS(s, PLAYER, ATTR(ATTR_LOOKAT), OBJ(RETREAT_DOOR_ID), ATTR(ATTR_POSITION), SET);
+    WORDS(s, LOOKS_AT(RETREAT_DOOR_ID));
     WAIT(s, 10);
     stage_shot(s, eye, target);
     WAIT(s, 15);
@@ -340,9 +335,6 @@ int kain3_hall(Drm *hall, Drm *climb, Drm *chrono, Drm *vision)
     c.there = hash_unit("retreat7");
     WORDS(&c, CALL(EVENT_THERE(LEAP)));
     ACTION_IF(&c, IS(VARIABLE(EVENT_THERE(1), MET), 0), IN_MATERIAL, ALL_ELEMENTS, RAZIEL_IN(CLIMB_TOP, 700, 700, 300));
-    c.there = hash_unit(KAIN3_ARENA);
-    WORDS(&c, BECOMES(SUMMIT_LINE, 1), VOICE(451));
-    ACTION_IF(&c, IS(SUMMIT_LINE, 0), IS(VARIABLE(EVENT_THERE(KAIN3_FIGHT), 0), FIGHT_WON), RAZIEL_IN(CLIMB_TOP, WHOLE_ROOM, WHOLE_ROOM, WHOLE_ROOM));
 
     return stage_close(&s) && stage_close(&c);
 }

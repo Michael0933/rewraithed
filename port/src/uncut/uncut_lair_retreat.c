@@ -18,6 +18,7 @@
  *  - lair32, lair33 and treat14 have no light in the spectral realm. Theirs follows the
  *    material light in the way that it does in the rooms beside them: this port's choice.
  *  - The door of retreat7 opens (uncut_retreat_door.c).
+ *  - retreat1 has the scene after the third Kain fight (uncut_story_lines.c).
  *
  * The builder reads the cathedral's scenes from the player's disc and puts
  * these rooms' objects in them. The game's script code runs them (EVENT.c).
@@ -728,7 +729,7 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
         return "retreat7's door or the disc's skinnr14 is not as expected";
     }
 
-    return NULL;
+    return story_line(&level[RETREAT1], AFTER_KAIN3) ? NULL : "retreat1 has no place for the scene after the third Kain fight";
 }
 
 #define ROOM(name)      { name, NULL, LOST, NEW_LEVEL | NEW_BLOCK }

@@ -235,6 +235,11 @@ int event_object(Drm *d, long ev, int type, int number, long unit, long id)
     return n;
 }
 
+short unit_event(Drm *d, long ev, const char *unit, int number)
+{
+    return (short)event_object(d, ev, EVENT_ID_EVENT, number, hash_unit(unit), 0);
+}
+
 long object_id(Drm *d, const char *name, int num)
 {
     long it = find_intro(d, name, num);
@@ -649,6 +654,15 @@ int copy_scene(Drm *d, int from, int number, int voice)
     free(w);
 
     return ok && !d->bad;
+}
+
+int change_line(Drm *d, int number, int voice, int with)
+{
+    const short from[] = { GAME, ATTR(ATTR_VOICEPLAY), NUM(voice) }, to[] = { VOICE(with) };
+    const Edit line = SWAP(from, to);
+    long ev = find_event(d, number);
+
+    return (ev != 0) && edit_script(d, ev, E_ACTIONS, 0, &line, 1);
 }
 
 int find_call(Drm *d, long ev, int scene)

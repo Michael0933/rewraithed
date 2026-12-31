@@ -13,7 +13,7 @@
  * The meeting with Kain starts at "Eternity is relentless".
  *
  * With the first way into the Pillars, under1 also has the lines for that order
- * (uncut_pillars_story.c).
+ * (uncut_pillars_story.c). under1 and aluka44 get the lines for the last bosses (uncut_story_lines.c).
  *
  * Called from uncut_files.c at start-up, after the ways.
  */
@@ -465,7 +465,7 @@ static int kain2_elder(Drm *d)
 {
     static const short count5[] = { VARIABLE(ANY, 0), NUM(5) };
     long ev = find_event(d, 2);     /* it has the counters */
-    const short count6[] = { VARIABLE((short)event_object(d, ev, EVENT_ID_EVENT, 2, hash_unit(ELDER_UNIT), 0), 0), NUM(6), AND };
+    const short count6[] = { VARIABLE(unit_event(d, ev, ELDER_UNIT, 2), 0), NUM(6), AND };
     const Edit next = { count5, COUNT(count5), NULL, 0, count6, COUNT(count6) };
 
     /* events -7 and -16 are the briefing and the hint of count 5 */
@@ -477,13 +477,13 @@ static int kain2_elder(Drm *d)
 
 int uncut_kain2(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t reportSize)
 {
-    enum { FIGHT, DOOR, ELDER, DUMAH, LEVELS, SNF = LEVELS, SMF, DUMAH_SNF, DUMAH_SMF, FILES };
+    enum { FIGHT, DOOR, ELDER, BELFRY, DUMAH, LEVELS, SNF = LEVELS, SMF, DUMAH_SNF, DUMAH_SMF, FILES };
     static const char *const path[FILES] =
     {
-        UNCUT_KAIN2_CHRONO1, UNCUT_KAIN2_CHRONO18, UNCUT_KAIN2_UNDER1, UNCUT_NIGHTA4,
+        UNCUT_KAIN2_CHRONO1, UNCUT_KAIN2_CHRONO18, UNCUT_KAIN2_UNDER1, UNCUT_KAIN2_ALUKA44, UNCUT_NIGHTA4,
         UNCUT_KAIN2_CHRONO1_SNF, UNCUT_KAIN2_CHRONO1_SMF, UNCUT_NIGHTA4_SNF, UNCUT_NIGHTA4_SMF
     };
-    unsigned char *in[FILES], *out[DUMAH] = { NULL, NULL, NULL };
+    unsigned char *in[FILES], *out[DUMAH] = { NULL };
     long size[FILES], outSize[DUMAH];
     Drm d[LEVELS];
     Bank bank, dumah;
@@ -515,13 +515,13 @@ int uncut_kain2(UncutReadFile read, UncutAddFile add, void *ctx, char *report, s
 
     /* the first two read chrono18 and under1 as the disc has them */
     ok = kain2_fight(&d[FIGHT], &d[DOOR], &d[DUMAH], &bank, &dumah) && kain2_door(&d[DOOR], &d[ELDER]) && kain2_elder(&d[ELDER]) &&
-        (!uncut_way_made(WAY_PILLARS) || first_order_under1(&d[ELDER]));
+        (!uncut_way_made(WAY_PILLARS) || first_order_under1(&d[ELDER])) && story_lines_under1(&d[ELDER]) && story_line_aluka44(&d[BELFRY]);
     in[SNF] = bank.snf;
     in[SMF] = bank.smf;
 
     if (!ok)
     {
-        snprintf(report, reportSize, "the scripts or sounds of chrono1, chrono18, under1 or nighta4 aren't as expected");
+        snprintf(report, reportSize, "the scripts or sounds of chrono1, chrono18, under1, aluka44 or nighta4 aren't as expected");
         goto done;
     }
 
@@ -542,7 +542,7 @@ int uncut_kain2(UncutReadFile read, UncutAddFile add, void *ctx, char *report, s
 
     add(ctx, path[SNF], bank.snf, bank.snfSize);
     add(ctx, path[SMF], bank.smf, bank.smfSize);
-    snprintf(report, reportSize, "the Shift at Will scene as chrono1's event -7 with its sounds, the citadel scene in chrono18, the line in under1");
+    snprintf(report, reportSize, "the Shift at Will scene as chrono1's event -7 with its sounds, the citadel scene in chrono18, the lines in under1 and aluka44");
 
 done:
     for (i = 0; i < FILES; i++)

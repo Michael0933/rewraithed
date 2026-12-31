@@ -16,6 +16,7 @@
  * The scripts of lair4 and lair10 change too (uncut_lair_state.c), and so does lair4's door
  * (uncut_lair_doors.c). That door and mrlock12's have sounds (uncut_lair_scenes.c).
  * lair1 gets souls and sluagh (uncut_lair_lava.c).
+ * lair11 has the scene after Turel's death (uncut_story_lines.c).
  *
  * Called from uncut_routes.c.
  */
@@ -367,6 +368,11 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
         !mrlock12_sound(&level[MRLOCK12], &level[NDOOR], &sounds[MRLOCK12], &sounds[ORACLE5]))
     {
         return "the doors of lair4 and mrlock12 have other scripts, or the disc has other sounds";
+    }
+
+    if (!story_line(&level[LAIR11], AFTER_TUREL))
+    {
+        return "lair11 has no place for the scene after Turel";
     }
 
     return (lair_state(&level[LAIR4], &level[LAIR10]) && lair4_doors(&level[LAIR4])) ? NULL : "the door of lair4 or the wall of lair10 is not as expected";

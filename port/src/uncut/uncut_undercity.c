@@ -35,7 +35,7 @@
  *  - The walkways of undrct1 and undrct22 have February's railing.
  *  - The Undercity's own rooms get their repairs in uncut_undercity_rooms.c, and their
  *    water in uncut_undercity_water.c.
- *  - undrct17 has the Priestess' fight (uncut_priestess_scene.c).
+ *  - undrct17 has the Priestess' fight (uncut_priestess_scene.c), and city9 the scene after it (uncut_story_lines.c).
  *
  * Called from uncut_routes.c.
  */
@@ -753,7 +753,7 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
      * one and its last. */
     add_empty_groups(&level[CITY9], 0, 2);
 
-    return NULL;
+    return story_line(&level[CITY9], AFTER_PRIESTESS) ? NULL : "city9 has no place for the scene after the Priestess";
 }
 
 const Route undercity_route =

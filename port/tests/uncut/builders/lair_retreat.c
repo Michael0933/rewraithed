@@ -546,6 +546,16 @@ int lair2_scenes(Drm *d, Bank *sounds, const Bank *disc)
     return bank_seed(sounds, disc) && lair2_levers;
 }
 
+/* so has uncut_story_lines.c */
+static int summit_line;
+
+int story_line(Drm *d, StoryBoss boss)
+{
+    CHECK((g32(d, L_UNIT_ID) == hash_unit("retreat1")) && (boss == AFTER_KAIN3));
+
+    return summit_line;
+}
+
 static void make_images(void)
 {
     static const Shape doors[LEVELS] = { [LAIR33] = { { 74, 76, 52 }, 1 }, [RETREAT6] = { { 75, 77 } } };
@@ -554,7 +564,7 @@ static void make_images(void)
     missing = cut = -1;
     silent = 0;
     lair2_tiles = 45;
-    lair2_door = lair2_levers = 1;
+    lair2_door = lair2_levers = summit_line = 1;
     make_pictures();
     for (room = 0; room < LEVELS; room++)
     {
@@ -1161,6 +1171,7 @@ static void other_stone(int id) { p32(&disc[IN_SKINNR14], g32(&disc[IN_SKINNR14]
 static void other_tiles(int count) { lair2_tiles = count; }
 static void other_leaf(int ok) { lair2_door = ok; }
 static void other_lever(int ok) { lair2_levers = ok; }
+static void other_line(int ok) { summit_line = ok; }
 static void no_gate(int object) { silent = object; }
 static void other_fan(int number) { p16(&rooms[LAIR2], event_of(&rooms[LAIR2]), number); }
 
@@ -1188,6 +1199,7 @@ static const Refusal refusals[] =
     { "lair2 has one turned tile more", other_tiles, 46, "the tiles of lair2 are not as expected" },
     { "another door in lair2", other_leaf, 0, NO_LEAF },
     { "another scene of lair2's levers", other_lever, 0, NO_LEAF },
+    { "no place for the scene in retreat1", other_line, 0, "retreat1 has no place for the scene after the third Kain fight" },
     { "a gate without sounds", no_gate, 1, NO_LEAF },
     { "no cathy8", no_file, ROOMS * 2 + IN_CATHY8, NO_FILE("cathy8") },
     { "another object in cathy15's scene", other_ride, 'x', NO_RIDE },

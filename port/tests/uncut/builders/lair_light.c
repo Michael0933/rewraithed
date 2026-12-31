@@ -37,7 +37,7 @@ int straighten_tiles(Drm *d, Drm *like)
 }
 
 /* uncut_lair_lava.c, uncut_lair_doors.c and uncut_lair_scenes.c have tests of their own too */
-static int lair4_door = 1, lair4_sounds = 1, great_door = 1;
+static int lair4_door = 1, lair4_sounds = 1, great_door = 1, turel_line = 1;
 
 static int creatures;
 
@@ -66,6 +66,13 @@ int mrlock12_sound(Drm *d, Drm *ndoor, Bank *to, const Bank *disc)
     CHECK((d == &level[STONE_ROOMS + 1]) && (ndoor == &level[NDOOR]) && (to == &sounds[STONE_ROOMS + 1]) && (disc == &sounds[ORACLE5]));
 
     return great_door;
+}
+
+int story_line(Drm *d, StoryBoss boss)
+{
+    CHECK((d == &level[LAIR11]) && (boss == AFTER_TUREL));
+
+    return turel_line;
 }
 
 /* a script that changes terrain groups, as lair_state looks for it */
@@ -435,6 +442,13 @@ int main(void)
     CHECK(strcmp(lair_light_route.change(level, room, sounds), "the door of lair4 or the wall of lair10 is not as expected") == 0);
 
     lair4_door = 1;
+
+    scenario = "lair11 has no place for the scene";
+    make_rooms();
+    turel_line = 0;
+    CHECK(strcmp(lair_light_route.change(level, room, sounds), "lair11 has no place for the scene after Turel") == 0);
+
+    turel_line = 1;
 
     scenario = "a picture that is not at its place";
     make_rooms();

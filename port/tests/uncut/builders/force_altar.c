@@ -12,6 +12,14 @@ static int pillars_made;
 
 int uncut_way_made(UncutWay way) { return (way == WAY_PILLARS) && pillars_made; }
 
+int ariel_leaves(Drm *pillars1)
+{
+    (void)pillars1;
+    CHECK(!"called");
+
+    return 0;
+}
+
 /* the pipe: its floor and its roof from the hall on, a piece further away, the doorway to aluka7, and before them the hall */
 enum { HALL_PIECES = HALL_FACES / 2, PIPE_FLOOR = HALL_PIECES, PIPE_ROOF, PIPE_FAR, PIPE_PIECES = PIPE_FAR + 2 };
 static Piece4 pipe_piece[PIPE_PIECES] =

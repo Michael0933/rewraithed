@@ -6,6 +6,16 @@
 #include "uncut_routes.h"
 #include "../common/level_image.h"
 
+/* uncut_story_lines.c has a test of its own */
+static int ariel_goes = 1;
+
+int ariel_leaves(Drm *pillars1)
+{
+    CHECK(g32(pillars1, L_UNIT_ID) == hash_unit("pillars1"));
+
+    return ariel_goes;
+}
+
 enum { ELDER, MELCHIAH, ZEPHON_ROOM, KAIN, COURT, GATE, TUNNEL, UNIT_COUNT };
 
 static const char *const unit_name[UNIT_COUNT] = { "under1", "skinnr9", "cathy55", "pillars1", "pillars9", "out5", "pillars8" };
@@ -411,41 +421,9 @@ static void test_court(void)
 
 /* --- rooms that are not as expected --- */
 
-/* the event has another number, so the builder does not find it */
-static void no_event(int unit, int number)
-{
-    Image *im = &images[unit];
-
-    for (int i = 0; i < im->eventCount; i++)
-    {
-        if ((short)get16(im->body + im->events[i]) == number)
-        {
-            put16(im->body + im->events[i], 60);
-            return;
-        }
-    }
-    CHECK(!"no such event");
-}
-
-/* each place of the word `from` in the scripts of the room gets `to` */
-static void other_word(int unit, int from, int to)
-{
-    Image *im = &images[unit];
-
-    for (int i = 0; i + 1 < im->size / 2; i++)
-    {
-        if (get16(im->body + i * 2) == 12 && get16(im->body + i * 2 + 2) == (unsigned int)from)
-        {
-            put16(im->body + i * 2 + 2, (unsigned int)to);
-        }
-    }
-}
-
 /* the doorway's signal is of a room that is not pillars8 */
-static void other_hall(int unit, int number)
+static void other_hall(Image *im, int number)
 {
-    Image *im = &images[unit];
-
     for (int i = 0; i + 3 < im->size / 4; i++)
     {
         if (get16(im->body + i * 4) == EVENT_ID_SIGNAL && get16(im->body + i * 4 + 2) == (unsigned int)number &&
@@ -458,29 +436,31 @@ static void other_hall(int unit, int number)
     CHECK(!"no such signal");
 }
 
-static void other_line(int unit, int voice) { other_word(unit, voice, 1); }
+static void ariel_stays(Image *im, int goes) { (void)im; ariel_goes = goes; }
 
 static void test_refusals(void)
 {
-    static const struct { const char *name; void (*spoil)(int, int); int unit, value; } row[] =
+    static const struct { const char *name; void (*spoil)(Image *, int); int unit, value; } row[] =
     {
         { "skinnr9 without the scene", no_event, MELCHIAH, -3 }, { "cathy55 without the doorway's event", no_event, ZEPHON_ROOM, 4 },
-        { "cathy55 without the scene", no_event, ZEPHON_ROOM, -2 }, { "cathy55 for another count", other_line, ZEPHON_ROOM, 3 },
+        { "cathy55 without the scene", no_event, ZEPHON_ROOM, -2 }, { "cathy55 for another count", spoil_number, ZEPHON_ROOM, 3 },
         { "cathy55 without Zephon's death", no_event, ZEPHON_ROOM, -4 }, { "pillars1 without Kain's scene", no_event, KAIN, -6 },
-        { "pillars9 without the scene", no_event, COURT, -3 }, { "pillars9 with another line", other_line, COURT, 427 },
-        { "pillars9 for another count", other_line, COURT, 2 }, { "pillars9 with a signal of another room", other_hall, COURT, 96 },
-        { "out5 without the scene", no_event, GATE, -1 }, { "out5 with another line", other_line, GATE, 432 },
+        { "pillars9 without the scene", no_event, COURT, -3 }, { "pillars9 with another line", spoil_number, COURT, 427 },
+        { "pillars9 for another count", spoil_number, COURT, 2 }, { "pillars9 with a signal of another room", other_hall, COURT, 96 },
+        { "out5 without the scene", no_event, GATE, -1 }, { "out5 with another line", spoil_number, GATE, 432 },
         { "under1 without the counters", no_event, ELDER, 2 }, { "under1 without the hint", no_event, ELDER, -10 },
-        { "under1 with another hint", other_line, ELDER, 392 }, { "under1 without the scene of count 2", no_event, ELDER, -4 },
-        { "under1 without the hint of count 2", no_event, ELDER, -11 }, { "under1 with another first line", other_line, ELDER, 432 }
+        { "pillars1 without Ariel's scenes", ariel_stays, KAIN, 0 },
+        { "under1 with another hint", spoil_number, ELDER, 392 }, { "under1 without the scene of count 2", no_event, ELDER, -4 },
+        { "under1 without the hint of count 2", no_event, ELDER, -11 }, { "under1 with another first line", spoil_number, ELDER, 432 }
     };
 
     for (int i = 0; i < COUNT(row); i++)
     {
         scenario = row[i].name;
         make_images();
-        row[i].spoil(row[i].unit, row[i].value);
+        row[i].spoil(&images[row[i].unit], row[i].value);
         CHECK(!build(NULL, 0));
+        ariel_goes = 1;
     }
 }
 

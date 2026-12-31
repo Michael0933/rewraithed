@@ -333,6 +333,34 @@ static unsigned char *file_of(const Image *im, long *size)
     return file;
 }
 
+/* --- rooms that are not as expected --- */
+
+/* the event has another number, so the builder does not find it */
+static void no_event(Image *im, int number)
+{
+    for (int i = 0; i < im->eventCount; i++)
+    {
+        if ((short)get16(im->body + im->events[i]) == number)
+        {
+            put16(im->body + im->events[i], 60);
+            return;
+        }
+    }
+    CHECK(!"no such event");
+}
+
+/* each NUM(number) in the scripts of the room is a 1, as a voice line or a count */
+static void spoil_number(Image *im, int number)
+{
+    for (int i = 0; i + 1 < im->size / 2; i++)
+    {
+        if (get16(im->body + i * 2) == 12 && get16(im->body + i * 2 + 2) == (unsigned int)number)
+        {
+            put16(im->body + i * 2 + 2, 1);
+        }
+    }
+}
+
 /* --- a long scene, by the numbers of its statements (0 is the DO) --- */
 
 static short long_words[2000];

@@ -625,7 +625,7 @@ __attribute((weak)) int STREAM_IsMorphInProgress(void)
 }
 
 /* .DESTROY 0 */
-void SAVE_UndestroyInstance(Instance *instance)
+__attribute((weak)) void SAVE_UndestroyInstance(Instance *instance)
 {
     note("whole %s", name_of(instance));
 }

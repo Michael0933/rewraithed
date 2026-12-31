@@ -107,6 +107,9 @@ long add_event(Drm *d, int number);
  * stays as it is. */
 int event_object(Drm *d, long ev, int type, int number, long unit, long id);
 
+/* the same for the event `number` of the room `unit` */
+short unit_event(Drm *d, long ev, const char *unit, int number);
+
 /* The same for the room's own object `name`, `num`. A room without it is not as expected (`bad`). */
 short room_object(Drm *d, long ev, const char *name, int num);
 
@@ -192,6 +195,9 @@ int edit_script(Drm *d, long ev, long field, int action, const Edit *edit, int e
 /* A copy of the room's scene `from`, an event with one action, as event `number`. It
  * says the line `voice`. 1, or 0. */
 int copy_scene(Drm *d, int from, int number, int voice);
+
+/* the scene `number` says the line `with` in the place of `voice`: 1, or 0 */
+int change_line(Drm *d, int number, int voice, int with);
 
 /* the action of the event that calls the scene `scene`, or -1 */
 int find_call(Drm *d, long ev, int scene);

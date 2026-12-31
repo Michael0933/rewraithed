@@ -803,33 +803,22 @@ static void test_end(void)
     }
 }
 
-static void test_summit(void)
+/* The first scene behind the arena has the line about the summit (uncut_story_lines.c) */
+static void test_climb(void)
 {
-    static const int before[] = { NEW, FIGHTS, END_SCENE };
+    static const int state[] = { NEW, FIGHTS, END_SCENE, WON };
     int i;
 
-    scenario = "the Elder God says nothing of the summit before Kain's death";
+    scenario = "the Elder God says nothing in the climb";
 
-    for (i = 0; i < COUNT(before); i++)
+    for (i = 0; i < COUNT(state); i++)
     {
-        load(1, before[i]);
+        load(1, state[i]);
         put(&raziel, CLIMB, CLIMB_TOP);
         run(20);
         read_trace();
         CHECK(count("voice") == 0);
     }
-
-    scenario = "he says it one time, in the climb only";
-    load(1, WON);
-    put(&raziel, HALL, KAIN_SPOT);
-    run(20);
-    read_trace();
-    CHECK(count("voice") == 0);
-    put(&raziel, CLIMB, CLIMB_TOP);
-    raziel.position.z = -900;
-    run(800);
-    read_trace();
-    CHECK((lines == 1) && starts_with(0, "voice 451"));
 }
 
 int main(void)
@@ -843,7 +832,7 @@ int main(void)
     test_windows();
     test_hits();
     test_end();
-    test_summit();
+    test_climb();
     free_units();
     free_kain3_rooms();
     puts("PASS kain3 scenes");

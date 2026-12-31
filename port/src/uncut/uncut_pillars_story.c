@@ -34,27 +34,12 @@
 /* cathy55's event 4 has 2 in variable 4 when Zephon is dead */
 #define ZEPHON(o)       VARIABLE(o, 4), NUM(2)
 
-static short event_of(Drm *d, long ev, const char *unit, int number)
-{
-    return (short)event_object(d, ev, EVENT_ID_EVENT, number, hash_unit(unit), 0);
-}
-
-/* the scene `number` says the line `with` in the place of `voice`: 1, or 0 */
-static int change_line(Drm *d, int number, int voice, int with)
-{
-    const short from[] = { SAYS(voice) }, to[] = { VOICE(with) };
-    const Edit line = { from, COUNT(from), NULL, 0, to, COUNT(to) };
-    long ev = find_event(d, number);
-
-    return (ev != 0) && edit_script(d, ev, E_ACTIONS, 0, &line, 1);
-}
-
 /* Ariel's count goes up by one in the scenes after Zephon and after Kain. Zephon's does not start it, and
  * Kain's also counts a dead Zephon. 1, or 0 */
 static int count_for_ariel(Drm *d, int number, int zephon)
 {
     long ev = find_event(d, number);
-    const short count = event_of(d, ev, "pillars1", 3), dead = zephon ? 0 : event_of(d, ev, "cathy55", 4);
+    const short count = unit_event(d, ev, "pillars1", 3), dead = zephon ? 0 : unit_event(d, ev, "cathy55", 4);
     const short from[] = { VARIABLE(count, 2), VARIABLE(count, 2), NUM(1), PLUS, SET };
     const short zephons[] = { VARIABLE(count, 2), VARIABLE(count, 2), VARIABLE(count, 2), NUM(1), AT_LEAST, PLUS, SET };
     const short kains[] = { VARIABLE(count, 2), VARIABLE(count, 2), NUM(1), PLUS, ZEPHON(dead), EQUALS, PLUS, SET };
@@ -80,7 +65,7 @@ static int after_zephon(Drm *d)
 {
     enum { SCENE = -2, NEW_SCENE = -3 };
     long ev = find_event(d, 4);
-    const short elder = event_of(d, ev, "under1", 2), zephon = event_of(d, ev, "cathy55", 4);
+    const short elder = unit_event(d, ev, "under1", 2), zephon = unit_event(d, ev, "cathy55", 4);
     const short three[] = { VARIABLE(elder, 0), NUM(3) }, two[] = { VARIABLE(elder, 0), NUM(2), AND, ZEPHON(zephon), AND };
     const Edit count = { three, COUNT(three), NULL, 0, two, COUNT(two) };
 
@@ -99,7 +84,7 @@ static int after_kain(Drm *d)
         { line, COUNT(line), NULL, 0, new_line, COUNT(new_line) }, { second, COUNT(second), NULL, 0, KEEP }, { look, COUNT(look), end, COUNT(end), NULL, 0 }
     };
     long ev = find_event(d, 1), speaks = find_event(d, -3), signal = find_object(d, ev, EVENT_ID_SIGNAL, O_NUMBER, HALL_SIGNAL);
-    const short elder = event_of(d, ev, "under1", 2);
+    const short elder = unit_event(d, ev, "under1", 2);
     const short two[] = { VARIABLE(elder, 0), NUM(2) }, three[] = { VARIABLE(elder, 0), NUM(3), AND };
     const Edit count = { two, COUNT(two), NULL, 0, three, COUNT(three) };
 
@@ -116,7 +101,7 @@ static int after_kain(Drm *d)
 int pillars_story(Drm *skinnr9, Drm *cathy55, Drm *pillars1, Drm *pillars9)
 {
     return after_melchiah(skinnr9) && after_zephon(cathy55) && count_for_ariel(cathy55, -4, 1) && count_for_ariel(pillars1, -6, 0) &&
-        after_kain(pillars9);
+        after_kain(pillars9) && ariel_leaves(pillars1);
 }
 
 int first_order_out5(Drm *d)
@@ -133,7 +118,7 @@ int first_order_under1(Drm *d)
     static const Edit longer[] = { { hint, COUNT(hint), NULL, 0, new_hint, COUNT(new_hint) }, { smooth, COUNT(smooth), NULL, 0, wait, COUNT(wait) } };
     static const short end[] = { ENDIF };
     long ev = find_event(d, 2), hints = find_event(d, -10);
-    const short zephon = event_of(d, ev, "cathy55", 4);
+    const short zephon = unit_event(d, ev, "cathy55", 4);
     const short dead[] = { ZEPHON(zephon), AND, ENDIF }, alive[] = { ZEPHON(zephon), LESS, ENDIF };
     const Edit if_dead = { end, COUNT(end), NULL, 0, dead, COUNT(dead) }, if_alive = { end, COUNT(end), NULL, 0, alive, COUNT(alive) };
     int i;
