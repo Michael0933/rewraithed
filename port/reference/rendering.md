@@ -103,7 +103,7 @@ survive if somebody replaces or rewrites those files. Search for the names.
 | --- | --- | --- |
 | Call at `.L8002711C` in `HASM_1.s` (`DRAW_DisplayPolytopeList_S`) | The light of the Reaver's projectiles and embers on terrain | `port_qol_projectile_terrain_light`, called by `find_light` in `hasm_terrain.c` |
 | `mtc2 $t7, $14` turned into `lwc2 $14, 0x0($t1)` in `DRAW_AnimatedModel_S` | PGXP could not follow a model's third corner | `port_pgxp_load`, called by `load_corner` in `hasm_draw_model.c` |
-| Call at `.L800786F8` in `HASM_2.s` (vertex objects) | `-uncut`: the light of the time of day | `port_daylight_vertex`, called in `hasm_vm.c` |
+| Call at `.L800786F8` in `HASM_2.s` (vertex objects) | The light of the time of day | `port_daylight_vertex`, called in `hasm_vm.c` |
 
 The converter itself also did three things:
 
@@ -125,7 +125,7 @@ The Dreamcast models take paths of their own (`hasm_is_port_model`): no culling,
 buffer. `test_hasm` does not cover those.
 
 After a change run `test_hasm`. It covers the calls for the Reaver's light and the time of day
-with stand-ins, but not what `qol.c` and `uncut_daylight.c` do in them, nor PGXP. Check
+with stand-ins, but not what `qol.c` and `daylight.c` do in them, nor PGXP. Check
 those in the game.
 
 ## 5. Seams and cracks

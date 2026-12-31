@@ -1,20 +1,23 @@
 /*
- * -uncut: day and night, as in the April 14, 1999 prototype. The release still
- * runs the clock, and one day is 144 minutes of play. Its units still hold the
- * light of dawn, day, dusk and night, but nothing applies it.
+ * Day and night, as in the April 14, 1999 prototype. The release still runs the
+ * clock, and one day is 144 minutes of play. Its units still hold the light of
+ * dawn, day, dusk and night, but nothing applies it. The player turns it on and
+ * off (port/src/game_options.c). It is on by default only with -uncut.
  *
- *  - Outdoors, and in rooms open to the sky, the terrain's colours and the
- *    background follow the clock (Level.TODLighting, Level.TODbackColor).
+ *  - In rooms open to the sky, the terrain's colours and the background follow
+ *    the clock (Level.TODLighting, Level.TODbackColor).
  *    Sunbeams (BSP tree flag 0x40) fade out for the night. Called from
  *    GAMELOOP_Process, STREAM_FinishLoad and the plane shift in STREAM.c
- *    (fixups), and from the vertex objects' routine
- *    (port/src/hasm/hasm_vm.c).
+ *    (fixups), from the vertex objects' routine (port/src/hasm/hasm_vm.c), and
+ *    from the page of the options menu.
  *  - The sun burns vampires by day only. Called from MON_CheckTerrain (fixup).
  *  - Fledglings beside the open follow Raziel out while it does not burn. This is
  *    the port's own list. Called from MON_ValidUnit (fixup).
  *  - The music has its night mix outdoors. Called from ProcessInteractiveMusic
  *    in RAZIEL.c (fixup).
  *  - A save keeps the time. Called from SAVEINFO.c (fixups).
+ *  - With -uncut and no cycle, a script that waits for the night does not wait.
+ *    Called from EVENT_GetGameValue in EVENT.c (fixup).
  */
 #include "common.h"
 #include "Game/GAMELOOP.h"
@@ -22,9 +25,10 @@
 #include "Game/SAVEINFO.h"
 #include "Game/STREAM.h"
 #include "Game/PSX/AADLIB.h"
-#include "uncut_daylight.h"
+#include "daylight.h"
 #include "uncut_kain3_rules.h"
 #include "port_options.h"
+#include "settings.h"
 
 #include <string.h>
 
@@ -32,7 +36,7 @@
 
 #define UNIT_OUTDOORS   0x2
 #define UNIT_EXTRA      0x4000  /* the music's other piece, or its night mix */
-#define UNIT_DAYLIGHT   0x8000  /* no unit on the disc has it. port_daylight_load sets it */
+#define UNIT_DAYLIGHT   0x8000  /* no unit on the disc has it. follow_clock sets it */
 
 #define TREE_SUNBEAM    0x40
 #define CLEAR           2       /* the bit of a clear face in TVertex.code */
@@ -47,25 +51,27 @@ void GAMELOOP_CalcGameTime(void);
 int EnterCriticalSection(void);
 void ExitCriticalSection(void);
 
-/* Rooms open to the sky that the release does not mark as outdoors. Without
- * the light they stay bright at night next to the dark units outside. */
-static const char *const open_rooms[] =
+/* Rooms where the disc's outdoor flag is not what the player sees.
+ * 1: open to the sky, without the flag. They would stay as bright as day at night.
+ * 0: inside, with the flag. They would be almost black at night. */
+static const struct
 {
-    "aluka1", "aluka44", "cathy6", "city19", "cityout2", "clfpil1", "clfsubb1", "clfsubb2", "clfsubb3", "fill2",
-    "filtuna1", "filtunb1", "gastuna1", "huba1", "huba2", "huba3", "huba19", "huba20", "hubb2", "nightb1",
-    "nightb4", "nightb8", "out6", "out7", "soundg2", "stone8", "stone9", "suntnl1", "tompil2", "tompil4", "train6",
+    const char *name;
+    int open;
+} rooms[] =
+{
+    {"clfpil1", 1}, {"huba2", 1}, {"out6", 1}, {"out7", 1}, {"pillars6", 1}, {"pillars7", 1},
+    {"city1", 0}, {"nighta3", 0},
 };
+
+int *port_daylight_option(void)
+{
+    return port_has_flag("-uncut") ? &port_settings.uncutDayNight : &port_settings.dayNight;
+}
 
 static int enabled(void)
 {
-    static int uncut = -1;
-
-    if (uncut < 0)
-    {
-        uncut = port_has_flag("-uncut");
-    }
-
-    return uncut;
+    return *port_daylight_option();
 }
 
 /* The two phases around the time, and how far it is between them. Dawn and
@@ -149,11 +155,6 @@ static void daylight_terrain(Level *level)
     Terrain *terrain = level->terrain;
     TVertex *v;
 
-    if (!(level->unitFlags & UNIT_DAYLIGHT))
-    {
-        return;
-    }
-
     for (v = terrain->vertexList; v < &terrain->vertexList[terrain->numVertices]; v++)
     {
         v->r0 = (v->rgb15 & 0x1F) << 3;
@@ -167,7 +168,7 @@ static void daylight_terrain(Level *level)
 /* The third Kain fight needs the rays of its arena, at each hour (uncut_kain3_arena.c) */
 int port_daylight_always(const Level *level)
 {
-    return _stricmp(level->worldName, KAIN3_ARENA) == 0;
+    return port_has_flag("-uncut") && _stricmp(level->worldName, KAIN3_ARENA) == 0;
 }
 
 /* Sunbeams have their full colour by day and none at night. A floor with the same flag, on
@@ -180,7 +181,7 @@ static void sunbeams(Level *level, int fade)
     BSPLeaf *leaf;
     int from, to, i, j;
     int ratio = phases(&from, &to);
-    int sun = port_daylight_always(level) ? FULL : between(strength[from], strength[to], ratio);
+    int sun = (!enabled() || port_daylight_always(level)) ? FULL : between(strength[from], strength[to], ratio);
 
     for (tree = terrain->BSPTreeArray; tree < &terrain->BSPTreeArray[terrain->numBSPTrees]; tree++)
     {
@@ -228,38 +229,46 @@ static void background(Level *level)
     }
 }
 
+/* Marks a room that follows the clock. */
+static void follow_clock(Level *level)
+{
+    int open = level->unitFlags & UNIT_OUTDOORS;
+    int i;
+
+    for (i = 0; i < (int)(sizeof(rooms) / sizeof(rooms[0])); i++)
+    {
+        if (_stricmp(level->worldName, rooms[i].name) == 0)
+        {
+            open = rooms[i].open;
+        }
+    }
+
+    /* The disc's flag itself stays: the night music and the sun on vampires read it. */
+    if (open && !(level->unitFlags & UNIT_DAYLIGHT))
+    {
+        level->unitFlags |= UNIT_DAYLIGHT;
+
+        /* By day the release shows the unit's own background. The table of cathy1
+         * has another. */
+        memcpy(level->TODbackColor[PHASE_DAY], &level->backColorR, sizeof(level->TODbackColor[PHASE_DAY]));
+    }
+}
+
 /* The game has just loaded the unit, in the full light of its realm. */
 void port_daylight_load(StreamUnit *unit)
 {
     Level *level = unit->level;
-    int i;
 
     if (!enabled())
     {
         return;
     }
 
-    if (level->unitFlags & UNIT_OUTDOORS)
-    {
-        level->unitFlags |= UNIT_DAYLIGHT;
-    }
-
-    for (i = 0; i < (int)(sizeof(open_rooms) / sizeof(open_rooms[0])); i++)
-    {
-        if (_stricmp(level->worldName, open_rooms[i]) == 0)
-        {
-            level->unitFlags |= UNIT_DAYLIGHT;
-        }
-    }
-
-    /* By day the release shows the unit's own background. The table of cathy1
-     * has another. */
-    memcpy(level->TODbackColor[PHASE_DAY], &level->backColorR, sizeof(level->TODbackColor[PHASE_DAY]));
-
+    follow_clock(level);
     background(level);
     unit->FogColor = *(long *)&level->backColorR;
 
-    if (gameTrackerX.gameData.asmData.MorphType == 0)
+    if ((level->unitFlags & UNIT_DAYLIGHT) && (gameTrackerX.gameData.asmData.MorphType == 0))
     {
         daylight_terrain(level);
     }
@@ -267,38 +276,62 @@ void port_daylight_load(StreamUnit *unit)
     sunbeams(level, spectral(0));
 }
 
-/* Called each frame. The light of the loaded units changes with the clock. */
+/* Called each frame, and when the player turns the cycle on or off. The light of
+ * the loaded units changes with the clock. */
 void port_daylight_update(void)
 {
     static int last = -1;
+    static int applied;     /* the choice that the loaded units show */
+    int on = enabled();
+    int material = (gameTrackerX.gameData.asmData.MorphType == 0);
     int i, j;
 
-    /* The Spectral realm has its own light. The shift back restores the
-     * Material realm's. */
-    if (!enabled() || (gameTrackerX.timeOfDay == last) || (gameTrackerX.gameData.asmData.MorphType != 0) ||
-        (gameTrackerX.gameData.asmData.MorphTime != 1000))
+    /* A plane shift ends first. */
+    if ((gameTrackerX.gameData.asmData.MorphTime != 1000) ||
+        ((on == applied) && (!on || (gameTrackerX.timeOfDay == last))))
     {
         return;
     }
 
     last = gameTrackerX.timeOfDay;
+    applied = on;
 
     for (i = 0; i < 16; i++)
     {
         Level *level = StreamTracker.StreamList[i].level;
+        int follows;
 
         if (StreamTracker.StreamList[i].used != 2)
         {
             continue;
         }
 
-        background(level);
-        daylight_terrain(level);
-        sunbeams(level, 0);
+        if (on)
+        {
+            follow_clock(level);
+            background(level);
+        }
+
+        follows = level->unitFlags & UNIT_DAYLIGHT;
+
+        if (!on && follows)
+        {
+            memcpy(&level->backColorR, level->TODbackColor[PHASE_DAY], sizeof(level->TODbackColor[PHASE_DAY]));
+            level->unitFlags &= ~UNIT_DAYLIGHT;
+        }
+
+        /* The Spectral realm has its own light. The shift back restores the
+         * Material realm's. */
+        if (follows && material)
+        {
+            daylight_terrain(level);
+        }
+
+        sunbeams(level, spectral(0));
 
         /* The terrain's colours replaced those of the vertex objects. A stopped
          * object has no next step to write them again. */
-        for (j = 0; (level->unitFlags & UNIT_DAYLIGHT) && (j < level->numVMObjects); j++)
+        for (j = 0; follows && material && (j < level->numVMObjects); j++)
         {
             if (level->vmobjectList[j].flags & VMO_COLORS)
             {
@@ -392,10 +425,10 @@ long port_daylight_music(Level *level)
 
     /* The old song plays until the new one loads. In Kain's, the variable
      * selects another piece. */
-    playing = enabled() && (music != NULL) && (musicInfo.state == MUSIC_STATE_IDLE) &&
+    playing = (music != NULL) && (musicInfo.state == MUSIC_STATE_IDLE) &&
               (_strnicmp(music, musicInfo.currentMusicName, 2) == 0);
     kain = playing && (_strnicmp(music, "kn", 2) == 0);
-    night = playing && (level->unitFlags & UNIT_OUTDOORS) && (GAMELOOP_GetTimeOfDay() == NIGHT);
+    night = enabled() && playing && (level->unitFlags & UNIT_OUTDOORS) && (GAMELOOP_GetTimeOfDay() == NIGHT);
 
     if (kain)
     {
@@ -418,6 +451,13 @@ long port_daylight_music(Level *level)
     return level->unitFlags & UNIT_EXTRA;
 }
 
+/* The two scenes of city9 wait for the night. Without the cycle they would play at a part
+ * of the day that the player does not see. No script of the disc asks for the hour. */
+int port_daylight_script(void)
+{
+    return (port_has_flag("-uncut") && !enabled()) ? NIGHT : GAMELOOP_GetTimeOfDay();
+}
+
 /* The save has no field for the time. The minute of the day goes in the bits
  * of its flags that the game does not use. It counts from noon, where the
  * clock starts. So a new game and a save without the time are at noon. */
@@ -430,7 +470,8 @@ void port_daylight_save(void)
     {
         unsigned long minute = (gameTrackerX.currentTimeOfDayTime / MINUTE_MS) % 1440;
 
-        GlobalSave->flags = (short)((GlobalSave->flags & SAVE_FLAGS) | (minute << SAVE_MINUTE_SHIFT));
+        GlobalSave->flags = (short)((GlobalSave->flags & SAVE_FLAGS) | (minute << SAVE_MINUTE_SHIFT) |
+                                    (port_has_flag("-uncut") ? 0 : SAVE_NOT_UNCUT));
     }
 }
 
@@ -438,7 +479,7 @@ void port_daylight_restore(void)
 {
     if (enabled())
     {
-        gameTrackerX.currentTimeOfDayTime = ((unsigned short)GlobalSave->flags >> SAVE_MINUTE_SHIFT) * MINUTE_MS;
+        gameTrackerX.currentTimeOfDayTime = (((unsigned short)GlobalSave->flags & ~SAVE_NOT_UNCUT) >> SAVE_MINUTE_SHIFT) * MINUTE_MS;
 
         /* The first units load before the next frame. */
         GAMELOOP_CalcGameTime();

@@ -128,8 +128,6 @@ if(TARGET rewraithed-jly14)
     game_regression(possession_hit uncut/game/possession_hit.c "uncut_possession;MATH3D;MONAPI;MONLIB;MONMSG;MONSENSE;MONSTER;MONTABLE;PHYSICS;SLUAGH;STATE" RETAIL HASM PARTIAL
         WRAP G2EmulationInstancePlayAnimation G2EmulationInstanceQueryPassedFrame G2EmulationInstanceSwitchAnimationAlpha MON_ChooseCombatMove)
     game_regression(possession_health uncut/game/possession_health.c "uncut_lair_lava;uncut_possession_bolt" RETAIL PARTIAL)
-    game_regression(daylight uncut/game/daylight.c
-        "uncut_daylight;GAMELOOP;STREAM;MONLIB;RAZIEL;RAZLIB;SOUND;AADLIB;music_change;SAVEINFO;VM;warpgate_hooks" HASM PARTIAL)
     game_regression(citadel_night uncut/game/citadel_night.c "uncut_citadel_night;GAMELOOP;INSTANCE;SAVEINFO;STREAM;warpgate_hooks" RETAIL HASM PARTIAL)
     game_regression(reaver_element uncut/game/reaver_element.c "uncut_content;uncut_glyphs;uncut_imbue;uncut_reaver;uncut_spirit;STATE;MATH3D" RETAIL PARTIAL      # includes RAZIEL.c
         WRAP StateSwitchStateData)

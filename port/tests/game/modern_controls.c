@@ -386,7 +386,7 @@ static void test_menu(void)
     menu = (menu_t){ .opaque = &gameTrackerX, .nmenus = 1 };
     gameTrackerX.menu = &menu;
     menu_push(&menu, options_menu);
-    SHOWS(". 0, . 0, . 0, controls, done");
+    SHOWS(". 0, . 0, . 0, controls, game, done");
     press("controls", menu_ctrl_engage);
     SHOWS("layout modern, sensitivity 5, invert horizontal off, invert vertical off, done");
 
@@ -427,7 +427,7 @@ static void test_menu(void)
 
     scenario = "back to the options";
     press("done", menu_ctrl_engage);
-    SHOWS(". 0, . 0, . 0, controls, done");
+    SHOWS(". 0, . 0, . 0, controls, game, done");
 }
 
 int main(void)

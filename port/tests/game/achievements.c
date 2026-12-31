@@ -22,7 +22,7 @@
 #include "Game/STRMLOAD.h"
 #include "Game/VOICEXA.h"
 #include "Game/VRAM.h"
-#include "uncut_daylight.h"
+#include "daylight.h"
 #include "Overlays/wallcr/wallcr.h"
 #include "port/cd_drive.h"
 #include "port/memory_map.h"

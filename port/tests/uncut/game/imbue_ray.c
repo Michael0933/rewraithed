@@ -1,7 +1,7 @@
 /* The blade in a ray of light: the element Sunlight (uncut_imbue.c). The room and its ray are invented: a column of 1000 by 1000,
  * whose sides look in, out or both ways. A side that meets a wall is not there. */
 #include "../../common/check.h"
-#include "uncut_daylight.h"
+#include "daylight.h"
 #include "uncut_reaver.h"
 #include "uncut_spirit.h"
 #include "Game/DEBUG.h"

@@ -16,7 +16,7 @@
  * Called from SetStates (RAZIEL.c), from SoulReaverCollide and CollideReaverProjectile
  * (REAVER.c), and from INSTANCE_Introduced (INSTANCE.c). All are fixups.
  */
-#include "uncut_daylight.h"
+#include "daylight.h"
 #include "uncut_reaver.h"
 #include "uncut_spirit.h"
 #include "Game/DEBUG.h"

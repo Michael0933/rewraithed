@@ -9,6 +9,7 @@ extern "C"
 #include "joystick.h"
 #include "lost_levels.h"
 #include "proto_disc.h"
+#include "qols.h"
 #include "update_window.h"
 #include <winhttp.h>
 }
@@ -109,6 +110,7 @@ static void drive()
         press(button(main, "QoLs"), "QoLs button"); /* returns once that window closes */
         check(saved("FireReaverLight=No"), "FireReaverLight=No saved");
         check(saved("QuickMusic=No"), "QuickMusic=No saved");
+        check(saved("UncutDayNightCycle=No") && saved("DayNightCycle=No"), "the cycle of -uncut is off, and retail's was");
         check(saved("NoPuzzleRespawn=Yes"), "the other options stay");
         step = 2;
         press(button(main, "Play"), "Play button"); /* -uncut with July 14: a message, and no game */
@@ -125,6 +127,7 @@ static void drive()
     {
         press(option(qols, "Enable Reaver dynamic lighting", "No"), "Reaver lighting No");
         press(option(qols, "Faster music change between areas", "No"), "Faster music change No");
+        press(option(qols, "Day/Night Cycle", "No"), "Day/Night Cycle No");
         press(button(qols, "OK"), "QoLs OK");
     }
 }
@@ -422,6 +425,32 @@ template <class T> static int shown(QWidget *in)
 static bool looks(const char (*names)[24], const char *l2, const char *r2)
 {
     return !strcmp(names[BIND_L2], l2) && !strcmp(names[BIND_R2], r2);
+}
+
+/* the row of the day and night cycle has the value of the game that Parameters starts */
+static void dayNight()
+{
+    for (int uncut = 0; uncut < 2; uncut++)
+    {
+        const char *const was = uncut ? "Yes" : "No", *const now = uncut ? "No" : "Yes";
+        const auto window = [&](const char *close)
+        {
+            play("the day and night cycle", [&] { qols_dialog(owner, &settings, uncut, nullptr, 96); },
+                 in("QoLs", {[=](QWidget *w)
+                             {
+                                 QAbstractButton *old = option(w, "Day/Night Cycle", was);
+                                 check(old && old->isChecked(), "the default of this game");
+                                 press(option(w, "Day/Night Cycle", now), "the other answer");
+                                 check(old && !old->isChecked(), "one answer at a time");
+                                 return press(button(w, close), close);
+                             }}), false);
+        };
+        port_settings_defaults(&settings);
+        window("Cancel");
+        check(!settings.dayNight && settings.uncutDayNight, "Cancel changes nothing");
+        window("OK");
+        check(settings.dayNight == !uncut && settings.uncutDayNight == !uncut, "OK changes this game only");
+    }
 }
 
 /* the Modern and the Classic layout, in the two windows with bindings */
@@ -1748,6 +1777,7 @@ int main(int argc, char **argv)
     startLauncher(app);
     check(step == 3, "closed by the test");
     file.remove();
+    dayNight();
     controls();     /* last, as startLauncher lets the windows read the keys */
     return failures != 0;
 }

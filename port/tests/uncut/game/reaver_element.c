@@ -3,7 +3,7 @@
  * SENSES.c, HEALTH.c and RAZLIB.c), the page is uncut_content.c. */
 #include "../../common/check.h"
 #include "uncut_content.h"
-#include "uncut_daylight.h"
+#include "daylight.h"
 #include "uncut_reaver.h"
 #ifdef VERSION_RETAIL
 #include "Game/RAZIEL/RAZIEL.c"

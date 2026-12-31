@@ -124,6 +124,7 @@ void port_settings_defaults(PortSettings *s)
     s->achievements = 1;
     s->underChargers = 1;
     s->quickMusic = 1;
+    s->uncutDayNight = 1;
     s->noPuzzleRespawn = 1;
     s->fireReaverLight = 1;
 
@@ -388,6 +389,8 @@ int port_settings_load(PortSettings *s, const char *path)
         else if (_stricmp(key, "UnderworldChargers") == 0) s->underChargers = yes(value);
         else if (_stricmp(key, "ForgivingAbbeyJumps") == 0) s->abbeyJumps = yes(value);
         else if (_stricmp(key, "QuickMusic") == 0)      s->quickMusic = yes(value);
+        else if (_stricmp(key, "DayNightCycle") == 0)   s->dayNight = yes(value);
+        else if (_stricmp(key, "UncutDayNightCycle") == 0) s->uncutDayNight = yes(value);
         else if (_stricmp(key, "FocusGameWindow") == 0) s->focusWindow = yes(value);
         else if (_stricmp(key, "Filtering") == 0)       s->filtering = _stricmp(value, "Off") != 0;
         else if (_stricmp(key, "PGXP") == 0)            s->pgxp = yes(value);
@@ -490,6 +493,8 @@ int port_settings_save(const PortSettings *s, const char *path)
     fprintf(f, "UnderworldChargers=%s\n", s->underChargers ? "Yes" : "No");
     fprintf(f, "ForgivingAbbeyJumps=%s\n", s->abbeyJumps ? "Yes" : "No");
     fprintf(f, "QuickMusic=%s\n", s->quickMusic ? "Yes" : "No");
+    fprintf(f, "DayNightCycle=%s\n", s->dayNight ? "Yes" : "No");
+    fprintf(f, "UncutDayNightCycle=%s\n", s->uncutDayNight ? "Yes" : "No");
     fprintf(f, "FocusGameWindow=%s\n", s->focusWindow ? "Yes" : "No");
     fprintf(f, "FireReaverLight=%s\n", s->fireReaverLight ? "Yes" : "No");
     fprintf(f, "NoPuzzleRespawn=%s\n", s->noPuzzleRespawn ? "Yes" : "No");

@@ -2268,7 +2268,7 @@ static Event *event_of(Level *level, int number)
     return level->PuzzleInstances->eventInstances[i];
 }
 
-int GAMELOOP_GetTimeOfDay()
+int port_daylight_script(void)
 {
     return hour;
 }

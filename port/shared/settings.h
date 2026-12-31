@@ -78,6 +78,8 @@ typedef struct
     int fireReaverLight;    /* QoLs: dynamic lighting for every Reaver */
     int abbeyJumps;         /* QoLs: the Drowned Abbey gate opens with the window */
     int quickMusic;         /* QoLs: less time between the music of two areas */
+    int dayNight;           /* QoLs: the day and night cycle (port/src/daylight.c) */
+    int uncutDayNight;      /* the same with -uncut, which has another default */
     int focusWindow;        /* fullscreen: the game holds the focus and the sound device */
     int filtering;          /* textures: 0 off, 1 bilinear */
     int pgxp;               /* PGXP: sub-pixel vertex precision */

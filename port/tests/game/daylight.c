@@ -1,6 +1,7 @@
 /*
- * -uncut's day and night (uncut_daylight.c), through the game's own unit load,
- * plane shift, vertex objects, sun test, monsters' list of rooms, music variables and save.
+ * Day and night (daylight.c), through the game's own unit load, plane shift, vertex objects,
+ * sun test, monsters' list of rooms, music variables and save. Each game runs with the option
+ * on and off, and the player changes it in play.
  */
 #include "common.h"
 #include "Game/GAMELOOP.h"
@@ -11,18 +12,17 @@
 #include "Game/MONSTER/MONLIB.h"
 #include "Game/PSX/AADLIB.h"
 #include "Game/RAZIEL/RAZIEL.h"
-#include "uncut_daylight.h"
+#include "daylight.h"
+#include "settings.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
-#include <sys/wait.h>
-#include <unistd.h>
 
 #define CHECK(expr) do { \
     if (!(expr)) { \
-        fprintf(stderr, "%s, %04d (%d): %s\n", uncut ? "uncut" : "release", gameTrackerX.timeOfDay, __LINE__, #expr); \
+        fprintf(stderr, "%s, cycle %s, %04d (%d): %s\n", uncut ? "uncut" : "release", on ? "on" : "off", gameTrackerX.timeOfDay, __LINE__, #expr); \
         abort(); \
     } \
 } while (0)
@@ -41,7 +41,9 @@ void SAVE_Init_psx(GameTracker *gt);
 void SAVE_UpdateGlobalSaveTracker(void);
 void SAVE_RestoreGlobalSaveTracker(void);
 
-static int uncut;
+PortSettings port_settings;
+
+static int uncut, on;
 static StreamUnit *unit = &StreamTracker.StreamList[3];
 static Level level;
 static Terrain terrain;
@@ -67,6 +69,14 @@ static AadSequenceSlot slots[8];
 int port_has_flag(const char *name)
 {
     return uncut && (strcmp(name, "-uncut") == 0);
+}
+
+/* the player's choice, which the other game does not see */
+static void choose(int cycle)
+{
+    on = cycle;
+    port_settings.dayNight = uncut ? !on : on;
+    port_settings.uncutDayNight = uncut ? on : !on;
 }
 
 int port_mod_has_file(const char *path)
@@ -226,11 +236,24 @@ static void phase(int time, int r, int g, int b, int br, int bg, int bb, int bea
 
 static void check_light(void)
 {
-    if (!uncut)
+    static const struct
+    {
+        const char *name;
+        int flags;      /* the disc's */
+        int dark;       /* at night */
+    } rooms[] =
+    {
+        {"clfpil1", 0, 1}, {"Huba2", 0, 1}, {"out6", 0, 1}, {"out7", 0, 1}, {"pillars6", 0, 1}, {"pillars7", 0, 1},
+        {"City1", 0x2, 0}, {"nighta3", 0x2, 0},
+        {"clfsubb1", 0, 0}, {"huba", 0, 0},     /* a tunnel, and the start of a name in the list */
+    };
+    int i;
+
+    if (!on)
     {
         phase(0, 248, 248, 248, 60, 61, 62, 248);
         CHECK(level.unitFlags == 0x2);
-        load("filtuna1", 0, 0);
+        load("huba2", 0, 0);
         CHECK(level.unitFlags == 0);
         return;
     }
@@ -243,22 +266,25 @@ static void check_light(void)
     phase(1830, 124, 62, 248, 13, 37, 40, 124);
     phase(1845, 93, 62, 186, 8, 22, 30, 62);
 
-    /* a room open to the sky, and one that is not */
+    /* a room follows the disc's flag, but for the port's own list */
     at(0);
-    load("Filtuna1", 0, 0);
-    CHECK(is(0, 62, 62, 124));
-    load("filtuna", 0, 0);
-    CHECK(is(0, 248, 248, 248) && back(60, 61, 62));
-    CHECK(is(1, 0, 0, 0) && is(4, 248, 248, 248));
 
-    /* the arena of the third Kain fight needs its rays at night too */
+    for (i = 0; i < (int)(sizeof(rooms) / sizeof(rooms[0])); i++)
+    {
+        load(rooms[i].name, rooms[i].flags, 0);
+        CHECK(rooms[i].dark ? (is(0, 62, 62, 124) && back(3, 7, 20)) : (is(0, 248, 248, 248) && back(60, 61, 62)));
+        CHECK(is(1, 0, 0, 0) && (vertices[4].r0 == vertices[0].r0));
+        CHECK((level.unitFlags & 0x2) == rooms[i].flags);      /* the night music and the sun on vampires read it */
+    }
+
+    /* the arena of -uncut's third Kain fight needs its rays at night too */
     load("retreat3", 0, 0);
-    CHECK(is(1, 248, 248, 248));
+    CHECK(vertices[1].r0 == (uncut ? 248 : 0));
     at(1200);
     port_daylight_update();
     at(0);
     port_daylight_update();
-    CHECK(is(1, 248, 248, 248));
+    CHECK(vertices[1].r0 == (uncut ? 248 : 0));
 }
 
 /* Material to Spectral and back at `time` */
@@ -282,13 +308,13 @@ static void check_shift(int time, int r, int g, int b)
 
             /* one way, with no flash of full light */
             CHECK((realm == (r < 64)) ? (vertices[0].r0 >= last) : (vertices[0].r0 <= last));
-            CHECK(!uncut || (time != 0) || (vertices[1].r0 == 0));
+            CHECK(!on || (time != 0) || (vertices[1].r0 == 0));
         }
 
         CHECK(gameTrackerX.gameData.asmData.MorphType == realm);
         CHECK(realm ? is(0, 64, 64, 64) : is(0, r, g, b));
         CHECK(realm ? is(4, 64, 64, 64) : is(4, r, g, b));
-        CHECK((!uncut || (time != 0)) ? (vertices[1].r0 == (realm ? 64 : 248)) : (vertices[1].r0 == 0));
+        CHECK((!on || (time != 0)) ? (vertices[1].r0 == (realm ? 64 : 248)) : (vertices[1].r0 == 0));
 
         /* the Spectral realm keeps its own light */
         at(1200);
@@ -314,15 +340,15 @@ static void check_vertex_object(void)
     offset[1] = -100;
     VM_ProcessVMObjectSetColor_S(&level, &object);
     /* 255 and 148 of 255, then the light. Vertex 3 is half-way to vertex 0 */
-    CHECK(uncut ? is(2, 63, 37, 124) : is(2, 255, 148, 248));
-    CHECK(uncut ? is(3, 62, 49, 124) : is(3, 251, 198, 248));
+    CHECK(on ? is(2, 63, 37, 124) : is(2, 255, 148, 248));
+    CHECK(on ? is(3, 62, 49, 124) : is(3, 251, 198, 248));
 
     /* it keeps its colour when only the light changes */
     at(1200);
     port_daylight_update();
     at(1);
     port_daylight_update();
-    CHECK(!uncut || is(2, 63, 37, 124));
+    CHECK(!on || is(2, 63, 37, 124));
 
     gameTrackerX.gameData.asmData.MorphType = 1;
     VM_ProcessVMObjectSetColor_S(&level, &object);
@@ -341,7 +367,7 @@ static void check_sun(void)
 
     for (i = 0; i < 4; i++)
     {
-        int burns = (times[i].burns || !uncut) ? 0x40 : 0;
+        int burns = (times[i].burns || !on) ? 0x40 : 0;
 
         at(times[i].time);
         raziel.currentStreamUnitID = 7;
@@ -376,7 +402,7 @@ static void check_fledglings(void)
         {
             MonsterVars mv = {.validUnits = {7, 8}, .guardRange = 1000};
             Instance instance = {.introUniqueID = fledgling[i].id, .extraData = &mv, .currentStreamUnitID = 9};
-            int follows = uncut && fledgling[i].leads_out && times[k].night;
+            int follows = on && fledgling[i].leads_out && times[k].night;
 
             at(times[k].time);
             CHECK(MON_ValidUnit(&instance, 8) == 1);
@@ -409,7 +435,7 @@ static void check_music(void)
 
     for (i = 0; i < 11; i++)
     {
-        int mix = uncut && (i < 7);
+        int mix = on && (i < 7);
 
         snprintf(musicInfo.currentMusicName, 8, "%sma", banks[i]);
         CHECK(extra(banks[i], 0x2, 1200) == 0);
@@ -430,7 +456,7 @@ static void check_music(void)
     strcpy(musicInfo.currentMusicName, "knma");
     slot->channelMute = 0xA0;
     CHECK(extra("kn", 0x2, 1200) == 0 && slot->channelMute == 0xA0);
-    CHECK(extra("kn", 0x2, 1900) == 0 && slot->channelMute == (uncut ? 0x2020 : 0xA0));
+    CHECK(extra("kn", 0x2, 1900) == 0 && slot->channelMute == (on ? 0x2020 : 0xA0));
     CHECK(extra("kn", 0x2, 601) == 0 && slot->channelMute == 0xA0);
 
     /* its script goes to combat, without either, and stays there by day */
@@ -457,6 +483,17 @@ static void check_music(void)
     }
 }
 
+static void check_script(void)
+{
+    /* no script of the retail disc asks. -uncut's scenes wait for the night, which comes only with the cycle */
+    at(1200);
+    CHECK(port_daylight_script() == ((uncut && !on) ? 1900 : 700));
+    at(630);
+    CHECK(port_daylight_script() == ((uncut && !on) ? 1900 : 600));
+    at(2300);
+    CHECK(port_daylight_script() == 1900);
+}
+
 static void check_save(void)
 {
     static const int times[] = {1200, 0, 1159};    /* the first minute of the clock, the middle and the last */
@@ -468,33 +505,174 @@ static void check_save(void)
         GlobalSave->flags = 0x1;
         SAVE_UpdateGlobalSaveTracker();
         CHECK((GlobalSave->flags & 0xD) == 0x1);
-        CHECK(uncut || !(GlobalSave->flags & ~0x3));
+        CHECK(on || !(GlobalSave->flags & ~0x3));
+        CHECK((GlobalSave->flags < 0) == (on && !uncut));       /* -uncut does not take it (uncut_saves.c) */
 
         at(1530);
         SAVE_RestoreGlobalSaveTracker();
         GAMELOOP_CalcGameTime();
-        CHECK(gameTrackerX.timeOfDay == (uncut ? times[i] : 1530));
+        CHECK(gameTrackerX.timeOfDay == (on ? times[i] : 1530));
     }
 
     /* a new game, and a save from before */
     at(2200);
     SAVE_ClearMemory(&gameTrackerX);
-    CHECK(gameTrackerX.timeOfDay == (uncut ? 1200 : 2200));
+    CHECK(gameTrackerX.timeOfDay == (on ? 1200 : 2200));
     SAVE_UpdateGlobalSaveTracker();
     GlobalSave->flags = 0x2;
     at(2200);
     SAVE_RestoreGlobalSaveTracker();
-    CHECK(gameTrackerX.timeOfDay == (uncut ? 1200 : 2200));
+    CHECK(gameTrackerX.timeOfDay == (on ? 1200 : 2200));
+}
+
+/* what the player sees of the room */
+typedef struct
+{
+    TVertex colors[VERTICES];
+    unsigned char back[3];
+    long flags;
+} View;
+
+static View view(void)
+{
+    View now;
+
+    memset(&now, 0, sizeof(now));
+    memcpy(now.colors, vertices, sizeof(vertices));
+    memcpy(now.back, &level.backColorR, 3);
+    now.flags = level.unitFlags;
+
+    return now;
+}
+
+static View loaded(int cycle, const char *name, long flags, int realm)
+{
+    choose(cycle);
+    port_daylight_update();
+    load(name, flags, realm);
+    ((signed char *)&table[1])[0] = 100;
+    VM_ProcessVMObjectSetColor_S(&level, &object);
+
+    return view();
+}
+
+static int same(View a, View b)
+{
+    int i;
+
+    for (i = 0; i < VERTICES; i++)
+    {
+        if (memcmp(&a.colors[i].r0, &b.colors[i].r0, 3) != 0)
+        {
+            fprintf(stderr, "vertex %d is %d %d %d, not %d %d %d\n", i, a.colors[i].r0, a.colors[i].g0, a.colors[i].b0,
+                    b.colors[i].r0, b.colors[i].g0, b.colors[i].b0);
+        }
+    }
+
+    return memcmp(&a, &b, sizeof(a)) == 0;
+}
+
+/* The room that the player is in looks at once as one that loads with his new choice. */
+static void check_switch(void)
+{
+    static const struct { const char *name; long flags; } rooms[] = {{"cliff1", 0x2}, {"huba2", 0}, {"city1", 0x2}, {"clfsubb1", 0}, {"retreat3", 0}};
+    static const int times[] = {0, 615, 1200, 2300};
+    AadSequenceSlot *slot = &slots[1];
+    int i, k, realm, to;
+
+    for (i = 0; i < 5 * 4 * 2 * 2; i++)
+    {
+        const char *name = rooms[i % 5].name;
+        long flags = rooms[i % 5].flags;
+        View after, material;
+
+        k = i / 5;
+        at(times[k % 4]);
+        realm = (k / 4) % 2;
+        to = k / 8;
+
+        after = loaded(to, name, flags, realm);
+        material = loaded(to, name, flags, 0);
+
+        /* in play */
+        loaded(!to, name, flags, realm);
+        choose(to);
+        port_daylight_update();
+        CHECK(same(view(), after));
+        port_daylight_update();
+        CHECK(same(view(), after));
+
+        /* there and back, with the shift to the other realm and back after it */
+        choose(!to);
+        port_daylight_update();
+        CHECK(same(view(), loaded(!to, name, flags, realm)));
+        choose(to);
+        port_daylight_update();
+
+        if (realm != 0)
+        {
+            gameTrackerX.gameData.asmData.MorphTime = 0;
+
+            while (gameTrackerX.gameData.asmData.MorphTime < 1000)
+            {
+                MORPH_Continue();
+            }
+
+            port_daylight_update();
+            VM_ProcessVMObjectSetColor_S(&level, &object);
+            CHECK(same(view(), material));
+
+            /* in a shift: it waits for the end */
+            loaded(!to, name, flags, realm);
+            gameTrackerX.gameData.asmData.MorphTime = 0;
+            MORPH_Continue();
+            after = view();
+            choose(to);
+            port_daylight_update();
+            CHECK(same(view(), after));
+
+            while (gameTrackerX.gameData.asmData.MorphTime < 1000)
+            {
+                MORPH_Continue();
+            }
+
+            port_daylight_update();
+            VM_ProcessVMObjectSetColor_S(&level, &object);
+            CHECK(same(view(), material));
+        }
+    }
+
+    /* off: the clock does not touch the room */
+    loaded(0, "cliff1", 0x2, 0);
+    vertices[1].r0 = 7;
+    at(1201);
+    port_daylight_update();
+    CHECK(vertices[1].r0 == 7);
+
+    /* the start of a game, whose first rooms load before the first frame: the own background is not the night's */
+    choose(1);
+    at(0);
+    load("cliff1", 0x2, 0);
+    port_daylight_update();
+    CHECK(back(3, 7, 20));
+    at(1200);
+    port_daylight_update();
+    CHECK(back(60, 61, 62));
+
+    /* Kain's music at night */
+    choose(1);
+    strcpy(musicInfo.currentMusicName, "knma");
+    slot->channelMute = 0xA0;
+    extra("kn", 0x2, 1900);
+    CHECK(slot->channelMute == 0x2020);
+    choose(0);
+    CHECK(extra("kn", 0x2, 1900) == 0 && slot->channelMute == 0xA0);
+    CHECK(extra("kn", 0x2, 1900) == 0 && slot->channelMute == 0xA0);
 }
 
 int main(void)
 {
-    int i, status;
-    pid_t release;
-
-    /* each has its own process: the port asks for -uncut once */
-    release = fork();
-    uncut = (release != 0);
+    int i;
 
     /* the PSX scratchpad, for the hand-written routines */
     mmap((void *)0x1F800000, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
@@ -515,19 +693,20 @@ int main(void)
 
     SAVE_Init_psx(&gameTrackerX);
 
-    check_light();
-    check_shift(1200, 248, 248, 248);
-    check_shift(0, uncut ? 62 : 248, uncut ? 62 : 248, uncut ? 124 : 248);
-    check_vertex_object();
-    check_sun();
-    check_fledglings();
-    check_music();
-    check_save();
-
-    if (release != 0)
+    for (i = 0; i < 4; i++)
     {
-        waitpid(release, &status, 0);
-        return (WIFEXITED(status) && (WEXITSTATUS(status) == 0)) ? 0 : 1;
+        uncut = i / 2;
+        choose(i % 2);
+        check_light();
+        check_shift(1200, 248, 248, 248);
+        check_shift(0, on ? 62 : 248, on ? 62 : 248, on ? 124 : 248);
+        check_vertex_object();
+        check_sun();
+        check_fledglings();
+        check_music();
+        check_script();
+        check_save();
+        check_switch();
     }
 
     return 0;

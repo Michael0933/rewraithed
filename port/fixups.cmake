@@ -752,14 +752,15 @@ game_fixup(Game/RAZIEL/RAZIEL.c
 
 # Modern controls (port/src/modern_controls.c). In CAMERA_Control, where the
 # game lets the player turn the camera, port_modern_camera turns and tilts it.
-# In options_menu, the new line "controls" opens the page port_modern_menu.
+# In options_menu, the new line "controls" opens the page port_modern_menu, and
+# "game" opens port_game_menu (port/src/game_options.c).
 game_fixup(Game/CAMERA.c
     FIND    "            if (((controlCommand[0] & 0x400)) && (lookmode == 0))\n"
     REPLACE "            {\n                extern void port_modern_camera(Camera *camera, int lookmode);\n\n                port_modern_camera(camera, lookmode);\n            }\n\n            if (((controlCommand[0] & 0x400)) && (lookmode == 0))\n")
 
 game_fixup(Game/MENU/MENUDEFS.c
     FIND    "    menu_item(((GameTracker *)gt)->menu, do_pop_menu, 0, localstr_get(LOCALSTR_done));\n"
-    REPLACE "    {\n        extern int port_modern_menu(void *gt, int index);\n\n        menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)&port_modern_menu, \"controls\");\n    }\n\n    menu_item(((GameTracker *)gt)->menu, do_pop_menu, 0, localstr_get(LOCALSTR_done));\n")
+    REPLACE "    {\n        extern int port_modern_menu(void *gt, int index);\n        extern int port_game_menu(void *gt, int index);\n\n        menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)&port_modern_menu, \"controls\");\n        menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)&port_game_menu, \"game\");\n    }\n\n    menu_item(((GameTracker *)gt)->menu, do_pop_menu, 0, localstr_get(LOCALSTR_done));\n")
 
 # Dreamcast models (port/src/dc_models.c): once Raziel or Kain is loaded,
 # the Dreamcast model replaces the PlayStation one. It lives outside the
@@ -2178,8 +2179,8 @@ game_fixup(Game/LIGHT3D.c
     FIND    "    if (li != NULL)\n    {\n        dist = li->radius - dist;"
     REPLACE "    {\n        extern LightInstance *port_qol_nearest_light(Instance *instance, LightInstance *light, long *distance);\n\n        li = port_qol_nearest_light(instance, li, &dist);\n    }\n\n    if (li != NULL)\n    {\n        dist = li->radius - dist;")
 
-# -uncut: day and night (port/src/uncut/uncut_daylight.c). Each hook does nothing
-# without -uncut.
+# Day and night (port/src/daylight.c). Each hook does nothing while the player has
+# the cycle off.
 #
 # The light changes in the loaded units with the clock, and in a unit that
 # loads. The plane shift starts from full light, so it needs the light too.
@@ -2200,7 +2201,7 @@ game_fixup(Game/STREAM.c
     REPLACE "            MORPH_DoStep(&StreamTracker.StreamList[i], StreamTracker.StreamList[i].baseAreaName);\n\n            {\n                extern void port_daylight_shift(Level *level);\n\n                port_daylight_shift(StreamTracker.StreamList[i].level);\n            }\n")
 
 # At dawn and dusk the game does not round the background outdoors. The open
-# rooms get the same. Only -uncut sets the unit flag 0x8000.
+# rooms get the same. Only port/src/daylight.c sets the unit flag 0x8000.
 game_fixup(Game/GAMELOOP.c
     FIND    "(!(level->unitFlags & 0x2)))"
     REPLACE "(!(level->unitFlags & 0x8002)))")
@@ -2216,7 +2217,12 @@ game_fixup(Game/MONSTER/MONLIB.c
     FIND    "    unit = (short *)&mv->validUnits;\n"
     REPLACE "    {\n        extern void port_daylight_free(Instance *instance);\n\n        port_daylight_free(instance);\n    }\n\n    unit = (short *)&mv->validUnits;\n")
 
-# At night worshippers are in the Human Citadel, in place of its people
+# With -uncut and no cycle, a script that waits for the night does not wait.
+game_fixup(Game/EVENT.c
+    FIND    "        value = GAMELOOP_GetTimeOfDay();\n"
+    REPLACE "        {\n            extern int port_daylight_script(void);\n\n            value = port_daylight_script();\n        }\n")
+
+# -uncut: at night worshippers are in the Human Citadel, in place of its people
 # (port/src/uncut/uncut_citadel_night.c). A living hunter's record is not used then.
 game_fixup(Game/STREAM.c
     FIND    "    LoadLevelObjects(streamUnit);\n"

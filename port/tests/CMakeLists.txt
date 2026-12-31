@@ -124,6 +124,8 @@ if(TARGET rewraithed-jly14)
     game_regression(path_camera game/path_camera.c "CAMERA;SPLINE;MATH3D;VM" HASM PARTIAL)
     game_regression(room_change game/room_change.c "load_hooks;GAMELOOP;STRMLOAD" PARTIAL WRAP SDL_GetTicks)
     game_regression(saved_room game/saved_room.c "canyon_doors;uncut_imbue;uncut_sacrifice;uncut_saves;INSTANCE;SCRIPT;SPLINE;SAVEINFO;MATH3D" HASM PARTIAL)
+    game_regression(daylight game/daylight.c
+        "daylight;GAMELOOP;STREAM;MONLIB;RAZIEL;RAZLIB;SOUND;AADLIB;music_change;SAVEINFO;VM;warpgate_hooks" HASM PARTIAL)
     game_regression(object_sounds game/object_sounds.c "GAMELOOP;INSTANCE;SOUND;STREAM;gpu_hooks" HASM PARTIAL)
     game_regression(save_menu game/save_menu.c "memcard;uncut_saves;mcardx;mcardx_table;mcardx_data;game_data;MEMCARD;MENU;SAVEINFO" PARTIAL)
     game_regression(lost_rooms game/lost_rooms.c "mod_files;uncut_files;lost_levels;mods_folder_win32;disc_folder_win32;LOAD3D" PARTIAL
@@ -136,7 +138,8 @@ if(TARGET rewraithed-jly14)
     game_regression(music_change game/music_change.c "music_change;SOUND;AADLIB;AADSEQEV;AADSQCMD;RAZIEL" PARTIAL)
     game_regression(frame_flip game/frame_flip.c "GAMELOOP;MAIN;hasm_system" PARTIAL WRAP PutDispEnv DrawSync)
     set(settings_sources "${PORT_DIR}/shared/settings.c" "${PORT_DIR}/shared/mod_list.c" "${PORT_DIR}/shared/game_folders.c")
-    game_regression(modern_controls game/modern_controls.c "modern_controls;input_hooks;gpu_hooks;CAMERA;GAMEPAD;MENU;MENUDEFS;MATH3D" HASM PARTIAL
+    game_regression(game_options game/game_options.c "game_options;MENU;MENUDEFS" PARTIAL SOURCES ${settings_sources})
+    game_regression(modern_controls game/modern_controls.c "game_options;modern_controls;input_hooks;gpu_hooks;CAMERA;GAMEPAD;MENU;MENUDEFS;MATH3D" HASM PARTIAL
         SOURCES ${settings_sources} WRAP SDL_GetKeyboardFocus SDL_SetRelativeMouseMode SDL_GetRelativeMouseState)
     game_regression(control_settings native/control_settings.c "" SOURCES ${settings_sources} PARTIAL
         WRAP SDL_ShowSimpleMessageBox port_settings_path SDL_GetKeyboardState SDL_GetMouseFocus SDL_GetMouseState

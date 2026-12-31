@@ -1402,7 +1402,7 @@ static LRESULT CALLBACK main_proc_options(HWND hwnd, UINT msg, WPARAM wp, LPARAM
             joystick_dialog(hwnd, &settings, ui_font, dpi);
             return 0;
         case ID_QOLS:
-            qols_dialog(hwnd, &settings, ui_font, dpi);
+            qols_dialog(hwnd, &settings, parameter_given("-uncut"), ui_font, dpi);
             return 0;
         case ID_ACHIEVEMENTS:
             ra_dialog(hwnd, &settings, ui_font, dpi);

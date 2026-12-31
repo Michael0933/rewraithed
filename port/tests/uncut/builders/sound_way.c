@@ -137,6 +137,7 @@ static void make_rooms(void)
     p32(tomb, offsetof(Level, fogFar), 5000 << 16 | 10000);
     p32(tomb, offsetof(Level, specturalColorR), 0x111213);
     p32(&level[SOUNDG3], offsetof(Level, specturalColorR), 0x212223);
+    p32(&level[SOUNDG1], offsetof(Level, unitFlags), 0x2 | 0x4);     /* April's is outdoors */
     add_object_name(&level[SOUNDG1], "healthu");      /* the disc does not have April's objects */
     add_object_name(&level[SOUNDG2], "healthu");
 
@@ -213,6 +214,9 @@ static void test_tunnel(void)
     scenario = "the tunnel leads to the shaft and back";
     /* April's other doorways have the right names already */
     CHECK(leads(&level[SOUNDG2], 34, "soundg3,90") && leads(&level[SOUNDG3], SHAFT_DOORWAY, "soundg2,34"));
+
+    scenario = "soundg1 is indoors, so it keeps its light at night";
+    CHECK(g32(&level[SOUNDG1], offsetof(Level, unitFlags)) == 0x4);
 
     scenario = "its rooms have a start with a number of their own, and load no objects";
 

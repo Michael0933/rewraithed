@@ -216,6 +216,9 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
     take_fog(&level[SOUNDG1], &level[TOMPIL3]);
     take_sky(&level[SOUNDG2], &level[SOUNDG3]);
 
+    /* April's file has the outdoor flag: at night the tunnel would be almost black */
+    p32(&level[SOUNDG1], L_UNIT_FLAGS, g32(&level[SOUNDG1], L_UNIT_FLAGS) & ~FLAG_OUTDOORS);
+
     if (!copy_part(&level[TOMPIL3], TOMB_DOORWAY, &level[SOUNDG1], 31, bend, to_tomb))
     {
         return "the tunnel's first stretch is not as expected";

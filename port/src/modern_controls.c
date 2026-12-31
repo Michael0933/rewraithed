@@ -18,10 +18,9 @@
 #include "Game/MENU/MENUFACE.h"
 #include "Game/PLAYER.h"
 
+#include "game_options.h"
 #include "modern_controls.h"
 #include "settings.h"
-
-#include <stdio.h>
 
 int port_game_step(int value, long *rest);  /* gpu_hooks.c */
 void CAMERA_CenterCamera(Camera *camera);   /* CAMERA.c */
@@ -188,12 +187,10 @@ void port_modern_look(short *rotx, short *rotz)
 
 /* --- the page of the options menu ------------------------------------------- */
 
-/* Applies a choice at once and saves it. Only these four settings of the file
- * change, because the launcher can change the others while the game runs. */
-static void use_controls(void)
+/* Saves a choice and applies it at once. */
+static void set_control(int *setting, int value)
 {
-    static PortSettings file;
-
+    port_option_set(setting, value);
     port_apply_controls();
 
     /* Classic has a digital pad and cannot level the camera. */
@@ -201,19 +198,6 @@ static void use_controls(void)
     {
         readGPBuffer1.dataFormat = PAD_DIGITAL;
         theCamera.extraXRot = 0;
-    }
-
-    port_settings_defaults(&file);
-    port_settings_load(&file, port_ini_path());
-
-    file.controls = port_settings.controls;
-    file.cameraSensitivity = port_settings.cameraSensitivity;
-    file.invertCameraX = port_settings.invertCameraX;
-    file.invertAim = port_settings.invertAim;
-
-    if (!port_settings_save(&file, port_ini_path()))
-    {
-        printf("[rewraithed] the controls are not saved: cannot write %s\n", port_ini_path());
     }
 }
 
@@ -227,8 +211,7 @@ static int do_switch(void *gt, long setting, menu_ctrl_t ctrl)
         return 0;
     }
 
-    *(int *)setting ^= 1;
-    use_controls();
+    set_control((int *)setting, !*(int *)setting);
 
     return 1;
 }
@@ -249,8 +232,7 @@ static int do_sensitivity(void *gt, long param, menu_ctrl_t ctrl)
 
     if ((sensitivity >= 1) && (sensitivity <= CAMERA_SENSITIVITY_MAX))
     {
-        port_settings.cameraSensitivity = sensitivity;
-        use_controls();
+        set_control(&port_settings.cameraSensitivity, sensitivity);
     }
 
     return 1;

@@ -241,6 +241,20 @@ int main(void)
         CHECK(memcmp(settings.layouts[l].mouse, again.layouts[l].mouse, sizeof(again.layouts[l].mouse)) == 0);
     }
 
+    scenario = "the day and night cycle: off in retail, on with -uncut, and each has its own value";
+    load("VSync=Yes\n");
+    CHECK(!settings.dayNight && settings.uncutDayNight);
+
+    for (i = 0; i < 4; i++)
+    {
+        settings.dayNight = i & 1;
+        settings.uncutDayNight = i >> 1;
+        CHECK(port_settings_save(&settings, path));
+        port_settings_defaults(&again);
+        CHECK(port_settings_load(&again, path));
+        CHECK((again.dayNight == (i & 1)) && (again.uncutDayNight == (i >> 1)));
+    }
+
     scenario = "a [Modern ...] section changes only the modern layout";
     load("[Modern Keys]\nCross=J\n[Modern Alternate Keys]\nCross=K\n[Modern Mouse]\nAttack=X1\n[Modern Joystick]\nCross=y\n");
     CHECK((strcmp(modern->keys[BIND_CROSS], "J") == 0) && (strcmp(modern->keys2[BIND_CROSS], "K") == 0));

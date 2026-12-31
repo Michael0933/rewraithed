@@ -29,7 +29,7 @@ static const struct { const char *name; long id; const long *data; int words, tr
     { "hunter", 104, guards, COUNT(guards), 3, 7 }, { "sluagh", 105, shy, COUNT(shy), 1, 9 }, { "wrshp", 106, NULL, 0, 0, 0 }
 };
 
-static int uncut = 1, made = 1;
+static int uncut = 1, made = 1, cycle = 1;
 static StreamUnit *unit = &StreamTracker.StreamList[3];
 static Level level;
 static Terrain terrain;
@@ -42,6 +42,7 @@ static Instance raziel;
 static ObjectTracker objects[48];
 
 int uncut_way_made(UncutWay way) { CHECK(way == WAY_CITADEL); return made; }
+int *port_daylight_option(void) { return &cycle; }
 int port_has_flag(const char *name) { return uncut && (strcmp(name, "-uncut") == 0); }
 char *MEMPACK_Malloc(unsigned long size, unsigned char type) { static long memory[0x8000]; (void)type; CHECK(size <= sizeof(memory)); return (char *)memory; }
 int port_mod_has_file(const char *path) { (void)path; return 0; }
@@ -119,11 +120,12 @@ static void check_people(int worshippers)
 
 static void check_rooms(void)
 {
-    static const struct { const char *name; int time, named, made, uncut, worshippers; } row[] =
+    static const struct { const char *name; int time, named, made, uncut, cycle, worshippers; } row[] =
     {
-        { "noon", 1200, 1, 1, 1, 0 }, { "the last minute of dawn", 659, 1, 1, 1, 0 }, { "the last minute of dusk", 1859, 1, 1, 1, 0 },
-        { "the first minute of the night", 1900, 1, 1, 1, 1 }, { "midnight", 0, 1, 1, 1, 1 }, { "the last minute of the night", 600, 1, 1, 1, 1 },
-        { "a room that does not load him", 2300, 0, 1, 1, 0 }, { "a prototype's areas", 2300, 1, 0, 1, 0 }, { "the game without -uncut", 2300, 1, 1, 0, 0 }
+        { "noon", 1200, 1, 1, 1, 1, 0 }, { "the last minute of dawn", 659, 1, 1, 1, 1, 0 }, { "the last minute of dusk", 1859, 1, 1, 1, 1, 0 },
+        { "the first minute of the night", 1900, 1, 1, 1, 1, 1 }, { "midnight", 0, 1, 1, 1, 1, 1 }, { "the last minute of the night", 600, 1, 1, 1, 1, 1 },
+        { "a room that does not load him", 2300, 0, 1, 1, 1, 0 }, { "a prototype's areas", 2300, 1, 0, 1, 1, 0 }, { "the game without -uncut", 2300, 1, 1, 0, 1, 0 },
+        { "no day and night cycle", 2300, 1, 1, 1, 0, 0 }
     };
     int i;
 
@@ -132,6 +134,7 @@ static void check_rooms(void)
         scenario = row[i].name;
         made = row[i].made;
         uncut = row[i].uncut;
+        cycle = row[i].cycle;
         load(row[i].time, row[i].named);
         check_people(row[i].worshippers);
 
@@ -139,7 +142,7 @@ static void check_rooms(void)
         CHECK(!(intros[HUNTER].flags & NOT_LOADED) == row[i].worshippers);
     }
 
-    made = uncut = 1;
+    made = uncut = cycle = 1;
 }
 
 /* a record of this person, who was in `state` when Raziel left the room */

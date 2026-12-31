@@ -10,7 +10,8 @@
 
 #include "settings.h"
 
-/* Modal; returns 1 and updates s's QoL options on OK, 0 on Cancel. */
-int qols_dialog(HWND owner, PortSettings *s, HFONT font, int dpi);
+/* Modal; returns 1 and updates s's QoL options on OK, 0 on Cancel. uncut: the game
+ * starts with -uncut, which has its own day and night cycle. */
+int qols_dialog(HWND owner, PortSettings *s, int uncut, HFONT font, int dpi);
 
 #endif

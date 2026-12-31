@@ -1,6 +1,7 @@
 /*
  * -uncut: from 19:00 to 06:00, worshippers of the vampires are in the streets of the Human
- * Citadel. Each stands where a villager or a hunter stands by day.
+ * Citadel. Each stands where a villager or a hunter stands by day. Without the day and night
+ * cycle (daylight.c) they do not come.
  *
  * No build of the game has this swap. It is this port's own, after Raziel's two lines in city9
  * on the robed figures who move in the dark while the city sleeps.
@@ -15,6 +16,7 @@
 #include "Game/GAMELOOP.h"
 #include "Game/INSTANCE.h"
 #include "Game/SAVEINFO.h"
+#include "daylight.h"
 #include "uncut_daylight.h"
 #include "port_options.h"
 
@@ -97,7 +99,8 @@ void port_citadel_load(StreamUnit *unit)
     int i;
 
     /* a prototype's city2 has worshippers beside its villagers, and stays as it is */
-    if (!port_has_flag("-uncut") || !uncut_way_made(WAY_CITADEL) || (GAMELOOP_GetTimeOfDay() != NIGHT) || !has_worshippers(level))
+    if (!port_has_flag("-uncut") || !*port_daylight_option() || !uncut_way_made(WAY_CITADEL) || (GAMELOOP_GetTimeOfDay() != NIGHT) ||
+        !has_worshippers(level))
     {
         return;
     }

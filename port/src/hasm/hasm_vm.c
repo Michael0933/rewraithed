@@ -6,7 +6,7 @@
 #include "common.h"
 #include "Game/HASM.h"
 #include "Game/GAMELOOP.h"
-#include "uncut_daylight.h"
+#include "daylight.h"
 #include "hasm_bsp.h"
 #include "hasm_math.h"
 
