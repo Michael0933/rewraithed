@@ -204,6 +204,7 @@ static const struct
     { "the third Kain fight", NULL, NULL, WAY_KAIN3 },      /* it changes the rooms of the way before it (waits) */
     { "the door before the bridge", NULL, NULL, WAY_RETREAT_SEAL },
     { "the Undercity", NULL, NULL, WAY_UNDERCITY },
+    { "the Citadel at night", NULL, NULL, WAY_CITADEL },
     { "the Spirit Forge", NULL, NULL, WAY_SPIRIT_FORGE },
     { "the Fire Forge", NULL, NULL, WAY_FIRE_FORGE },
     { "the way over the bridge", NULL, NULL, WAY_PINNACLE },
@@ -435,9 +436,9 @@ static void check_doorways(Level *level, const char *room, int length)
         }
 
         /* lair35 is another lair33 that no room leads to: its own way in, lair34, does not exist. The disc's cathy67 and
-         * cathy69 name a doorway of each other that leads to cathy49 */
+         * cathy69 name a doorway of each other that leads to cathy49. The disc's cityout4 has no doorway to cityout5 */
         if ((other != NULL) && !matches && (strncmp(room, "lair35", (size_t)length) != 0) && (strcmp(portal[i].tolevelname, "cathy69,107") != 0) &&
-            (strcmp(portal[i].tolevelname, "cathy67,102") != 0))
+            (strcmp(portal[i].tolevelname, "cathy67,102") != 0) && (strcmp(portal[i].tolevelname, "cityout4,24") != 0))
         {
             fault("no way back from", portal[i].tolevelname);
         }

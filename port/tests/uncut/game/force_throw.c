@@ -164,6 +164,7 @@ static void no_blood(Instance *instance, evFXHitData *data) { }
 int port_uncut_monster_message(Instance *instance, Message *message) { return 0; }
 int port_uncut_is_possessed(Instance *instance) { return 0; }
 int port_daylight_sun(void) { return 0; }
+void port_daylight_free(Instance *instance) { (void)instance; }
 
 /* Raziel at the origin, and a vampire that looks at him and fights, or is stunned */
 static void setup(int rules, int before)

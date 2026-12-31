@@ -58,6 +58,11 @@ static Monster his, other;
 static InstanceList list;
 static Level level;
 
+void port_daylight_free(Instance *instance)
+{
+    (void)instance;
+}
+
 int port_has_flag(const char *name)
 {
     return strcmp(name, "-uncut") == 0;

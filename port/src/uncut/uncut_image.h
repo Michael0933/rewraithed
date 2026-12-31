@@ -230,7 +230,7 @@ void name_music(Drm *d, const char *music);
 /* a unit's stream unit ID, from its name (LOAD_HashUnit) */
 long hash_unit(const char *name);
 
-/* `name` joins the object list: 16-byte names, then 255 */
+/* `name` joins the object list, if it is not there: 16-byte names, then 255 */
 void add_object_name(Drm *d, const char *name);
 
 /* the game path of a unit's file */

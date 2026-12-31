@@ -1,5 +1,5 @@
 /*
- * -uncut: ways between rooms as in the prototypes, in fifteen groups:
+ * -uncut: ways between rooms as in the prototypes, in sixteen groups:
  *
  *  - The snow canyon leads to the Smokestack (uncut_smokestack.c), with two
  *    caves beside it (uncut_morlock_caves.c). The Smokestack has light in the
@@ -20,6 +20,7 @@
  *  - The web tower in the Cathedral leads to the Sound Forge (uncut_sound_forge.c).
  *  - A canyon leads into the Pillars, and Zephon comes before Kain (uncut_pillars_way.c).
  *  - The Smokestack leads up to Kain's Retreat (uncut_lair_retreat.c).
+ *  - The Human Citadel can have worshippers at night (uncut_citadel_night.c).
  *  - Kain waits in the Retreat for the third fight (uncut_kain3.c).
  *  - A door on the way from there to the bridge is shut until he is beaten (uncut_retreat_seal.c).
  *  - The big pipes of the Cathedral are open again, with webs in them (uncut_cathedral_pipes.c).
@@ -177,6 +178,7 @@ static const struct
     [WAY_FORCE_GLYPH] = { { &force_altar_route }, "the pipe behind aluka7 leads to the Force Glyph" },
     [WAY_SOUND_FORGE] = { { &sound_forge_route }, "the tower cathy42 leads to the Sound Forge" },
     [WAY_PILLARS] = { { &pillars_way_route }, "the hole over pillars9 leads into the Pillars, and Zephon comes before Kain" },
+    [WAY_CITADEL] = { { &citadel_route }, "worshippers in the Human Citadel at night" },
     [WAY_RETREAT] = { { &lair_retreat_route }, "two doorways, the ride up and the way down, lair2's fan, and retreat7's door" },
     [WAY_KAIN3] = { { &kain3_route }, "the third Kain fight, in the Retreat" },
     [WAY_RETREAT_SEAL] = { { &retreat_seal_route }, "a door before the bridge opens for the Reaver after the third Kain fight" },

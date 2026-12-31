@@ -10,7 +10,7 @@
  *    leads there. That room and the one before it (undrct24) give the camera
  *    back at the doorways where nothing else does.
  *  - Its two scenes have the numbers that the disc gives their voices and
- *    animations.
+ *    animations. They play at night only.
  *  - It also has the disc's enemies, villagers, soul and flags.
  *  - The rooms next to it get its textures, and it gets theirs (uncut_textures.c).
  *  - The February prototype's pipe (city12 and city16) leads from the cistern
@@ -147,6 +147,33 @@ static int fit_scenes(Drm *d)
         }
 
         if (played != 1)
+        {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+/* The scenes speak of the night, but no build tests the hour. So the events 1 and 2, which start
+ * the scenes -1 and -2, wait until it is 19:00 to 06:00.
+ * April's street has no enemies in the scenes. Here a worshipper would strike Raziel, who cannot
+ * move, so all monsters stop as in most scenes of the disc. */
+static int night_scenes(Drm *d)
+{
+    static const short end[] = { ENDIF }, night[] = { GAME, ATTR(ATTR_TIMEOFDAY), NUM(4), AND, ENDIF };
+    static const short start[] = { DO }, stops[] = { DO, GAME, ATTR(ATTR_STOPALLMONSTERCONTROL), END };
+    static const short control[] = { PLAYER, ATTR(ATTR_STARTCONTROL), END };
+    static const short goes_on[] = { GAME, ATTR(ATTR_STARTALLMONSTERCONTROL), END, PLAYER, ATTR(ATTR_STARTCONTROL), END };
+    static const Edit waits = SWAP(end, night), first = SWAP(start, stops), last = SWAP(control, goes_on);
+    int n;
+
+    for (n = 1; n <= 2; n++)
+    {
+        long scene = find_event(d, -n);
+
+        if (!edit_script(d, find_event(d, n), E_CONDITIONS, 0, &waits, 1) || !edit_script(d, scene, E_ACTIONS, 0, &first, 1) ||
+            !edit_script(d, scene, E_ACTIONS, d->body[scene + E_NUMACTIONS] - 1, &last, 1))
         {
             return 0;
         }
@@ -732,7 +759,7 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
         }
     }
 
-    if (!fit_scenes(&level[CITY9]))
+    if (!fit_scenes(&level[CITY9]) || !night_scenes(&level[CITY9]))
     {
         return "the scenes of April's city9 are not as expected";
     }
@@ -748,6 +775,8 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
     {
         return "the disc's city9 is not as expected";
     }
+
+    citadel_objects(&level[CITY9]);
 
     /* A save has the groups of terrain by their places in the list
      * (SAVE_UpdateLevelWithSave). The disc's city9 has two between April's first

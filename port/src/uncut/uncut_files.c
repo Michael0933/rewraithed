@@ -287,6 +287,7 @@ static const Way disc_ways[] =
 static const Way lost_ways[] =
 {
     { WAY_UNDERCITY, "the Undercity in the Human Citadel: ", "no way to the Undercity", { "city12", "city16" }, "city11" },
+    { WAY_CITADEL, "", "no worshippers in the Human Citadel at night", .noPrototype = 1 },
     { WAY_SPIRIT_FORGE, "", "no Spirit Forge" },
     { WAY_FIRE_FORGE, "", "no Fire Forge", { "huba12" }, "aluka47" },
     /* last: it changes what two builders made (waiting) */

@@ -26,6 +26,7 @@ typedef enum
     WAY_FORCE_GLYPH,
     WAY_SOUND_FORGE,
     WAY_PILLARS,                /* into the Pillars. Zephon comes before Kain */
+    WAY_CITADEL,                /* the rooms of the Human Citadel load what a worshipper needs */
     WAY_RETREAT,                /* from the Smokestack up to Kain's Retreat */
     WAY_KAIN3,                  /* the third Kain fight, in the rooms that WAY_RETREAT made */
     WAY_RETREAT_SEAL,           /* the door for the amplified Reaver on the way to the bridge, when WAY_KAIN3 is made */
@@ -99,6 +100,7 @@ extern const Route oracle_route;        /* uncut_oracle_route.c */
 extern const Route smokestack_route;    /* uncut_smokestack.c */
 extern const Route lair_light_route;    /* uncut_lair_light.c */
 extern const Route undercity_route;     /* uncut_undercity.c */
+extern const Route citadel_route;       /* uncut_citadel_night.c */
 extern const Route spirit_forge_route;  /* uncut_spirit_forge.c */
 extern const Route fire_forge_route;    /* uncut_fire_forge.c */
 extern const Route sound_way_route;     /* uncut_sound_way.c */
@@ -129,6 +131,9 @@ enum
 /* Its rooms show the right textures through their doorways, and the pipe has
  * undrct1's stones (uncut_undercity_rooms.c). 1, or 0. */
 int undercity_textures(Drm *level, LinkRoom *room);
+
+/* The room loads what a worshipper needs (uncut_citadel_night.c). */
+void citadel_objects(Drm *d);
 
 /* undrct17's two switches open its upper doors. A gate that shuts on its block opens again,
  * undrct5's takes the block of undrct8, and undrct12's the one behind the bars (uncut_undercity_rooms.c). 1, or 0. */

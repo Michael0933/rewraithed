@@ -628,6 +628,10 @@ void add_object_name(Drm *d, const char *name)
 
     for (end = names; (end + 16 <= d->size) && (d->body[end] != 255); end += 16)
     {
+        if (_strnicmp((char *)d->body + end, name, 16) == 0)
+        {
+            return;
+        }
     }
 
     newNames = append(d, end - names + 16 + 4);

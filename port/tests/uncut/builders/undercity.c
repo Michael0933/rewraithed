@@ -906,18 +906,23 @@ static void lay_hatch(int room)
 #define CLIP(n)         OBJ(SPEAKER), ATTR(ATTR_ANIMATE), ATTR(ATTR_ANIMATION), NUM(n), SET
 #define PLAYER_POSE(a)  PLAYER, ATTR(ATTR_ANIMATE), ATTR(a)
 
+#define GOES_ON         PLAYER, ATTR(ATTR_STARTCONTROL), END
+#define ALL_STOP        GAME, ATTR(ATTR_STOPALLMONSTERCONTROL), END
+#define ALL_GO_ON       GAME, ATTR(ATTR_STARTALLMONSTERCONTROL), END
+
 /* The number `n` stands for a line, a pose, or an animation of Raziel's. The
- * words of the result are the same, without Raziel's statements. */
-static const short view[] = { DO, TIMER(4), VOICE(299), CALL(0), DONE };
-static const short view_built[] = { DO, TIMER(4), VOICE(381), CALL(0), DONE };
+ * words of the result are the same, without Raziel's statements. All enemies stop
+ * until he can move again. */
+static const short view[] = { DO, TIMER(4), VOICE(299), CALL(0), GOES_ON, DONE };
+static const short view_built[] = { DO, ALL_STOP, TIMER(4), VOICE(381), CALL(0), ALL_GO_ON, GOES_ON, DONE };
 static const short speech[] =
 {
     DO, CLIP(3), PLAYER_POSE(ATTR_HOSTINSTANCE), OBJ(HOST), SET, CLIP(7), PLAYER_POSE(ATTR_ANIMATION), NUM(1), SET, VOICE(321),
-    PLAYER_POSE(ATTR_PLAY), END, CLIP(11), PLAYER, ATTR(ATTR_STARTCONTROL), END, CLIP(4), DONE
+    PLAYER_POSE(ATTR_PLAY), END, CLIP(11), GOES_ON, CLIP(4), DONE
 };
 static const short speech_built[] =
 {
-    DO, CLIP(17), CLIP(13), VOICE(417), CLIP(11), PLAYER, ATTR(ATTR_STARTCONTROL), END, CLIP(17), DONE
+    DO, ALL_STOP, CLIP(17), CLIP(13), VOICE(417), CLIP(11), ALL_GO_ON, GOES_ON, CLIP(17), DONE
 };
 
 static long make_event(Drm *d, long list, int index, int number, const short *w, int n)
@@ -1165,8 +1170,11 @@ static void make_gates(void)
 
 static void make_scenes(void)
 {
+    /* The events 1 and 2 start a scene one time. The variable 1 is the test's own. */
+    static const short first[] = { IF, VARIABLE(0, 0), NUM(0), AND, ENDIF }, starts[] = { DO, VARIABLE(0, 1), NUM(7), SET, VARIABLE(0, 0), NUM(1), SET, DONE };
     Drm *d = &rooms[CITY9];
     long intros = append(d, 2 * INTRO_SIZE), list = append(d, 3 * 4), t = g32(d, 0);
+    int number;
 
     strcpy((char *)d->body + intros, "marker");
     strcpy((char *)d->body + intros + INTRO_SIZE, "wrshp");
@@ -1180,6 +1188,14 @@ static void make_scenes(void)
     point_at(d, offsetof(Level, PuzzleInstances), list);
     scene_code[0] = make_event(d, list, 0, -1, view, COUNT(view));
     scene_code[1] = make_event(d, list, 1, -2, speech, COUNT(speech));
+
+    for (number = 1; number <= 2; number++)
+    {
+        long ev = add_event(d, number);
+        int self = event_object(d, ev, EVENT_ID_EVENT, number, hash_unit("city9"), 0);
+
+        add_action(d, ev, first, COUNT(first), starts, COUNT(starts), &self);
+    }
 }
 
 /* The disc's objects that April's room gets: each is 100 from the last, in the disc's order. */
@@ -2015,9 +2031,9 @@ static void check_citizens(void)
 
     CHECK(found == 7);
 
-    for (i = 0; i < 4; i++)         /* the game loads these with the room */
+    for (i = 0; i < 8; i++)         /* the game loads these with the room. The last four are a worshipper's */
     {
-        static const char *const name[] = { "sluagh", "vlgrc", "flagcty", "banrcty" };
+        static const char *const name[] = { "sluagh", "vlgrc", "flagcty", "banrcty", "human", "knife", "stick", "wrshp" };
         const char *list = (const char *)level->objectNameList;
 
         while ((*(const unsigned char *)list != 255) && (strcmp(list, name[i]) != 0))
@@ -2238,6 +2254,8 @@ static void check_pipe_cameras(void)
     }
 }
 
+static int hour = 700;          /* the part of the day (GAMELOOP.c) */
+
 static Event *event_of(Level *level, int number)
 {
     int i = 0;
@@ -2248,6 +2266,38 @@ static Event *event_of(Level *level, int number)
     }
 
     return level->PuzzleInstances->eventInstances[i];
+}
+
+int GAMELOOP_GetTimeOfDay()
+{
+    return hour;
+}
+
+/* The scenes of city9 wait for the first night, also when he was there by day. */
+static void check_night_scenes(void)
+{
+    static const struct { const char *name; int hour, starts; } visit[] =
+    {
+        { "no scene at dawn", 600, 0 }, { "no scene by day", 700, 0 }, { "no scene at dusk", 1800, 0 }, { "the scenes at night", 1900, 1 }, { "no second time", 1900, 0 }
+    };
+    Level *level;
+    int i, number;
+
+    new_game(13);
+    level = load(CITY9)->level;
+
+    for (i = 0; i < COUNT(visit); i++)
+    {
+        scenario = visit[i].name;
+        hour = visit[i].hour;
+        run_events();
+
+        for (number = 1; number <= 2; number++)
+        {
+            CHECK(event_of(level, number)->eventVariables[1] == (visit[i].starts ? 7 : 0));
+            event_of(level, number)->eventVariables[1] = 0;
+        }
+    }
 }
 
 /* each switch of undrct17 opens the door beside it, and event 6 comes first */
@@ -3348,7 +3398,10 @@ int main(void)
         { "a February undrct22 without its railing", other_vertex, FEB_UNDRCT22, DOORS * 4 + FLOOR, "February's undrct1, undrct10, undrct11 or undrct22 is not as expected" },
         { "another voice", other_voice, CITY9, 299, "the scenes of April's city9 are not as expected" },
         { "another pose", other_pose, CITY9, 7, "the scenes of April's city9 are not as expected" },
+        { "a scene that never gives Raziel back", other_voice, CITY9, ATTR_STARTCONTROL, "the scenes of April's city9 are not as expected" },
         { "no event -2", other_event, CITY9, 1, "the scenes of April's city9 are not as expected" },
+        { "no event 1", other_event, CITY9, 2, "the scenes of April's city9 are not as expected" },
+        { "no event 2", other_event, CITY9, 3, "the scenes of April's city9 are not as expected" },
         { "the disc's city9 without a flag", other_intro, DISC_CITY9, 12, "the disc's city9 is not as expected" },
         { "the disc's city9 without its event", other_event, DISC_CITY9, 0, "the disc's city9 is not as expected" },
         { "no intros in city9", no_intros, CITY9, 0xC, "a prototype's room has no objects" },
@@ -3382,6 +3435,7 @@ int main(void)
     check_exit("out of undrct24", UNDRCT24, 10, UNDRCT1, 0);        /* in place of undrct17, which gives the camera back one time only */
     check_exit("from undrct25 to undrct24", UNDRCT25, 21, UNDRCT24, 1);
     check_pipe_cameras();
+    check_night_scenes();
     check_tables();
     check_pictures();
     check_switches();

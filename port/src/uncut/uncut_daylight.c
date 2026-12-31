@@ -10,6 +10,8 @@
  *    (fixups), and from the vertex objects' routine
  *    (port/src/hasm/hasm_vm.c).
  *  - The sun burns vampires by day only. Called from MON_CheckTerrain (fixup).
+ *  - Fledglings beside the open follow Raziel out while it does not burn. This is
+ *    the port's own list. Called from MON_ValidUnit (fixup).
  *  - The music has its night mix outdoors. Called from ProcessInteractiveMusic
  *    in RAZIEL.c (fixup).
  *  - A save keeps the time. Called from SAVEINFO.c (fixups).
@@ -318,6 +320,38 @@ void port_daylight_shift(Level *level)
 int port_daylight_sun(void)
 {
     return !enabled() || (GAMELOOP_GetTimeOfDay() == DAY);
+}
+
+/* A list of rooms or a guard range holds these fledglings in a room that leads outside. April's
+ * lists are empty. A freed one stays free until his room loads again: with his list set
+ * outside, he stands still and does not look at Raziel. */
+void port_daylight_free(Instance *instance)
+{
+    static const short held[] =
+    {
+        1806, 1807,             /* cathy3 */
+        4016, 4017,             /* cathy53 */
+        621,                    /* hubb2 */
+        1411,                   /* filtuna1 */
+        2844, 2845,             /* tompil4 */
+        3315, 3314, 1574        /* huba11, huba14, huba3 */
+    };
+    MonsterVars *mv = (MonsterVars *)instance->extraData;
+    int i;
+
+    if (port_daylight_sun())
+    {
+        return;
+    }
+
+    for (i = 0; i < (int)(sizeof(held) / sizeof(held[0])); i++)
+    {
+        if (instance->introUniqueID == held[i])
+        {
+            mv->validUnits[0] = 0;
+            mv->guardRange = 0x7FFF;
+        }
+    }
 }
 
 /* Kain's music lost its night mix when the July prototype gave its variable

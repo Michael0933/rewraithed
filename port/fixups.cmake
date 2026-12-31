@@ -2143,6 +2143,21 @@ game_fixup(Game/MONSTER/MONLIB.c
     FIND    "        if ((!(bsp->flags & 0x8)) && (((level->unitFlags & 0x2)) || ((bsp->flags & 0x50))))\n"
     REPLACE "        extern int port_daylight_sun(void);\n\n        if (port_daylight_sun() && (!(bsp->flags & 0x8)) && (((level->unitFlags & 0x2)) || ((bsp->flags & 0x50))))\n")
 
+# While it does not burn, nothing holds the fledglings beside the open. MON_Idle and
+# MON_Pursue ask here before they test the list of rooms and the guard range.
+game_fixup(Game/MONSTER/MONLIB.c
+    FIND    "    unit = (short *)&mv->validUnits;\n"
+    REPLACE "    {\n        extern void port_daylight_free(Instance *instance);\n\n        port_daylight_free(instance);\n    }\n\n    unit = (short *)&mv->validUnits;\n")
+
+# At night worshippers are in the Human Citadel, in place of its people
+# (port/src/uncut/uncut_citadel_night.c). A living hunter's record is not used then.
+game_fixup(Game/STREAM.c
+    FIND    "    LoadLevelObjects(streamUnit);\n"
+    REPLACE "    {\n        extern void port_citadel_load(StreamUnit *unit);\n\n        port_citadel_load(streamUnit);\n    }\n\n    LoadLevelObjects(streamUnit);\n")
+game_fixup(Game/INSTANCE.c
+    FIND    "    if ((intro < &level->introList[level->numIntros]) && (INSTANCE_FindWithID(intro->UniqueID) == 0))\n"
+    REPLACE "    extern int port_citadel_forgets(SavedIntroWithIntro *saved, Intro *intro, int *deleted);\n\n    if ((intro < &level->introList[level->numIntros]) && (INSTANCE_FindWithID(intro->UniqueID) == 0) && !port_citadel_forgets(savedIntro, intro, deleted))\n")
+
 # The music's extra variable selects the night mix outdoors.
 game_fixup(Game/RAZIEL/RAZIEL.c
     FIND    "    RAZIEL_SetInteractiveMusic(SOUND_MODIFIER_EXTRA_MUSIC, level->unitFlags & 0x4000);\n"

@@ -1,6 +1,6 @@
 /*
  * -uncut's day and night (uncut_daylight.c), through the game's own unit load,
- * plane shift, vertex objects, sun test, music variables and save.
+ * plane shift, vertex objects, sun test, monsters' list of rooms, music variables and save.
  */
 #include "common.h"
 #include "Game/GAMELOOP.h"
@@ -91,6 +91,7 @@ UNUSED(void LIGHT_CalcDQPTable(Level *unused))
 UNUSED(void EVENT_LoadEventsForLevel(long id, Level *unused))
 UNUSED(void PLANAPI_InitPlanMkrList(StreamUnit *unused))
 UNUSED(void EVENT_AddStreamToInstanceList(StreamUnit *unused))
+UNUSED(void port_citadel_load(StreamUnit *unused))
 UNUSED(void MORPH_ChangeAreaPalettes(long unused))
 UNUSED(void GAMEPAD_Shock1(int speed, int time))
 UNUSED(void GAMEPAD_EnableDualShock())
@@ -356,6 +357,39 @@ static void check_sun(void)
     }
 }
 
+/* A fledgling with a list of rooms and a guard range, and Raziel in a room that is not in the list */
+static void check_fledglings(void)
+{
+    static const struct { int id, leads_out; } fledgling[] =
+    {
+        {1806, 1}, {1807, 1}, {4016, 1}, {4017, 1}, {621, 1}, {1411, 1}, {2844, 1}, {2845, 1}, {3315, 1}, {3314, 1}, {1574, 1},
+        {6537, 0},              /* mrlock2: Raziel possesses him there */
+        {5679, 0}, {5680, 0},   /* nightb5: a script waits for them */
+        {620, 0}, {0, 0}
+    };
+    static const struct { int time, night; } times[] = {{1200, 0}, {700, 0}, {1759, 0}, {1800, 1}, {2300, 1}, {0, 1}, {659, 1}};
+    int i, k;
+
+    for (i = 0; i < (int)(sizeof(fledgling) / sizeof(fledgling[0])); i++)
+    {
+        for (k = 0; k < (int)(sizeof(times) / sizeof(times[0])); k++)
+        {
+            MonsterVars mv = {.validUnits = {7, 8}, .guardRange = 1000};
+            Instance instance = {.introUniqueID = fledgling[i].id, .extraData = &mv, .currentStreamUnitID = 9};
+            int follows = uncut && fledgling[i].leads_out && times[k].night;
+
+            at(times[k].time);
+            CHECK(MON_ValidUnit(&instance, 8) == 1);
+            CHECK(MON_ValidUnit(&instance, 9) == follows);
+            CHECK(mv.guardRange == (follows ? 32767 : 1000));
+
+            /* the sun ends him outside. The list does not stop him there */
+            at(1200);
+            CHECK(MON_ValidUnit(&instance, 9) == follows);
+        }
+    }
+}
+
 /* the variable of the extra music, for a unit of `music` */
 static int extra(char *music, long flags, int time)
 {
@@ -486,6 +520,7 @@ int main(void)
     check_shift(0, uncut ? 62 : 248, uncut ? 62 : 248, uncut ? 124 : 248);
     check_vertex_object();
     check_sun();
+    check_fledglings();
     check_music();
     check_save();
 
