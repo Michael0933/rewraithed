@@ -9,8 +9,11 @@
  *  - Sound: the two bells beside the door.
  *  - Stone: three boulders. A broken one comes back (uncut_kain3_rules.c).
  *
+ * The door of the disc's cathy3 is in the doorway to retreat5 (uncut_reaver_door.c). The fight shuts it, and after that
+ * only the amplified Reaver opens it.
+ *
  * As in the Chronoplast there is health for Raziel, and a portal and two wraiths for the spectral realm.
- * The places are this port's, and so are the rays and the surface of the water.
+ * The places are this port's, and so are the rays, the surface of the water and the stone over the door.
  *
  * Called from uncut_kain3.c.
  */
@@ -20,14 +23,13 @@
 #include <string.h>
 
 #include "uncut_kain3.h"
-#include "uncut_link.h"
 
 #define MIDDLE          KAIN3_MIDDLE
 #define GROUND          KAIN3_GROUND
 
 /* The game marks the group that a hit strikes by its number (COLLIDE_GetBSPTreeFlag). So the number of
  * a solid group is its place in the list. 0 is the room, and 1 has the doorway. */
-enum { GLASS = 2, BELLS = 8, WATER = 10, RAYS, POOL = 17, GROUPS };
+enum { GLASS = 2, BELLS = 8, WATER = 10, RAYS, POOL = 17, GROUPS, LEAVES = GROUPS };
 #define WINDOWS         6
 
 /* --- terrain that no build has. It is collected first, so that the lists grow one time --- */
@@ -184,13 +186,16 @@ static int add_entries(Drm *d, const unsigned char (*entry)[ENTRY_SIZE], int cou
 
 /* --- pictures --- */
 
-/* The pictures of the pool go to places that are free in the blocks of the arena and of retreat5, which shows it */
-#define IN_BLOCKS       6               /* bits of the rooms in kain3_pictures */
-#define STONE(x, y, clutX, clutY, toX, n)   { x, y, 64, 64, 0, clutX, clutY, toX, 190, 448, 190 + (n), IN_BLOCKS, 1 }
-static const ImageMove pool_pictures[] =
+/* The pictures of the pool and the door go to free places in the blocks of the arena and of retreat5, which shows it.
+ * The door has two for its front, and the plain stone of its edges. */
+enum { CAVE_BLOCK = 1, IN_BLOCKS = 6, CATHEDRAL_BLOCK = 8 };            /* bits of the rooms in kain3_pictures */
+#define STONE(x, y, clutX, clutY, toX, n)   { x, y, 64, 64, 0, clutX, clutY, toX, 190, 448, 190 + (n), IN_BLOCKS, CAVE_BLOCK }
+#define DOOR(x, y, clutY, toX, toY, n, l)   { x, y, 64, 64, 0, 80, clutY, toX, toY, 448, 199 + (n), IN_BLOCKS, CATHEDRAL_BLOCK, l }
+static const ImageMove pictures[] =
 {
     STONE(448, 192, 80, 195, 32, 0), STONE(464, 128, 0, 228, 48, 1), STONE(320, 128, 80, 209, 64, 2), STONE(0, 0, 80, 203, 96, 3), STONE(48, 64, 80, 206, 112, 4),
-    STONE(48, 128, 80, 205, 144, 5), STONE(48, 0, 80, 207, 320, 6), STONE(304, 192, 80, 203, 336, 7), STONE(112, 64, 416, 213, 368, 8)
+    STONE(48, 128, 80, 205, 144, 5), STONE(48, 0, 80, 207, 320, 6), STONE(304, 192, 80, 203, 336, 7), STONE(112, 64, 416, 213, 368, 8),
+    DOOR(352, 64, 219, 176, 190, 0, 0), DOOR(112, 64, 212, 464, 0, 1, 0), DOOR(352, 0, 220, 464, 64, 2, 63)
 };
 
 /* a picture of a room that gives nothing else: 64 x 64 texels, and its 16 colours */
@@ -211,9 +216,9 @@ static void copy_picture(unsigned char *to, const Picture *here, const unsigned 
     copy_rect(out, here->clutX, here->clutY, in, there->clutX, there->clutY, 16, 1);
 }
 
-int kain3_pictures(unsigned char *const block[2], Drm *cave, unsigned char *caveBlock, const unsigned char *water, const unsigned char *light)
+int kain3_pictures(unsigned char *const block[2], const LinkRoom *cave, const LinkRoom *cathedral, const unsigned char *water, const unsigned char *light)
 {
-    const LinkRoom room[] = { { .level = cave, .image = caveBlock, .some = 1 }, { .image = block[0] }, { .image = block[1] } };
+    const LinkRoom room[] = { *cave, { .image = block[0] }, { .image = block[1] }, *cathedral };
     int i;
 
     for (i = 0; i < 2; i++)
@@ -222,7 +227,7 @@ int kain3_pictures(unsigned char *const block[2], Drm *cave, unsigned char *cave
         copy_picture(block[i], &light_here, light, &light_there);
     }
 
-    return move_images(room, COUNT(room), pool_pictures, COUNT(pool_pictures));
+    return move_images(room, COUNT(room), pictures, COUNT(pictures));
 }
 
 /* The entry shows a part of the picture `p`: `uv` has its three corners. `mode` is the way that it is added
@@ -691,6 +696,90 @@ static int change_terrain(Drm *d, Drm *cave, Pane pane[WINDOWS], Mesh *m)
     return 1;
 }
 
+/* --- the door --- */
+
+/* The passage is 1,280 wide and 1,602 high, from x 8,920 to 9,615. The leaves are as wide, and lower */
+#define HALF            640
+#define DOOR_FRONT      9420
+#define DOOR_BACK       (DOOR_FRONT - REAVER_DOOR_THICK)
+#define DOOR_TOP        (GROUND + REAVER_DOOR_HIGH)
+#define PASSAGE_TOP     4801
+#define WALL_STONE      160, 126, 63    /* a picture of the arena's own walls, and its lines */
+#define LEAVES_FARTHER  12      /* TFace.sortPush: the open leaves are drawn before the walls beside them */
+
+const ReaverDoor kain3_door =
+{
+    .foot = { DOOR_FRONT, 0, GROUND }, .turned = 1, .width = HALF, .group = LEAVES, .slams = 1, .id = KAIN3_DOOR, .event = KAIN3_FIGHT, .open = 4
+};
+
+/* The game sorts a face by its farthest corner. So a wall or a floor from one side of the door to the other would change
+ * places with the leaves. This divides them at both faces of the leaves. 1, or 0. */
+static int divide_passage(Drm *d, Drm *scratch)
+{
+    static const short low[3] = { 8919, -HALF - 1, GROUND - 1 }, high[3] = { 9745, HALF + 1, PASSAGE_TOP + 1 };
+    static const short at[2] = { DOOR_FRONT, DOOR_BACK };
+    int i;
+
+    for (i = 0; i < 2; i++)
+    {
+        const short line[2][2] = { { at[i], -HALF }, { at[i], HALF } };
+
+        if (!cut_tiles(d, scratch, low, high, line[0], line[1]))
+        {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+/* the stone over the door. 1, or 0 */
+static int add_lintel(Drm *d)
+{
+    static const short corner[][3] =
+    {
+        { 9615, -HALF, GROUND },        /* a corner of the room */
+        { DOOR_FRONT, -HALF, DOOR_TOP }, { DOOR_FRONT, 0, DOOR_TOP }, { DOOR_FRONT, HALF, DOOR_TOP },
+        { DOOR_FRONT, HALF, PASSAGE_TOP }, { DOOR_FRONT, 0, PASSAGE_TOP }, { DOOR_FRONT, -HALF, PASSAGE_TOP },
+        { DOOR_BACK, -HALF, DOOR_TOP }, { DOOR_BACK, 0, DOOR_TOP }, { DOOR_BACK, HALF, DOOR_TOP },
+        { DOOR_BACK, HALF, PASSAGE_TOP }, { DOOR_BACK, 0, PASSAGE_TOP }, { DOOR_BACK, -HALF, PASSAGE_TOP }
+    };
+    /* its front, its back, and its lower side */
+    static const Quad quad[] =
+    {
+        { { 1, 2, 5, 6 }, WALL_STONE }, { { 2, 3, 4, 5 }, WALL_STONE }, { { 8, 7, 12, 11 }, WALL_STONE }, { { 9, 8, 11, 10 }, WALL_STONE },
+        { { 7, 8, 2, 1 }, WALL_STONE }, { { 8, 9, 3, 2 }, WALL_STONE }
+    };
+    long faces = g32(d, T(d) + T_NUMFACES), corners = g32(d, T(d) + T_NUMVERTICES);
+
+    if (!add_quads(d, corner, COUNT(corner), quad, COUNT(quad)))
+    {
+        return 0;
+    }
+
+    light_new(d, corners, faces);
+
+    return 1;
+}
+
+/* pillars2 gives its sounds, and then its lists hold the pieces of the walls. 1, or 0 */
+static int add_door(Stage *s, const Kain3Sources *from)
+{
+    static const short middle[3] = { DOOR_FRONT, 0, GROUND + 600 };
+    Drm *d = s->d;
+
+    if (!reaver_door_sounds(d, from->cathedral, &kain3_door, from->bank, from->cathedralSounds) ||
+        !add_sounds(d, KAIN3_SLAM, middle, from->pillars2, SLAM_SOUNDS, from->bank, from->pillars2Sounds) || !add_lintel(d) || !divide_passage(d, from->pillars2) ||
+        !reaver_door_hang(d, from->cathedral, &kain3_door, LEAVES_FARTHER))
+    {
+        return 0;
+    }
+
+    reaver_door_objects(s, from->cathedral, &kain3_door);
+
+    return 1;
+}
+
 /* --- objects and scripts --- */
 
 #define GLASS_SOUNDS    4751            /* aluka6's sound marker of a window */
@@ -821,11 +910,13 @@ int kain3_arena(Stage *s, const Kain3Sources *from)
 
     free(m);
 
-    if (made)
+    if (!made)
     {
-        add_objects(s, pane, from);
-        add_scripts(s, from->windows);
+        return 0;
     }
 
-    return made && !s->d->bad;
+    add_objects(s, pane, from);
+    add_scripts(s, from->windows);
+
+    return add_door(s, from) && !s->d->bad;
 }

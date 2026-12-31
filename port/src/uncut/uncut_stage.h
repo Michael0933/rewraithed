@@ -48,6 +48,15 @@ long stage_put(Stage *s, int id, const char *name, int num, const short at[3], i
 /* a copy of the object `name`, `num` of another room, as object `newNum`: its intro */
 long stage_take(Stage *s, Drm *from, const char *name, int num, int id, int newNum, const short at[3], int turn);
 
+/* The markers `num` and after it. Each stands at `at` and looks at `to` */
+typedef struct
+{
+    int id;
+    const short *at, *to;
+} StageMarker;
+
+void stage_markers(Stage *s, int num, const StageMarker *marker, int markers);
+
 /* the nearest whole number */
 int stage_round(double v);
 
@@ -125,6 +134,7 @@ void stage_stand(Stage *s, int who, int marker);
 /* --- pieces of a scene --- */
 
 #define LOOKS_AHEAD     PLAYER, ATTR(ATTR_STOPLOOKAT), NUM(1), SET
+#define LOOKS_AT(o)     PLAYER, ATTR(ATTR_LOOKAT), OBJ(o), ATTR(ATTR_POSITION), SET
 
 /* The camera goes back to him, and he goes on */
 #define FREES_RAZIEL \

@@ -6,7 +6,10 @@
  *    They come nearer to the middle, because he charges faster each time.
  *  - A hit shows the two from near, as at the Pillars. After the first four, Kain fades and comes back on
  *    the other side of the room. After the fifth, he stays, and the end scene starts.
- *  - Raziel can leave. When the room loads again, the fight starts anew. After Kain's death it is over.
+ *  - Kain waits before his throne until Raziel comes in. The first time the opening starts the fight, and each later time
+ *    a short scene does (uncut_kain3_intro.c).
+ *  - The door is shut in the fight. When Raziel dies and comes back, the room loads again: the door is open, and the fight
+ *    starts anew. After Kain's death it is over.
  *
  * Kain comes only after the meeting in the hall. The places are this port's. Called from uncut_kain3.c.
  */
@@ -21,15 +24,11 @@
 #define PLACES          4               /* in each round */
 #define GAPS            6
 
-/* event KAIN3_FIGHT */
-#define BUSY            VARIABLE(EVENT_NO(KAIN3_FIGHT), 1)      /* 1: the scene of a hit runs */
-#define ROUND           VARIABLE(EVENT_NO(KAIN3_FIGHT), 2)      /* the hits so far */
-
 /* the markers */
 enum
 {
     ROOM_MIDDLE = KAIN3_PLACES,
-    COMES_BACK,                                         /* one in each gap */
+    COMES_BACK = KAIN3_COMES_BACK,                      /* one in each gap */
     KAIN_AT = COMES_BACK + GAPS,                        /* one for each place of his */
     RAZIEL_AT = KAIN_AT + ROUNDS * PLACES,              /* beside it */
     LOOKS_AFTER = RAZIEL_AT + ROUNDS * PLACES           /* where he sees Kain come back. The last round has none */
@@ -98,7 +97,7 @@ static int put_place(Stage *s, int r, int k, short condition[MOST_WORDS])
     const short raziel[3] = { near_shot[r][k].raziel[0], near_shot[r][k].raziel[1], KAIN3_GROUND };
     const short hit[] =
     {
-        IF, IS(FIGHT_STATE, FIGHT_ON), IS(BUSY, 0), IS(ROUND, r), SPECIAL(KAIN3_KAIN, answer),
+        IF, IS(FIGHT_STATE, FIGHT_ON), IS(FIGHT_BUSY, 0), IS(FIGHT_ROUND, r), SPECIAL(KAIN3_KAIN, answer),
         IN_BOX(KAIN_AT + n, 900, 900, 640), OBJ(KAIN3_KAIN), ATTR(ATTR_POSITION), AND, ENDIF
     };
     short kain[3];
@@ -152,7 +151,7 @@ static void hit(Stage *s, int r, int k)
     eye[1].at[1] = (short)(at[1] - y * 560 + x * 190);
     eye[1].at[2] = KAIN3_GROUND + 430;
 
-    WORDS(s, BECOMES(BUSY, 1));
+    WORDS(s, BECOMES(FIGHT_BUSY, 1));
     show_hit(s, r, k);
     stage_clip(s, KAIN3_KAIN, KAIN3_KAIN, flinch[r][0].clip, 2, ATTR_PLAY);
     WAIT(s, flinch[r][0].ticks);
@@ -168,7 +167,7 @@ static void hit(Stage *s, int r, int k)
     WAIT(s, 46);
 
     WORDS(s, PLAYER, ATTR(ATTR_SETACTION), NUM(3), SET, PIECE(KAIN3_KAIN, 1), OBJ(KAIN3_KAIN), ATTR(ATTR_STARTCONTROL), END,
-        BECOMES(ROUND, r + 1), FREES_RAZIEL, BECOMES(BUSY, 0));
+        BECOMES(FIGHT_ROUND, r + 1), FREES_RAZIEL, BECOMES(FIGHT_BUSY, 0));
     stage_done(s, condition, words);
 }
 
@@ -178,7 +177,7 @@ static void last_hit(Stage *s, int k)
     short condition[MOST_WORDS];
     int words = put_place(s, ROUNDS - 1, k, condition);
 
-    WORDS(s, BECOMES(FIGHT_STATE, FIGHT_END_SCENE), BECOMES(ROUND, ROUNDS));
+    WORDS(s, BECOMES(FIGHT_STATE, FIGHT_END_SCENE), BECOMES(FIGHT_ROUND, ROUNDS));
     show_hit(s, ROUNDS - 1, k);
     stage_clip(s, KAIN3_KAIN, KAIN3_KAIN, 17, 2, ATTR_PLAY);
     WAIT(s, 24);
@@ -186,6 +185,21 @@ static void last_hit(Stage *s, int k)
     WAIT(s, 60);
     WORDS(s, CALL(EVENT_NO(KAIN3_ARIEL)));
     stage_done(s, condition, words);
+}
+
+/* He is past the door, or has come back from the other realm in the middle of the room */
+#define RAZIEL_COMES    IS(FIGHT_STATE, FIGHT_WAITS), IS(FIGHT_BUSY, 0), IN_MATERIAL, RAZIEL_IN(ROOM_MIDDLE, 5230, 3800, 2000)
+
+/* The variable of the door stays 1 in the fight, though the leaves are shut: he cannot open it before Kain's death */
+static void door_scripts(Stage *s, const Kain3Sources *from)
+{
+    WORDS(s, BECOMES(REAVER_DOOR_OPEN(kain3_door), 1), REAVER_NO_SWORD(kain3_door), REAVER_NO_LEAVES(kain3_door));
+    ACTION_IF(s, ROOM_LOADED);
+
+    WORDS(s, KAIN3_NO_SOURCES);
+    reaver_door_opens(s, from->cathedral, &kain3_door);
+    WORDS(s, KAIN3_HAS_SOURCES, FREES_RAZIEL);
+    ACTION_IF(s, REAVER_DOOR_STABBED(kain3_door));
 }
 
 int kain3_fight(Stage *s, const Kain3Sources *from)
@@ -206,21 +220,27 @@ int kain3_fight(Stage *s, const Kain3Sources *from)
     }
 
     stage_event(s, KAIN3_FIGHT);
-    WORDS(s, BECOMES(FIGHT_STATE, FIGHT_NEW), BECOMES(BUSY, 0), BECOMES(ROUND, 0));
+    WORDS(s, BECOMES(FIGHT_STATE, FIGHT_NEW), BECOMES(FIGHT_BUSY, 0), BECOMES(FIGHT_ROUND, 0));
     ACTION_IF(s, ROOM_LOADED, IS_LESS(FIGHT_STATE, FIGHT_WON));
 
     WORDS(s, BECOMES(FIGHT_STATE, FIGHT_WAITS), OBJ(KAIN3_KAIN), ATTR(ATTR_INTRO), NUM(1), SET, OBJ(KAIN3_KAIN), ATTR(ATTR_STOPCONTROL), END,
         OBJ(KAIN3_KAIN), ATTR(ATTR_USEFLOORLIGHTING), NUM(0), SET);
-    stage_stand(s, KAIN3_KAIN, COMES_BACK);
+    stage_stand(s, KAIN3_KAIN, KAIN3_THRONE);
+    KAIN3_STANDS(s, 0);
     ACTION_IF(s, IS(FIGHT_STATE, FIGHT_NEW), IS(VARIABLE(EVENT_THERE(1), KAIN3_MET), 1));
 
-    WORDS(s, BECOMES(FIGHT_STATE, FIGHT_ON), OBJ(KAIN3_KAIN), ATTR(ATTR_STARTCONTROL), END);
-    ACTION_IF(s, IS(FIGHT_STATE, FIGHT_WAITS), IN_MATERIAL, RAZIEL_IN(ROOM_MIDDLE, 3800, 3800, 2000));
+    WORDS(s, BECOMES(FIGHT_BUSY, 1), CALL(EVENT_NO(KAIN3_RETURN)));
+    ACTION_IF(s, IS(FIGHT_SEEN, 1), RAZIEL_COMES);
+
+    WORDS(s, BECOMES(FIGHT_BUSY, 1), BECOMES(FIGHT_SEEN, 1), CALL(EVENT_NO(KAIN3_OPENING)));
+    ACTION_IF(s, IS(FIGHT_SEEN, 0), RAZIEL_COMES);
 
     for (k = 0; k < PLACES; k++)
     {
         last_hit(s, k);
     }
+
+    door_scripts(s, from);
 
     for (r = 0; r < ROUNDS - 1; r++)
     {

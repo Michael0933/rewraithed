@@ -12,6 +12,7 @@
 #include "../common/level_image.h"
 #undef level
 #include "../common/room_sounds.h"
+#include "../common/reaver_door.h"
 #include "../common/way_checks.h"
 
 /* --- the rooms --- */
@@ -34,30 +35,6 @@ static const Piece4 landing_piece[] =
 };
 static const SmallObject landing_object[] = { { "raziel", 0, 564, { 69, -168, 5223 }, 0 } };
 
-/* The door at 45 degrees. Leaf 0 goes to one side of the seam, leaf 1 to the other one: front, back, lid, sole, and the edge at the seam */
-#define SEAM_X          10300
-#define SEAM_Y          -6338
-#define SOLE            16640
-#define ALONG(k)        ((k) ? 560 : -545)      /* no leaf is exactly as wide as the builder makes it */
-#define P(k, a, b, h)   { SEAM_X + (a) * ALONG(k) + (b) * 225, SEAM_Y - (a) * ALONG(k) + (b) * 231, SOLE + (h) * 640 }
-#define FACE4(...)      { { __VA_ARGS__ }, 0, NULL }
-enum { FRONT_LOW, FRONT_HIGH, BACK_LOW, BACK_HIGH, LID, SOLE_PIECE, EDGE_LOW, EDGE_HIGH, LEAF_PIECES };
-#define LEAF_0 \
-    FACE4(P(0, 1, 0, 0), P(0, 0, 0, 0), P(0, 0, 0, 1), P(0, 1, 0, 1)), FACE4(P(0, 1, 0, 1), P(0, 0, 0, 1), P(0, 0, 0, 2), P(0, 1, 0, 2)), \
-    FACE4(P(0, 0, 1, 0), P(0, 1, 1, 0), P(0, 1, 1, 1), P(0, 0, 1, 1)), FACE4(P(0, 0, 1, 1), P(0, 1, 1, 1), P(0, 1, 1, 2), P(0, 0, 1, 2)), \
-    FACE4(P(0, 1, 0, 2), P(0, 0, 0, 2), P(0, 0, 1, 2), P(0, 1, 1, 2)), FACE4(P(0, 1, 1, 0), P(0, 0, 1, 0), P(0, 0, 0, 0), P(0, 1, 0, 0)), \
-    FACE4(P(0, 0, 0, 0), P(0, 0, 1, 0), P(0, 0, 1, 1), P(0, 0, 0, 1)), FACE4(P(0, 0, 0, 1), P(0, 0, 1, 1), P(0, 0, 1, 2), P(0, 0, 0, 2))
-#define LEAF_1 \
-    FACE4(P(1, 0, 0, 0), P(1, 1, 0, 0), P(1, 1, 0, 1), P(1, 0, 0, 1)), FACE4(P(1, 0, 0, 1), P(1, 1, 0, 1), P(1, 1, 0, 2), P(1, 0, 0, 2)), \
-    FACE4(P(1, 1, 1, 0), P(1, 0, 1, 0), P(1, 0, 1, 1), P(1, 1, 1, 1)), FACE4(P(1, 1, 1, 1), P(1, 0, 1, 1), P(1, 0, 1, 2), P(1, 1, 1, 2)), \
-    FACE4(P(1, 0, 0, 2), P(1, 1, 0, 2), P(1, 1, 1, 2), P(1, 0, 1, 2)), FACE4(P(1, 0, 1, 0), P(1, 1, 1, 0), P(1, 1, 0, 0), P(1, 0, 0, 0)), \
-    FACE4(P(1, 0, 1, 0), P(1, 0, 0, 0), P(1, 0, 0, 1), P(1, 0, 1, 1)), FACE4(P(1, 0, 1, 1), P(1, 0, 0, 1), P(1, 0, 0, 2), P(1, 0, 1, 2))
-static const Piece4 cathedral_piece[] = { LEAF_0, LEAF_1, FLOOR(0, 0, 0) };
-static const SmallObject cathedral_object[] =
-{
-    { "srdoor", 1, 910, { 10000, -6000, 16640 }, 0 }, { "comcath", 1, 911, { 10000, -6000, 17000 }, 0 }, { "spldum", 2, 912, { 1, 2, 3 }, 1 }, { "spldum", 3, 913, { 4, 5, 6 }, 1 }
-};
-
 /* treat12 is only a place for the pieces */
 #define TILES4(y)       FLOOR(0, y, 0), FLOOR(200, y, 0), FLOOR(400, y, 0), FLOOR(600, y, 0)
 static const Piece4 hall_piece[] =
@@ -70,7 +47,7 @@ static const SmallRoom plan[FILES] =
 {
     [TREAT11] = { "treat11", 0, landing_piece, COUNT(landing_piece), landing_object, COUNT(landing_object), 1, 0 },
     [TREAT12] = { "treat12", 0, hall_piece, COUNT(hall_piece), NULL, 0, 0, 0 },
-    [CATHY3] = { "cathy3", 0, cathedral_piece, COUNT(cathedral_piece), cathedral_object, COUNT(cathedral_object), 2, 0 }
+    [CATHY3] = { "cathy3", 0, door_piece, COUNT(door_piece), door_object, COUNT(door_object), 2, 0 }
 };
 
 enum { STONE_COLOUR = 0x1234, GROUND_COLOUR = 0x2345, DOOR_SFX = 61 };
@@ -97,45 +74,10 @@ static void paint_landing(void)
     block[255 * BLOCK_W + 304 + 2] = STONE_COLOUR;
 }
 
-/* Statement n of the scene is a wait, but for the two blocks that the builder takes. They have words of the test's own */
-static void give_scene(void)
-{
-    enum { SWORD_THERE, BLAST_THERE, LEAF_THERE, SOUNDS_THERE = LEAF_THERE + 2, WAITS = 7 };
-    static const short none[] = { DO, DONE };
-    static const short scene[] =
-    {
-        DO, TIMER(1), TIMER(1), TIMER(1), TIMER(1), TIMER(1), TIMER(1), TIMER(1), TIMER(1),
-        OBJ(BLAST_THERE), ATTR(ATTR_UNHIDE), END, TIMER(2), TIMER(3), TIMER(4), TIMER(5), OBJ(BLAST_THERE), ATTR(ATTR_STARTEFFECT), NUM(3), SET,
-        TIMER(1), TIMER(1), TIMER(1), TIMER(1), TIMER(1), TIMER(1), TIMER(1), TIMER(1), TIMER(1),
-        CAMERA(ATTR_SHAKE), 7, 8, END, SOUND(SOUNDS_THERE, 0, ATTR_START), END, SOUND(SOUNDS_THERE, 1, ATTR_START), END, TIMER(WAITS),
-        OBJ(LEAF_THERE), ATTR(ATTR_SPLINE), ATTR(ATTR_PLAYTO), NUM(90), SET, OBJ(LEAF_THERE + 1), ATTR(ATTR_SPLINE), ATTR(ATTR_PLAYTO), NUM(90), SET,
-        OBJ(SWORD_THERE), ATTR(ATTR_SPLINE), ATTR(ATTR_PLAY), NUM(1), SET, TIMER(80), DONE
-    };
-    static const long door[] = { DOOR_SOUNDS };
-    Drm *d = &level[CATHY3];
-    long ev = add_event(d, 1), unit = g32(d, L_UNIT_ID);
-    int i;
-
-    for (i = 0; i < 4; i++)
-    {
-        event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, 910 + i);
-    }
-
-    event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, DOOR_SOUNDS);
-
-    for (i = 0; i <= DOOR_SCENE; i++)
-    {
-        add_action(d, ev, NULL, 0, (i == DOOR_SCENE) ? scene : none, (i == DOOR_SCENE) ? COUNT(scene) : COUNT(none), NULL);
-    }
-
-    give_sounds(CATHY3, door, 1, DOOR_SFX, 3);
-}
-
 static void make_rooms(void)
 {
-    static const int box[6];
+    static const long door_sounds[] = { DOOR_MARKER };
     Drm *d = &level[CATHY3];
-    long leaf;
     int i;
 
     empty_rooms(&retreat_seal_route);
@@ -148,25 +90,9 @@ static void make_rooms(void)
     }
 
     paint(CATHY3, 0);
-
-    for (i = 0; i < 4 * LEAF_PIECES; i++)
-    {
-        const int piece = i / 2 % LEAF_PIECES;
-
-        d->body[ptr(d, T(d) + T_FACES) + i * FACE_SIZE + 7] = (piece < BACK_LOW || piece >= EDGE_LOW) ? 15 : (piece < LID) ? 35 : 0;
-    }
-
     paint_landing();
-
-    for (i = 0; i < 2; i++)
-    {
-        put_tree(d, 1 + i, i * LEAF_PIECES * 2, LEAF_PIECES * 2, box, 0, 1 + i);
-    }
-
-    leaf = ptr(d, ptr(d, T(d) + T_TREES));
-    p32(d, leaf + LEAF_FACES, ptr(d, T(d) + T_FACES) + 4 * LEAF_PIECES * FACE_SIZE);
-    p16(d, leaf + LEAF_COUNT, 2);
-    give_scene();
+    give_door(d);
+    give_sounds(CATHY3, door_sounds, 1, DOOR_SFX, 3);
     give_loaded_signal(TREAT11);
 }
 
@@ -652,7 +578,7 @@ static short *open_now(void) { return &find_event(STAIRS_UNIT, 1)->eventVariable
 /* he has the plain Reaver, or also the amplified one */
 static void start(const char *name, int amplified)
 {
-    static const Prop prop[INSTANCES] = { { STAIRS_UNIT, SWORD }, { STAIRS_UNIT, BLAST }, { STAIRS_UNIT, LEAF }, { STAIRS_UNIT, LEAF + 1 } };
+    static const Prop prop[INSTANCES] = { { STAIRS_UNIT, 7450 }, { STAIRS_UNIT, 7451 }, { STAIRS_UNIT, 7452 }, { STAIRS_UNIT, 7453 } };
 
     CHECK(make_way() == NULL);
     scenario = name;
@@ -775,7 +701,7 @@ static void test_objects(void)
         long keys = ptr(d, intro_path(d, "spldum", i + 1));
         int from = g16(d, keys + KEY_AT), to = g16(d, keys + KEY_SIZE + KEY_AT);
 
-        CHECK(((i == 0) ? to - from : from - to) == 780);
+        CHECK((((i == 0) ? to - from : from - to) == 780) && (g16(d, intro_path(d, "spldum", i + 1) + SPLINE_COUNT) == 2));
         CHECK((g16(d, keys + KEY_AT + 2) == g16(d, keys + KEY_SIZE + KEY_AT + 2)) && (g16(d, keys + KEY_AT + 4) == g16(d, keys + KEY_SIZE + KEY_AT + 4)));
     }
 

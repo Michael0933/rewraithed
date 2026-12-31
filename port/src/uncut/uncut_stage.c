@@ -1,11 +1,13 @@
 /*
  * -uncut: helpers for a builder that writes a long scene. A list of keys becomes
- * the paths of a camera, and the words of each step are collected until the scene is
+ * the paths of a camera, and a Stage collects the words of each step until the scene is
  * complete. The game's script code runs it (EVENT.c), and SPLINE.c reads the paths.
  *
- * Called from the scenes of the third Kain fight (uncut_kain3_*.c), of the door behind it
- * (uncut_retreat_seal.c), of the Pinnacle (uncut_pinnacle_pipes.c), of the Spirit Glyph's altar
- * (uncut_spirit_altar.c), of the sounding pipes (uncut_cathedral_pipes.c) and of the reed (uncut_cathedral_reed.c).
+ * Called from these scenes:
+ *
+ *  - the third Kain fight (uncut_kain3_*.c), and the Reaver's door (uncut_reaver_door.c, uncut_retreat_seal.c)
+ *  - the Pinnacle (uncut_pinnacle_pipes.c), the sounding pipes (uncut_cathedral_pipes.c), the reed (uncut_cathedral_reed.c)
+ *  - the Spirit Glyph's altar (uncut_spirit_altar.c)
  */
 #define _USE_MATH_DEFINES       /* M_PI, with Visual Studio */
 #include <math.h>
@@ -81,6 +83,16 @@ int stage_round(double v)
 int stage_turn(const short at[3], const short to[3])
 {
     return stage_round(atan2(to[0] - at[0], at[1] - to[1]) * 2048 / M_PI) & 4095;
+}
+
+void stage_markers(Stage *s, int num, const StageMarker *marker, int markers)
+{
+    int i;
+
+    for (i = 0; i < markers; i++)
+    {
+        stage_put(s, marker[i].id, "marker", num + i, marker[i].at, stage_turn(marker[i].at, marker[i].to));
+    }
 }
 
 static const short room_origin[3];

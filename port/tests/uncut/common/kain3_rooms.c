@@ -1,8 +1,12 @@
 /* Small rooms for builders/kain3.c and kain3_scenes.c. All places, times and pictures are the test's own,
- * but for the few by which the builder finds a thing. These are the boxes of the windows and the bells, the size of the
- * dish and the pool, and the places of the pictures in mrlock8's block. The numbers of the statements at the ends of a
- * block of the vision are real too. */
+ * but for the few by which the builder finds a thing:
+ *
+ *  - the boxes of the windows and the bells, the size of the dish and the pool, and the passage to retreat5
+ *  - the places of the pictures in the blocks of mrlock8 and cathy3
+ *  - the numbers of the statements at the ends of each block that a scene takes
+ *  - the numbers of the effects that become red */
 #include "kain3_rooms.h"
+#include "reaver_door.h"
 #include "small_room.h"
 #include "uncut_kain3.h"
 #include "uncut_routes.h"
@@ -12,13 +16,15 @@
 
 enum
 {
-    RETREAT3, RETREAT6, RETREAT7, CHRONO1, MOVIE4, MOVIE6, CATHY55, TOMPIL3, CATHY44, ALUKA6, SOULS, MRLOCK8, UNITS,
+    RETREAT3, RETREAT6, RETREAT7, CHRONO1, MOVIE4, MOVIE6, CATHY55, TOMPIL3, CATHY44, ALUKA6, SOULS, MRLOCK8, CATHY3, PILLARS2, PILLARS1,
+    PILHOST, BOSHOST, PRTHSTR, COMBLST, UNITS,
     SKINNR13 = UNITS, TOWER2, RETREAT5, FILES       /* only their pictures */
 };
 
 static const char *const unit_name[FILES] =
 {
-    "retreat3", "retreat6", "retreat7", "chrono1", "movie4", "movie6", "cathy55", "tompil3", "cathy44", "aluka6", "nighta4", "mrlock8", "skinnr13", "tower2", "retreat5"
+    "retreat3", "retreat6", "retreat7", "chrono1", "movie4", "movie6", "cathy55", "tompil3", "cathy44", "aluka6", "nighta4", "mrlock8", "cathy3", "pillars2", "pillars1",
+    "pilhost", "boshost", "prthstr", "comblst", "skinnr13", "tower2", "retreat5"
 };
 
 static Drm room[UNITS];
@@ -96,7 +102,7 @@ static void make(int n, const SmallObject *object, int objects, int groups)
     {
         if (object[i].path)
         {
-            p16(d, ptr(d, ptr(d, ptr(d, find_intro(d, object[i].name, object[i].num) + I_PATH))), 200);
+            p16(d, ptr(d, ptr(d, ptr(d, find_intro(d, object[i].name, object[i].num) + I_PATH))), 300);
         }
     }
 
@@ -118,7 +124,7 @@ static void make_arena(void)
     };
     static const double slope[2][2] = { { 60, -820 }, { -60, 820 } };
     Drm *d = &room[RETREAT3];
-    int i, k, glass, lights, list;
+    int i, k, glass, passage, lights, list;
 
     /* three panes in each window, and its frame, which stays */
     for (i = 0; i < 6; i++)
@@ -143,7 +149,26 @@ static void make_arena(void)
     }
 
     FLAT(AT(15800, -500, 3199), AT(1000, 0, 0), AT(0, 1000, 0));
+    passage = pieces;                                                       /* to retreat5: its walls and its floor */
+
+    for (i = 0; i < 2; i++)
+    {
+        const int side = (i == 0) ? 1 : -1;
+
+        FLAT(AT((side > 0) ? 9615 : 8920, side * 640, 3199), AT(side * -695, 0, 0), AT(0, 0, 1602));
+    }
+
+    FLAT(AT(8920, -640, 3199), AT(695, 0, 0), AT(0, 1280, 0));
     make(RETREAT3, object, COUNT(object), 0);
+
+    for (i = passage; i < passage + PASSAGE_PIECES; i++)
+    {
+        unsigned char *e = d->body + ptr(d, T(d) + T_TEXSTART) + i * ENTRY_SIZE;
+
+        picture(d, i, 160, 126, 96, 252);
+        e[1]--;                     /* a picture of 63 lines */
+        e[5]--;
+    }
 
     for (i = 0; i < glass; i++)
     {
@@ -252,6 +277,118 @@ static void make_cave(void)
     }
 }
 
+/* the door of cathy3, with its three pictures in turn. Each has one colour */
+static void make_cathedral(void)
+{
+    static const short picture_at[3][4] = { { 352, 64, 80, 219 }, { 112, 64, 80, 212 }, { 352, 0, 80, 220 } };
+    Drm *d = &room[CATHY3];
+    int i, k;
+
+    memcpy(piece, door_piece, sizeof(door_piece));
+    pieces = COUNT(door_piece);
+    make(CATHY3, door_object, COUNT(door_object), 2);
+
+    for (i = 0; i < COUNT(door_piece); i++)
+    {
+        const short *p = picture_at[i % 3];
+
+        picture(d, i, p[0], p[1], p[2], p[3]);
+    }
+
+    for (i = 0; i < 3; i++)
+    {
+        const short *p = picture_at[i];
+        unsigned short *b = block[CATHY3] + CRM_HEADER / 2;
+
+        for (k = 0; k < 16 * 64; k++)
+        {
+            b[(p[1] + k / 16) * BLOCK_W + p[0] + k % 16] = (unsigned short)(0x1111 * (i + 1));
+        }
+
+        b[p[3] * BLOCK_W + p[2] + i + 1] = (unsigned short)(0x6000 + i);
+    }
+
+    give_door(d);
+}
+
+/* --- objects with effects --- */
+
+typedef struct { unsigned char kind, number, ticks; } Effect;
+
+/* a clip has a sound with the same bytes as its first effect before the effects */
+static long add_clip(Drm *d, const Effect *effect, int effects)
+{
+    long clip = append(d, SIZE(G2AnimKeylist)), list = append(d, 8 * (effects + 1) + 4), at;
+    int i;
+
+    point_at(d, clip + FIELD(G2AnimKeylist, fxList), list);
+
+    for (i = 0; i <= effects; i++)
+    {
+        const Effect *e = &effect[(i == 0) ? 0 : i - 1];
+
+        at = list + i * 8;
+        d->body[at] = 0x20;                     /* 8 bytes */
+        d->body[at + 1] = (i == 0) ? 0 : 1;
+        d->body[at + 4] = e->kind;
+        d->body[at + 5] = e->number;
+        d->body[at + 7] = e->ticks;
+    }
+
+    d->body[list + i * 8 + 1] = 0xFF;
+
+    return clip;
+}
+
+/* the object has the effects in its own list, or in two clips: the last effect of the first clip comes there two times */
+static void make_object(int n, const Effect *effect, int effects, int in_clips)
+{
+    Drm *d = &room[n];
+    long list;
+    int i;
+
+    append(d, SIZE(Object));
+
+    if (!in_clips)
+    {
+        list = append(d, effects * 4);
+        point_at(d, FIELD(Object, effectList), list);
+        p16(d, FIELD(Object, numberOfEffects), effects);
+
+        for (i = 0; i < effects; i++)
+        {
+            d->body[list + i * 4] = effect[i].kind;
+            d->body[list + i * 4 + 1] = effect[i].number;
+            d->body[list + i * 4 + 3] = effect[i].ticks;
+        }
+
+        return;
+    }
+
+    list = append(d, 2 * 4);
+    point_at(d, FIELD(Object, animList), list);
+    p16(d, FIELD(Object, numAnims), 2);
+
+    for (i = 0; i < 2; i++)
+    {
+        point_at(d, list + i * 4, add_clip(d, effect, effects));
+    }
+}
+
+static void make_objects(void)
+{
+    /* The last one of each is none of those that become red. pilhost has its glow two times */
+    static const Effect blade[] = { { 16, 28, 9 }, { 7, 38, 9 }, { 7, 38, 9 }, { 5, 251, 9 }, { 5, 254, 9 }, { 5, 250, 9 }, { 16, 29, 9 }, { 16, 22, 9 }, { 14, 49, 9 }, { 7, 99, 9 } };
+    static const Effect takes[] = { { 16, 0, 9 }, { 5, 157, 9 }, { 5, 178, 9 }, { 14, 27, 9 }, { 5, 99, 9 } }, strikes[] = { { 5, 231, 9 }, { 5, 99, 9 } };
+    static const Effect bursts[] = { { 5, 13, 9 }, { 5, 20, 9 }, { 5, 21, 9 }, { 5, 215, 9 }, { 5, 216, 9 }, { 15, 19, 9 }, { 15, 11, 9 }, { 16, 99, 9 } };
+
+    make_object(PILHOST, blade, COUNT(blade), 1);
+    make_object(BOSHOST, takes, COUNT(takes), 1);
+    make_object(PRTHSTR, strikes, COUNT(strikes), 1);
+    make_object(COMBLST, bursts, COUNT(bursts), 0);
+    p32(&room[COMBLST], FIELD(Object, oflags2), 0x40000);
+}
+
 /* --- the visions and the Chronoplast --- */
 
 static short word_of[2000];
@@ -317,42 +454,54 @@ static void make_blow(void)
     SAYS(CAMERA(ATTR_SHAKE), 9, 9, END);
     TO(55);
     SAYS(OBJ(ARIEL), ATTR(ATTR_HIDE), END);
-    TO(62);
-    SAYS(TIMER(41));
     SAYS(VOICE(908));
+    SAYS(PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_HOSTINSTANCE), OBJ(CLIPS), SET);
+    TO(61);
+    SAYS(PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_PLAY), END);
+    SAYS(VOICE(909));
     SAYS(DONE);
     add_action(d, ev, NULL, 0, word_of, words, NULL);
 }
 
-static const unsigned char four_sounds[] =
-{
-    0xBE, 0xEF, 4, 0, 1, 1, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 21, 3, 1, 1, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 22, 3,
-    1, 1, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 23, 3, 1, 1, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 24, 3
-};
-
-/* a room with one sound marker, whose sfx are in its bank */
-static void add_marker(int n, long id)
+/* The room has these sound markers. Each has four sounds, and the bank has their sfx, from `sfx` on */
+static void add_markers(int n, const short *id, int ids, int sfx)
 {
     Drm *d = &room[n];
-    long list = append(d, SFXMKR_SIZE), sound = append(d, sizeof(four_sounds));
+    long list = append(d, ids * SFXMKR_SIZE), sound;
     unsigned char *smf;
-    int i;
+    int i, k;
 
-    memcpy(d->body + sound, four_sounds, sizeof(four_sounds));
-    point_at(d, list, sound);
-    p32(d, list + 4, id);
-    p32(d, L_SOUNDS, 1);
-    point_at(d, L_SOUNDS + 4, list);
-    bank[n].snfSize = 0x14 + 12;
-    bank[n].snf = calloc(1, (size_t)bank[n].snfSize);
-    bank[n].snf[0x0A] = 4;
-    bank[n].smfSize = 16 + 4 * (24 + 8);
-    bank[n].smf = smf = calloc(1, (size_t)bank[n].smfSize);
-    smf[8] = 4;
-
-    for (i = 0; i < 4; i++)
+    for (k = 0; k < ids; k++)
     {
-        bank[n].snf[0x14 + i * 2] = smf[16 + i * 32] = (unsigned char)(21 + i);
+        sound = append(d, 4 + 4 * 16);
+        memcpy(d->body + sound, "\xBE\xEF\4", 3);
+
+        for (i = 0; i < 4; i++)
+        {
+            unsigned char *one = d->body + sound + 4 + i * 16;
+
+            memset(one, 5, 16);
+            one[0] = one[1] = 1;
+            one[14] = (unsigned char)(sfx + k * 4 + i);
+            one[15] = 3;
+        }
+
+        point_at(d, list + k * SFXMKR_SIZE, sound);
+        p32(d, list + k * SFXMKR_SIZE + 4, id[k]);
+    }
+
+    p32(d, L_SOUNDS, ids);
+    point_at(d, L_SOUNDS + 4, list);
+    bank[n].snfSize = 0x14 + (4 * ids + 2) * 2;
+    bank[n].snf = calloc(1, (size_t)bank[n].snfSize);
+    bank[n].snf[0x0A] = (unsigned char)(4 * ids);
+    bank[n].smfSize = 16 + 4 * ids * (24 + 8);
+    bank[n].smf = smf = calloc(1, (size_t)bank[n].smfSize);
+    smf[8] = (unsigned char)(4 * ids);
+
+    for (i = 0; i < 4 * ids; i++)
+    {
+        bank[n].snf[0x14 + i * 2] = smf[16 + i * 32] = (unsigned char)(sfx + i);
         bank[n].snf[0x15 + i * 2] = smf[17 + i * 32] = 3;
         smf[16 + i * 32 + 0x14] = 8;
     }
@@ -420,6 +569,58 @@ static void make_leap(void)
     add_action(d, ev, NULL, 0, word_of, words, NULL);
 }
 
+/* The door that slams. The times are the test's own, and a voice is in each gap that the opening must not take */
+static void make_slam(void)
+{
+    Drm *d = &room[PILLARS1];
+    long ev = add_event(d, -5);
+
+    event_object(d, ev, EVENT_ID_INSTANCE, 0, hash_unit("pillars2"), 4900);
+    words = statements = 0;
+    SAYS(DO);
+    TO(21);
+    SAYS(VOICE(931));
+    SAYS(TIMER(44));
+    SAYS(SOUND(0, 1, ATTR_START), END);
+    SAYS(VOICE(932));
+    TO(29);
+    SAYS(VOICE(933));
+    SAYS(SOUND(0, 0, ATTR_START), END);
+    SAYS(TIMER(12));
+    SAYS(VOICE(934));
+    TO(37);
+    SAYS(VOICE(935));
+    SAYS(TIMER(7));
+    SAYS(SOUND(0, 0, ATTR_STOP), END);
+    SAYS(SOUND(0, 1, ATTR_START), END);
+    SAYS(VOICE(936));
+    SAYS(SHAKES(4, 11));
+    SAYS(VOICE(937));
+    SAYS(DONE);
+    add_action(d, ev, NULL, 0, word_of, words, NULL);
+}
+
+static void make_pillars(void)
+{
+    static const SmallObject pillars[] =
+    {
+        { "marker", 57, 71, { 700, 900, 50 }, 0 }, { "campath", 126, 72, { 1500, 1600, 1200 }, 1 }, { "campath", 127, 73, { 700, 900, 400 }, 1 }
+    };
+
+    FLAT(AT(0, 0, 0), AT(100, 0, 0), AT(0, 100, 0));
+
+    while (pieces < MOST_PIECES)            /* the builder keeps the parts of the walls here */
+    {
+        piece[pieces++] = piece[0];
+    }
+
+    make(PILLARS2, NULL, 0, 0);
+    add_markers(PILLARS2, (const short[]){ 4900 }, 1, 29);
+    make(PILLARS1, pillars, COUNT(pillars), 0);
+    add_markers(PILLARS1, (const short[]){ 4942, 4943, 5028 }, 3, 33);
+    make_slam();
+}
+
 static void make_donors(void)
 {
     static const SmallObject chrono[] =
@@ -456,14 +657,18 @@ static void make_donors(void)
     make(TOMPIL3, stone, COUNT(stone), 0);
     make(CATHY44, sound, COUNT(sound), 0);
     make(ALUKA6, glass, COUNT(glass), 0);
-    add_marker(ALUKA6, 4751);
+    add_markers(ALUKA6, (const short[]){ 4751 }, 1, 21);
     make_break();
     make(SOULS, NULL, 0, 0);
-    add_marker(SOULS, 61);
+    add_markers(SOULS, (const short[]){ 61 }, 1, 21);
     d = &room[SOULS];
     ev = add_event(d, -1);
     event_object(d, ev, EVENT_ID_INSTANCE, 0, g32(d, L_UNIT_ID), 61);
     add_action(d, ev, NULL, 0, souls, COUNT(souls), NULL);
+
+    /* the door, one that slams, and a new blade */
+    add_markers(CATHY3, (const short[]){ DOOR_MARKER }, 1, 25);
+    make_pillars();
 }
 
 /* the hall as uncut_retreat_door.c leaves it: its door is group 1, and event 1 lifts it */
@@ -491,6 +696,8 @@ static void make_hall(void)
 
 unsigned char *kain3_built[BUILT_ROOMS];
 long kain3_size[BUILT_ROOMS];
+unsigned char *kain3_red[KAIN3_REDS];
+long kain3_red_size[KAIN3_REDS];
 int kain3_sounds;
 static int kain3_added;
 unsigned short *kain3_blocks[2];
@@ -505,6 +712,12 @@ void free_kain3_rooms(void)
         kain3_built[i] = NULL;
     }
 
+    for (i = 0; i < KAIN3_REDS; i++)
+    {
+        free(kain3_red[i]);
+        kain3_red[i] = NULL;
+    }
+
     for (i = 0; i < UNITS; i++)
     {
         drm_free(&room[i]);
@@ -513,6 +726,11 @@ void free_kain3_rooms(void)
     }
 
     memset(bank, 0, sizeof(bank));
+}
+
+unsigned char *kain3_disc_object(int n, long *size)
+{
+    return drm_save(&room[PILHOST + n], size);
 }
 
 void make_kain3_rooms(void)
@@ -526,6 +744,8 @@ void make_kain3_rooms(void)
     gone_count = 0;
     make_arena();
     make_cave();
+    make_cathedral();
+    make_objects();
     make_blow();
     make_donors();
     make_hall();
@@ -629,6 +849,48 @@ int spoil_kain3_room(const char *unit, const char *what)
         return 1;
     }
 
+    if (strncmp(what, "effect", 6) == 0)                /* the effect `n` of its list, or of the first clip and the second one, is another one */
+    {
+        k = atoi(what + 6);
+
+        for (i = 0; (i < 2) && (ptr(&room[n], FIELD(Object, animList)) != 0); i++)
+        {
+            it = ptr(&room[n], ptr(&room[n], ptr(&room[n], FIELD(Object, animList)) + i * 4) + FIELD(G2AnimKeylist, fxList));
+            room[n].body[it + (k + 1) * 8 + 5] = 98;
+        }
+
+        if ((it = ptr(&room[n], FIELD(Object, effectList))) != 0)
+        {
+            room[n].body[it + k * 4 + 1] = 98;
+        }
+
+        return 1;
+    }
+
+    if (strncmp(what, "leaf", 4) == 0)                  /* a corner of the door is somewhere else */
+    {
+        p16(&room[n], ptr(&room[n], T(&room[n]) + T_VERTICES), 10400);
+
+        return 1;
+    }
+
+    if (strncmp(what, "sound", 5) == 0)                 /* the sound marker with this UniqueID has another one */
+    {
+        for (i = 0; i < g32(&room[n], L_SOUNDS); i++)
+        {
+            it = ptr(&room[n], L_SOUND_LIST) + i * SFXMKR_SIZE + SFXMKR_ID;
+
+            if (g32(&room[n], it) == atoi(what + 5))
+            {
+                p32(&room[n], it, 1);
+
+                return 1;
+            }
+        }
+
+        return 0;
+    }
+
     if (strcmp(what, "signal") == 0)
     {
         cut_pointer(&room[n], L_LOADED_SIGNAL);
@@ -712,13 +974,21 @@ static void add_file(void *ctx, const char *path, const unsigned char *data, lon
     {
         { "retreat3.drm", &kain3_built[BUILT_ARENA], &kain3_size[BUILT_ARENA] }, { "retreat6.drm", &kain3_built[BUILT_CLIMB], &kain3_size[BUILT_CLIMB] },
         { "retreat7.drm", &kain3_built[BUILT_HALL], &kain3_size[BUILT_HALL] }, { "retreat3.snf", &arena_bank.snf, &arena_bank.snfSize },
-        { "retreat3.smf", &arena_bank.smf, &arena_bank.smfSize }
+        { "retreat3.smf", &arena_bank.smf, &arena_bank.smfSize },
+        { "redpil.drm", &kain3_red[0], &kain3_red_size[0] }, { "redbos.drm", &kain3_red[1], &kain3_red_size[1] },
+        { "redstr.drm", &kain3_red[2], &kain3_red_size[2] }, { "redblst.drm", &kain3_red[3], &kain3_red_size[3] }
     };
     const char *name = strrchr(path, '\\') + 1;
     int i;
 
     CHECK(ctx == room);
     kain3_added++;
+
+    if (strcmp(name, "redblst.crm") == 0)           /* the pictures of comblst */
+    {
+        CHECK((size == CRM_SIZE) && (memcmp(data, block[COMBLST], CRM_SIZE) == 0));
+        return;
+    }
 
     if (strstr(name, ".crm") != NULL)
     {
@@ -748,7 +1018,7 @@ int build_kain3_rooms(void)
 
     kain3_added = kain3_sounds = 0;
     made = uncut_way(WAY_KAIN3, read_file, add_file, room, report, sizeof(report));
-    CHECK(kain3_added == (made ? 7 : 0));
+    CHECK(kain3_added == (made ? 12 : 0));
 
     for (i = 0; made && bank_has(&arena_bank, 0x315 + i); i++)
     {

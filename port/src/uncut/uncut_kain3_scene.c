@@ -3,11 +3,12 @@
  * Raziel to strike her down. Her spirit goes into the Reaver, which then can kill Kain. His soul goes into it
  * too, with three others.
  *
- *  - KAIN3_ARIEL: Kain is beaten. Ariel, and six lines.
+ *  - KAIN3_ARIEL: Kain is beaten. Ariel, and seven lines.
  *  - KAIN3_BLOW: the blow on Ariel. It is a vision of the Chronoplast (movie4), with its clips, times and
- *    camera, and the yellow blade that it gives. Then three lines.
- *  - KAIN3_DEATH: Kain's death, the souls as at the end of Zephon, and Raziel's last line. The new blade is
- *    in uncut_reaver.c.
+ *    camera, and the yellow blade that it gives. Kain laughs unseen. Then three lines, and Raziel walks to him.
+ *  - KAIN3_DEATH: Kain bursts as the Soul Reaver does at the Pillars (pillars1 event -1), all in red as the souls are
+ *    (uncut_red_effects.c). They fly into the raised blade. The new one comes as the wraith blade does there (event -6),
+ *    and is in uncut_reaver.c. Then Raziel's last line. The door stays shut until he opens it.
  *
  * No room plays these lines. The other cameras and all places are this port's. Called from uncut_kain3.c.
  */
@@ -23,8 +24,10 @@
 
 enum
 {
-    ARIEL = KAIN3_ACTORS, CLIPS_KAIN = KAIN3_CLIPS_KAIN, CLIPS_RAZIEL, FLASH, BURST, SOUL, SOUNDS = SOUL + 4,
-    ARIEL_AT, KAIN_AT, RAZIEL_AT, RAZIEL_FAR, RAZIEL_GUARD, RAZIEL_NEAR, RAZIEL_END
+    ARIEL = KAIN3_ACTORS, CLIPS_KAIN = KAIN3_CLIPS_KAIN, CLIPS_RAZIEL = KAIN3_CLIPS_RAZIEL, FLASH, BURST, SOUL, SOUNDS = SOUL + 4,
+    ARIEL_AT, KAIN_AT, RAZIEL_AT, RAZIEL_FAR, RAZIEL_GUARD, RAZIEL_NEAR, RAZIEL_END, RAZIEL_START,
+    /* of Kain's death. An effect of a comblst goes on until it is hidden, so the ring over the floor has one of its own */
+    BLAST = KAIN3_DYING, BLAST_RING, CLIPS_BLOW, CLIPS_SOULS, CLIPS_BLADE, BLAST_SOUNDS, BLADE_SOUNDS, ROAR_SOUNDS
 };
 #define SOULS           4
 
@@ -34,13 +37,13 @@ enum
 /* The places. In the vision Raziel is 678 from Ariel, and here only 480. Kain does not leave his place until he dies */
 static const short ariel_at[3] = { 18838, -315, 3200 }, kain_at[3] = { 18080, -570, GROUND };
 static const short raziel_at[3] = { 19200, 0, GROUND }, raziel_near[3] = { 18585, -313, GROUND };
+static const short raziel_start[3] = { 19417, 110, GROUND };     /* of his walk to Kain, 933 */
 static const short raziel_far[3] = { 18900, 1900, GROUND };     /* out of the picture: near the camera his blade draws a veil over it */
-static const short blade_at[3] = { 18406, -686, 3839 };         /* in his hand at the end */
+static const short below[3] = { 18838, -315, 1000 };            /* where nobody sees the objects that only have clips */
+static const short blade_at[3] = { 18425, 82, 3846 };           /* its middle when he holds it up, measured in the game */
 
 /* clips of Raziel's own */
-#define STEP            12              /* a step forward on guard */
 #define ON_GUARD        55
-#define SLOW            1580            /* of 4096 */
 
 /* --- the cameras --- */
 
@@ -57,7 +60,7 @@ typedef struct
     short ticks, from, a, b, z;
 } Key;
 
-/* A path is longer than its shot, so that the camera still moves at the cut. The last key has 0 ticks */
+/* A path is at least as long as its shot, so that the camera moves until the cut. The last key has 0 ticks */
 typedef struct
 {
     Key eye[3], target[3];
@@ -143,11 +146,14 @@ static const Shot
     to_her_face = { { { 135, ROUND_ARIEL, 330, 66, 3440 }, { 0, ROUND_ARIEL, 330, 74, 3730 } }, { { 135, ROOM, 18838, -315, 3735 }, { 0, ROOM, 18838, -315, 3735 } } },
     behind_raziel = { { { 135, ROOM, 19330, 1010, 3740 }, { 0, ROOM, 19900, 560, 3700 } }, { { 135, ROOM, 18640, -260, 3560 }, { 0, ROOM, 18480, -400, 3560 } } },
     over_ariel = { { { 115, ROUND_ARIEL, 420, 198, 3990 }, { 0, ROUND_ARIEL, 195, 186, 3890 } }, { { 115, ROOM, 19200, 0, 3530 }, { 0, ROOM, 19200, 0, 3550 } } },
-    /* 165, 135, and 261 in two */
+    /* 165, 135, 119, and 261 in two */
     raziel_asks = { { { 120, ROOM, 18330, 330, 3360 }, { 0, ROOM, 18690, 170, 3400 } }, { { 120, ROOM, 19200, 0, 3570 }, { 0, ROOM, 19200, 0, 3630 } } },
     ariel_side = { { { 105, ROOM, 18290, 20, 3560 }, { 0, ROOM, 18550, 250, 3590 } }, { { 105, ROOM, 18720, -420, 3680 }, { 0, ROOM, 18960, -210, 3700 } } },
+    raziel_doubts = { { { 70, ROOM, 19130, -680, 3480 }, { 0, ROOM, 19060, -500, 3560 } }, { { 70, ROOM, 19180, 0, 3590 }, { 0, ROOM, 19195, 0, 3635 } } },
     all_three = { { { 130, ROOM, 17880, 1650, 4350 }, { 0, ROOM, 18230, 1050, 3750 } }, { { 130, ROOM, 18640, -330, 3420 }, { 0, ROOM, 18680, -330, 3520 } } },
     from_above = { { { 110, ROUND_ARIEL, 345, 70, 4000 }, { 0, ROUND_ARIEL, 275, 52, 3800 } }, { { 110, ROOM, 18838, -315, 3715 }, { 0, ROOM, 18838, -315, 3735 } } },
+    /* 343 */
+    kain_laughs = { { { 140, BY_KAIN, 520, 260, 3290 }, { 0, BY_KAIN, 360, 130, 3340 } }, { { 140, BY_KAIN, 65, 10, 3570 }, { 0, BY_KAIN, 75, 20, 3610 } } },
     /* 355: Kain from below, and past his back to Raziel on guard */
     kain_below = { { { 165, BY_KAIN, 640, 440, 3320 }, { 0, BY_KAIN, 450, 180, 3390 } }, { { 165, BY_KAIN, 40, 20, 3540 }, { 0, BY_KAIN, 70, 30, 3600 } } },
     past_kain = { { { 200, BY_KAIN, -560, 300, 3560 }, { 0, BY_KAIN, -700, 640, 3640 } }, { { 200, BY_KAIN, 900, -60, 3510 }, { 0, BY_KAIN, 700, -40, 3520 } } },
@@ -155,57 +161,65 @@ static const Shot
     raziel_listens = { { { 100, ROUND_RAZIEL, 760, 128, 3400 }, { 0, ROUND_RAZIEL, 640, 142, 3420 } }, { { 100, ROOM, 19200, 0, 3500 }, { 0, ROOM, 19200, 0, 3540 } } },
     /* 181, 216, 73 */
     kain_mocks = { { { 150, BY_KAIN, 230, 760, 3350 }, { 0, BY_KAIN, 430, 480, 3370 } }, { { 150, BY_KAIN, 50, 0, 3550 }, { 0, BY_KAIN, 60, 20, 3590 } } },
-    raziel_answers = { { { 145, BY_KAIN, 250, 560, 3420 }, { 0, BY_KAIN, 620, 330, 3390 } }, { { 145, ROOM, 19200, 0, 3500 }, { 0, ROOM, 19200, 0, 3550 } } },
+    raziel_answers = { { { 60, BY_KAIN, 330, 480, 3400 }, { 0, BY_KAIN, -150, 700, 3390 } }, { { 60, BY_KAIN, 1480, 0, 3480 }, { 0, BY_KAIN, 820, 0, 3480 } } },
     kain_agrees = { { { 90, BY_KAIN, 660, 30, 3370 }, { 0, BY_KAIN, 480, 90, 3400 } }, { { 90, BY_KAIN, 60, 20, 3580 }, { 0, BY_KAIN, 80, 30, 3610 } } },
-    /* Raziel comes nearer, Kain sinks, and the blow has two quick cuts and a slow one */
+    /* Raziel's walk goes on over the cut to Kain's back. Kain sinks, and the blow has two quick cuts and a slow one */
     comes_nearer = { { { 120, BY_KAIN, -760, 380, 3600 }, { 0, BY_KAIN, -560, 560, 3540 } }, { { 120, BY_KAIN, 800, 0, 3520 }, { 0, BY_KAIN, 520, 0, 3510 } } },
-    kain_sinks = { { { 110, BY_KAIN, 900, 760, 3480 }, { 0, BY_KAIN, 760, 620, 3450 } }, { { 110, BY_KAIN, 300, 0, 3520 }, { 0, BY_KAIN, 240, 0, 3500 } } },
+    kain_sinks = { { { 90, BY_KAIN, 560, 960, 3850 }, { 0, BY_KAIN, 440, 840, 3740 } }, { { 90, BY_KAIN, 280, 0, 3470 }, { 0, BY_KAIN, 170, 0, 3450 } } },
     blow_low = { { { 30, BY_KAIN, -330, 760, 3290 }, { 0, BY_KAIN, -270, 700, 3290 } }, { { 30, BY_KAIN, 330, 0, 3560 }, { 0, BY_KAIN, 330, 0, 3570 } } },
     blow_high = { { { 30, BY_KAIN, 1130, 420, 3990 }, { 0, BY_KAIN, 1060, 390, 3930 } }, { { 30, BY_KAIN, 180, 0, 3480 }, { 0, BY_KAIN, 180, 0, 3490 } } },
     blow_falls = { { { 75, BY_KAIN, 180, 1040, 3430 }, { 0, BY_KAIN, 230, 890, 3440 } }, { { 75, BY_KAIN, 110, 0, 3570 }, { 0, BY_KAIN, 220, 0, 3530 } } },
-    /* from above the steps, with the souls over the fountain. Then with them to Raziel */
-    souls_circle = { { { 120, ROOM, 20300, 250, 4900 }, { 0, ROOM, 21260, 190, 6220 } }, { { 120, ROOM, 17450, -160, 3560 }, { 0, ROOM, 16850, -100, 3560 } } },
-    souls_come = { { { 150, ROOM, 13700, -1500, 4500 }, { 0, ROOM, 17300, -850, 3780 } }, { { 150, ROOM, 16000, -300, 3800 }, { 0, ROOM, 18565, -313, 3630 } } },
+    /* from above the steps, with the souls over the fountain */
+    souls_circle = { { { 60, ROOM, 20300, 250, 4900 }, { 0, ROOM, 20800, 220, 5500 } }, { { 60, ROOM, 16600, -100, 3500 }, { 0, ROOM, 16000, -60, 3500 } } },
     /* from him back over the fountain, until he stands before the stairs and the throne */
     last_picture = { { { 260, ROOM, 16300, 180, 3600 }, { 0, ROOM, 13000, 370, 4480 } }, { { 260, ROOM, 18800, -200, 3750 }, { 0, ROOM, 19350, -30, 4130 } } };
 
 static const Circle round_ariel = { 170, 18838, -315, { 430, 380 }, { 128, 82 }, { 3800, 3770 }, { 18838, -315, 3730 }, { 18838, -315, 3730 } };
 static const Circle round_kain = { 240, 18140, -540, { 620, 620 }, { -30, 62 }, { 3335, 3365 }, { 18140, -540, 3610 }, { 18140, -540, 3610 } };
 static const Circle on_to_all = { 250, 18140, -540, { 700, 950 }, { 76, 152 }, { 3420, 3620 }, { 18140, -540, 3580 }, { 18450, -400, 3560 } };
+/* beside him, while the souls come. The power runs through him, seen from nearer */
+static const Circle souls_come = { 160, 18585, -313, { 1750, 1250 }, { 205, 188 }, { 3700, 3600 }, { 18540, -250, 3560 }, { 18500, -130, 3700 } };
+static const Circle power_runs = { 56, 18585, -313, { 1080, 960 }, { 196, 214 }, { 3440, 3470 }, { 18540, -330, 3430 }, { 18540, -330, 3420 } };
 static const Circle new_blade = { 176, 18585, -313, { 1130, 1130 }, { 235, 185 }, { 3377, 3400 }, { 18585, -313, 3610 }, { 18585, -313, 3610 } };
 static const Circle his_line = { 200, 18585, -313, { 1080, 1080 }, { 182, 122 }, { 3400, 3500 }, { 18585, -313, 3610 }, { 18585, -313, 3610 } };
 
 /* --- the souls --- */
 
-/* They leave Kain in one tick, and fly one time round over the fountain on ways of their own. They come to the blade one
- * after the other. The first one is Kain's, and comes last. */
-#define SOUL_KEYS       13
-static const struct { short way, reach, high, ticks; } flight[SOULS] = { { 1, 420, 700, 240 }, { -1, 1250, 560, 228 }, { 1, 1200, 900, 216 }, { -1, 480, 1000, 204 } };
-
-/* the frame of the last key */
-static int arrives(int n)
+/* They leave Kain in one tick and swing round the fountain, two to each side. They come back over the camera, clear of the
+ * pillars. Over its last DASH ticks each flies into the blade in full view, and goes on to his hand in STAYS more.
+ * The first one is Kain's, and comes last. */
+#define DASH            35
+#define STAYS           8
+static const struct
 {
-    return flight[n].ticks / (SOUL_KEYS - 1) * (SOUL_KEYS - 1);
-}
+    short side, wide, high;     /* of its way round the fountain */
+    short dash, over;           /* so far beside the blade, and over it, the last part starts */
+    short arrives;              /* ticks after the start */
+    short blade[3], hand[3];    /* the middle of the blade then, and his hand when the soul is there: measured in the game */
+} flight[SOULS] =
+{
+    { 1, 1000, 330, 1250, 250, 195, { 18425, 82, 3846 }, { 18501, -114, 3793 } }, { -1, 1300, 520, 850, 60, 180, { 18429, 84, 3842 }, { 18501, -113, 3793 } },
+    { 1, 1350, 620, 1250, 380, 165, { 18441, 94, 3818 }, { 18504, -111, 3790 } }, { -1, 950, 400, 850, 260, 150, { 18483, 102, 3700 }, { 18510, -107, 3768 } }
+};
 
 static void put_soul(Stage *s, int n)
 {
-    double from = atan2(kain_at[1], kain_at[0] - MIDDLE), start = hypot(kain_at[0] - MIDDLE, kain_at[1]);
-    double to = atan2(blade_at[1], blade_at[0] - MIDDLE) + 2 * M_PI * flight[n].way, end = hypot(blade_at[0] - MIDDLE, blade_at[1]);
-    PathKey key[SOUL_KEYS];
-    int i;
-
-    for (i = 0; i < SOUL_KEYS; i++)
+    const int side = flight[n].side, wide = side * flight[n].wide, high = GROUND + flight[n].high, back = flight[n].arrives - DASH - 60;
+    const int dash = side * flight[n].dash, over = flight[n].over;
+    const short *blade = flight[n].blade, *hand = flight[n].hand;
+    const PathKey key[] =
     {
-        double t = i / (SOUL_KEYS - 1.0), away = pow(sin(M_PI * t), .55), way = from + (to - from) * t;
-        double reach = (start + (end - start) * t) * (1 - away) + flight[n].reach * away;
-        double high = (420 * (1 - t) + (blade_at[2] - GROUND) * t) * (1 - away) + flight[n].high * away;
-
-        key[i].frames = (short)((i < SOUL_KEYS - 1) ? flight[n].ticks / (SOUL_KEYS - 1) : 0);
-        key[i].at[0] = (short)(MIDDLE + reach * cos(way));
-        key[i].at[1] = (short)(reach * sin(way));
-        key[i].at[2] = (short)(GROUND + high);
-    }
+        { 14, { kain_at[0], kain_at[1], GROUND + 330 } },
+        { 16, { 16300, (short)(side * 350), (short)high } },
+        { 15, { 15400, (short)wide, (short)high } },
+        { 15, { 14000, (short)wide, (short)high } },
+        { (short)(back / 2), { 13000, 0, (short)(high + 300) } },
+        { (short)(back - back / 2), { 17000, (short)(-side * 600), 4900 } },
+        { DASH / 2, { (short)(blade[0] - 350), (short)(blade[1] - dash), (short)(blade[2] + over) } },
+        { DASH - DASH / 2, { (short)(blade[0] - 170), (short)(blade[1] - dash / 2), (short)(blade[2] + over * 2 / 3) } },
+        { STAYS, { blade[0], blade[1], blade[2] } },
+        { 0, { hand[0], hand[1], hand[2] } }
+    };
 
     stage_way(s, SOUL + n, "walsoul", n + 1, key, 0x80);       /* hidden, as each walsoul of the disc */
 }
@@ -215,7 +229,9 @@ static void put_soul(Stage *s, int n)
 #define ARIEL_DOES(s, clip)     stage_clip(s, ARIEL, ARIEL, clip, 20, ATTR_PLAYLOOP)
 #define RAZIEL_DOES(s, clip, blend, how)    stage_clip(s, STAGE_RAZIEL, CLIPS_RAZIEL, clip, blend, how)
 #define GUARDS(s, blend)        stage_clip(s, STAGE_RAZIEL, 0, ON_GUARD, blend, ATTR_PLAYLOOP)
-#define SOUNDS_START(n)         SOUND(SOUNDS, n, ATTR_START), END
+#define BLADE_DOES(s, clip, blend, how)     stage_clip(s, STAGE_RAZIEL, CLIPS_BLADE, clip, blend, how)
+#define STARTS(o, n)            SOUND(o, n, ATTR_START), END
+#define SOUNDS_START(n)         STARTS(SOUNDS, n)
 #define LIGHT(n)                PLAYER, ATTR(ATTR_LIGHTGROUP), NUM(n), SET
 
 /* The boulders and the health would stand in the picture */
@@ -295,6 +311,11 @@ static void ariel_scene(Stage *s, int light)
     SAY(s, 135);
     WAIT(s, 55);
     spoken(s, 8);
+    show(s, &raziel_doubts);
+    WAIT(s, 4);
+    SAY(s, 119);
+    WAIT(s, 45);
+    spoken(s, 6);
     show(s, &all_three);
     ARIEL_DOES(s, 5);
     WAIT(s, 4);
@@ -354,13 +375,15 @@ static int blow_scene(Stage *s, Drm *vision, int light)
     };
     /* her arms go up sooner than there, or the flash comes first */
     static const short arms_soon[] = { TIMER(14) }, arms_up[] = { TIMER(36) }, flash_sounds[] = { SOUNDS_START(0), SOUNDS_START(2) };
+    static const short laughs[] = { TIMER(60), VOICE(343), TIMER(53) };
     static const Piece piece[] =
     {
         { NO_OWN, 19, ATTR_SMOOTH, 34, ATTR_PLAY },             /* the camera, and the blow */
         { OWN(arms_soon), 36, ATTR_ANIMATION, 39, ATTR_PLAY },
         { OWN(arms_up), 42, ATTR_STARTEFFECT, 42, ATTR_STARTEFFECT },
         { OWN(flash_sounds), 45, ATTR_ENABLEABILITY, 46, ATTR_ENABLEABILITY },
-        { NO_OWN, 48, ATTR_SHAKE, 62, ATTR_TIMER }              /* she is gone, and he looks at the blade */
+        { NO_OWN, 48, ATTR_SHAKE, 55, ATTR_HIDE },
+        { OWN(laughs), 57, ATTR_HOSTINSTANCE, 61, ATTR_PLAY }   /* she is gone, and he looks at the blade */
     };
 
     if ((spot == 0) || s->d->bad)
@@ -375,7 +398,11 @@ static int blow_scene(Stage *s, Drm *vision, int light)
     RAZIEL_DOES(s, 1, 0, ATTR_PLAYLOOP);
     stage_pieces(s, vision, -1, 0, part, COUNT(part), piece, COUNT(piece));
 
-    WORDS(s, SHOW(KAIN), LIGHT(light));
+    /* the laugh pauses from 2.4 to 4.4 s. The cut to him is in the pause */
+    WORDS(s, TIMER(68), SHOW(KAIN), LIGHT(light));
+    show(s, &kain_laughs);
+    WAIT(s, 100);
+    spoken(s, 4);
     stage_stand(s, STAGE_RAZIEL, RAZIEL_GUARD);
     GUARDS(s, 0);
     show(s, &kain_mocks);
@@ -383,11 +410,22 @@ static int blow_scene(Stage *s, Drm *vision, int light)
     SAY(s, 181);
     WAIT(s, 75);
     spoken(s, 8);
+    stage_stand(s, STAGE_RAZIEL, RAZIEL_START);
+    GUARDS(s, 0);
     show(s, &raziel_answers);
     WAIT(s, 4);
     SAY(s, 216);
-    WAIT(s, 100);
+    WAIT(s, 10);
+    WORDS(s, PLAYER, ATTR(ATTR_MOVETOPOS), OBJ(RAZIEL_NEAR), ATTR(ATTR_POSITION), SET);        /* 16 a tick */
+    WAIT(s, 30);
+    show(s, &comes_nearer);
+    WAIT(s, 30);
+    WORDS(s, PLAYER, ATTR(ATTR_SETACTION), NUM(3), SET);
+    stage_stand(s, STAGE_RAZIEL, RAZIEL_NEAR);
+    RAZIEL_DOES(s, 8, 14, ATTR_PLAYLOOP);      /* he raises the blade */
+    WAIT(s, 34);
     spoken(s, 8);
+    stage_stand(s, STAGE_RAZIEL, RAZIEL_FAR);        /* he would stand before the camera */
     show(s, &kain_agrees);
     WAIT(s, 5);
     SAY(s, 73);
@@ -399,95 +437,131 @@ static int blow_scene(Stage *s, Drm *vision, int light)
     return 1;
 }
 
-/* A clip of his own at another speed, which stays for all later ones. Only .SET takes a speed (EVENT.c), and it stops
- * the clip, which has to start again after it */
-static void at_speed(Stage *s, int clip, int speed, int blend)
+/* ticks after the start of the blow */
+#define BLADE_IN        30      /* the blade is in his chest: 188 from its middle now and 78 a tick later, measured in the game */
+#define GONE_AT         (BLADE_IN + 12)
+#define CUT_AT          (BLADE_IN + 30)
+/* and after that cut */
+#define ROAR_ENDS       40
+#define BESIDE_HIM      60
+#define POWER_COMES     204     /* 9 after the last soul */
+#define BLADE_COMES     249
+
+/* The scene waits until tick `t` */
+static void until(Stage *s, int *now, int t)
 {
-    WORDS(s, PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_ANIMATION), NUM(clip), SET, PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_FRAME), NUM(0), SET,
-        PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_SPEED), NUM(speed), SET, PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_SET), END);
-    stage_clip(s, STAGE_RAZIEL, 0, clip, blend, ATTR_PLAYLOOP);
+    WAIT(s, t - *now);
+    *now = t;
 }
 
-static void death_scene(Stage *s)
+/* The burst: comblst's effect 21 again and again, with its rings 20 */
+static void kain_bursts(Stage *s)
 {
-    int i, now = 114;
+    int now = 0, i;
 
-    stage_event(s, KAIN3_DEATH);
-    show(s, &comes_nearer);
-    WAIT(s, 12);
-    at_speed(s, STEP, SLOW, 5);
-    WAIT(s, 44);
-    at_speed(s, ON_GUARD, 4096, 8);
-    WAIT(s, 20);
-    stage_stand(s, STAGE_RAZIEL, RAZIEL_NEAR);
-    GUARDS(s, 0);
-    show(s, &kain_sinks);
-    WAIT(s, 20);
-    stage_clip(s, KAIN, CLIPS_KAIN, 5, 10, ATTR_PLAYLOOP);
-    WAIT(s, 48);
-
-    stage_stand(s, KAIN, KAIN_AT);         /* that clip steps back */
+    stage_stand(s, KAIN, KAIN_AT);         /* the clip before steps back */
     KAIN3_WOUNDED(s, 1);
-    RAZIEL_DOES(s, 0, 12, ATTR_PLAY);
+    stage_clip(s, STAGE_RAZIEL, CLIPS_BLOW, 0, 12, ATTR_PLAY);
+    WORDS(s, CALL(EVENT_NO(KAIN3_ROAR)));
     show(s, &blow_low);
-    WAIT(s, 18);
+    until(s, &now, 18);
     show(s, &blow_high);
-    WAIT(s, 15);
-    show(s, &blow_falls);
-    WAIT(s, 5);
-    WORDS(s, SOUNDS_START(0), SOUNDS_START(2), SHAKES(20, 20));
+    until(s, &now, BLADE_IN);
+    WORDS(s, SOUNDS_START(0), SOUNDS_START(2), SHAKES(40, 20), STARTS(BLAST_SOUNDS, 0), STARTS(BLAST_SOUNDS, 1), SHOW(BLAST), EFFECT(BLAST, 21),
+        EFFECT(BLAST, 24), EFFECT(BLAST, 20));
     stage_clip(s, KAIN, KAIN, 17, 3, ATTR_PLAY);
-    WAIT(s, 14);
 
-    /* The souls start inside him, and he is hidden in their fire. His own fade has the sound of his teleport */
     for (i = 0; i < SOULS; i++)
     {
         WORDS(s, OBJ(SOUL + i), ATTR(ATTR_SPLINE), ATTR(ATTR_FRAME), NUM(0), SET, EFFECT(SOUL + i, (i == 0) ? 2 : 4), EFFECT(SOUL + i, (i == 0) ? 3 : 5));
     }
 
-    WAIT(s, 4);
+    until(s, &now, BLADE_IN + 3);
+    WORDS(s, EFFECT(BLAST, 21));
+    until(s, &now, BLADE_IN + 6);
+    show(s, &blow_falls);
+    WORDS(s, EFFECT(BLAST, 21), EFFECT(BLAST, 23), STARTS(ROAR_SOUNDS, 1));
+    until(s, &now, BLADE_IN + 9);
+    WORDS(s, EFFECT(BLAST, 21));
+    until(s, &now, GONE_AT);
+    WORDS(s, GONE(KAIN), EFFECT(BLAST, 21), EFFECT(BLAST, 20));     /* inside the fire. His own fade has the sound of his teleport */
+    until(s, &now, GONE_AT + 3);
+    WORDS(s, EFFECT(BLAST, 4), EFFECT(BLAST, 21));                  /* the screen gets white */
+    until(s, &now, CUT_AT - 4);
 
     for (i = 0; i < SOULS; i++)
     {
         WORDS(s, SHOW(SOUL + i));
     }
 
-    WAIT(s, 6);
-    KAIN3_WOUNDED(s, 8);
-    WAIT(s, 10);
+    until(s, &now, CUT_AT);
+}
+
+/* The cut is behind the white. He holds out the blade, and each soul gets there when it is there */
+static void souls_fly(Stage *s)
+{
+    int now = 0, i;
 
     for (i = 0; i < SOULS; i++)
     {
-        WORDS(s, OBJ(SOUL + i), ATTR(ATTR_SPLINE), ATTR(ATTR_PLAYTO), NUM(arrives(i)), SET);
+        WORDS(s, OBJ(SOUL + i), ATTR(ATTR_SPLINE), ATTR(ATTR_PLAYTO), NUM(flight[i].arrives + STAYS), SET);
     }
 
-    WORDS(s, SOUNDS_START(3), SOUNDS_START(1), TIMER(24), GONE(KAIN));
+    WORDS(s, SOUNDS_START(3), SOUNDS_START(1), GONE(BLAST), EFFECT(BLAST_RING, 3), SHAKES(70, 20));
+    stage_clip(s, STAGE_RAZIEL, CLIPS_SOULS, 0, 0, ATTR_PLAY);
     show(s, &souls_circle);
-    WAIT(s, 16);
-    RAZIEL_DOES(s, 7, 20, ATTR_PLAY);
-    WAIT(s, 74);
-    show(s, &souls_come);
+    until(s, &now, ROAR_ENDS);
+    WORDS(s, SOUND(ROAR_SOUNDS, 1, ATTR_STOP), END);
+    until(s, &now, BESIDE_HIM);
+    show_circle(s, &souls_come);
 
     for (i = SOULS - 1; i >= 0; i--)
     {
-        WORDS(s, TIMER(arrives(i) - now), GONE(SOUL + i));
-        now = arrives(i);
+        until(s, &now, flight[i].arrives);
+        WORDS(s, EFFECT(BURST, 19), EFFECT(BURST, 18), STARTS(BLADE_SOUNDS, i), SOUNDS_START((i == 0) ? 2 : 0), SHAKES((i == 0) ? 16 : 6, 20));
 
         if (i == 0)
         {
-            WORDS(s, EFFECT(BURST, 1), SOUNDS_START(2), SHAKES(16, 20));
+            WORDS(s, EFFECT(BURST, 6));        /* a red flash */
         }
-        else
-        {
-            WORDS(s, SOUNDS_START(0), SHAKES(6, 20));
-        }
+
+        until(s, &now, flight[i].arrives + STAYS);
+        WORDS(s, GONE(SOUL + i));
     }
 
-    WORDS(s, PLAYER, ATTR(ATTR_ENABLEABILITY), NUM(9), SET, SOUND(SOUNDS, 1, ATTR_STOP), END, TIMER(6));
-    show_circle(s, &new_blade);
-    WAIT(s, 40);
-    SAY(s, 377);
+    until(s, &now, POWER_COMES);
+    WORDS(s, SOUND(SOUNDS, 1, ATTR_STOP), END);
+    BLADE_DOES(s, 12, 15, ATTR_PLAYLOOP);
+    until(s, &now, POWER_COMES + 10);
+    show_circle(s, &power_runs);
+    until(s, &now, BLADE_COMES);
+}
+
+/* `springs`: the camera of the Pillars for the new blade, from above and before him */
+static void death_scene(Stage *s, Setup springs)
+{
+    stage_event(s, KAIN3_DEATH);
+    stage_stand(s, STAGE_RAZIEL, RAZIEL_NEAR);
+    RAZIEL_DOES(s, 8, 0, ATTR_PLAYLOOP);
+    show(s, &kain_sinks);
+    WAIT(s, 20);
+    stage_clip(s, KAIN, CLIPS_KAIN, 5, 10, ATTR_PLAYLOOP);
+    WAIT(s, 48);
+    kain_bursts(s);
+    souls_fly(s);
+
+    stage_cut(s, springs);
+    BLADE_DOES(s, 16, 0, ATTR_PLAY);
+    WORDS(s, STARTS(BLADE_SOUNDS, 1), TIMER(9), STARTS(BLADE_SOUNDS, 3), TIMER(14), STARTS(BLADE_SOUNDS, 0), TIMER(14), STARTS(BLADE_SOUNDS, 2), TIMER(16),
+        PLAYER, ATTR(ATTR_ENABLEABILITY), NUM(9), SET, SOUNDS_START(2), SHAKES(12, 20), TIMER(25));
+    BLADE_DOES(s, 15, 0, ATTR_PLAY);
     WAIT(s, 50);
+    WORDS(s, SOUND(BLADE_SOUNDS, 2, ATTR_STOP), END);
+    show_circle(s, &new_blade);
+    BLADE_DOES(s, 17, 10, ATTR_PLAYLOOP);
+    WAIT(s, 12);
+    SAY(s, 371);
+    WAIT(s, 90);
     show_circle(s, &his_line);
     RAZIEL_DOES(s, 1, 40, ATTR_PLAYLOOP);
     WAIT(s, 135);
@@ -495,10 +569,57 @@ static void death_scene(Stage *s)
     show(s, &last_picture);
     WAIT(s, 95);
     spoken(s, 50);
-    WORDS(s, LIGHT(0), OBJ(KAIN), ATTR(ATTR_DESTROY), NUM(1), SET, BECOMES(FIGHT_STATE, FIGHT_WON));
+    WORDS(s, LIGHT(0), OBJ(KAIN), ATTR(ATTR_DESTROY), NUM(1), SET, BECOMES(FIGHT_STATE, FIGHT_WON), REAVER_DOOR_SHUT(kain3_door));
     props(s, ATTR_UNHIDE);
     WORDS(s, FREES_RAZIEL);
     ACTION(s);
+
+    /* A script stands still until its voice has started, 4 frames. In an event of its own the roar does not hold up the burst */
+    stage_event(s, KAIN3_ROAR);
+    WORDS(s, TIMER(BLADE_IN - 4), VOICE(179));
+    ACTION(s);
+}
+
+/* Kain's death in the room. 1, or 0 */
+static int add_death(Stage *s, const Kain3Sources *from)
+{
+    static const short blast[3] = { 18080, -570, GROUND + 330 };
+    /* the camera of the Pillars, with Raziel's place for that of its marker 57 */
+    Drm *pillars = from->pillars1;
+    const long spot = find_intro(pillars, "marker", 57);
+    const Turn turn =
+    {
+        { g16(pillars, spot + I_PLACE), g16(pillars, spot + I_PLACE + 2), g16(pillars, spot + I_PLACE + 4) },
+        { raziel_near[0], raziel_near[1], raziel_near[2] }, stage_turn(raziel_near, kain_at) + 1274
+    };
+    /* its sounds: the Soul Reaver breaks, the wraith blade comes, and a burst */
+    static const struct { short id, marker; const short *at; } sound[] =
+    {
+        { BLAST_SOUNDS, 4942, blast }, { BLADE_SOUNDS, 4943, raziel_near }, { ROAR_SOUNDS, 5028, blast }
+    };
+    int i;
+
+    if (spot == 0)
+    {
+        return 0;
+    }
+
+    for (i = 0; i < COUNT(sound); i++)
+    {
+        if (!add_sounds(s->d, sound[i].id, sound[i].at, pillars, sound[i].marker, from->bank, from->pillars1Sounds))
+        {
+            return 0;
+        }
+    }
+
+    stage_put(s, BLAST, "redblst", 3, blast, 0);
+    stage_put(s, BLAST_RING, "redblst", 4, blast, 0);
+    stage_put(s, CLIPS_BLOW, "redstr", 0, below, 0);
+    stage_put(s, CLIPS_SOULS, "redbos", 0, below, 0);
+    stage_put(s, CLIPS_BLADE, "redpil", 0, below, 0);
+    death_scene(s, stage_setup_of(s, pillars, 126, 127, &turn));
+
+    return !s->d->bad;
 }
 
 /* The room's three lights come from +x, +y and -y, so a face that looks from the throne into the room is dark. One more
@@ -522,12 +643,13 @@ static int arena_light(Drm *d)
 
 int kain3_scene(Stage *s, const Kain3Sources *from)
 {
-    static const char *const name[] = { "Ariel", "cronhstk", "prthstr", "comblst", "walsoul" };
-    static const short below[3] = { 18838, -315, 1000 }, flash[3] = { 18838, -315, 3490 }, middle[3] = { MIDDLE, 0, GROUND };
-    static const struct { int id; const short *at, *to; } marker[] =
+    static const char *const name[] = { "Ariel", "cronhstk", "prthstr", "comblst", "walsoul", "redpil", "redbos", "redstr", "redblst" };
+    static const short flash[3] = { 18838, -315, 3490 }, middle[3] = { MIDDLE, 0, GROUND };
+    static const StageMarker marker[] =
     {
         { ARIEL_AT, ariel_at, raziel_at }, { KAIN_AT, kain_at, raziel_at }, { RAZIEL_AT, raziel_at, ariel_at },
-        { RAZIEL_FAR, raziel_far, ariel_at }, { RAZIEL_GUARD, raziel_at, kain_at }, { RAZIEL_NEAR, raziel_near, kain_at }, { RAZIEL_END, raziel_near, middle }
+        { RAZIEL_FAR, raziel_far, ariel_at }, { RAZIEL_GUARD, raziel_at, kain_at }, { RAZIEL_NEAR, raziel_near, kain_at },
+        { RAZIEL_END, raziel_near, middle }, { RAZIEL_START, raziel_start, kain_at }
     };
     int light = arena_light(s->d), i;
 
@@ -540,17 +662,14 @@ int kain3_scene(Stage *s, const Kain3Sources *from)
     stage_put(s, CLIPS_KAIN, "cronhstk", 0, below, 0);
     stage_put(s, CLIPS_RAZIEL, "prthstr", 0, below, 0);
     stage_put(s, FLASH, "comblst", 1, flash, 0);
-    stage_put(s, BURST, "comblst", 2, blade_at, 0);
+    stage_put(s, BURST, "redblst", 2, blade_at, 0);
 
     for (i = 0; i < SOULS; i++)
     {
         put_soul(s, i);
     }
 
-    for (i = 0; i < COUNT(marker); i++)
-    {
-        stage_put(s, marker[i].id, "marker", 60 + i, marker[i].at, stage_turn(marker[i].at, marker[i].to));
-    }
+    stage_markers(s, 60, marker, COUNT(marker));
 
     if ((light < 0) || !add_sounds(s->d, SOUNDS, raziel_near, from->souls, reward_marker(from->souls), from->bank, from->soulSounds))
     {
@@ -559,12 +678,5 @@ int kain3_scene(Stage *s, const Kain3Sources *from)
 
     ariel_scene(s, light);
 
-    if (!blow_scene(s, from->vision, light))
-    {
-        return 0;
-    }
-
-    death_scene(s);
-
-    return !s->d->bad;
+    return blow_scene(s, from->vision, light) && add_death(s, from);
 }
