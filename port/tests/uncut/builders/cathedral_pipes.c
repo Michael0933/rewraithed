@@ -93,9 +93,15 @@ static const Piece4 april_cellar[] =
     PIPE(-8000, 9000, 6200, -DEEP), FLOOR(-10000, 11200, 6140), ELSEWHERE(0), ELSEWHERE(1), ELSEWHERE(2), ELSEWHERE(3), ELSEWHERE(4), { UPRIGHT(-2400, 9000, -2400, 6000, 6140, 9900), 203, NULL }
 };
 
+/* cathy69's hand torch: the wall behind it, the plate that it stands on, and its holder */
+enum { TORCH_WALL, PLATE, HOLDER };
+static const Piece4 torch_corner[] = { { UPRIGHT(300, 1000, 900, 1000, 0, 600), 0, NULL }, FLOOR(500, 900, 250), { UPRIGHT(480, 950, 620, 950, 200, 300), 0, NULL } };
+static const Piece4 block_floor[] = { FLOOR(0, 0, 0) };
+
 static const SmallObject nave_web[] = { { "WEB", 1, 100, { 1, 2, 3 }, 0 }, { "WEB", 2, 101, { 4, 5, 6 }, 0 } }, one_web[] = { { "WEB", 1, 102, { 14711, 27403, 9598 }, 0 } };
 static const SmallObject brick_web[] = { { "WEB", 1, 103, { 7, 8, 9 }, 0 }, { "scbrick", 1, 104, { -2300, 6900, 100 }, 0 } };
 static const SmallObject torch_web[] = { { "WEB", 1, 105, { 7, 8, 9 }, 0 }, { "hndtrch", 0, 106, { 15000, 7000, 3000 }, 0 } };
+static const SmallObject held_torch[] = { { "hndtrch", 0, 107, { 550, 950, 260 }, 0 } };
 static const SmallObject old_object[] = { { "raziel", 0, 200, { 0, 0, 0 }, 0 } };
 
 #define RETAIL_ROOM(name, piece)            { name, 0, piece, COUNT(piece), old_object, 1, 0, 0 }
@@ -109,7 +115,8 @@ static const SmallRoom plan[FILES] =
     [APRIL_CATHY40] = APRIL_ROOM_OF("cathy40", april_nest, one_web), [APRIL_CATHY67] = APRIL_ROOM_OF("cathy67", april_hall67, brick_web),
     [APRIL_CATHY68] = APRIL_ROOM_OF("cathy68", april_hall68, torch_web), [APRIL_CATHY69] = APRIL_ROOM_OF("cathy69", april_hall69, one_web),
     [APRIL_CATHY19] = APRIL_ROOM_OF("cathy19", april_vault, nave_web), [SOUTH_CATHY19] = APRIL_ROOM_OF("cathy19", south_vault, nave_web),
-    [APRIL_CATHY65] = APRIL_ROOM_OF("cathy65", april_cellar, one_web)
+    [APRIL_CATHY65] = APRIL_ROOM_OF("cathy65", april_cellar, one_web),
+    [CATHY13] = RETAIL_ROOM("cathy13", block_floor), [TORCH_CATHY69] = { "cathy69", 0, torch_corner, COUNT(torch_corner), held_torch, 1, 5, 0 }
 };
 
 /* the piece's corners `from` to `to` have this light: the material realm's, and the spectral one's in each colour */
@@ -131,6 +138,8 @@ static void make_rooms(void)
     int i;
 
     empty_rooms(&cathedral_route);
+    give_group(TORCH_CATHY69, 3, PLATE, 1);
+    give_group(TORCH_CATHY69, 5, HOLDER, 1);
 
     for (i = 0; i < FILES; i++)
     {
@@ -188,19 +197,26 @@ static int has_face(Drm *d, const Piece4 *piece, const int shift[3])
     return found;
 }
 
-/* the first face of the pipe behind the mouth, at its place in the retail room */
-static long mouth_face(Drm *d, const PipeWall *w)
+static Piece4 moved_piece(const Piece4 *piece, const int shift[3])
 {
-    Piece4 pipe = plan[w->april].piece[NEAR_PIPE];
+    Piece4 there = *piece;
     int c, k;
 
     for (c = 0; c < 4; c++)
     {
         for (k = 0; k < 3; k++)
         {
-            pipe.at[c][k] = (short)(pipe.at[c][k] + w->shift[k]);
+            there.at[c][k] = (short)(there.at[c][k] + shift[k]);
         }
     }
+
+    return there;
+}
+
+/* the first face of the pipe behind the mouth, at its place in the retail room */
+static long mouth_face(Drm *d, const PipeWall *w)
+{
+    const Piece4 pipe = moved_piece(&plan[w->april].piece[NEAR_PIPE], w->shift);
 
     return face_of(d, &pipe, 0);
 }
@@ -634,6 +650,7 @@ static void test_objects(void)
     enum { PIPE_SOUND = 7491 };     /* UniqueID of the first marker */
     int note[CATHEDRAL_WEBS];
     static const int web_room[CATHEDRAL_WEBS] = { CATHY8, CATHY8, CATHY38, CATHY40, CATHY67, CATHY68, CATHY69, CATHY19, CATHY19 };
+    Drm *puzzle = &level[CATHY13];
     int i, k, variable, other;
     short at[3];
 
@@ -693,6 +710,36 @@ static void test_objects(void)
     scenario = "the bricks and the torch are there";
     CHECK(has_object(&level[CATHY67], "scbrick") && (intro_of(&level[CATHY67], 7489) != 0) && has_object(&level[CATHY68], "hndtrch") && (intro_of(&level[CATHY68], 7490) != 0));
 
+    scenario = "the block puzzle has two torches with numbers of their own, each in a holder and on a plate that is not drawn";
+    CHECK(has_object(puzzle, "hndtrch") && (g32(puzzle, T(puzzle) + T_NUMINTROS) == plan[CATHY13].objects + 2));
+
+    for (i = 0; i < 2; i++)
+    {
+        const long torch = find_intro(puzzle, "hndtrch", i + 1);
+        Piece4 plate, holder;
+        int shift[3];
+
+        CHECK((torch != 0) && (g32(puzzle, torch + I_ID) == 7661 + i));
+        intro_place(puzzle, torch, at);
+
+        for (k = 0; k < 3; k++)
+        {
+            shift[k] = at[k] - held_torch[0].at[k];
+        }
+
+        CHECK((has_face(puzzle, &torch_corner[PLATE], shift) == 1) && (has_face(puzzle, &torch_corner[HOLDER], shift) == 1) && !has_face(puzzle, &torch_corner[TORCH_WALL], shift));
+        plate = moved_piece(&torch_corner[PLATE], shift);
+        holder = moved_piece(&torch_corner[HOLDER], shift);
+
+        for (k = 0; k < 2; k++)
+        {
+            CHECK((g16(puzzle, face_of(puzzle, &plate, k) + F_FLAGS) & 4) && !(g16(puzzle, face_of(puzzle, &holder, k) + F_FLAGS) & 4));
+        }
+    }
+
+    scenario = "an old save of the block puzzle has a record for each terrain group";
+    CHECK(g32(puzzle, T(puzzle) + T_NUMTREES) == plan[CATHY13].groups + 2);
+
     scenario = "the Pinnacle finds the variable of each web, and no two webs have one";
 
     for (i = 0; i < CATHEDRAL_WEBS; i++)
@@ -719,6 +766,9 @@ static void no_web(void) { rename_object(APRIL_CATHY19, "WEB", 2); }
 static void no_steam(void) { p32(&level[CATHY38], ptr(&level[CATHY38], L_SOUND_LIST) + SFXMKR_ID, 1); }
 static void no_brick(void) { rename_object(APRIL_CATHY67, "scbrick", 1); }
 static void no_torch(void) { rename_object(APRIL_CATHY68, "hndtrch", 0); }
+static void no_holder(void) { p16(&level[TORCH_CATHY69], find_tree(&level[TORCH_CATHY69], 5) + TREE_ID, 9); }
+static void no_plate(void) { p16(&level[TORCH_CATHY69], find_tree(&level[TORCH_CATHY69], 3) + TREE_ID, 9); }
+static void no_held_torch(void) { rename_object(TORCH_CATHY69, "hndtrch", 0); }
 static void no_gate(void) { memcpy(entry_at(&level[APRIL_CATHY68], 4), entry_at(&level[APRIL_CATHY68], 0), ENTRY_SIZE); }
 
 static void test_refusals(void)
@@ -727,6 +777,7 @@ static void test_refusals(void)
     {
         { "no pipe", no_wall, "wall" }, { "no trigger in a pipe", no_touch, "triggers" }, { "no doorway in the ring", no_ring, "doorway" }, { "another glass wall", no_corner, "walls round" },
         { "another floor", other_floor, "floor" }, { "a web less", no_web, "web" }, { "no steam", no_steam, "sounds" }, { "no bricks", no_brick, "bricks" }, { "no torch", no_torch, "torch" },
+        { "no holder", no_holder, "holder" }, { "no plate under the torch", no_plate, "holder" }, { "a holder with no torch", no_held_torch, "holder" },
         { "another gate", no_gate, "textures" }
     };
 

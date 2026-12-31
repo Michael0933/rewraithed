@@ -144,7 +144,7 @@ if(TARGET rewraithed-jly14)
     game_regression(control_settings native/control_settings.c "" SOURCES ${settings_sources} PARTIAL
         WRAP SDL_ShowSimpleMessageBox port_settings_path SDL_GetKeyboardState SDL_GetMouseFocus SDL_GetMouseState
         SDL_GameControllerGetButton SDL_GameControllerGetAxis)
-    game_regression(cutscene_skip game/cutscene_skip.c "cutscene_hooks")
+    game_regression(cutscene_skip game/cutscene_skip.c "cutscene_hooks;GAMEPAD" PARTIAL WRAP SDL_GetTicks)
     game_regression(achievements game/achievements.c "achievements;cutscene_hooks;GAMELOOP;STREAM" RETAIL PARTIAL
         WRAP SDL_GetTicks GAMELOOP_DisplayFrame_psx PreloadAllConnectedUnits STREAM_LoadMainVram)
     target_link_libraries(test_achievements_retail PRIVATE rcheevos)

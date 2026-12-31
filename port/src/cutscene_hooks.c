@@ -52,6 +52,7 @@ static int skip_active;             /* playing out a skipped scene */
 static long skip_frames;
 static unsigned long skip_voice_flag;   /* debugFlags 0x80000 (voices on) before the scene */
 static Uint32 hold_since;           /* when Cross was pressed in this scene, 0 if not held */
+static int skip_held;               /* from a skip until the player has control */
 static int skip_gave_up;            /* this scene ran past SKIP_LIMIT: it plays as it is */
 
 static int skip_all(void)
@@ -121,11 +122,24 @@ static void skip_start(void)
     printf("[rewraithed] cutscene: skipping\n");
 }
 
+/* The player still holds Cross after a skip. Without control the game does not see the pad's buttons (GAMEPAD_Commands).
+ * In the first frame with control it would be a new press, and Raziel would jump. Some scenes give it back a little later. */
+static void note_held(void)
+{
+    if (skip_held)
+    {
+        gameTrackerX.controlCommand[0][0] |= gameTrackerX.controlData[0][0];
+        skip_held = (gameTrackerX.gameFlags & 0x10) != 0;
+    }
+}
+
 static void skip_end(void)
 {
     skip_active = 0;
     hold_since = 0;
     gameTrackerX.debugFlags |= skip_voice_flag;
+    skip_held = 1;
+    note_held();
 
     printf("[rewraithed] cutscene: skipped (%ld updates)\n", skip_frames);
 }
@@ -163,6 +177,7 @@ void GAMELOOP_Process(GameTracker *gameTracker)
         {
             hold_since = 0;
             skip_gave_up = 0;
+            note_held();
             return;
         }
 

@@ -42,6 +42,21 @@ static void part_triggers(int r)
     }
 }
 
+/* the pieces from `piece` on leave the first group for the group `id` */
+static void give_group(int file, int id, int piece, int pieces)
+{
+    static const int box[6] = { 0 };
+    Drm *d = &level[file];
+    long first = ptr(d, T(d) + T_TREES);
+
+    if (g16(d, ptr(d, first + 4) + 0xC) > piece * 2)
+    {
+        p16(d, ptr(d, first + 4) + 0xC, piece * 2);
+    }
+
+    put_tree(d, id, piece * 2, pieces * 2, box, 0, id);
+}
+
 /* The one colour of the picture that row `i` moves. Some rows have a colour table
  * together: the first of them numbers the table, and the row the place in it. */
 static int colour_of(int i)

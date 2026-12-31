@@ -8,6 +8,8 @@
  *    south half has the second pipe of cathy19.
  *  - cathy68's pipe is behind a gate that Raziel passes in the spectral realm, and a hand torch is in a
  *    corridor beside it. The wall before cathy67's pipe has loose bricks, which the Force breaks.
+ *  - cathy13, the block puzzle on the way, has no pipe. It has two hand torches, as in April: in the
+ *    retail game he finds no weapon there. Each one is in a holder on the wall, both from the retail game's cathy69.
  *  - A lit torch or the Fire Reaver burns a web (SENSES.c). April's scripts wait for an event that the
  *    game does not send.
  *  - The pipes are silent until the valve of the Pinnacle starts them. From then on they sound: a pipe with a web
@@ -36,6 +38,9 @@ enum
     SOUTH_CATHY19,              /* April's cathy19 again, as take_some_faces changes it */
     APRIL_CATHY65,
     WEB, SCBRICK,               /* April's objects */
+    CATHY13,                    /* the block puzzle, */
+    CATHY12, CATHY18,           /* the rooms beside it, */
+    TORCH_CATHY69,              /* and the disc's cathy69 again, for its torch and the holder */
     CATHEDRAL_FILES
 };
 
@@ -47,6 +52,7 @@ enum
 #define APRIL_RING      (APRIL_VAULT | (1 << APRIL_CATHY65))
 #define APRIL_HALLS     ((1 << APRIL_CATHY67) | (1 << APRIL_CATHY68) | (1 << APRIL_CATHY69))
 #define HALLS           ((1 << CATHY67) | (1 << CATHY68) | (1 << CATHY69) | (1 << CATHY70) | (1 << CATHY15) | (1 << CATHY49))
+#define BLOCK_PUZZLE    ((1 << CATHY13) | (1 << CATHY12) | (1 << CATHY18))
 #define RING            ((1 << CATHY19) | (1 << CATHY65) | (1 << CATHY21) | (1 << CATHY24))
 
 static const ImageMove moves[] =
@@ -73,7 +79,11 @@ static const ImageMove moves[] =
     { 400, 192, 64, 64, 0, 336, 255, 112, 192, 432, 133, HALLS, 1 << APRIL_CATHY68 },
     { 320, 0, 64, 64, 0, 336, 254, 192, 128, 432, 134, HALLS, 1 << APRIL_CATHY68 },
     { 320, 64, 64, 64, 0, 336, 253, 336, 0, 432, 135, HALLS, 1 << APRIL_CATHY68 },
-    { 320, 128, 64, 64, 0, 96, 231, 336, 64, 432, 136, HALLS, 1 << APRIL_CATHY68 }
+    { 320, 128, 64, 64, 0, 96, 231, 336, 64, 432, 136, HALLS, 1 << APRIL_CATHY68 },
+    /* the holder of cathy69's torch, and the plate under it */
+    { 160, 0, 64, 64, 0, 432, 230, 256, 0, 432, 204, BLOCK_PUZZLE, 1 << TORCH_CATHY69 },
+    { 176, 0, 64, 64, 0, 416, 224, 240, 0, 432, 202, BLOCK_PUZZLE, 1 << TORCH_CATHY69 },
+    { 336, 128, 64, 64, 0, 432, 246, 240, 64, 432, 203, BLOCK_PUZZLE, 1 << TORCH_CATHY69 }
 };
 
 /* cathy33 is over the ring. Its block has no place for them, so there they show in one colour */
@@ -288,7 +298,7 @@ static int fit_walls(Drm *level)
 
 /* --- the webs --- */
 
-enum { BRICK_ID = PIPE_WEB_ID + CATHEDRAL_WEBS, TORCH_ID, SOUND_ID };        /* UniqueIDs */
+enum { BRICK_ID = PIPE_WEB_ID + CATHEDRAL_WEBS, TORCH_ID, SOUND_ID, BLOCK_TORCH_ID = 7661 };        /* UniqueIDs */
 
 typedef struct
 {
@@ -468,6 +478,51 @@ static int add_things(Drm *level)
     return stage_close(&s) && !level[CATHY68].bad;
 }
 
+/* cathy69 hides the plate as a terrain group. In cathy13 each face is hidden: an old save has no record for a new group. */
+static int hide_plate(Drm *d, long face)
+{
+    enum { NOT_DRAWN = 4 };
+
+    p16(d, face + F_FLAGS, g16(d, face + F_FLAGS) | NOT_DRAWN);
+
+    return 1;
+}
+
+/* The block puzzle's two torches, each in a holder on the wall: both are cathy69's. 1, or 0. */
+static int hold_torches(Drm *d, Drm *cathy69)
+{
+    static const ObjectCopy torches[] =
+    {
+        { "hndtrch", 0, 1, BLOCK_TORCH_ID, { 18825, -1963, 19097 } }, { "hndtrch", 0, 2, BLOCK_TORCH_ID + 1, { 18825, -3934, 19097 } }
+    };
+    enum { PLATE = 3, HOLDER = 5 };     /* terrain groups. Without the plate under it a torch falls to the floor */
+    short from[3];
+    int shift[3], i, k;
+
+    if (!copy_objects(d, cathy69, torches, COUNT(torches), NULL))
+    {
+        return 0;
+    }
+
+    add_object_name(d, "hndtrch");
+    intro_place(cathy69, find_intro(cathy69, "hndtrch", 0), from);
+
+    for (i = 0; i < COUNT(torches); i++)
+    {
+        for (k = 0; k < 3; k++)
+        {
+            shift[k] = torches[i].at[k] - from[k];
+        }
+
+        if (!take_some(d, 0, cathy69, HOLDER, shift, NULL) || !take_some(d, 0, cathy69, PLATE, shift, hide_plate))
+        {
+            return 0;
+        }
+    }
+
+    return !d->bad;
+}
+
 /* --- all of it --- */
 
 static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
@@ -528,7 +583,12 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
         }
     }
 
-    return add_things(level) ? NULL : "April's bricks or torch are not as expected";
+    if (!add_things(level))
+    {
+        return "April's bricks or torch are not as expected";
+    }
+
+    return hold_torches(&level[CATHY13], &level[TORCH_CATHY69]) ? NULL : "the torches of cathy13 or their holder are not as expected";
 }
 
 #define PIPE_ROOM       NEW_LEVEL | READ_BLOCK | READ_SOUNDS | NEW_SOUNDS
@@ -561,7 +621,11 @@ const Route cathedral_route =
         { "cathy19", NULL, APRIL, APRIL_ROOM },
         { "cathy65", NULL, APRIL, APRIL_ROOM },
         { "web", "web", APRIL, NEW_LEVEL | NEW_BLOCK },
-        { "scbrick", "scbrick", APRIL, NEW_LEVEL | NEW_BLOCK }
+        { "scbrick", "scbrick", APRIL, NEW_LEVEL | NEW_BLOCK },
+        { "cathy13", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
+        { "cathy12", NULL, NULL, NEW_BLOCK },
+        { "cathy18", NULL, NULL, NEW_BLOCK },
+        { "cathy69", NULL, NULL, READ_LEVEL | READ_BLOCK | MOVE_PICTURES }
     },
     CATHEDRAL_FILES, change_rooms
 };

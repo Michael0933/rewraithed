@@ -136,21 +136,6 @@ static const SmallRoom plan[FILES] =
     [DISC_PILLARS6] = { "pillars6", 0, yard_piece, COUNT(yard_piece), NULL, 0, 2, 0 }
 };
 
-/* the pieces from `piece` on leave the first group for the group `id` */
-static void give_group(int file, int id, int piece, int pieces)
-{
-    static const int box[6] = { 0 };
-    Drm *d = &level[file];
-    long first = ptr(d, T(d) + T_TREES);
-
-    if (g16(d, ptr(d, first + 4) + 0xC) > piece * 2)
-    {
-        p16(d, ptr(d, first + 4) + 0xC, piece * 2);
-    }
-
-    put_tree(d, id, piece * 2, pieces * 2, box, 0, id);
-}
-
 /* `row` of the picture table is on the piece */
 static void show_picture(int file, int piece, int row)
 {
