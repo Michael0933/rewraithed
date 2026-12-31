@@ -16,9 +16,9 @@ int ariel_leaves(Drm *pillars1)
     return ariel_goes;
 }
 
-enum { ELDER, MELCHIAH, ZEPHON_ROOM, KAIN, COURT, GATE, TUNNEL, UNIT_COUNT };
+enum { ELDER, ZEPHON_ROOM, KAIN, COURT, GATE, TUNNEL, UNIT_COUNT };
 
-static const char *const unit_name[UNIT_COUNT] = { "under1", "skinnr9", "cathy55", "pillars1", "pillars9", "out5", "pillars8" };
+static const char *const unit_name[UNIT_COUNT] = { "under1", "cathy55", "pillars1", "pillars9", "out5", "pillars8" };
 static Image images[UNIT_COUNT];
 
 enum { AT_ZEPHON = 41, AT_GATE = 42, AT_HALL = 96, AT_TUNNEL = 17 };       /* doorways, by their signals */
@@ -100,21 +100,6 @@ static void make_elder(void)
     finish(im);
 }
 
-/* skinnr9's scene after the fight */
-static void make_melchiah(void)
-{
-    static const short w[] =
-    {
-        DO, PLAYER, ATTR(ATTR_STOPCONTROL), END, VOICE(70), TIMER(110), PLAYER, ATTR(ATTR_STARTCONTROL), END, TIMER(3),
-        GAME, ATTR(ATTR_STARTALLMONSTERCONTROL), END, DONE
-    };
-    Image *im = &images[MELCHIAH];
-
-    level(im, unit_name[MELCHIAH], 1);
-    scene(im, -3, NULL, 0, w, COUNT(w));
-    finish(im);
-}
-
 /* A room with the scene `number` for a count, when Raziel is in a doorway. It is action `place` of `event_number`.
  * The rest wait for a variable that nobody sets. */
 static void add_doorway_scene(Image *im, int unit, int event_number, int place, int count, int signal_unit, int signal, int number)
@@ -148,7 +133,6 @@ static void make_images(void)
     };
 
     make_elder();
-    make_melchiah();
 
     level(&images[ZEPHON_ROOM], unit_name[ZEPHON_ROOM], 1);
     add_doorway_scene(&images[ZEPHON_ROOM], ZEPHON_ROOM, 4, 1, 3, ZEPHON_ROOM, AT_ZEPHON, -2);
@@ -210,7 +194,7 @@ static int build(char *report, size_t size)
         CHECK(level_load(&rooms[u], file, size));
         free(file);
     }
-    return pillars_story(&rooms[MELCHIAH], &rooms[ZEPHON_ROOM], &rooms[KAIN], &rooms[COURT]) && first_order_out5(&rooms[GATE]) &&
+    return pillars_story(&rooms[ZEPHON_ROOM], &rooms[KAIN], &rooms[COURT]) && first_order_out5(&rooms[GATE]) &&
            first_order_under1(&rooms[ELDER]);
 }
 
@@ -313,25 +297,17 @@ static void beat(int unit, int number, int count, int ariel)
     CHECK(*variable(ELDER, 2, 0) == count && *variable(ELDER, 2, 1) == 1 && *variable(KAIN, 3, 2) == ariel);
 }
 
+/* the end of his fight is the disc's: the line waits */
 static void beat_melchiah(void)
 {
     *variable(ELDER, 2, 0) = 1;
     *variable(ELDER, 2, 1) = 1;
-    play(MELCHIAH, -3);
-    expect_lines("70 427");
+    expect_lines("");
 }
 
 static void test_melchiah(void)
 {
-    start("after Melchiah, he sends Raziel to Zephon when Raziel moves again");
-    asleep = ELDER;
-    *variable(ELDER, 2, 0) = 1;
-    play(MELCHIAH, -3);
-    run(115);
-    CHECK(strstr(trace, "post raziel 4000e 0\nvoice 427\n") != NULL);
-    trace[0] = 0;
-
-    start("the way out of Melchiah's area says it once more, one time");
+    start("the way out of Melchiah's area sends Raziel to Zephon, one time");
     asleep = ELDER;
     beat_melchiah();
     pass(GATE, AT_GATE, "406");
@@ -442,8 +418,7 @@ static void test_refusals(void)
 {
     static const struct { const char *name; void (*spoil)(Image *, int); int unit, value; } row[] =
     {
-        { "skinnr9 without the scene", no_event, MELCHIAH, -3 }, { "cathy55 without the doorway's event", no_event, ZEPHON_ROOM, 4 },
-        { "cathy55 without the scene", no_event, ZEPHON_ROOM, -2 }, { "cathy55 for another count", spoil_number, ZEPHON_ROOM, 3 },
+        { "cathy55 without the doorway's event", no_event, ZEPHON_ROOM, 4 }, { "cathy55 without the scene", no_event, ZEPHON_ROOM, -2 }, { "cathy55 for another count", spoil_number, ZEPHON_ROOM, 3 },
         { "cathy55 without Zephon's death", no_event, ZEPHON_ROOM, -4 }, { "pillars1 without Kain's scene", no_event, KAIN, -6 },
         { "pillars9 without the scene", no_event, COURT, -3 }, { "pillars9 with another line", spoil_number, COURT, 427 },
         { "pillars9 for another count", spoil_number, COURT, 2 }, { "pillars9 with a signal of another room", other_hall, COURT, 96 },

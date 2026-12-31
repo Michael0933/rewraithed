@@ -224,6 +224,6 @@ int sound_bell(Drm *forge, Drm *february, const ImageMove *picture);
 
 /* The Elder God's lines and Ariel's count when Zephon comes before Kain
  * (uncut_pillars_story.c). 1, or 0. */
-int pillars_story(Drm *skinnr9, Drm *cathy55, Drm *pillars1, Drm *pillars9);
+int pillars_story(Drm *cathy55, Drm *pillars1, Drm *pillars9);
 
 #endif

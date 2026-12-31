@@ -50,16 +50,6 @@ static int count_for_ariel(Drm *d, int number, int zephon)
 
 /* --- the scenes --- */
 
-/* He speaks as Raziel gets control back, as in April and May */
-static int after_melchiah(Drm *d)
-{
-    static const short from[] = { PLAYER, ATTR(ATTR_STARTCONTROL) }, to[] = { PLAYER, ATTR(ATTR_STARTCONTROL), END, VOICE(TO_ZEPHON) };
-    static const Edit speaks = { from, COUNT(from), NULL, 0, to, COUNT(to) };
-    long ev = find_event(d, -3);
-
-    return (ev != 0) && edit_script(d, ev, E_ACTIONS, 0, &speaks, 1);
-}
-
 /* scene -2 is for a count of 3, on the way out of Zephon's room */
 static int after_zephon(Drm *d)
 {
@@ -98,9 +88,9 @@ static int after_kain(Drm *d)
     return edit_script(d, ev, E_CONDITIONS, ACTION, &count, 1) && edit_script(d, speaks, E_ACTIONS, 0, scene, COUNT(scene));
 }
 
-int pillars_story(Drm *skinnr9, Drm *cathy55, Drm *pillars1, Drm *pillars9)
+int pillars_story(Drm *cathy55, Drm *pillars1, Drm *pillars9)
 {
-    return after_melchiah(skinnr9) && after_zephon(cathy55) && count_for_ariel(cathy55, -4, 1) && count_for_ariel(pillars1, -6, 0) &&
+    return after_zephon(cathy55) && count_for_ariel(cathy55, -4, 1) && count_for_ariel(pillars1, -6, 0) &&
         after_kain(pillars9) && ariel_leaves(pillars1);
 }
 

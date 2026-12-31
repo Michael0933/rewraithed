@@ -380,7 +380,7 @@ static int kain2_fight(Drm *d, Drm *door, Drm *dumah, Bank *bank, const Bank *du
 
 /* --- chrono18: the citadel line, as a scene in the corridor --- */
 
-enum { DOOR_EVENT, FIGHT_EVENT, SPOT, CITADEL_SCENE };
+enum { DOOR_EVENT, FIGHT_EVENT, SPOT, CITADEL_SCENE, COUNTERS, DOOR_OBJECTS };
 enum { SCENE_SPOT, SCENE_CAMERA, SCENE_TARGET };
 
 /* the camera and its target from raziel#0, where the corridor is highest */
@@ -395,7 +395,8 @@ static const short citadel_if[] =
     OBJ(SPOT), ATTR(ATTR_POSITION), ATTR(ATTR_BOX), 900, 900, 600, PLAYER, ATTR(ATTR_POSITION), AND, ENDIF
 };
 
-static const short citadel_do[] = { DO, TIMER(1), CALL(CITADEL_SCENE), VARIABLE(DOOR_EVENT, 0), NUM(1), SET, DONE };
+/* The briefing in under1 does not say the line again, as after each boss of the disc */
+static const short citadel_do[] = { DO, TIMER(1), CALL(CITADEL_SCENE), VARIABLE(DOOR_EVENT, 0), NUM(1), SET, VARIABLE(COUNTERS, 1), NUM(0), SET, DONE };
 
 /* the hint of the Elder God in under1 (event -16) has the form of the scene */
 static const Part hint_parts[] =
@@ -417,7 +418,7 @@ static const Piece citadel_scene[] =
 static int kain2_door(Drm *d, Drm *elder)
 {
     long unit = hash_unit(DOOR_UNIT), ev = find_event(d, 1), start = find_intro(d, "raziel", 0), count, it, scene;
-    int index[4], i, n = 0, added;
+    int index[DOOR_OBJECTS], i, n = 0, added;
     short base[3], *w;
 
     if ((ev == 0) || (start == 0) || (g32(d, L_UNIT_ID) != unit) || (find_event(d, -1) != 0))
@@ -454,6 +455,7 @@ static int kain2_door(Drm *d, Drm *elder)
     index[FIGHT_EVENT] = event_object(d, ev, EVENT_ID_EVENT, 4, hash_unit(FIGHT_UNIT), 0);
     index[SPOT] = event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, SPOT_ID);
     index[CITADEL_SCENE] = event_object(d, ev, EVENT_ID_EVENT, -1, unit, 0);
+    index[COUNTERS] = event_object(d, ev, EVENT_ID_EVENT, 2, hash_unit(ELDER_UNIT), 0);
     add_action(d, ev, citadel_if, COUNT(citadel_if), citadel_do, COUNT(citadel_do), index);
 
     return added && !d->bad;

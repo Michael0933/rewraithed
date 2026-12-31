@@ -503,6 +503,40 @@ static void test_rooms(void)
     enter(PRIESTESS, behind[PRIESTESS].inside, "");
 }
 
+/* The scene on the way out is the briefing. Then he has only the hint at his place, as after the retail game's bosses. */
+static void test_said(void)
+{
+    static const char *const line[BOSSES] = { "354", "256", "451" };
+    int b, waits;
+
+    for (b = 0; b < BOSSES; b++)
+    {
+        for (waits = 0; waits <= 1; waits++)
+        {
+            start("he has heard the line on the way out", 6, 0, 0, 0);
+            *variable(ELDER, 2, 1) = (short)waits;      /* the second Kain's briefing, which nobody heard */
+            asleep = ELDER;
+            set_dead(PRIESTESS);
+            set_dead(b);
+            enter(b, behind[b].inside, line[b]);
+            raziel.currentStreamUnitID = images[BELFRY].unit;
+            goes_and_returns(ELDER, 2);
+            asleep = -1;
+            wake("");
+            ask(line[b]);
+        }
+    }
+
+    start("the next step has its briefing again", 6, 9, 0, 0);
+    asleep = ELDER;
+    enter(PRIESTESS, behind[PRIESTESS].inside, "354");
+    raziel.currentStreamUnitID = images[BELFRY].unit;
+    asleep = -1;
+    set_boss(TUREL, 2);
+    wake("256");
+    ask("256");
+}
+
 /* the degrees from `a` to `b`, as the game turns an object */
 static double turn_to(const Position *a, const Position *b) { return atan2(b->x - a->x, a->y - b->y) * 180 / M_PI; }
 static double apart(double a, double b) { return fabs(remainder(a - b, 360)); }
@@ -689,6 +723,7 @@ int main(void)
     test_brothers();
     test_ariel();
     test_rooms();
+    test_said();
     test_form();
     test_order();
     test_refusals();

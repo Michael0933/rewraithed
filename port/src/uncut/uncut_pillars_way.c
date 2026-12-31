@@ -10,7 +10,7 @@
  *  - pillars8 and pillars7 are April's, with the retail game's rock and light. The hall's
  *    health upgrade and its scene are behind the hole, in sight from the court.
  *  - pillars6 has April's gap and waterfall. The door to the hall is shut.
- *  - cathy3 has no door for the sword.
+ *  - cathy3 has no door for the sword, and its doorway has walls where the door was.
  *  - tompil1 has April's slab in its doorway until Kain is beaten. Without it, Raziel can
  *    climb out of the fight.
  *  - The story follows (uncut_pillars_story.c).
@@ -24,7 +24,7 @@
 #include "uncut_routes.h"
 #include "uncut_script.h"
 
-enum { PILLARS9, PILLARS8, PILLARS7, PILLARS6, CATHY3, TOMPIL1, CATHY55, PILLARS1, SKINNR9, CLFPIL2, TRAIN12, HUBB1, APRIL_PILLARS6,
+enum { PILLARS9, PILLARS8, PILLARS7, PILLARS6, CATHY3, TOMPIL1, CATHY55, PILLARS1, CLFPIL2, TRAIN12, HUBB1, APRIL_PILLARS6,
        APRIL_TOMPIL1, DISC_PILLARS9, DISC_PILLARS8, DISC_PILLARS6, FILES };
 
 #define HOLE_DOORWAY    18      /* pillars9's, as in April */
@@ -434,6 +434,23 @@ static int shut_hall(Drm *d, Drm *disc)
 
 #define DOOR_FACES      16      /* of each of the door's two parts */
 
+/* The disc has no walls at the two edges of the door. There the stone of the doorway goes on, from the wall before the
+ * door to the one behind it, in a lower and an upper tile. It is the right half of the picture: that one joins on to both
+ * halves. 1, or 0 */
+static int wall_sides(Drm *d)
+{
+    enum { FARTHER = 15 };      /* as the stone beside it (push_faces) */
+    static const short corner[][3] =
+    {
+        { 9769, -5764, 16640 }, { 10017, -5556, 16640 }, { 9769, -5764, 17280 }, { 10018, -5556, 17280 }, { 9769, -5764, 17920 }, { 10018, -5556, 17920 },
+        { 11083, -6619, 16640 }, { 10875, -6864, 16640 }, { 11083, -6619, 17280 }, { 10875, -6864, 17280 }, { 11083, -6619, 17920 }, { 10875, -6864, 17920 }
+    };
+    static const Quad quad[] = { { { 0, 1, 3, 2 }, 16, 0 }, { { 2, 3, 5, 4 }, 16, 64 }, { { 6, 7, 9, 8 }, 16, 0 }, { { 8, 9, 11, 10 }, 16, 64 } };
+    static const short west[2][3] = { { 9769, -5764, 16640 }, { 10018, -5556, 17920 } }, east[2][3] = { { 10875, -6864, 16640 }, { 11083, -6619, 17920 } };
+
+    return add_quads(d, corner, COUNT(corner), quad, COUNT(quad)) && (push_faces(d, 0, west, FARTHER) == 4) && (push_faces(d, 0, east, FARTHER) == 4);
+}
+
 /* The door for the sword goes. A save has the groups by their places, so they stay, without faces. */
 static int open_cathedral(Drm *d)
 {
@@ -448,7 +465,7 @@ static int open_cathedral(Drm *d)
 
     d->body[ev + E_NUMACTIONS] = DOOR_ACTIONS;
 
-    return 1;
+    return wall_sides(d);       /* the last step: it moves the event */
 }
 
 /* --- tompil1 --- */
@@ -553,7 +570,7 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
         return "the doorway of tompil1 is not as expected";
     }
 
-    if (!pillars_story(&level[SKINNR9], &level[CATHY55], &level[PILLARS1], &level[PILLARS9]))
+    if (!pillars_story(&level[CATHY55], &level[PILLARS1], &level[PILLARS9]))
     {
         return "the story's scripts are not as expected";
     }
@@ -572,7 +589,6 @@ const Route pillars_way_route =
         { "tompil1", NULL, NULL, NEW_LEVEL },
         { "cathy55", NULL, NULL, NEW_LEVEL },
         { "pillars1", NULL, NULL, NEW_LEVEL },
-        { "skinnr9", NULL, NULL, NEW_LEVEL },
         { "clfpil2", NULL, NULL, NEW_BLOCK },
         { "train12", NULL, NULL, NEW_BLOCK },
         { "hubb1", NULL, NULL, READ_LEVEL | READ_BLOCK | MOVE_PICTURES },

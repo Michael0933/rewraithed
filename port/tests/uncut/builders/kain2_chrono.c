@@ -589,7 +589,7 @@ static void check_meeting(void)
  * box at the corridor's marker */
 static void check_citadel(void)
 {
-    Event *fight, *door;
+    Event *fight, *door, *elder;
 
     build_and_start("the citadel scene in the corridor");
     fight = find_event(FIGHT_INDEX, 4);
@@ -629,6 +629,29 @@ static void check_citadel(void)
     door->eventVariables[1] = 1;
     run(1);
     CHECK(door->eventVariables[1] == 0 && (levels[DOOR_INDEX]->terrain->BSPTreeArray[1].flags & 0x2));
+
+    build_and_start("he has heard the line on the way out: the Elder God has only the hint");
+    elder = find_event(ELDER_INDEX, 2);
+    elder->eventVariables[1] = 1;       /* the briefing waits since the fight, and under1 is not there yet */
+    asleep = ELDER_INDEX;
+    find_event(FIGHT_INDEX, 4)->eventVariables[3] = 2;
+    raziel.currentStreamUnitID = images[DOOR_INDEX].unit;
+    raziel.position.x = start_place[0];
+    raziel.position.y = start_place[1];
+    raziel.position.z = start_place[2];
+    run(200);
+    CHECK(strstr(trace, "voice 397") != NULL);
+    trace[0] = 0;
+    asleep = -1;
+    elder->eventVariables[0] = 6;
+    run(500);
+    expect("");
+    raziel.currentStreamUnitID = images[ELDER_INDEX].unit;
+    raziel.position.x = hint_place[0];
+    raziel.position.y = hint_place[1];
+    raziel.position.z = hint_place[2];
+    run(300);
+    CHECK(strstr(trace, "voice 397") != NULL);
 }
 
 /* under1: the briefing one time for count 6, the hint at marker 15 on each

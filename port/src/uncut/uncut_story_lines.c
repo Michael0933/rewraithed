@@ -4,7 +4,8 @@
  *
  *  - Each fight has a scene on the way out, as the retail game has after its bosses. Raziel stands and
  *    looks around, and the camera is still. After Kain the scene ends on the way to the Pinnacle.
- *  - At his place, in under1, he says the same line: a briefing when Raziel comes back, and a hint on each visit.
+ *  - At his place, in under1, he says the same line as a hint on each visit. The first time it is a briefing, if Raziel
+ *    did not hear the line on the way out.
  *  - After Rahab he names both brothers who are left, Dumah and Turel.
  *
  * Each boss has a flag of its own. It is right in each order of the fights and in an old save. The counters of
@@ -110,6 +111,8 @@ int story_line(Drm *d, StoryBoss b)
     WORDS(&s, BECOMES(VARIABLE(said, 1), 1));
     ACTION_IF(&s, IS_DEAD(EVENT_THERE(boss[AFTER_PRIESTESS].event), AFTER_PRIESTESS));
 
+    s.there = hash_unit("under1");
+    WORDS(&s, BECOMES(VARIABLE(EVENT_THERE(2), 2), b + 1));      /* the briefing is not needed any more (add_steps) */
     WORDS(&s, BECOMES(VARIABLE(said, 0), 1), HOLDS_RAZIEL, GAME, ATTR(ATTR_STOPALLMONSTERCONTROL), END);
     stage_stand(&s, STAGE_RAZIEL, stand);
     stage_shot(&s, scene[b].eye, scene[b].target);
@@ -167,8 +170,9 @@ static int hint_waits(Drm *d, int number, int looks)
 #define LIVES(b)        VARIABLE(flag[b], 0), NUM(boss[b].value), LESS
 
 /* The briefing and the hint of each step. `ev` is the event with the counters, and `flag` has the bosses' events in it.
- * Variable 2 of `ev` is the last step that he has said here. No script of the disc uses it. It changes 30 ticks after
- * the start of the briefing. Then Raziel is not at the place of the hint. Two scenes at one time stop the game. */
+ * Variable 2 of `ev` is the last step that he has said, here or on the way out (story_line). No script of the disc uses
+ * it. It changes 30 ticks after the start of the briefing. Then Raziel is not at the place of the hint. Two scenes at
+ * one time stop the game. */
 static int add_steps(Drm *d, long ev, const short flag[STORY_BOSSES])
 {
     enum { BRIEFING = -17, HINT = -18, NEW_SCENES = -21 };      /* the first two are the second Kain's */
