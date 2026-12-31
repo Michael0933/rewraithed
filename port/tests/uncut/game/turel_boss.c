@@ -594,6 +594,11 @@ void COLLIDE_SegmentCollisionOff(Instance *instance, int segment)
     note("%s off %d;", name_of(instance), segment);
 }
 
+void COLLIDE_SegmentCollisionOn(Instance *instance, int segment)
+{
+    note("%s on %d;", name_of(instance), segment);
+}
+
 void COLLIDE_SetBSPTreeFlag(CollideInfo *collideInfo, short flag)
 {
     (void)collideInfo;
@@ -2490,7 +2495,15 @@ static void test_thrown(void)
 
 static uintptr_t raziel_query(Instance *instance, unsigned long query)
 {
-    assert((instance == &raziel) && (query == queryInvincible));
+    assert(instance == &raziel);
+
+    if (query == queryMode)
+    {
+        /* no attack: turel_bolt.c has the charge that waits for a swing */
+        return 0;
+    }
+
+    assert(query == queryInvincible);
     return answer;
 }
 
@@ -2751,7 +2764,7 @@ static void test_missile(void)
 
     missileData = (PhysObData){.Mode = 0x24000, .Force = &blade, .Steps = 10, .Step = 9};
     missile.processFunc(&missile, &gameTrackerX);
-    expect("process;post blade 800103 9;");
+    expect("process;blade off 0;post blade 800103 9;");
 
     /* not in the spectral realm */
     contact();

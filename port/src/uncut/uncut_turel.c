@@ -11,7 +11,7 @@
  * the February 4, 1999 prototype's module, with deadlines in place of its frame
  * counts. The rest repairs his data, which is not finished there. Three rules
  * are this port's own. He fires at a Raziel on his level. He answers an aim and
- * a bolt. Only a burst near Raziel heals him and charges the Reaver.
+ * a bolt. The burst of his projectile heals Raziel and charges the Reaver.
  *
  * Called from MonsterTranslateAnim (MONAPI.c, fixups).
  */

@@ -1,11 +1,11 @@
 /*
  * -uncut: Turel's projectile and his scream (uncut_turel.c has the fight).
  *
- * A bolt that meets the projectile bursts it. Near Raziel the burst stays in
- * the air for a short time. When he touches it, it gives him full health, and
- * the Soul Reaver takes it in. A Raziel who lost the Reaver to a hit has the
- * plain force, and its bolt bursts the projectile too. An aim alone does not
- * stop the projectile.
+ * A bolt that meets the projectile bursts it. The burst stays in the air for a
+ * short time. Raziel gets it with a touch, his claws or the Soul Reaver. Then
+ * he has full health, and the Reaver takes the burst in. A Raziel who lost the
+ * Reaver to a hit has the plain force, and its bolt bursts the projectile too.
+ * An aim alone does not stop the projectile.
  *
  * Called from uncut_turel.c: its table of states and MORBOSS_Process.
  */
@@ -33,8 +33,7 @@ void GainHealth(int data);              /* HEALTH.c, with no prototype */
 #define SHOT_DAMAGE         30          /* the data: 16 */
 #define SCREAM_DAMAGE       8           /* nothing evades it (his data: about 5) */
 #define PULL_TIME           (10 * 2048) /* 10 frames at 60 a second, in GameTracker.timeMult */
-#define CLASH_NEAR          700         /* to Raziel's hips: a burst so near stays in the air */
-#define REMNANT_MS          1500
+#define REMNANT_MS          2000
 #define REMNANT_HEIGHT      350         /* over Raziel's feet: he cannot touch a higher one */
 #define REMNANT_RISE        24          /* units in 1/30 s */
 #define REMNANT_REACH       212         /* its sphere and those of his body */
@@ -76,16 +75,6 @@ static Instance *held_reaver(void)
     return NULL;
 }
 
-/* from Raziel's hips, where Turel aims */
-static int from_raziel(Instance *missile)
-{
-    MATRIX *hips;
-
-    hips = &gameTrackerX.playerInstance->matrix[1];
-
-    return MATH3D_LengthXYZ(missile->position.x - hips->t[0], missile->position.y - hips->t[1], missile->position.z - hips->t[2]);
-}
-
 /* The burst clip repeats, and its end does not remove the projectile. work2 is
  * the time limit, as in MISSILE_Process. */
 static void leave_remnant(Instance *instance)
@@ -97,10 +86,38 @@ static void leave_remnant(Instance *instance)
     instance->work2 = MON_GetTime(instance) + REMNANT_MS;
 }
 
+/* not in flight, not in the pull of a Reaver, and its clip does not end */
+static int is_remnant(Instance *instance)
+{
+    return (((PhysObData *)instance->extraData)->Mode & (0x10 | 0x4000 | 0x80000)) == 0;
+}
+
+/* He swings his claws or the blade. The mode can stay on in a run or a throw after
+ * the swing, and a throw adds its own. */
+static int raziel_attacks(void)
+{
+    return (INSTANCE_Query(gameTrackerX.playerInstance, queryMode) & (0x200000 | 0x20000)) == 0x200000;
+}
+
+static void take_remnant(Instance *instance)
+{
+    Instance *reaver;
+
+    /* with full health the Reaver is on again */
+    GainHealth(FULL_HEALTH);
+
+    reaver = held_reaver();
+
+    if (reaver != NULL)
+    {
+        port_uncut_absorb(instance, PULL_TIME, reaver, 0);
+    }
+}
+
 /* It goes to the height of Raziel's body, also when he drops from a step */
 static void process_remnant(Instance *instance)
 {
-    Instance *reaver;
+    MATRIX *hips;
     int up;
     int step;
 
@@ -115,6 +132,8 @@ static void process_remnant(Instance *instance)
 
     instance->position.z += up;
 
+    COLLIDE_SegmentCollisionOff(instance, 0);
+
     if (!port_uncut_in_material() || ((unsigned)instance->work2 < MON_GetTime(instance)))
     {
         /* the clip plays to its end, which removes it */
@@ -125,19 +144,17 @@ static void process_remnant(Instance *instance)
         return;
     }
 
-    if (from_raziel(instance) > REMNANT_REACH)
+    hips = &gameTrackerX.playerInstance->matrix[1];
+
+    if (MATH3D_LengthXYZ(instance->position.x - hips->t[0], instance->position.y - hips->t[1], instance->position.z - hips->t[2]) <= REMNANT_REACH)
     {
-        return;
+        take_remnant(instance);
     }
-
-    /* with full health the Reaver is on again */
-    GainHealth(FULL_HEALTH);
-
-    reaver = held_reaver();
-
-    if (reaver != NULL)
+    else if (raziel_attacks() != 0)
     {
-        port_uncut_absorb(instance, PULL_TIME, reaver, 0);
+        /* The burst turned its collision off. It is on only while he attacks, as
+         * his bolts would burst on it. */
+        COLLIDE_SegmentCollisionOn(instance, 0);
     }
 }
 
@@ -145,12 +162,11 @@ static void missile_process(Instance *instance, GameTracker *gameTracker)
 {
     PhysObData *Data;
     Instance *Force;
-    int last;
+    int charges;
 
     Data = (PhysObData *)instance->extraData;
 
-    /* it does not fly, no Reaver draws it in, and its clip does not end */
-    if (!(Data->Mode & (0x10 | 0x4000 | 0x80000)))
+    if (is_remnant(instance) != 0)
     {
         process_remnant(instance);
     }
@@ -158,12 +174,24 @@ static void missile_process(Instance *instance, GameTracker *gameTracker)
     /* read before the step: the last one removes the missile */
     Force = Data->Force;
 
-    last = (Data->Step + 1) == Data->Steps;
+    charges = ((Data->Step + 1) == Data->Steps) && (INSTANCE_Query(Force, queryWhatAmI) == 0x20000);
+
+    /* While the blade's collision is on, a swing would spend the charge on what
+     * it touches. The pull goes on until it is off. */
+    if ((charges != 0) && (raziel_attacks() != 0) && (!(Force->flags2 & 0x40000)))
+    {
+        Data->Steps++;
+
+        charges = 0;
+    }
 
     ProcessPhysicalObject(instance, gameTracker);
 
-    if ((last != 0) && (INSTANCE_Query(Force, queryWhatAmI) == 0x20000) && port_uncut_in_material())
+    if ((charges != 0) && port_uncut_in_material())
     {
+        /* a hit in a swing leaves the blade's collision on */
+        COLLIDE_SegmentCollisionOff(Force, 0);
+
         INSTANCE_Post(Force, 0x800103, REAVER_CHARGED);
     }
 }
@@ -294,14 +322,20 @@ static void missile_collide(Instance *instance, GameTracker *gameTracker)
     long damage;
     int bolt;
 
+    collideInfo = (CollideInfo *)instance->collideInfo;
+
     /* It can touch the two spheres of Raziel's body, or his bolt and his body, in one
      * frame. After the first GetPhysObCollisionType would still do the damage. */
     if (in_flight(instance) == 0)
     {
+        /* his claw or the blade: process_remnant has the collision on while he attacks */
+        if ((is_remnant(instance) != 0) && ((collideInfo->inst1 == gameTrackerX.playerInstance) || (collideInfo->inst1 == held_reaver())))
+        {
+            take_remnant(instance);
+        }
+
         return;
     }
-
-    collideInfo = (CollideInfo *)instance->collideInfo;
 
     bolt = (collideInfo->type1 == 1) && (CheckPhysObFamily((Instance *)collideInfo->inst1, 7) != 0);
 
@@ -338,7 +372,7 @@ static void missile_collide(Instance *instance, GameTracker *gameTracker)
 
     weapon->Damage = damage;
 
-    if ((bolt != 0) && (from_raziel(instance) <= CLASH_NEAR))
+    if (bolt != 0)
     {
         leave_remnant(instance);
     }
