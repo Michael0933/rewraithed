@@ -1,18 +1,22 @@
 /*
  * The page "game" of the options menu, and how a page of that menu saves a choice.
  *
- *  - port_game_menu is the page. It turns the day and night cycle (daylight.c) on
- *    and off. Called from options_menu (fixup).
+ *  - port_game_menu is the page. It turns the day and night cycle (daylight.c) and
+ *    the subtitles (subtitles.c) on and off, and changes the language (language.c).
+ *    Called from options_menu (fixup).
  *  - port_option_set is also for the page of the controls (modern_controls.c).
  */
 #include "common.h"
+#include "Game/LOCAL/LOCALSTR.h"
 #include "Game/MENU/MENU.h"
 #include "Game/MENU/MENUFACE.h"
 
 #include "daylight.h"
 #include "game_options.h"
+#include "language.h"
 #include "modern_controls.h"
 #include "settings.h"
+#include "subtitles.h"
 
 #include <stddef.h>
 #include <stdio.h>
@@ -40,13 +44,18 @@ void port_option_set(int *setting, int value)
     }
 }
 
+static int is_change(menu_ctrl_t ctrl)
+{
+    return (ctrl == menu_ctrl_left) || (ctrl == menu_ctrl_right) || (ctrl == menu_ctrl_engage);
+}
+
 static int do_day_night(void *gt, long param, menu_ctrl_t ctrl)
 {
     int *cycle = port_daylight_option();
 
     (void)param;
 
-    if ((ctrl != menu_ctrl_left) && (ctrl != menu_ctrl_right) && (ctrl != menu_ctrl_engage))
+    if (!is_change(ctrl))
     {
         return 0;
     }
@@ -65,15 +74,67 @@ static int do_day_night(void *gt, long param, menu_ctrl_t ctrl)
     return 1;
 }
 
+static int do_subtitles(void *gt, long param, menu_ctrl_t ctrl)
+{
+    (void)gt;
+    (void)param;
+
+    if (!is_change(ctrl))
+    {
+        return 0;
+    }
+
+    port_option_set(&port_settings.subtitles, !port_settings.subtitles);
+    port_subtitles_start();
+
+    return 1;
+}
+
+static int do_language(void *gt, long param, menu_ctrl_t ctrl)
+{
+    int way = (ctrl == menu_ctrl_left) ? LANGUAGE_COUNT - 1 : 1, next = port_language();
+
+    (void)gt;
+    (void)param;
+
+    if (!is_change(ctrl))
+    {
+        return 0;
+    }
+
+    do
+    {
+        next = (next + way) % LANGUAGE_COUNT;
+    }
+    while (!port_language_use(next));       /* English always works */
+
+    port_option_set(&port_settings.language, next);
+    port_subtitles_start();
+
+    return 1;
+}
+
 int port_game_menu(void *gt, int index)
 {
+    enum { CYCLE = 1, LANGUAGE, SUBTITLES, DONE };
+
     menu_t *menu = ((GameTracker *)gt)->menu;
+    int languages = port_language_found(), files = port_subtitles_found();
+    char *on = port_text(TEXT_ON), *off = port_text(TEXT_OFF), *none = port_text(TEXT_NO_FILES);
 
     MENUFACE_ChangeStateRandomly(index);
 
-    menu_item_flags(menu, NULL, 0, 4, "game");
-    menu_item(menu, do_day_night, 0, "day/night cycle: %s", *port_daylight_option() ? "on" : "off");
-    menu_item(menu, do_pop_menu, 0, "done");
+    menu_item_flags(menu, NULL, 0, 4, port_text(TEXT_GAME));
+    menu_item(menu, do_day_night, 0, "%s: %s", port_text(TEXT_DAY_NIGHT), *port_daylight_option() ? on : off);
+    menu_item(menu, languages ? do_language : NULL, 0, "%s: %s", port_text(TEXT_LANGUAGE), languages ? port_text(TEXT_LANGUAGE_NAME) : none);
+    menu_item(menu, files ? do_subtitles : NULL, 0, "%s: %s", port_text(TEXT_SUBTITLES), !files ? none : port_settings.subtitles ? on : off);
+    menu_item(menu, do_pop_menu, 0, localstr_get(LOCALSTR_done));
 
-    return (index < 0) ? 1 : index;
+    if (index < 0)
+    {
+        return CYCLE;
+    }
+
+    /* The cursor goes past a row that does nothing. It can be there when the copy fails. */
+    return ((index == SUBTITLES) && !files) ? DONE : index;
 }

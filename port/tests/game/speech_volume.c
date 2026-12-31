@@ -62,6 +62,8 @@ void aadStartMusicMasterVolFade(int targetVolume, int volumeStep, void (*fadeCom
     (void)targetVolume; (void)volumeStep; (void)fadeCompleteCallback;
 }
 
+void port_subtitles_voice(int voice) { (void)voice; }
+
 /* --- the player --- */
 
 static void slide(sfx_t slider, int steps)

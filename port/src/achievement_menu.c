@@ -12,8 +12,8 @@
  *  - A locked row is dark. A hidden one shows question marks and tells nothing.
  *
  * The menu engine (MENU.c) gets two empty items, the list and "Done". It goes from one to
- * the other when a key does nothing in the list. The letters are the game's (FONT.c), drawn
- * smaller. The pictures are in a texture of the port's own (achievement_pictures.c).
+ * the other when a key does nothing in the list. The letters are small_text.c's. The
+ * pictures are in a texture of the port's own (achievement_pictures.c).
  *
  * Called from main_menu and menudefs_pause_menu (MENUDEFS.c), HUD_Draw (GLYPH.c) and
  * GAMELOOP_DisplayFrame (GAMELOOP.c) (fixups), and from cutscene_hooks.c.
@@ -22,8 +22,9 @@
 #include "achievement_list.h"
 #include "achievement_menu.h"
 #include "achievement_pictures.h"
+#include "language.h"
 #include "port/textures.h"
-#include "Game/FONT.h"
+#include "small_text.h"
 #include "Game/GAMELOOP.h"
 #include "Game/LOCAL/LOCALSTR.h"
 #include "Game/MENU/MENU.h"
@@ -31,17 +32,10 @@
 #include "Game/MENU/MENUFACE.h"
 #include "Game/MENU/MENUUTIL.h"
 
-#include <ctype.h>
-#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
 extern GameTracker gameTrackerX;
-
-/* FONT.c */
-extern FontPos fontPos[];
-extern char charMap[][3];
-extern unsigned char fontTransTable[128];
 
 void do_check_controller(void *gt);         /* MENUDEFS.c */
 int do_pop_menu(void *gt, long param, menu_ctrl_t ctrl);
@@ -53,44 +47,17 @@ int do_pop_menu(void *gt, long param, menu_ctrl_t ctrl);
 
 /* --- drawing. The screen is 512 x 240 --- */
 
-#define FRONT           0       /* of the ordering table, as the letters of FONT.c */
-#define BACK            1       /* as DisplayMenuBox. The first one that comes is in front */
+#define BACK            1       /* of the ordering table, as DisplayMenuBox. The first one that comes is in front */
 #define WIDE            1.6f    /* a square is so much wider than high in these units */
-#define TEXT_HEIGHT     12
 
-typedef struct { unsigned char r, g, b; } Colour;
+/* The chosen row is bright and the others are dull, as in the game's menus */
+static const SmallColour bright = { 128, 128, 128 }, heading = { 102, 102, 102 }, dull = { 79, 79, 79 }, dark = { 46, 46, 46 };
+static const SmallColour gold = { 160, 154, 70 };
+static const SmallColour chosen_back = { 28, 31, 45 }, line = { 60, 63, 82 }, bar = { 170, 176, 215 };
 
-/* 128 leaves a texel as it is. The chosen row is bright and the others are dull, as in the game's menus */
-static const Colour bright = { 128, 128, 128 }, heading = { 102, 102, 102 }, dull = { 79, 79, 79 }, dark = { 46, 46, 46 };
-static const Colour gold = { 160, 154, 70 };
-static const Colour chosen_back = { 28, 31, 45 }, line = { 60, 63, 82 }, bar = { 170, 176, 215 };
-
-static int nearest(float a)
+static void draw_block(float x0, float y0, float x1, float y1, SmallColour c)
 {
-    return (int)floorf(a + 0.5f);
-}
-
-/* room for a polygon in the frame's pool, or NULL when it is full */
-static void *new_polygon(int table, int words)
-{
-    unsigned long *polygon = gameTrackerX.primPool->nextPrim;
-    unsigned long **at = &gameTrackerX.drawOT[table];
-
-    if (polygon >= gameTrackerX.primPool->lastPrim - 12)
-    {
-        return NULL;
-    }
-
-    *(unsigned int *)polygon = getaddr(at) | (words << 24);
-    *(unsigned int *)at = (uintptr_t)polygon & 0xFFFFFF;
-    gameTrackerX.primPool->nextPrim = polygon + words + 1;
-
-    return polygon;
-}
-
-static void draw_block(float x0, float y0, float x1, float y1, Colour c)
-{
-    POLY_F4 *poly = (POLY_F4 *)new_polygon(BACK, 5);
+    POLY_F4 *poly = (POLY_F4 *)port_small_polygon(BACK, 5);
 
     if (poly != NULL)
     {
@@ -100,113 +67,19 @@ static void draw_block(float x0, float y0, float x1, float y1, Colour c)
     }
 }
 
-static POLY_FT4 *draw_texture(float x0, float y0, float x1, float y1, Colour c)
+static void draw_text_left_of(const char *text, float x, float y, float scale, SmallColour c)
 {
-    POLY_FT4 *poly = (POLY_FT4 *)new_polygon(FRONT, 9);
-
-    if (poly != NULL)
-    {
-        poly->code = 0x2C;
-        setRGB0(poly, c.r, c.g, c.b);
-        setXY4(poly, nearest(x0), nearest(y0), nearest(x1), nearest(y0), nearest(x0), nearest(y1), nearest(x1), nearest(y1));
-    }
-
-    return poly;
-}
-
-/* a part of a letter. A negative size in the game's table is a mirrored part */
-static void draw_part(const FontPos *part, float x, float y, float scale, Colour c)
-{
-    int w = (signed char)part->w, h = (signed char)part->h;
-    int u0 = part->x + fontTracker.font_vramU, v0 = part->y + fontTracker.font_vramV, u1 = u0 + abs(w), v1 = v0 + abs(h);
-    POLY_FT4 *poly = draw_texture(x, y, x + abs(w) * scale, y + abs(h) * scale, c);
-
-    if (poly != NULL)
-    {
-        setUV4(poly, (w < 0) ? u1 : u0, (h < 0) ? v1 : v0, (w < 0) ? u0 : u1, (h < 0) ? v1 : v0,
-            (w < 0) ? u1 : u0, (h < 0) ? v0 : v1, (w < 0) ? u0 : u1, (h < 0) ? v0 : v1);
-        poly->tpage = fontTracker.font_tpage | 0x4000;      /* no texture filter, as drawChar2DPoly */
-        poly->clut = fontTracker.font_clut;
-    }
-}
-
-/* as FONT_DrawChar2D: a letter, what goes through it, and its accent */
-static void draw_letter(unsigned char letter, float x, float y, float scale, Colour c)
-{
-    const char *part = charMap[fontTransTable[letter]];
-    int width = FONT_CharSpacing(letter, 0) - 1, i;
-    int height = ((signed char)part[0] >= 0) ? abs((signed char)fontPos[(int)part[0]].h) : TEXT_HEIGHT;
-
-    for (i = 0; i < 3; i++)
-    {
-        if ((signed char)part[i] >= 0)
-        {
-            const FontPos *p = &fontPos[(int)part[i]];
-            int up = (i == 2) ? height - 1 : 0, down = (letter == '\'') ? 3 : 0;
-
-            draw_part(p, x + (width - abs((signed char)p->w)) / 2 * scale, y + (TEXT_HEIGHT - abs((signed char)p->h) - up + down) * scale, scale, c);
-        }
-    }
-}
-
-/* The font has no capitals. Their codes are the accents, which only come after a small letter. */
-static char letter_of(const char *text, int i)
-{
-    return (((i == 0) || !islower(text[i - 1])) && isupper(text[i])) ? tolower(text[i]) : text[i];
-}
-
-static float width_of(const char *text, int length, float scale)
-{
-    int i, width = 0;
-
-    for (i = 0; i < length; i++)
-    {
-        width += FONT_CharSpacing(letter_of(text, i), 8);
-    }
-
-    return width * scale;
-}
-
-static void draw_text(const char *text, int length, float x, float y, float scale, Colour c)
-{
-    int i;
-
-    for (i = 0; i < length; i++)
-    {
-        char letter = letter_of(text, i);
-
-        if (letter != ' ')
-        {
-            draw_letter(letter, x, y, scale, c);
-        }
-
-        x += FONT_CharSpacing(letter, 8) * scale;
-    }
-}
-
-static void draw_text_left_of(const char *text, float x, float y, float scale, Colour c)
-{
-    draw_text(text, strlen(text), x - width_of(text, strlen(text), scale), y, scale, c);
+    port_small_text(text, strlen(text), x - port_small_text_width(text, strlen(text), scale), y, scale, c);
 }
 
 /* the text in lines of this width: the place below the last one */
-static float draw_lines(const char *text, float x, float y, float width, float scale, float skip, Colour c)
+static float draw_lines(const char *text, float x, float y, float width, float scale, float skip, SmallColour c)
 {
     while (*text != '\0')
     {
-        int length = strcspn(text, " "), more;
+        int length = port_small_text_line(text, width, scale);
 
-        for (; text[length] == ' '; length = more)
-        {
-            more = length + 1 + strcspn(&text[length + 1], " ");
-
-            if (width_of(text, more, scale) > width)
-            {
-                break;
-            }
-        }
-
-        draw_text(text, length, x, y, scale, c);
+        port_small_text(text, length, x, y, scale, c);
         y += skip;
         text += length + (text[length] == ' ');
     }
@@ -222,11 +95,11 @@ static void draw_picture(const AchievementRow *r, float x, float y, float height
 
     if (r->hidden)
     {
-        draw_text("?", 1, x + height * WIDE / 2 - 3 * scale, y + (height - 13 * scale) / 2, scale, dark);
+        port_small_text("?", 1, x + height * WIDE / 2 - 3 * scale, y + (height - 13 * scale) / 2, scale, dark);
         return;
     }
 
-    poly = draw_texture(x, y, x + height * WIDE, y + height, r->unlocked ? bright : dark);
+    poly = port_small_texture(x, y, x + height * WIDE, y + height, r->unlocked ? bright : dark);
 
     if (poly != NULL)
     {
@@ -266,9 +139,10 @@ static int first_row(void)
     return (first < 0) ? 0 : (first > most) ? most : first;
 }
 
-/* the row as the player knows it: `hidden` only until it is unlocked */
+/* the row as the player knows it: `hidden` only until it is unlocked. Until the next call */
 static AchievementRow known_row(int row)
 {
+    static char title[80], text[256];
     AchievementRow r = port_achievement_list_row(row);
 
     r.hidden = r.hidden && !r.unlocked;
@@ -277,6 +151,13 @@ static AchievementRow known_row(int row)
     {
         r.title = r.text = UNKNOWN;
     }
+
+    snprintf(title, sizeof(title), "%s", r.title);
+    snprintf(text, sizeof(text), "%s", r.text);
+    port_font_text(title);
+    port_font_text(text);
+    r.title = title;
+    r.text = text;
 
     return r;
 }
@@ -292,7 +173,7 @@ static void draw_row(const Layout *l, int row, float y, int lit)
     }
 
     draw_picture(&r, l->left, y, height, l->scale);
-    draw_text(r.title, strlen(r.title), l->left + height * WIDE + 5, y + (height - 13 * l->scale) / 2, l->scale, lit ? bright : r.unlocked ? dull : dark);
+    port_small_text(r.title, strlen(r.title), l->left + height * WIDE + 5, y + (height - 13 * l->scale) / 2, l->scale, lit ? bright : r.unlocked ? dull : dark);
 }
 
 /* the chosen row: what it asks for, its points, and why nothing unlocks now */
@@ -303,7 +184,7 @@ static void draw_chosen(const Layout *l, float y)
     const char *state = r.unlocked ? "unlocked" : "locked";
     const char *off = port_achievement_list_off();
     float scale = l->scale * 0.94f, skip = 13 * scale;
-    float last = l->bottom - TEXT_HEIGHT * l->scale, points = (l->side > 0) ? last - skip : last;    /* the side is too narrow for one line */
+    float last = l->bottom - SMALL_TEXT_HEIGHT * l->scale, points = (l->side > 0) ? last - skip : last;    /* the side is too narrow for one line */
     char words[60];
 
     if (l->side > 0)
@@ -317,16 +198,17 @@ static void draw_chosen(const Layout *l, float y)
     if (off != NULL)
     {
         snprintf(words, sizeof(words), "off: %s", off);
+        port_font_text(words);
         draw_lines(words, x, points, width, scale, skip, gold);
         return;
     }
 
     snprintf(words, sizeof(words), "%d points", r.points);
-    draw_text(words, strlen(words), x, points, scale, gold);
+    port_small_text(words, strlen(words), x, points, scale, gold);
 
     if (l->side > 0)
     {
-        draw_text(state, strlen(state), x, last, scale, r.unlocked ? dull : dark);
+        port_small_text(state, strlen(state), x, last, scale, r.unlocked ? dull : dark);
     }
     else
     {
@@ -338,14 +220,14 @@ static void draw_done(const Layout *l, int lit)
 {
     const char *text = localstr_get(LOCALSTR_done);
     int length = strlen(text);
-    float scale = l->scale * 1.1f, width = width_of(text, length, scale), x = (l->left + l->right - width) / 2;
+    float scale = l->scale * 1.1f, width = port_small_text_width(text, length, scale), x = (l->left + l->right - width) / 2;
 
     if (lit)
     {
         draw_block(x - 10, l->done - 2, x + width + 9, l->done + 13 * scale, chosen_back);
     }
 
-    draw_text(text, length, x, l->done, scale, lit ? bright : dull);
+    port_small_text(text, length, x, l->done, scale, lit ? bright : dull);
 }
 
 static void draw_list(const Layout *l, int on_done)
@@ -353,7 +235,7 @@ static void draw_list(const Layout *l, int on_done)
     int rows = port_achievement_list_rows(), first = first_row(), unlocked = 0, i;
     float right = l->right - l->side, head = l->scale * 1.2f, y = l->top + 17 * head;
     float height = ROWS * l->step - 1, part = height * ROWS / rows, at = y + (height - part) * first / (rows - ROWS);
-    const char *name = port_achievement_menu_name();
+    const char *name = port_text(TEXT_ACHIEVEMENTS);
     char count[16];
 
     for (i = 0; i < rows; i++)
@@ -361,7 +243,7 @@ static void draw_list(const Layout *l, int on_done)
         unlocked += port_achievement_list_row(i).unlocked;
     }
 
-    draw_text(name, strlen(name), l->left, l->top, head, heading);
+    port_small_text(name, strlen(name), l->left, l->top, head, heading);
     snprintf(count, sizeof(count), "%d/%d", unlocked, rows);
     draw_text_left_of(count, right - 6, l->top, head, gold);
 
@@ -455,18 +337,6 @@ static void hold(void)
             menu_sound(menu_sound_select);
         }
     }
-}
-
-char *port_achievement_menu_name(void)
-{
-    /* the font's code for an e with a grave accent is J */
-    static char *const name[language_num_states] =
-    {
-        [language_english] = "achievements", [language_french] = "succJs", [language_german] = "erfolge",
-        [language_italian] = "obiettivi", [language_spanish] = "logros"
-    };
-
-    return name[localstr_get_language()];
 }
 
 int port_achievement_menu(void *gt, int index)

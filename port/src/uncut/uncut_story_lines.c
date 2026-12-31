@@ -19,9 +19,9 @@
 #include "uncut_routes.h"
 
 /* His lines, by voice number */
-#define THROUGH_TUREL   354     /* "Kain has withdrawn to his mountain retreat" */
-#define UP_SMOKESTACK   256     /* "This smokestack will permit your ascent to the summit" */
-#define TO_PINNACLE     451     /* "From this summit, the pinnacle is within your reach" */
+#define THROUGH_TUREL   354     /* where Kain is */
+#define UP_SMOKESTACK   256     /* the way up through the Smokestack */
+#define TO_PINNACLE     451     /* from the Retreat to the Pinnacle */
 #define TO_DUMAH        376     /* the retail game's, after Rahab */
 #define TO_DUMAH_HINT   449     /* the same, at his place */
 #define TO_BROTHERS     423     /* the two for Dumah and Turel */
@@ -47,7 +47,7 @@ static const struct
 #define AFTER_LINE      20
 #define FIRST_NUMBER    40      /* of the markers and the campaths, over those of the rooms */
 
-/* "But take heed": from Raziel along the hall of retreat1, to the doorway and the stairs of treat11 */
+/* His warning: from Raziel along the hall of retreat1, to the doorway and the stairs of treat11 */
 static const PathKey way_eye[] = { { 70, { -4900, 250, 800 } }, { 90, { -4650, -1500, 1050 } }, { 110, { -3000, -5000, 1000 } }, { 0, { -2350, -6000, 900 } } };
 static const PathKey way_target[] = { { 70, { -4100, -1700, 450 } }, { 90, { -1700, -7300, 750 } }, { 110, { -500, -8000, 1100 } }, { 0, { 100, -8350, 1450 } } };
 

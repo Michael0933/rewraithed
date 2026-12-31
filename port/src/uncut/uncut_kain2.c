@@ -10,7 +10,7 @@
  * and under1. The reward scene is Dumah's (nighta4 event -1) with one soul,
  * the time portal and the door. The scene and its sounds come from nighta4 on
  * the player's disc. The citadel scene and the Elder God's come from under1.
- * The meeting with Kain starts at "Eternity is relentless".
+ * The meeting with Kain starts later in his speech, as in the April prototype.
  *
  * With the first way into the Pillars, under1 also has the lines for that order
  * (uncut_pillars_story.c). under1 and aluka44 get the lines for the last bosses (uncut_story_lines.c).
@@ -56,10 +56,9 @@ static long intro_id(Drm *d, const char *name, int num)
 
 /* --- chrono1: the meeting, the reward scene --- */
 
-/* The meeting starts at "Eternity is relentless" (voice 477), as in the
- * April prototype. The cut removes retail's four Retreat lines (voices 393
- * to 215) with their camera cuts and timers. Raziel's pose and Kain's look
- * stay, because the later shots need them. */
+/* The meeting starts at voice 477, as in the April prototype. The cut removes
+ * retail's four Retreat lines (voices 393 to 215) with their camera cuts and
+ * timers. Raziel's pose and Kain's look stay, because the later shots need them. */
 static int cut_meeting(Drm *d, long ev)
 {
     static const short first[] = { GAME, ATTR(ATTR_VOICEPLAY), NUM(393) };

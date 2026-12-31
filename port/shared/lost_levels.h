@@ -45,6 +45,9 @@ void lost_levels_folder(char *out, size_t size);
 /* the whole file: malloc'd, or NULL. An empty one has the size 0 */
 unsigned char *lost_levels_read_file(const char *path, long *size);
 
+/* a file of `a` and then `b` (NULL, 0 for none), and the folders on its way: 1, or 0 when a part of it failed */
+int lost_levels_write_file(const char *path, const void *a, size_t aSize, const void *b, size_t bSize);
+
 /* 1 if the Lost Levels are converted already, by this version of the
  * conversion. -uncut requires it (port/src/pc_main.c). */
 int lost_levels_ready(void);

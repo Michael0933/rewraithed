@@ -34,7 +34,7 @@ enum { FLOOD_CAMERA_ID = 983, FLOOD_TARGET_ID, CEILING_CAMERA_ID, CEILING_TARGET
 #define RUSH_SFX        285
 #define GATE_SFX        222
 
-#define VOICE_WATER     304     /* RAZMOR21: "I smell water..." */
+#define VOICE_WATER     304     /* RAZMOR21: Raziel notices the water */
 #define VOICE_REWARD    430     /* ELDMSC01: the Elder God */
 
 /* The disc's water ends at 1280, 7 over the ledge that Raziel stands on

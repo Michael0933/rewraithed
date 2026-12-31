@@ -22,11 +22,11 @@
 /* his lines, by voice number */
 #define TO_PILLARS      432     /* the retail game's, after Melchiah */
 #define TO_PILLARS_HINT 392     /* the same, at his place */
-#define TO_ZEPHON       427     /* "Your brother Zephon's keep lies far to the east" */
-#define TO_ZEPHON_GIFT  406     /* "Seek out Zephon's lair", with Melchiah's soul */
-#define BACK_TO_PILLARS 396     /* "Return to the Pillars" */
-#define BACK_HINT       384     /* "With Zephon's gift, your way is opened" */
-#define PAST_PILLARS    347     /* "The mountains beyond the Pillars" */
+#define TO_ZEPHON       427     /* where Zephon is */
+#define TO_ZEPHON_GIFT  406     /* the same, with Melchiah's soul */
+#define BACK_TO_PILLARS 396     /* after Zephon, back to the Pillars */
+#define BACK_HINT       384     /* the same, with Zephon's gift */
+#define PAST_PILLARS    347     /* the way on, behind the Pillars */
 
 #define SAYS(n)         GAME, ATTR(ATTR_VOICEPLAY), NUM(n)
 #define WAIT(n)         GAME, ATTR(ATTR_TIMER), (n)

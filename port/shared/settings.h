@@ -17,6 +17,9 @@ enum { RENDERER_SOFTWARE, RENDERER_OPENGL, RENDERER_DIRECT3D };
 enum { SKIP_NONE, SKIP_TO_MENU, SKIP_TO_GAME };
 enum { MOVIES_PSX, MOVIES_PC, MOVIES_DC };
 
+/* the texts of the game, in the order of its own language_t */
+enum { LANGUAGE_AUTO = -1, LANGUAGE_ENGLISH, LANGUAGE_FRENCH, LANGUAGE_GERMAN, LANGUAGE_ITALIAN, LANGUAGE_SPANISH, LANGUAGE_COUNT };
+
 /* the control layouts (port/src/modern_controls.c) */
 enum { CONTROLS_CLASSIC, CONTROLS_MODERN, CONTROLS_COUNT };
 
@@ -80,6 +83,9 @@ typedef struct
     int quickMusic;         /* QoLs: less time between the music of two areas */
     int dayNight;           /* QoLs: the day and night cycle (port/src/daylight.c) */
     int uncutDayNight;      /* the same with -uncut, which has another default */
+    int subtitles;          /* QoLs: the text of the voices (port/src/subtitles.c) */
+    int language;           /* QoLs: LANGUAGE_*, of all texts (port/src/language.c).
+                               LANGUAGE_AUTO: the one of the player's Remaster */
     int focusWindow;        /* fullscreen: the game holds the focus and the sound device */
     int filtering;          /* textures: 0 off, 1 bilinear */
     int pgxp;               /* PGXP: sub-pixel vertex precision */
@@ -137,6 +143,7 @@ typedef struct
     int joystick;           /* the joystick on or off */
 } PortSettings;
 
+extern const char *const port_language_names[LANGUAGE_COUNT];
 extern const char *const port_bind_names[BIND_COUNT];
 extern const char *const port_mouse_action_names[MOUSE_COUNT];
 extern const char *const port_mouse_button_names[MOUSE_BUTTON_COUNT];

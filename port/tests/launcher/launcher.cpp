@@ -453,6 +453,65 @@ static void dayNight()
     }
 }
 
+/* Without the Remaster's texts, the row of the subtitles is No and takes no click. The player's choice stays. */
+static void subtitles()
+{
+    QTemporaryDir home;
+    qputenv("HOME", QFile::encodeName(home.path()));
+    const auto window = [](const char *name, bool found, bool on, const char *click, bool after)
+    {
+        play(name, [] { qols_dialog(owner, &settings, 0, nullptr, 96); },
+             in("QoLs", {[=](QWidget *w)
+                         {
+                             QAbstractButton *yes = option(w, "Subtitles", "Yes"), *no = option(w, "Subtitles", "No");
+                             check(yes && no && yes->isEnabled() == found && no->isEnabled() == found, "the row takes clicks");
+                             check(yes && no && yes->isChecked() == on && no->isChecked() == !on, "the answer before");
+                             press(option(w, "Subtitles", click), click);
+                             check(yes && no && yes->isChecked() == after && no->isChecked() == !after, "the answer after");
+                             return press(button(w, "OK"), "OK");
+                         }}), false);
+    };
+    port_settings_defaults(&settings);
+    window("no Remaster", false, false, "Yes", false);
+    check(settings.subtitles, "the default waits for the Remaster");
+    window("no Remaster, and a click on No", false, false, "No", false);
+    check(settings.subtitles, "the default still waits");
+
+    const QString game = home.path() + "/.local/share/Steam/steamapps/common/Soul Reaver I-II/1";
+    QDir().mkpath(game + "/AREA");
+    write(game + "/TEXTURES.BIG", "");
+    window("the Remaster in Steam", true, true, "No", false);
+    check(!settings.subtitles, "the player's No");
+    window("the player's No stays", true, false, "Yes", true);
+    check(settings.subtitles, "the player's Yes");
+
+    /* the list of languages. `choose` -1: he does not touch it */
+    const auto languages = [](const char *name, const QStringList &list, const char *shown, int choose)
+    {
+        play(name, [] { qols_dialog(owner, &settings, 0, nullptr, 96); },
+             in("QoLs", {[=](QWidget *w)
+                         {
+                             QComboBox *box = w->findChild<QComboBox *>();
+                             QStringList items;
+                             for (int i = 0; box && i < box->count(); i++) items << box->itemText(i);
+                             check(items == list && box->currentText() == shown && box->isEnabled() == (list.size() > 1), "the languages");
+                             if (box && choose >= 0) { box->setCurrentIndex(choose); emit box->activated(choose); }
+                             return press(button(w, "OK"), "OK");
+                         }}), false);
+    };
+    const QStringList all = {"English", "French", "German", "Italian", "Spanish"};
+    languages("Steam's file does not tell a language", all, "English", -1);
+    write(home.path() + "/.local/share/Steam/steamapps/appmanifest_2521380.acf", "\t\"language\"\t\t\"german\"\n");
+    languages("the Remaster's language", all, "German", -1);
+    check(settings.language == LANGUAGE_AUTO, "OK without a choice keeps it automatic");
+    languages("he chooses Spanish", all, "German", 4);
+    check(settings.language == LANGUAGE_SPANISH, "the choice");
+    languages("the choice is there again", all, "Spanish", -1);
+    QDir(home.path() + "/.local").removeRecursively();
+    languages("without the Remaster there is only English", {"English"}, "English", -1);
+    check(settings.language == LANGUAGE_SPANISH, "and the choice stays for later");
+}
+
 /* the Modern and the Classic layout, in the two windows with bindings */
 static void controls()
 {
@@ -1794,6 +1853,7 @@ int main(int argc, char **argv)
     check(step == 3, "closed by the test");
     file.remove();
     dayNight();
+    subtitles();
     controls();     /* last, as startLauncher lets the windows read the keys */
     return failures != 0;
 }

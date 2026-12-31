@@ -10,7 +10,7 @@
 #include "Game/MENU/MENUDEFS.h"
 #include "Game/MENU/MENUFACE.h"
 #include "Game/PLAYER.h"
-#include "../common/check.h"
+#include "../common/menu_page.h"
 
 #include "modern_controls.h"
 #include "settings.h"
@@ -326,52 +326,6 @@ static void test_pad(void)
 
 /* --- the options menu --- */
 
-static menu_t menu;
-
-/* the lines of the page */
-static const char *lines(void)
-{
-    static char text[300];
-    int i;
-
-    menu_build(&menu);
-    text[0] = '\0';
-
-    for (i = 1; i < menu.nitems; i++)
-    {
-        strcat(strcat(text, (i > 1) ? ", " : ""), menu.items[i].text);
-    }
-
-    return text;
-}
-
-#define SHOWS(expected) do { \
-    if (strcmp(lines(), expected) != 0) \
-    { \
-        fprintf(stderr, "%s %s (%d): \"%s\"\n", VARIANT, scenario, __LINE__, lines()); \
-        abort(); \
-    } \
-} while (0)
-
-/* a button on the line that starts with text */
-static void press(const char *text, menu_ctrl_t ctrl)
-{
-    int i;
-
-    menu_build(&menu);
-
-    for (i = 1; i < menu.nitems; i++)
-    {
-        if (strncmp(menu.items[i].text, text, strlen(text)) == 0)
-        {
-            CHECK(menu.items[i].fn(&gameTrackerX, menu.items[i].parameter, ctrl) != 0);
-            return;
-        }
-    }
-
-    CHECK(!"the page has no such line");
-}
-
 static void test_menu(void)
 {
     static PortSettings file;
@@ -386,27 +340,27 @@ static void test_menu(void)
     menu = (menu_t){ .opaque = &gameTrackerX, .nmenus = 1 };
     gameTrackerX.menu = &menu;
     menu_push(&menu, options_menu);
-    SHOWS(". 0, . 0, . 0, controls, game, done");
-    press("controls", menu_ctrl_engage);
-    SHOWS("layout modern, sensitivity 5, invert horizontal off, invert vertical off, done");
+    SHOWS_LINES(". 0, . 0, . 0, controls, game, done");
+    press_line("controls", menu_ctrl_engage);
+    SHOWS_LINES("layout modern, sensitivity 5, invert horizontal off, invert vertical off, done");
 
     scenario = "each line changes its setting";
-    press("sensitivity", menu_ctrl_right);
-    press("invert horizontal", menu_ctrl_left);
-    press("invert vertical", menu_ctrl_engage);
-    SHOWS("layout modern, sensitivity 6, invert horizontal on, invert vertical on, done");
+    press_line("sensitivity", menu_ctrl_right);
+    press_line("invert horizontal", menu_ctrl_left);
+    press_line("invert vertical", menu_ctrl_engage);
+    SHOWS_LINES("layout modern, sensitivity 6, invert horizontal on, invert vertical on, done");
     CHECK(applied == 3);
 
     for (i = 0; i < 12; i++)
     {
-        press("sensitivity", menu_ctrl_right);
+        press_line("sensitivity", menu_ctrl_right);
     }
 
     CHECK(port_settings.cameraSensitivity == 10);
 
     for (i = 0; i < 12; i++)
     {
-        press("sensitivity", menu_ctrl_left);
+        press_line("sensitivity", menu_ctrl_left);
     }
 
     CHECK(port_settings.cameraSensitivity == 1);
@@ -414,8 +368,8 @@ static void test_menu(void)
     scenario = "classic has no camera to set, the camera is level and the pad is digital again";
     readGPBuffer1.dataFormat = 0x73;
     theCamera.extraXRot = 200;
-    press("layout", menu_ctrl_engage);
-    SHOWS("layout classic, invert vertical on, done");
+    press_line("layout", menu_ctrl_engage);
+    SHOWS_LINES("layout classic, invert vertical on, done");
     CHECK((readGPBuffer1.dataFormat == 0x41) && (theCamera.extraXRot == 0));
 
     scenario = "the file has the four settings, and the rest as it was";
@@ -426,8 +380,8 @@ static void test_menu(void)
     CHECK(port_settings.vsync);
 
     scenario = "back to the options";
-    press("done", menu_ctrl_engage);
-    SHOWS(". 0, . 0, . 0, controls, game, done");
+    press_line("done", menu_ctrl_engage);
+    SHOWS_LINES(". 0, . 0, . 0, controls, game, done");
 }
 
 int main(void)

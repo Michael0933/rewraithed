@@ -16,6 +16,8 @@
 #include "port/software.h"
 #include "port/direct3d.h"
 #include "port_options.h"
+#include "language.h"
+#include "subtitles.h"
 
 extern void PsyX_CDFS_Init(const char *imageFileName, int track, int sectorSize);
 
@@ -357,6 +359,9 @@ int main(int argc, char **argv)
     {
         port_start_logging();
     }
+
+    port_language_start();
+    port_subtitles_start();
 
 #ifdef VERSION_JLY14
     /* The cut content goes into the retail game. */

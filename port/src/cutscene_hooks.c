@@ -29,6 +29,7 @@
 #include "Game/STREAM.h"
 #include "Game/VOICEXA.h"
 #include "port_options.h"
+#include "subtitles.h"
 
 unsigned short CINE_Pad(int pad);           /* CINEPSX.c: the pad's buttons, active-low */
 
@@ -152,6 +153,7 @@ void GAMELOOP_DisplayFrame(GameTracker *gameTracker)
     }
 
     port_achievement_menu_before_draw();
+    port_subtitles_draw();
 
     /* the warp gates' swirls drawn behind their frames' edges (warpgate_hooks.c) */
     port_warpgate_push_covers();

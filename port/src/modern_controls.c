@@ -14,11 +14,13 @@
 #include "common.h"
 #include "Game/CAMERA.h"
 #include "Game/GAMEPAD.h"
+#include "Game/LOCAL/LOCALSTR.h"
 #include "Game/MENU/MENU.h"
 #include "Game/MENU/MENUFACE.h"
 #include "Game/PLAYER.h"
 
 #include "game_options.h"
+#include "language.h"
 #include "modern_controls.h"
 #include "settings.h"
 
@@ -247,19 +249,19 @@ int port_modern_menu(void *gt, int index)
 
     MENUFACE_ChangeStateRandomly(index);
 
-    menu_item_flags(menu, NULL, 0, 4, "controls");
-    menu_item(menu, do_switch, (long)&port_settings.controls, "layout %s", modern ? "modern" : "classic");
+    menu_item_flags(menu, NULL, 0, 4, port_text(TEXT_CONTROLS));
+    menu_item(menu, do_switch, (long)&port_settings.controls, "%s %s", port_text(TEXT_LAYOUT), port_text(modern ? TEXT_MODERN : TEXT_CLASSIC));
 
     if (modern)
     {
-        menu_item(menu, do_sensitivity, 0, "sensitivity %d", port_settings.cameraSensitivity);
-        menu_item(menu, do_switch, (long)&port_settings.invertCameraX, "invert horizontal %s",
-            port_settings.invertCameraX ? "on" : "off");
+        menu_item(menu, do_sensitivity, 0, "%s %d", port_text(TEXT_SENSITIVITY), port_settings.cameraSensitivity);
+        menu_item(menu, do_switch, (long)&port_settings.invertCameraX, "%s %s",
+            port_text(TEXT_INVERT_X), port_text(port_settings.invertCameraX ? TEXT_ON : TEXT_OFF));
     }
 
-    menu_item(menu, do_switch, (long)&port_settings.invertAim, "invert vertical %s",
-        port_settings.invertAim ? "on" : "off");
-    menu_item(menu, do_pop_menu, 0, "done");
+    menu_item(menu, do_switch, (long)&port_settings.invertAim, "%s %s",
+        port_text(TEXT_INVERT_Y), port_text(port_settings.invertAim ? TEXT_ON : TEXT_OFF));
+    menu_item(menu, do_pop_menu, 0, localstr_get(LOCALSTR_done));
 
     return (index < 0) ? 1 : index;
 }

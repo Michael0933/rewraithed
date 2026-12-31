@@ -285,7 +285,7 @@ static void cut_to(Stage *s, int *now, int tick)
 
 static void add_story(Stage *s)
 {
-    enum { VOICE_LINE = 475, VOICE_WAITS = 4 };     /* RAZCAT03: "As they swarmed after me ..." A voice starts so many frames late */
+    enum { VOICE_LINE = 475, VOICE_WAITS = 4 };     /* RAZCAT03: Raziel about the vampires that follow him. A voice starts so many frames late */
     /* Degrees of the camera, with the vampires before him. The game takes no notice of the 180 that it has in this scene, and goes back to
      * the view from before it */
     enum { BEHIND = 179 };

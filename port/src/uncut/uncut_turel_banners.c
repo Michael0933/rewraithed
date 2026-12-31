@@ -28,13 +28,13 @@
 #define BANNER_SCENE    -7
 #define BRIEFING        -3      /* of pillars9 */
 
-#define VOICE_BANNERS   293     /* RAZMOR20: "Though the room seemed vacant, these banners..." */
+#define VOICE_BANNERS   293     /* RAZMOR20: Raziel about the empty hall and its banners */
 
 /* The shots: he walks in, and he walks on in the empty hall. The camera goes up from him to the
  * banners and comes nearer. Then he looks at them. He walks 16 in a tick, up to tick 156 */
 enum { IN_TICKS = 65, HALL_TICKS = 75, RISE_TICKS = 55, NEAR_TICKS = 45, FACE_TICKS = 70, SHOTS = 4, BANNER_SHOT = 2 };
 
-#define LINE_TICKS      5       /* of the second shot. "These banners" is 70 later, with the third one */
+#define LINE_TICKS      5       /* of the second shot. He speaks of the banners 70 later, with the third one */
 #define LOOK_TICKS      35      /* of the third one, when he stands */
 
 /* the new markers: where he starts to walk and where he stops, what he looks at, and the room */

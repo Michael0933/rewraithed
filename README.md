@@ -10,6 +10,22 @@ While the [decompilation](https://github.com/fmil95/soul-re) that this port is b
 
 The **1999-07-14** prototype build requires your own dump of the prototype. The [Android builds](#android) use the US PlayStation retail disc.
 
+The **Uncut** mode requires the US PlayStation retail disc, your own dumps of the **1999-02-04**, **1999-02-16**, **1999-04-14** and **1999-05-12** prototypes, and your own copies of *Soul Reaver 1 & 2 Remastered* and *Legacy of Kain: Defiance Remastered*. The **subtitles**, and the menus in French, German, Italian and Spanish, only require *Soul Reaver 1 & 2 Remastered*. The lines that only Uncut plays need their subtitles in a separate download.
+
+# Languages and subtitles
+
+The voices and the movies are in English. The subtitles, menus and hints can also be in French, German, Italian or Spanish (Options > Game, or the launcher's QoLs). The game takes these texts from your own copy of *Soul Reaver 1 & 2 Remastered*, and starts with the language that it has in Steam. Without it there are no subtitles, and the rest is in English.
+
+You can add a subtitle that it lacks, or correct one, with a small file next to the game. The name has the language (`en`, `fr`, `de`, `it` or `es`) and the number of the voice, for example `subtitles/en/123.txt`:
+
+```
+[0:00:000] Who left this door open?
+[0:02:500] It was not me.
+[0:04:000]
+```
+
+Each text stays until the next time (minutes, seconds, thousandths of a second of the English voice), and a time with no text clears the screen. Save the file as UTF-8. One text has room for about 100 letters.
+
 # Building
 
 ## Requirements

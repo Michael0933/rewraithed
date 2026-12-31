@@ -164,7 +164,7 @@ static void talk(Stage *s, Drm *chrono, Drm *vision)
     WAIT(s, 20);
     stage_shot(s, near_eye, near_target);
     WAIT(s, 40);
-    stage_clip(s, KAIN, KAIN, 18, 12, ATTR_PLAY);      /* "the final test". The clip ends in a crouch, so it is cut */
+    stage_clip(s, KAIN, KAIN, 18, 12, ATTR_PLAY);      /* with the last words of his line. The clip ends in a crouch, so it is cut */
     WAIT(s, 58);
     KAIN_LOOPS(s, KAIN_STANDS, 3, 14);
     SAID(s);

@@ -2964,40 +2964,6 @@ static void unit_folder(char *out, size_t size)
     snprintf(out, size, "%s\\kain2\\area\\cathy\\bin", lost);
 }
 
-static void make_folders(const char *path)
-{
-    char buf[MAX_PATH];
-    char *p;
-
-    snprintf(buf, sizeof(buf), "%s", path);
-
-    for (p = buf + 3; *p != '\0'; p++)
-    {
-        if (*p == '\\')
-        {
-            *p = '\0';
-            CreateDirectoryA(buf, NULL);
-            *p = '\\';
-        }
-    }
-
-    CreateDirectoryA(buf, NULL);
-}
-
-static int write_file(const char *path, const void *a, size_t aSize, const void *b, size_t bSize)
-{
-    FILE *f = fopen(path, "wb");
-    int ok;
-
-    if (f == NULL)
-    {
-        return 0;
-    }
-
-    ok = (fwrite(a, 1, aSize, f) == aSize) && ((bSize == 0) || (fwrite(b, 1, bSize, f) == bSize));
-    return (fclose(f) == 0) && ok;
-}
-
 int defiance_find(char *out, size_t size)
 {
     return lost_levels_find_steam_game(STEAM_FOLDER, BIGFILE_NAME, out, size);
@@ -4139,10 +4105,9 @@ int defiance_convert(const char *folder, char *error, size_t errorSize)
     }
 
     unit_folder(out, sizeof(out));
-    make_folders(out);
     snprintf(path, sizeof(path), "%s\\" DEFIANCE_UNIT ".drm", out);
 
-    if (!write_file(path, drm, (size_t)drmSize, NULL, 0))
+    if (!lost_levels_write_file(path, drm, (size_t)drmSize, NULL, 0))
     {
         fail("Cannot write %s.", path);
         goto done;
@@ -4150,7 +4115,7 @@ int defiance_convert(const char *folder, char *error, size_t errorSize)
 
     snprintf(path, sizeof(path), "%s\\" DEFIANCE_UNIT ".crm", out);
 
-    if (!write_file(path, crm, (size_t)crmSize, NULL, 0))
+    if (!lost_levels_write_file(path, crm, (size_t)crmSize, NULL, 0))
     {
         fail("Cannot write %s.", path);
         goto done;

@@ -29,6 +29,10 @@ static void load(const char *text)
 static const char *beside_game;     /* the file that the game loads without -ini */
 void __wrap_port_settings_path(char *out, size_t size) { snprintf(out, size, "%s", beside_game); }
 void port_map_psx_memory(void) {}
+static int subtitles = -1;         /* the setting, when the game looks for their files */
+static int language = LANGUAGE_AUTO;    /* the same. It comes first */
+void port_language_start(void) { language = port_settings.language; }
+void port_subtitles_start(void) { CHECK(language == LANGUAGE_GERMAN); subtitles = port_settings.subtitles; }
 int __wrap_SDL_ShowSimpleMessageBox(Uint32 flags, const char *title, const char *message, SDL_Window *window)
 {
     (void)flags, (void)title, (void)message, (void)window;
@@ -255,6 +259,26 @@ int main(void)
         CHECK((again.dayNight == (i & 1)) && (again.uncutDayNight == (i >> 1)));
     }
 
+    scenario = "the subtitles are on by default, and a chosen No stays";
+    load("VSync=Yes\n");
+    CHECK(settings.subtitles);
+    settings.subtitles = 0;
+    CHECK(port_settings_save(&settings, path));
+    port_settings_defaults(&again);
+    CHECK(port_settings_load(&again, path) && !again.subtitles);
+
+    scenario = "each language";
+    CHECK(settings.language == LANGUAGE_AUTO);
+
+    for (i = LANGUAGE_AUTO; i < LANGUAGE_COUNT; i++)
+    {
+        settings.language = i;
+        CHECK(port_settings_save(&settings, path));
+        port_settings_defaults(&again);
+        again.language = LANGUAGE_FRENCH;
+        CHECK(port_settings_load(&again, path) && (again.language == i));
+    }
+
     scenario = "a [Modern ...] section changes only the modern layout";
     load("[Modern Keys]\nCross=J\n[Modern Alternate Keys]\nCross=K\n[Modern Mouse]\nAttack=X1\n[Modern Joystick]\nCross=y\n");
     CHECK((strcmp(modern->keys[BIND_CROSS], "J") == 0) && (strcmp(modern->keys2[BIND_CROSS], "K") == 0));
@@ -278,10 +302,10 @@ int main(void)
     check_inputs(CONTROLS_MODERN);
 
     scenario = "-ini gives the settings file";
-    load("Logging=No\nParameters=-ini other.ini\n");
+    load("Logging=No\nSubtitles=No\nLanguage=german\nParameters=-ini other.ini\n");
     beside_game = "/no/rewraithed.ini";
     CHECK(game_main(5, (char *[]){ "game", "-ini", path, "-cd", "/no/disc.bin", NULL }) == 1);
-    CHECK(strcmp(port_ini_path(), path) == 0);
+    CHECK((strcmp(port_ini_path(), path) == 0) && (subtitles == 0));
 
     scenario = "but not in the launcher's Parameters";
     beside_game = path;

@@ -30,6 +30,7 @@ int *port_daylight_option(void) { return uncut ? &port_settings.uncutDayNight : 
 void port_daylight_update(void) { updates++, shown = *port_daylight_option(); }
 char *localstr_get(localstr_t id) { return (id == LOCALSTR_done) ? "done" : "."; }
 void port_daylight_restore(void) { noon++; }
+int port_subtitles_found(void) { return 1; }
 void MENUFACE_ChangeStateRandomly(int index) { (void)index; }
 int GAMEPAD_ControllerIsDualShock(void) { return 0; }
 void GAMEPAD_DisplayControllerStatus(int msgY) { (void)msgY; }

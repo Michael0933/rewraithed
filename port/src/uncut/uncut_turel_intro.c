@@ -23,7 +23,7 @@
 #include "uncut_turel_intro.h"
 #include "uncut_turel_stand.h"
 
-#define VOICE_LEAVING   187     /* MCLMOR20: "Leaving so soon, brother?" */
+#define VOICE_LEAVING   187     /* MCLMOR20: Turel stops Raziel, who wants to leave */
 
 /* The camera of the fight, from behind Raziel on the ledge to Turel in the pit.
  * It is over Raziel, or the ledge hides the pit. Zephon's scene ends in the same way. */

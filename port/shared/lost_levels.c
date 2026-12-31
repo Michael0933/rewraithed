@@ -25,6 +25,8 @@
 
 #include "defiance_level.h"
 #include "lost_levels.h"
+#include "settings.h"
+#include "subtitle_files.h"
 
 #define INDEX_NAME      "index.txt"
 #define INDEX_VERSION   23      /* 2: the Undercity's warp gate room, 3: its pads, 6: the Water Forge (-uncut), 7: its unit ID, 8: objects drawing from their unit's textures, 9: the forge's script objects' unit, 10: its music and trigger, 11: aluka14's music part, 12: its trigger's ability bit, 13: Raziel's light there, 14: aluka47's music part, voice 395, 15: the forge's health recharger and portal, 16: in its object list, 17: new intros' UniqueIDs from NEW_UNIQUE_ID, 18: the Sunlight Forge's textures in conecte1's block (-uncut), 19: its light, music, recharger and portal, 20: its voice and condition, the recharger off the step, 21: its scene's camera, 22: the Retreat's warp gate room, the gate rooms' stones and what is next to them, 23: two visions of the Chronoplast (-uncut) */
@@ -181,7 +183,7 @@ static void make_folders(const char *path)
     }
 }
 
-static int write_file(const char *path, const void *a, size_t aSize, const void *b, size_t bSize)
+int lost_levels_write_file(const char *path, const void *a, size_t aSize, const void *b, size_t bSize)
 {
     FILE *f;
     int ok;
@@ -4014,7 +4016,7 @@ static int convert_group(Group *g, const char *lost, int *reducedOut)
 
             snprintf(path, sizeof(path), "%s\\%s.drm", lost, u->path);
 
-            if (!write_file(path, u->data, (size_t)u->size, NULL, 0))
+            if (!lost_levels_write_file(path, u->data, (size_t)u->size, NULL, 0))
             {
                 snprintf(g->error, sizeof(g->error), "cannot write %s", path);
                 free(image);
@@ -4023,7 +4025,7 @@ static int convert_group(Group *g, const char *lost, int *reducedOut)
 
             snprintf(path, sizeof(path), "%s\\%s.crm", lost, u->path);
 
-            if (!write_file(path, crm_header, sizeof(crm_header), image, BLOCK_W * BLOCK_H * 2))
+            if (!lost_levels_write_file(path, crm_header, sizeof(crm_header), image, BLOCK_W * BLOCK_H * 2))
             {
                 snprintf(g->error, sizeof(g->error), "cannot write %s", path);
                 free(image);
@@ -4175,7 +4177,7 @@ static int write_objects(Group *g, const char *lost, const char *prefix)
 
         snprintf(path, sizeof(path), "%s\\%skain2\\object\\%s\\%s.drm", lost, prefix, g->objects[o].name, g->objects[o].name);
 
-        if (!write_file(path, g->objects[o].data, (size_t)g->objects[o].size, NULL, 0))
+        if (!lost_levels_write_file(path, g->objects[o].data, (size_t)g->objects[o].size, NULL, 0))
         {
             snprintf(g->error, sizeof(g->error), "cannot write %s", path);
             return 0;
@@ -4303,7 +4305,7 @@ static int copy_objects(const char *lost, int *copied)
         _strlwr(name);
         snprintf(dst, sizeof(dst), "%s\\kain2\\object\\%s\\%s.drm", lost, name, name);
 
-        if (write_file(dst, data, (size_t)size, NULL, 0))
+        if (lost_levels_write_file(dst, data, (size_t)size, NULL, 0))
         {
             (*copied)++;
         }
@@ -4440,7 +4442,7 @@ int lost_levels_extract(const char *remaster, LostLevelsProgress progress, void 
                 snprintf(path, sizeof(path), "%s\\uncut\\kain2\\area\\aluka\\bin\\%s.crm", lost, FORGE_HOST);
 
                 if ((block == NULL) || (blockSize != 36 + BLOCK_W * BLOCK_H * 2) ||
-                    !write_file(path, forge_host_header, sizeof(forge_host_header), block + 36, BLOCK_W * BLOCK_H * 2))
+                    !lost_levels_write_file(path, forge_host_header, sizeof(forge_host_header), block + 36, BLOCK_W * BLOCK_H * 2))
                 {
                     append(report, reportSize, "Cannot write %s.\n", path);
                     ok = 0;
@@ -4500,7 +4502,7 @@ int lost_levels_extract(const char *remaster, LostLevelsProgress progress, void 
         data = lost_levels_read_file(path, &size);
         snprintf(path, sizeof(path), "%s\\movie\\%s.drm", lost, visions[gi]);
 
-        if ((data == NULL) || !write_file(path, data, (size_t)size, NULL, 0))
+        if ((data == NULL) || !lost_levels_write_file(path, data, (size_t)size, NULL, 0))
         {
             append(report, reportSize, "The vision %s can't be copied.\n", visions[gi]);
             ok = 0;
@@ -4510,6 +4512,12 @@ int lost_levels_extract(const char *remaster, LostLevelsProgress progress, void 
     }
 
     free_pages();
+
+    /* The texts are optional: the game copies them itself from Steam's Remaster. */
+    for (gi = LANGUAGE_ENGLISH; ok && (gi < LANGUAGE_COUNT); gi++)
+    {
+        subtitle_files_copy(remaster, gi);
+    }
 
     /* Cathedral Pinnacle, from the Defiance Remaster when Steam has it. A
      * failure does not stop the Lost Levels: the launcher converts it after them, and says what is wrong. */

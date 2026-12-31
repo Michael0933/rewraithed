@@ -767,7 +767,33 @@ game_fixup(Game/CAMERA.c
 
 game_fixup(Game/MENU/MENUDEFS.c
     FIND    "    menu_item(((GameTracker *)gt)->menu, do_pop_menu, 0, localstr_get(LOCALSTR_done));\n"
-    REPLACE "    {\n        extern int port_modern_menu(void *gt, int index);\n        extern int port_game_menu(void *gt, int index);\n\n        menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)&port_modern_menu, \"controls\");\n        menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)&port_game_menu, \"game\");\n    }\n\n    menu_item(((GameTracker *)gt)->menu, do_pop_menu, 0, localstr_get(LOCALSTR_done));\n")
+    REPLACE "    {\n        extern int port_modern_menu(void *gt, int index);\n        extern int port_game_menu(void *gt, int index);\n\n        menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)&port_modern_menu, port_text(TEXT_CONTROLS));\n        menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)&port_game_menu, port_text(TEXT_GAME));\n    }\n\n    menu_item(((GameTracker *)gt)->menu, do_pop_menu, 0, localstr_get(LOCALSTR_done));\n")
+
+game_fixup(Game/MENU/MENUDEFS.c
+    FIND    "#include \"Game/LOCAL/LOCALSTR.h\"\n"
+    REPLACE "#include \"Game/LOCAL/LOCALSTR.h\"\n#include \"language.h\"\n")
+
+# The player's language (port/src/language.c) takes the place of the disc's English.
+game_fixup(Game/LOCAL/LOCALSTR.c
+    FIND    "#include \"Game/LOAD3D.h\"\n"
+    REPLACE "#include \"Game/LOAD3D.h\"\n#include \"language.h\"\n")
+game_fixup(Game/LOCAL/LOCALSTR.c
+    FIND    "return the_language;"
+    REPLACE "return (the_language == language_english) ? port_language() : the_language;")
+game_fixup(Game/LOCAL/LOCALSTR.c
+    FIND    "return LocalStrings[id];"
+    REPLACE "return port_language_text(id, LocalStrings[id]);")
+
+# The name of a save has the disc's language, so each language sees the same saves.
+game_fixup(Overlays/mcardx/mcardx.c
+    FIND    "localstr_get_language()"
+    REPLACE "language_english")
+
+# Subtitles (port/src/subtitles.c): voiceCmdPlay starts each voice. A line that
+# waits in the queue does not come here before its turn.
+game_fixup(Game/VOICEXA.c
+    FIND    "        voice = &voiceList[voiceIndex];\n"
+    REPLACE "        extern void port_subtitles_voice(int voice);\n\n        port_subtitles_voice(voiceIndex);\n        voice = &voiceList[voiceIndex];\n")
 
 # Dreamcast models (port/src/dc_models.c): once Raziel or Kain is loaded,
 # the Dreamcast model replaces the PlayStation one. It lives outside the
@@ -2108,10 +2134,10 @@ if(GAME_VERSION STREQUAL "RETAIL")
         REPLACE "#include \"Game/FONT.h\"\n#include \"achievement_menu.h\"\n")
     game_fixup(Game/MENU/MENUDEFS.c
         FIND    "(long)&options_menu, localstr_get(LOCALSTR_options));\n"
-        REPLACE "(long)&options_menu, localstr_get(LOCALSTR_options));\n    menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)&port_achievement_menu, port_achievement_menu_name());\n")
+        REPLACE "(long)&options_menu, localstr_get(LOCALSTR_options));\n    menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)&port_achievement_menu, port_text(TEXT_ACHIEVEMENTS));\n")
     game_fixup(Game/MENU/MENUDEFS.c
         FIND    "(long)options_menu, localstr_get(LOCALSTR_options));\n"
-        REPLACE "(long)options_menu, localstr_get(LOCALSTR_options));\n        menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)port_achievement_menu, port_achievement_menu_name());\n")
+        REPLACE "(long)options_menu, localstr_get(LOCALSTR_options));\n        menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)port_achievement_menu, port_text(TEXT_ACHIEVEMENTS));\n")
     game_fixup(Game/GLYPH.c
         FIND    "    ObjectAccess *temp; // not from decls.h\n\n    if (((theCamera.instance_mode & 0x80000000)) || (warpDraw != 0))\n"
         REPLACE "    ObjectAccess *temp; // not from decls.h\n    extern int port_achievement_menu_hides_hud(void);\n\n    if (port_achievement_menu_hides_hud())\n    {\n        return;\n    }\n\n    if (((theCamera.instance_mode & 0x80000000)) || (warpDraw != 0))\n")
@@ -2271,8 +2297,8 @@ game_fixup(Game/SAVEINFO.c
 # of -uncut stay apart (port/src/uncut/uncut_saves.c).
 if(GAME_VERSION STREQUAL "RETAIL")
     game_fixup(Overlays/mcardx/mcardx.c
-        FIND    "int func_88002164(char *name)\n{\n\treturn strncmp(D_88005824[localstr_get_language()], name, 12) == 0;\n"
-        REPLACE "const char *port_save_id(const char *id);\n\nint func_88002164(char *name)\n{\n\treturn strncmp(port_save_id(D_88005824[localstr_get_language()]), name, 12) == 0;\n")
+        FIND    "int func_88002164(char *name)\n{\n\treturn strncmp(D_88005824[language_english], name, 12) == 0;\n"
+        REPLACE "const char *port_save_id(const char *id);\n\nint func_88002164(char *name)\n{\n\treturn strncmp(port_save_id(D_88005824[language_english]), name, 12) == 0;\n")
     game_fixup(Overlays/mcardx/mcardx.c
         FIND    "*(mcardx_id_t *)D_88005824[language];"
         REPLACE "*(mcardx_id_t *)port_save_id(D_88005824[language]);")

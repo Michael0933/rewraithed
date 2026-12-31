@@ -53,7 +53,7 @@ void port_exe_folder(char *out, size_t size) { snprintf(out, size, "%s", folder)
 
 GameTracker *GAMELOOP_GetGT(void) { return &gameTrackerX; }
 void MAIN_StartGame(void) { started = 1; }
-language_t localstr_get_language(void) { return language_english; }
+language_t localstr_get_language(void) { CHECK(!"a name of a save has no language"); return language_english; }
 
 /* the lines of a menu that the test reads. The others have a dot */
 char *localstr_get(localstr_t id)

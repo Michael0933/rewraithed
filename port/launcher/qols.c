@@ -1,12 +1,15 @@
 /*
  * QoLs window: Yes/No options that change the game's own behaviour for
  * convenience. Each one is read by the game (port/src/qol.c,
- * port/src/music_change.c for the music, and port/src/daylight.c for day and
- * night).
+ * port/src/music_change.c for the music, port/src/daylight.c for day and night,
+ * and port/src/subtitles.c). The last row is the language of the game's texts
+ * (port/src/language.c).
  */
+#include <stddef.h>
 #include <string.h>
 
 #include "qols.h"
+#include "subtitle_files.h"
 
 #include <commctrl.h>
 
@@ -14,50 +17,92 @@
  * of it is done (the gate between aluka23 and aluka27) */
 #define QOLS_SHOW_ABBEY 0
 
-/* the dialog's rows of options, and the height of each */
-#define QOLS_ROWS       (5 + QOLS_SHOW_ABBEY)
+/* the rows of the dialog. `setting` is the place of the option in PortSettings */
+static const struct
+{
+    const wchar_t *label;
+    const wchar_t *tip;
+    size_t setting;
+} options[] =
+{
+    { L"Add health and energy rechargers in Underworld",
+      L"Places a health and an energy recharger in the Underworld (under1). They stay hidden until "
+      L"Kain's scene in pillars1 shows that area's own.", offsetof(PortSettings, underChargers) },
+#if QOLS_SHOW_ABBEY
+    { L"Make Drowned Abbey jumps more forgiving",
+      L"Once the stained glass window in aluka23 is shattered, the gate between aluka23 and aluka27 is gone "
+      L"and can be passed through.", offsetof(PortSettings, abbeyJumps) },
+#endif
+    { L"Disable respawning enemies in block puzzles",
+      L"The Zephonim of the block puzzle rooms stay dead once killed.", offsetof(PortSettings, noPuzzleRespawn) },
+    { L"Enable Reaver dynamic lighting",
+      L"The Reaver, its projectiles and their impacts light up the surroundings in the Reaver's colour.",
+      offsetof(PortSettings, fireReaverLight) },
+    { L"Faster music change between areas",
+      L"The new area's music starts after about 4 to 9 seconds, not 14 to 19. The old music ends at its "
+      L"next bar, and the transition piece is shorter. The areas' own music stays the same.",
+      offsetof(PortSettings, quickMusic) },
+    { L"Day/Night Cycle",
+      L"The world gets dark at night, with night music, and the sun burns vampires by day only. "
+      L"With -uncut in Parameters this option has a value of its own. Also in the game: Options, Game.",
+      offsetof(PortSettings, dayNight) },
+    { L"Subtitles",
+      L"Shows the text of the voices. The text comes from your Soul Reaver 1 & 2 Remastered: "
+      L"without that game in Steam's libraries, there are no subtitles. Lines that have no text there, and "
+      L"the movies, have none. Also in the game: Options, Game.", offsetof(PortSettings, subtitles) },
+};
+
+#define QOLS_ROWS       ((int)(sizeof(options) / sizeof(options[0])))
+#define QOLS_LINES      (QOLS_ROWS + 1)     /* and the language */
 #define QOLS_ROW_HEIGHT 32
 
-enum { ID_CHARGERS_YES = 500, ID_CHARGERS_NO, ID_NOREGEN_YES, ID_NOREGEN_NO, ID_ABBEY_YES, ID_ABBEY_NO, ID_FIRELIGHT_YES, ID_FIRELIGHT_NO, ID_MUSIC_YES, ID_MUSIC_NO, ID_CYCLE_YES, ID_CYCLE_NO, ID_OK = 560, ID_CANCEL };
+static const wchar_t language_tip[] =
+    L"The language of the game's subtitles, menus and hints. The voices and the movies stay in English. "
+    L"The texts come from your Soul Reaver 1 & 2 Remastered: without that game in Steam's libraries, "
+    L"there is only English. Also in the game: Options, Game.";
+
+/* two for each row, Yes and then No */
+enum { ID_ROWS = 500, ID_LANGUAGE = 550, ID_OK = 560, ID_CANCEL };
 
 typedef struct
 {
     PortSettings work;
-    HWND chargersYes;
-    HWND chargersNo;
-    HWND abbeyYes;
-    HWND abbeyNo;
-    HWND noRegenYes;
-    HWND noRegenNo;
-    HWND fireLightYes;
-    HWND fireLightNo;
-    HWND musicYes;
-    HWND musicNo;
-    HWND cycleYes;
-    HWND cycleNo;
-    int *cycle;             /* in work, the value of the game that Parameters starts */
+    int uncut;              /* the day and night cycle has a value of its own with -uncut */
+    int language;
+    HWND checks[QOLS_ROWS][2];
+    int languages[LANGUAGE_COUNT];      /* those with texts, in the order of the list */
     int done;               /* 1 OK, -1 cancel */
 } QolsState;
 
 static QolsState *qs;
 
+/* the option of a row, in the settings of the player or of the dialog */
+static int *value(PortSettings *settings, int row)
+{
+    if (qs->uncut && (options[row].setting == offsetof(PortSettings, dayNight)))
+    {
+        return &settings->uncutDayNight;
+    }
+
+    return (int *)((char *)settings + options[row].setting);
+}
+
 static void show_all(void)
 {
-    SendMessageW(qs->chargersYes, BM_SETCHECK, qs->work.underChargers ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(qs->chargersNo, BM_SETCHECK, qs->work.underChargers ? BST_UNCHECKED : BST_CHECKED, 0);
-    if (qs->abbeyYes != NULL)
+    int subtitles_found = subtitle_files_found(qs->language);
+    int row;
+
+    for (row = 0; row < QOLS_ROWS; row++)
     {
-        SendMessageW(qs->abbeyYes, BM_SETCHECK, qs->work.abbeyJumps ? BST_CHECKED : BST_UNCHECKED, 0);
-        SendMessageW(qs->abbeyNo, BM_SETCHECK, qs->work.abbeyJumps ? BST_UNCHECKED : BST_CHECKED, 0);
+        /* Without texts the row is off, and the player's choice stays. */
+        int usable = (options[row].setting != offsetof(PortSettings, subtitles)) || subtitles_found;
+        int yes = usable && *value(&qs->work, row);
+
+        SendMessageW(qs->checks[row][0], BM_SETCHECK, yes ? BST_CHECKED : BST_UNCHECKED, 0);
+        SendMessageW(qs->checks[row][1], BM_SETCHECK, yes ? BST_UNCHECKED : BST_CHECKED, 0);
+        EnableWindow(qs->checks[row][0], usable);
+        EnableWindow(qs->checks[row][1], usable);
     }
-    SendMessageW(qs->fireLightYes, BM_SETCHECK, qs->work.fireReaverLight ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(qs->fireLightNo, BM_SETCHECK, qs->work.fireReaverLight ? BST_UNCHECKED : BST_CHECKED, 0);
-    SendMessageW(qs->musicYes, BM_SETCHECK, qs->work.quickMusic ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(qs->musicNo, BM_SETCHECK, qs->work.quickMusic ? BST_UNCHECKED : BST_CHECKED, 0);
-    SendMessageW(qs->cycleYes, BM_SETCHECK, *qs->cycle ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(qs->cycleNo, BM_SETCHECK, *qs->cycle ? BST_UNCHECKED : BST_CHECKED, 0);
-    SendMessageW(qs->noRegenYes, BM_SETCHECK, qs->work.noPuzzleRespawn ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(qs->noRegenNo, BM_SETCHECK, qs->work.noPuzzleRespawn ? BST_UNCHECKED : BST_CHECKED, 0);
 }
 
 static LRESULT CALLBACK qols_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
@@ -68,34 +113,14 @@ static LRESULT CALLBACK qols_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     {
         int id = LOWORD(wp);
 
-        if ((id == ID_CHARGERS_YES) || (id == ID_CHARGERS_NO))
+        if ((id >= ID_ROWS) && (id < ID_ROWS + 2 * QOLS_ROWS))
         {
-            qs->work.underChargers = (id == ID_CHARGERS_YES);
+            *value(&qs->work, (id - ID_ROWS) / 2) = ((id - ID_ROWS) % 2 == 0);
             show_all();
         }
-        else if ((id == ID_ABBEY_YES) || (id == ID_ABBEY_NO))
+        else if ((id == ID_LANGUAGE) && (HIWORD(wp) == CBN_SELCHANGE))
         {
-            qs->work.abbeyJumps = (id == ID_ABBEY_YES);
-            show_all();
-        }
-        else if ((id == ID_NOREGEN_YES) || (id == ID_NOREGEN_NO))
-        {
-            qs->work.noPuzzleRespawn = (id == ID_NOREGEN_YES);
-            show_all();
-        }
-        else if ((id == ID_FIRELIGHT_YES) || (id == ID_FIRELIGHT_NO))
-        {
-            qs->work.fireReaverLight = (id == ID_FIRELIGHT_YES);
-            show_all();
-        }
-        else if ((id == ID_MUSIC_YES) || (id == ID_MUSIC_NO))
-        {
-            qs->work.quickMusic = (id == ID_MUSIC_YES);
-            show_all();
-        }
-        else if ((id == ID_CYCLE_YES) || (id == ID_CYCLE_NO))
-        {
-            *qs->cycle = (id == ID_CYCLE_YES);
+            qs->work.language = qs->language = qs->languages[SendMessageW((HWND)lp, CB_GETCURSEL, 0, 0)];
             show_all();
         }
         else if (id == ID_OK)
@@ -117,6 +142,49 @@ static LRESULT CALLBACK qols_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
+/* The list has the languages with texts. English is always there, and is chosen when the player's own is not. */
+static void fill_languages(HWND list)
+{
+    int wanted = (qs->work.language == LANGUAGE_AUTO) ? subtitle_files_language() : qs->work.language;
+    int count = 0, i;
+
+    for (i = 0; i < LANGUAGE_COUNT; i++)
+    {
+        wchar_t name[16];
+
+        if ((i != LANGUAGE_ENGLISH) && !subtitle_files_found(i))
+        {
+            continue;
+        }
+
+        MultiByteToWideChar(CP_ACP, 0, port_language_names[i], -1, name, 16);
+        SendMessageW(list, CB_ADDSTRING, 0, (LPARAM)name);
+
+        if ((i == LANGUAGE_ENGLISH) || (i == wanted))
+        {
+            SendMessageW(list, CB_SETCURSEL, count, 0);
+            qs->language = i;
+        }
+
+        qs->languages[count++] = i;
+    }
+
+    EnableWindow(list, count > 1);
+}
+
+static void add_tip(HWND tip, HWND hwnd, HWND target, const wchar_t *text)
+{
+    TOOLINFOW ti;
+
+    memset(&ti, 0, sizeof(ti));
+    ti.cbSize = sizeof(ti);
+    ti.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+    ti.hwnd = hwnd;
+    ti.uId = (UINT_PTR)target;
+    ti.lpszText = (wchar_t *)text;
+    SendMessageW(tip, TTM_ADDTOOLW, 0, (LPARAM)&ti);
+}
+
 int qols_dialog(HWND owner, PortSettings *s, int uncut, HFONT font, int dpi)
 {
     static int registered;
@@ -127,6 +195,7 @@ int qols_dialog(HWND owner, PortSettings *s, int uncut, HFONT font, int dpi)
     HWND tip;
     RECT r;
     MSG msg;
+    int row;
 
 #define S(v) MulDiv((v), dpi, 96)
 #define CHILD(cls, text, style, x, y, w, h, id) \
@@ -149,13 +218,13 @@ int qols_dialog(HWND owner, PortSettings *s, int uncut, HFONT font, int dpi)
 
     memset(&state, 0, sizeof(state));
     state.work = *s;
-    state.cycle = uncut ? &state.work.uncutDayNight : &state.work.dayNight;
+    state.uncut = uncut;
     qs = &state;
 
     r.left = 0;
     r.top = 0;
     r.right = S(464);
-    r.bottom = S(184 - (3 - QOLS_ROWS) * QOLS_ROW_HEIGHT);
+    r.bottom = S(184 - (3 - QOLS_LINES) * QOLS_ROW_HEIGHT);
     AdjustWindowRect(&r, WS_CAPTION | WS_SYSMENU, FALSE);
 
     {
@@ -168,7 +237,7 @@ int qols_dialog(HWND owner, PortSettings *s, int uncut, HFONT font, int dpi)
             owner, NULL, inst, NULL);
     }
 
-    c = CHILD(L"BUTTON", L"Quality-of-Life Improvements", BS_GROUPBOX, 12, 8, 440, 124 - (3 - QOLS_ROWS) * QOLS_ROW_HEIGHT, 0);
+    c = CHILD(L"BUTTON", L"Quality-of-Life Improvements", BS_GROUPBOX, 12, 8, 440, 124 - (3 - QOLS_LINES) * QOLS_ROW_HEIGHT, 0);
     FONT(c);
 
     /* each option's explanation, on its label and checks */
@@ -177,96 +246,37 @@ int qols_dialog(HWND owner, PortSettings *s, int uncut, HFONT font, int dpi)
     SendMessageW(tip, TTM_SETMAXTIPWIDTH, 0, S(300));
     SendMessageW(tip, TTM_SETDELAYTIME, TTDT_AUTOPOP, 30000);
 
+    for (row = 0; row < QOLS_ROWS; row++)
     {
-        static const struct
+        int y = 28 + row * QOLS_ROW_HEIGHT, i;
+        HWND targets[3];
+
+        targets[0] = CHILD(L"STATIC", options[row].label, SS_CENTERIMAGE | SS_NOTIFY, 24, y, 300, 24, 0);
+        targets[1] = CHILD(L"BUTTON", L"Yes", BS_CHECKBOX | WS_TABSTOP, 328, y, 56, 24, ID_ROWS + 2 * row);
+        targets[2] = CHILD(L"BUTTON", L"No", BS_CHECKBOX | WS_TABSTOP, 388, y, 56, 24, ID_ROWS + 2 * row + 1);
+
+        for (i = 0; i < 3; i++)
         {
-            const wchar_t *label;
-            const wchar_t *tip;
-            int yesId;
-        } rows[] = {
-            { L"Add health and energy rechargers in Underworld",
-              L"Places a health and an energy recharger in the Underworld (under1). They stay hidden until "
-              L"Kain's scene in pillars1 shows that area's own.", ID_CHARGERS_YES },
-#if QOLS_SHOW_ABBEY
-            { L"Make Drowned Abbey jumps more forgiving",
-              L"Once the stained glass window in aluka23 is shattered, the gate between aluka23 and aluka27 is gone "
-              L"and can be passed through.", ID_ABBEY_YES },
-#endif
-            { L"Disable respawning enemies in block puzzles",
-              L"The Zephonim of the block puzzle rooms stay dead once killed.", ID_NOREGEN_YES },
-            { L"Enable Reaver dynamic lighting",
-              L"The Reaver, its projectiles and their impacts light up the surroundings in the Reaver's colour.", ID_FIRELIGHT_YES },
-            { L"Faster music change between areas",
-              L"The new area's music starts after about 4 to 9 seconds, not 14 to 19. The old music ends at its "
-              L"next bar, and the transition piece is shorter. The areas' own music stays the same.", ID_MUSIC_YES },
-            { L"Day/Night Cycle",
-              L"The world gets dark at night, with night music, and the sun burns vampires by day only. "
-              L"With -uncut in Parameters this option has a value of its own. Also in the game: Options, Game.", ID_CYCLE_YES },
-        };
-        int row;
-
-        for (row = 0; row < (int)(sizeof(rows) / sizeof(rows[0])); row++)
-        {
-            int y = 28 + row * QOLS_ROW_HEIGHT;
-            HWND targets[3];
-            TOOLINFOW ti;
-            int i;
-
-            targets[0] = CHILD(L"STATIC", rows[row].label, SS_CENTERIMAGE | SS_NOTIFY, 24, y, 300, 24, 0);
-            targets[1] = CHILD(L"BUTTON", L"Yes", BS_CHECKBOX | WS_TABSTOP, 328, y, 56, 24, rows[row].yesId);
-            targets[2] = CHILD(L"BUTTON", L"No", BS_CHECKBOX | WS_TABSTOP, 388, y, 56, 24, rows[row].yesId + 1);
-
-            for (i = 0; i < 3; i++)
-            {
-                FONT(targets[i]);
-
-                memset(&ti, 0, sizeof(ti));
-                ti.cbSize = sizeof(ti);
-                ti.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
-                ti.hwnd = hwnd;
-                ti.uId = (UINT_PTR)targets[i];
-                ti.lpszText = (wchar_t *)rows[row].tip;
-                SendMessageW(tip, TTM_ADDTOOLW, 0, (LPARAM)&ti);
-            }
-
-            if (rows[row].yesId == ID_CHARGERS_YES)
-            {
-                state.chargersYes = targets[1];
-                state.chargersNo = targets[2];
-            }
-            else if (rows[row].yesId == ID_ABBEY_YES)
-            {
-                state.abbeyYes = targets[1];
-                state.abbeyNo = targets[2];
-            }
-            else if (rows[row].yesId == ID_FIRELIGHT_YES)
-            {
-                state.fireLightYes = targets[1];
-                state.fireLightNo = targets[2];
-            }
-            else if (rows[row].yesId == ID_MUSIC_YES)
-            {
-                state.musicYes = targets[1];
-                state.musicNo = targets[2];
-            }
-            else if (rows[row].yesId == ID_CYCLE_YES)
-            {
-                state.cycleYes = targets[1];
-                state.cycleNo = targets[2];
-            }
-            else
-            {
-                state.noRegenYes = targets[1];
-                state.noRegenNo = targets[2];
-            }
+            FONT(targets[i]);
+            add_tip(tip, hwnd, targets[i], options[row].tip);
         }
+
+        state.checks[row][0] = targets[1];
+        state.checks[row][1] = targets[2];
     }
 
+    c = CHILD(L"STATIC", L"Language of the game's texts", SS_CENTERIMAGE | SS_NOTIFY, 24, 28 + QOLS_ROWS * QOLS_ROW_HEIGHT, 300, 24, 0);
+    FONT(c);
+    add_tip(tip, hwnd, c, language_tip);
+    c = CHILD(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 328, 28 + QOLS_ROWS * QOLS_ROW_HEIGHT, 116, 200, ID_LANGUAGE);
+    FONT(c);
+    add_tip(tip, hwnd, c, language_tip);
+    fill_languages(c);
     show_all();
 
-    c = CHILD(L"BUTTON", L"OK", WS_TABSTOP | BS_DEFPUSHBUTTON, 276, 142 - (3 - QOLS_ROWS) * QOLS_ROW_HEIGHT, 84, 30, ID_OK);
+    c = CHILD(L"BUTTON", L"OK", WS_TABSTOP | BS_DEFPUSHBUTTON, 276, 142 - (3 - QOLS_LINES) * QOLS_ROW_HEIGHT, 84, 30, ID_OK);
     FONT(c);
-    c = CHILD(L"BUTTON", L"Cancel", WS_TABSTOP | BS_PUSHBUTTON, 368, 142 - (3 - QOLS_ROWS) * QOLS_ROW_HEIGHT, 84, 30, ID_CANCEL);
+    c = CHILD(L"BUTTON", L"Cancel", WS_TABSTOP | BS_PUSHBUTTON, 368, 142 - (3 - QOLS_LINES) * QOLS_ROW_HEIGHT, 84, 30, ID_CANCEL);
     FONT(c);
 
 #undef FONT
@@ -305,13 +315,13 @@ int qols_dialog(HWND owner, PortSettings *s, int uncut, HFONT font, int dpi)
 
     if (state.done == 1)
     {
-        s->fireReaverLight = state.work.fireReaverLight;
-        s->quickMusic = state.work.quickMusic;
-        s->dayNight = state.work.dayNight;
-        s->uncutDayNight = state.work.uncutDayNight;
-        s->noPuzzleRespawn = state.work.noPuzzleRespawn;
-        s->underChargers = state.work.underChargers;
-        s->abbeyJumps = state.work.abbeyJumps;
+        for (row = 0; row < QOLS_ROWS; row++)
+        {
+            *value(s, row) = *value(&state.work, row);
+        }
+
+        s->language = state.work.language;
+
         return 1;
     }
 
