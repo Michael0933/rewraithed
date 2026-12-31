@@ -186,7 +186,6 @@ static uintptr_t answer(Instance *instance, int number)
 #define SPIRIT_ABILITY  0x2000000
 
 static short *variables(void) { return find_event(ALTAR_UNIT, 1)->eventVariables; }
-static int hidden(int prop) { return (props[prop].flags & 0x800) != 0; }
 
 /* the object of the built room, whose UniqueID is not known */
 static long new_id(const char *name, int num)

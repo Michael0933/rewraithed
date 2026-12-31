@@ -64,6 +64,11 @@ game_fixup(Game/GAMELOOP.c
     FIND    "        mainStreamUnit = GAMELOOP_GetMainRenderUnit();\n"
     REPLACE "        mainStreamUnit = GAMELOOP_GetMainRenderUnit();\n\n        if (mainStreamUnit == NULL)\n        {\n            extern StreamUnit *port_main_render_unit(void);\n\n            mainStreamUnit = port_main_render_unit();\n        }\n")
 
+# -uncut: the textures of a room that only a scene shows (port_uncut_scene_block, port/src/uncut/uncut_scene_block.c).
+game_fixup(Game/GAMELOOP.c
+    FIND    "        mainLevel = mainStreamUnit->level;\n"
+    REPLACE "        mainLevel = mainStreamUnit->level;\n\n        {\n            extern void port_uncut_scene_block(StreamUnit *shown);\n\n            port_uncut_scene_block(mainStreamUnit);\n        }\n")
+
 # The mist and the sky of a level that has them, the sky over the fill with the fog's colour.
 game_fixup(Game/GAMELOOP.c
     FIND    "        blkfill = (BLK_FILL *)gameTrackerX.primPool->nextPrim;\n\n        *blkfill = clearRect"

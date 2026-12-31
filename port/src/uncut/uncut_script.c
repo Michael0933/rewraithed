@@ -1351,6 +1351,11 @@ static int add_marker(Drm *d, long id, const short at[3], Drm *donor, long from,
     return !d->bad;
 }
 
+long last_sounds(Drm *d)
+{
+    return ptr(d, ptr(d, L_SOUND_LIST) + (g32(d, L_SOUNDS) - 1) * SFXMKR_SIZE) + 4;
+}
+
 int add_sounds(Drm *d, long id, const short at[3], Drm *donor, long marker, Bank *bank, const Bank *donorBank)
 {
     long markers = ptr(donor, L_SOUND_LIST), i;

@@ -7,48 +7,46 @@
  *    the big pipes of the Cathedral. A lit torch or the Fire Reaver burns it (SENSES.c).
  *  - Where a web is gone, the wind lifts a gliding Raziel out of the pit, up to the ring that he comes from.
  *    It is the disc's, and it is louder with each web (cathy36).
+ *  - The valve in the niche starts the Pinnacle (uncut_pinnacle_scene.c). Before that only a soft wind blows. After
+ *    it each pipe chokes, or sounds when it is open.
  *  - With all three, the valves at the feet of the four big pipes turn. A pipe lifts off its socket and
  *    sounds. The socket's lid and the pipe's rim are in the room.
  *  - A pipe gets its air from the whole Cathedral. While one of the nine webs of its sounding pipes is left
  *    (uncut_cathedral_pipes.c), a pipe only chokes, and its valve goes back.
- *  - The fourth one makes all of them sound. The vampires in the room die, and the round door sinks.
+ *  - The fourth one makes all of them sound, and the vampires in the room die.
  *
  * The room's variables keep all of it. Called from uncut_pinnacle.c.
  */
 #include "Libs/SDK.h"
 
-#include "uncut_cathedral.h"
 #include "uncut_pinnacle.h"
-#include "uncut_stage.h"
+#include "uncut_pipe_views.h"
 
-#define WEBS            3
-#define VAMPIRES        4
-#define CAMERAS         (4 + 2 * PIPES)     /* paths: two set-ups of the end, and one for each pipe */
+#define WEBS            PIT_TUNNELS
+#define CAMERAS         (2 + 2 * PIPES)     /* paths: the set-up of the end, and one for each pipe */
 
-/* UniqueIDs. A save has a place for the dead up to 6655. Nobody can kill the others */
+/* more UniqueIDs */
 enum
 {
-    VAMPIRE_ID = 6648,
     WEB_ID = 7400,
     DRAFT_ID = WEB_ID + WEBS,
-    DUST_ID = DRAFT_ID + WEBS,
     VALVE_ID = DUST_ID + WEBS,
     FIRE_ID = VALVE_ID + PIPES,
     TORCH_ID,
     CAMERA_ID,
     NOTE_ID = CAMERA_ID + CAMERAS,
     WIND_ID = NOTE_ID + PIPES,
-    STONE_ID = WIND_ID + WEBS
+    STONE_ID = WIND_ID + WEBS,
+    SOFT_WIND_ID = VIEW_SOUND_ID + CATHEDRAL_WEBS,
+    FLAMES_ID
 };
 
 /* --- the pipes and the round door become groups --- */
 
 #define PIPE_FACES      84
-#define DOOR_FACES      4
+#define DOOR_FACES      16
 #define PIPE_LIFT       1920    /* the gap that February 16's pipes have at this place */
 #define PIPE_TIME       100     /* frames */
-#define DOOR_DROP       -2474   /* the door's own height. Over it is the ledge of the arch, so it goes down */
-#define DOOR_TIME       120
 
 static const short pipe_at[PIPES][2] = { { 5230, 3724 }, { 5221, -3752 }, { -2247, 3733 }, { -2255, -3744 } };
 
@@ -61,24 +59,90 @@ static int moves_up(Drm *d, long face)
     return !face_in_box(d, face, lid[0], lid[1]) && !face_in_box(d, face, ceiling[0], ceiling[1]);
 }
 
-/* The door is two flat layers, each of two faces. The frame between them has small ones */
-static int is_layer(Drm *d, long face)
-{
-    enum { WIDTH = 2343 };
-    int at[3][3], k;
+/* The round door. The disc's is two squares in front of the stone ring and behind it. They are three times as large as its hole,
+ * so when they sink, one sees their corners on the ring. The new one is a round slab behind the ring, which hides its edge.
+ * The room's block has a picture that nothing shows whole: a quarter of a round door, with a sign. */
+#define SLAB            820     /* from its middle to its edge. The hole has 757 */
+#define SLAB_FRONT      9867
+#define SLAB_BACK       9872
+#define SLAB_CORNERS    9       /* of one side: three rows from the lowest up, and each from the lowest y */
 
-    for (k = 0; k < 3; k++)
+static int is_slab(Drm *d, long face)
+{
+    int at[3];
+
+    face_corner(d, face, 0, at);
+
+    return (at[0] == SLAB_FRONT) || (at[0] == SLAB_BACK);
+}
+
+/* 1, or 0 */
+static int round_door(Drm *d)
+{
+    enum { PICTURE = 63, CUT = 17 };    /* its lines. The quarter loses its corner outside of the rim, by so many texels */
+    static const short front[2][3] = { { 9609, -1250, -3150 }, { 9611, 1105, -660 } }, back[2][3] = { { 9867, -1250, -3150 }, { 9869, 1105, -660 } };
+    /* the corners of the quarters, from one that is on the rim and the one in the middle, round to the cut one */
+    static const unsigned char quarter[2][4][4] =
     {
-        face_corner(d, face, k, at[k]);
+        { { 5, 4, 7, 8 }, { 7, 4, 3, 6 }, { 3, 4, 1, 0 }, { 1, 4, 5, 2 } }, { { 3, 4, 7, 6 }, { 7, 4, 5, 8 }, { 5, 4, 1, 2 }, { 1, 4, 3, 0 } }
+    };
+    short corner[1 + 2 * SLAB_CORNERS][3] = { { 9865, 737, -1785 } };       /* the first one is the ring's, for its light */
+    Quad quad[8] = { { { 0 } } };
+    long entry;
+    int side, i, k;
+
+    for (i = 0; i < 2 * SLAB_CORNERS; i++)
+    {
+        const int column = i % 3 - 1, row = i % SLAB_CORNERS / 3 - 1, reach = SLAB - ((column * row != 0) ? CUT * SLAB / 64 : 0);
+
+        corner[1 + i][0] = (i < SLAB_CORNERS) ? SLAB_FRONT : SLAB_BACK;
+        corner[1 + i][1] = (short)(-8 + column * reach);
+        corner[1 + i][2] = (short)(-1916 + row * reach);
     }
 
-    return MAX(at[0][1], MAX(at[1][1], at[2][1])) - MIN(at[0][1], MIN(at[1][1], at[2][1])) == WIDTH;
+    for (i = 0; i < COUNT(quad); i++)
+    {
+        side = i / 4;
+        quad[i].x = 160;
+        quad[i].lines = PICTURE;
+
+        for (k = 0; k < 4; k++)
+        {
+            quad[i].at[k] = (unsigned char)(1 + side * SLAB_CORNERS + quarter[side][i % 4][k]);
+        }
+    }
+
+    if ((drop_faces(d, front[0], front[1]) != 2) || (drop_faces(d, back[0], back[1]) != 2) || !add_quads(d, corner, COUNT(corner), quad, COUNT(quad)))
+    {
+        return 0;
+    }
+
+    for (entry = ptr(d, T(d) + T_TEXEND) - DOOR_FACES * ENTRY_SIZE; entry < ptr(d, T(d) + T_TEXEND); entry += ENTRY_SIZE)
+    {
+        static const int place[3] = { 0, TEX_CORNER2, TEX_CORNER3 };
+        int box[4];
+
+        picture_box(d->body + entry, box);
+
+        for (k = 0; k < 3; k++)
+        {
+            unsigned char *texel = d->body + entry + place[k];
+
+            if ((texel[0] == box[0]) && (texel[1] == box[1]))
+            {
+                texel[0] += CUT;
+                texel[1] += CUT;
+            }
+        }
+    }
+
+    return 1;
 }
 
 /* 1, or 0 */
 static int split_pipes(Drm *d)
 {
-    static const short door_low[3] = { 9609, -1250, -3150 }, door_high[3] = { 9869, 1105, -660 };
+    static const short door_low[3] = { SLAB_FRONT, -1250, -3150 }, door_high[3] = { SLAB_BACK, 1105, -660 };
     int i;
 
     for (i = 0; i < PIPES; i++)
@@ -91,7 +155,7 @@ static int split_pipes(Drm *d)
         }
     }
 
-    return (g32(d, T(d) + T_NUMTREES) == DOOR_GROUP) && (faces_to_group(d, DOOR_GROUP, door_low, door_high, is_layer, 0) == DOOR_FACES);
+    return (g32(d, T(d) + T_NUMTREES) == DOOR_GROUP) && round_door(d) && (faces_to_group(d, DOOR_GROUP, door_low, door_high, is_slab, 0) == DOOR_FACES);
 }
 
 /* --- the objects --- */
@@ -99,7 +163,7 @@ static int split_pipes(Drm *d)
 /* The tunnels go to the west, north-east and south-east from the middle of the pit */
 #define MIDDLE_X        1490
 #define PIT_Z           -7992
-#define FLOOR_Z         -2872
+#define IN_PIT          -5400   /* where one hears the wind */
 static const struct
 {
     short x, y;                 /* the direction, of 4096 */
@@ -109,8 +173,8 @@ static const struct
 #define WEB_AT          4500    /* from the middle */
 #define WEB_Z           -6730
 #define DRAFT_AT        1750    /* between the big pipe in the middle and the tunnel's mouth */
-#define DUST_AT         2900
-#define DUST_Z          -5400
+#define DUST_AT         1650
+#define DUST_Z          -3300
 #define VALVE_AT        900     /* from a pipe's middle: its axle meets the socket, which is narrower up there */
 
 /* the place that is `reach` from the middle on the way to tunnel `i` */
@@ -158,114 +222,199 @@ static void add_objects(Stage *s)
     stage_put(s, TORCH_ID, "hndtrch", 1, torch, 0);
 }
 
-/* 1, or 0 */
+/* They hang on the roof and the walls, and none is there before the scene of the valve. 1, or 0. */
 static int add_vampires(Drm *d, Drm *disc)
 {
+    enum { NOT_YET = 8 };       /* the intro's flag of an object that is there already: only a script brings it */
     static const ObjectCopy vampire[VAMPIRES] =
     {
-        { "wallcr", 2, 1, VAMPIRE_ID, { -4300, 1200, FLOOR_Z } }, { "wallcr", 2, 2, VAMPIRE_ID + 1, { 1500, 5600, FLOOR_Z } },
-        { "wallcr", 2, 3, VAMPIRE_ID + 2, { 1500, -5400, FLOOR_Z } }, { "wallcr", 2, 4, VAMPIRE_ID + 3, { 7300, 2400, FLOOR_Z } }
+        { "wallcr", 2, 1, VAMPIRE_ID, { MIDDLE_X, -3300, 5362 } }, { "wallcr", 2, 2, VAMPIRE_ID + 1, { 4721, -3230, 600 } },
+        { "wallcr", 2, 3, VAMPIRE_ID + 2, { -1551, -3041, 2530 } }, { "wallcr", 2, 4, VAMPIRE_ID + 3, { 4531, -3041, 2527 } }
     };
+    static const short turn[VAMPIRES] = { 2048, 2560, 1536, 2560 };
+    int i;
 
-    return copy_objects(d, disc, vampire, VAMPIRES, NULL);
+    if (!copy_objects(d, disc, vampire, VAMPIRES, NULL))
+    {
+        return 0;
+    }
+
+    for (i = 0; i < VAMPIRES; i++)
+    {
+        const long it = intro_of(d, vampire[i].id);
+
+        p16(d, it + I_TURN, turn[i]);
+        p32(d, it + I_FLAGS, g32(d, it + I_FLAGS) | NOT_YET);
+    }
+
+    return 1;
 }
 
-/* The disc has the wind in three strengths and the steam of three pipes. The fourth pipe has the first one's again, and the
- * script gives it another tone. 1, or 0. */
+/* a sound of the room that has the disc's marker `marker` of another one */
+typedef struct
+{
+    short id, room, marker;
+    short at[3];
+    short volume, range;        /* 0 and 0: the disc's. With a volume, the range 0 is everywhere */
+} RoomSound;
+
+/* 1, or 0 */
+static int add_disc_sounds(Drm *level, Bank *sounds, const RoomSound *row, int rows)
+{
+    Drm *d = &level[CATHY56];
+    int i, k;
+
+    for (i = 0; i < rows; i++, row++)
+    {
+        if (!add_sounds(d, row->id, row->at, &level[row->room], row->marker, &sounds[CATHY56], &sounds[row->room]))
+        {
+            return 0;
+        }
+
+        for (k = 0; (k < 2) && (row->volume != 0); k++)
+        {
+            const long record = last_sounds(d) + k * EVENT_SOUND_SIZE;
+
+            d->body[record + FIELD(ObjectEventSound, maxVolume)] = (unsigned char)row->volume;
+            p16(d, record + FIELD(ObjectEventSound, minVolDistance), row->range);
+        }
+    }
+
+    return 1;
+}
+
+/* The disc has the wind in three strengths, and the steam of the pipes. 1, or 0. */
 static int add_room_sounds(Drm *level, Bank *sounds)
 {
-    static const short steam[PIPES] = { 3250, 3253, 3256, 3250 }, wind[WEBS] = { 1540, 1541, 1542 };
-    enum { STONE = 2312 };      /* the stone that uncut_retreat_door.c also has */
-    static const short pit[3] = { MIDDLE_X, 0, -5400 }, room[3] = { MIDDLE_X, 0, 0 };
-    Drm *d = &level[CATHY56];
-    Bank *bank = &sounds[CATHY56];
-    int i, added;
+    enum { STONE = 2312, WIND_1 = 1540, WIND_2, WIND_3 };       /* the disc's markers. uncut_retreat_door.c has the stone too */
+    static const RoomSound stone[] =
+    {
+        { STONE_ID, SKINNR14, STONE, { MIDDLE_X, 0, 0 } }, { DOOR_STONE_ID, SKINNR14, STONE, { 9600, 0, -1916 } }
+    };
+    static const RoomSound wind[] =
+    {
+        { WIND_ID, CATHY36, WIND_1, { MIDDLE_X, 0, IN_PIT } }, { WIND_ID + 1, CATHY36, WIND_2, { MIDDLE_X, 0, IN_PIT } }, { WIND_ID + 2, CATHY36, WIND_3, { MIDDLE_X, 0, IN_PIT } },
+        { SOFT_WIND_ID, CATHY36, WIND_1, { MIDDLE_X, 0, IN_PIT }, 40, 12000 }, { SCENE_WIND_ID, CATHY36, WIND_1, { MIDDLE_X, 0, IN_PIT }, 53, 0 }
+    };
+    static const short note[PIPES] = { -452, -344, -167, 120 };         /* A, C, E, A */
+    static const short flames[3] = { MIDDLE_X, 0, IN_PIT };
+    Drm *d = &level[CATHY56], *steam = &level[CATHY38];
+    Bank *bank = &sounds[CATHY56], *steamBank = &sounds[CATHY38];
+    int i;
 
     p32(d, L_SOUNDS, 0);        /* the room was made in a copy of Zephon's */
-    added = bank_seed(bank, &sounds[CATHY38]) && add_sounds(d, STONE_ID, room, &level[SKINNR14], STONE, bank, &sounds[SKINNR14]);
 
-    for (i = 0; added && (i < PIPES); i++)
+    if (!bank_seed(bank, steamBank) || !add_disc_sounds(level, sounds, stone, COUNT(stone)))
+    {
+        return 0;
+    }
+
+    for (i = 0; i < PIPES; i++)
     {
         const short at[3] = { pipe_at[i][0], pipe_at[i][1], -1300 };
 
-        added = add_sounds(d, NOTE_ID + i, at, &level[CATHY38], steam[i], bank, &sounds[CATHY38]);
+        if (!add_pipe_sounds(d, NOTE_ID + i, at, note[i], steam, bank, steamBank))
+        {
+            return 0;
+        }
     }
 
-    for (i = 0; added && (i < WEBS); i++)
+    for (i = 0; i < CATHEDRAL_WEBS; i++)
     {
-        added = add_sounds(d, WIND_ID + i, pit, &level[CATHY36], wind[i], bank, &sounds[CATHY36]);
+        short at[3];
+
+        pipe_view_sound(i, at);
+
+        if (!add_pipe_sounds(d, VIEW_SOUND_ID + i, at, cathedral_note(i), steam, bank, steamBank))
+        {
+            return 0;
+        }
     }
 
-    return added;
+    return add_disc_sounds(level, sounds, wind, COUNT(wind)) && add_pipe_sounds(d, FLAMES_ID, flames, 0, steam, bank, steamBank);
 }
 
 /* --- the scripts --- */
 
-enum { WIND = 1, ORGAN = 2 };                   /* events, before ENDING */
+enum { WIND = 1, NOTES = 5 };       /* events, beside ORGAN, ENDING and PINNACLE_EVENT */
 /* The variables. A save can come between two statements of an action, and it does not keep the rest of the action. So a
- * load sets STRENGTH and MOVING again. */
+ * load sets those of one visit again. */
 #define WEB_GONE(i)     VARIABLE(EVENT_NO(WIND), i)
 #define STRENGTH        VARIABLE(EVENT_NO(WIND), WEBS)      /* how many webs are gone */
-#define WELCOMED        VARIABLE(EVENT_NO(WIND), WEBS + 1)
-#define PIPE_OPEN(i)    VARIABLE(EVENT_NO(ORGAN), i)
 #define MOVING          VARIABLE(EVENT_NO(ORGAN), PIPES)
 #define SOUNDED         VARIABLE(EVENT_NO(ENDING), 0)
 #define UNLOCKED        VARIABLE(EVENT_NO(ENDING), 1)       /* this one and the next three are for this visit only */
-#define HEARD           VARIABLE(EVENT_NO(ENDING), 2)       /* the strength that the wind blows with */
+#define HEARD           VARIABLE(EVENT_NO(ENDING), 2)       /* the wind that blows: 0, SOFT, or the strength + SOFT */
 #define DEADLY          VARIABLE(EVENT_NO(ENDING), 3)
 #define AIR             VARIABLE(EVENT_NO(ENDING), 4)       /* how many webs of the Cathedral are gone: no web can burn while he is here */
+#define PIPE_STATE(i)   VARIABLE(EVENT_NO(NOTES), i)        /* what pipe `i` does, in this visit */
 
-#define OTHER_TONE      -190    /* of the fourth pipe, which has the first one's sound */
-#define CHANNEL_TIME    6       /* frames. A sound has no pitch before it has a channel */
-#define VOICE_ARRIVAL   475     /* RAZCAT03: "All that remained was to open each and every sounding pipe." */
-#define BURN_TIME       60      /* the frames of the web's clip, and a little more */
-#define NOTE_TIME       70      /* after the scene */
-#define LOADING_TIME    120
+enum { SOFT = 1 };
+
 #define CHOKE_WAIT      30      /* the valve turns for 23, and it can go back only after that */
 #define CHOKE_TONE      -600    /* the note falls so far */
 #define CHOKE_TIME      20
+#define CHANNEL_TIME    6       /* a sound has no pitch before it has a channel */
 #define BURNED          259     /* the disc's vampires die so when the pipes of cathy38 sound */
 
-#define TONE(pipe)      SOUND(NOTE_ID + (pipe), 0, ATTR_SET_PITCH), ((pipe) == PIPES - 1) ? OTHER_TONE : 0, 0, END      /* at once */
-#define BOTH_SOUNDS(o, a)       SOUND(o, 0, a), END, SOUND(o, 1, a), END
-#define MOVES(group, by, time)  OBJ(GROUP_NO(group)), ATTR(ATTR_MOVEZ), by, time, END
 #define GETS_STRONGER   STRENGTH, STRENGTH, NUM(1), PLUS, SET
 #define WIND_COMES(i)   GONE(WEB_ID + (i)), SHOW(DRAFT_ID + (i)), SHOW(DUST_ID + (i)), GETS_STRONGER
-#define HOLDS_ALL       HOLDS_RAZIEL, GAME, ATTR(ATTR_STOPALLMONSTERCONTROL), END
-#define FREES_ALL \
-    CAMERA(ATTR_RESTOREMODE), END, GAME, ATTR(ATTR_SCREENWIPE), 11, 15, END, GAME, ATTR(ATTR_STARTALLMONSTERCONTROL), END, \
-    PLAYER, ATTR(ATTR_STARTCONTROL), END
 
 static void add_wind(Stage *s)
 {
-    enum { WAITS = 2 };
     int i;
 
     stage_event(s, WIND);
-    WORDS(s, BECOMES(WELCOMED, 0));
-    ACTION_IF(s, ROOM_LOADED, IS(WELCOMED, WAITS));
     WORDS(s, BECOMES(STRENGTH, 0));
     ACTION_IF(s, ROOM_LOADED);
 
-    /* The game loads nothing while a line plays (STREAM_PollLoadQueue), and this one has 56 s. So the
-     * sounds and the next rooms come first. */
-    WORDS(s, BECOMES(WELCOMED, WAITS), TIMER(LOADING_TIME), BECOMES(WELCOMED, 1), VOICE(VOICE_ARRIVAL));
-    ACTION_IF(s, HE_IS_HERE, IS(WELCOMED, 0));
-
     for (i = 0; i < WEBS; i++)
     {
-        const int before = WIND_ID + ((i > 0) ? i - 1 : 0);
-
         WORDS(s, WIND_COMES(i));
         ACTION_IF(s, ROOM_LOADED, IS(WEB_GONE(i), 1));
         WORDS(s, GONE(DRAFT_ID + i), GONE(DUST_ID + i));
         ACTION_IF(s, ROOM_LOADED, IS(WEB_GONE(i), 0));
-        WORDS(s, BECOMES(WEB_GONE(i), 1), TIMER(BURN_TIME), WIND_COMES(i));
+        WORDS(s, BECOMES(WEB_GONE(i), 1), SOUND(FLAMES_ID, WEB_BURNS, ATTR_START), END, TIMER(BURN_TIME), SOUND(FLAMES_ID, WEB_BURNS, ATTR_STOP), END, WIND_COMES(i));
         ACTION_IF(s, ANSWERS(WEB_ID + i, ATTR_INTERACTED), IS(WEB_GONE(i), 0));
 
         /* the wind blows with the strength of the webs that are gone, instead of the one before */
-        WORDS(s, BECOMES(HEARD, i + 1), BOTH_SOUNDS(before, ATTR_STOP), BOTH_SOUNDS(WIND_ID + i, ATTR_START));
-        ACTION_IF(s, IS(STRENGTH, i + 1), IS_LESS(HEARD, i + 1));
+        WORDS(s, BECOMES(HEARD, SOFT + 1 + i), BOTH_SOUNDS(SOFT_WIND_ID, ATTR_STOP));
+
+        if (i > 0)
+        {
+            WORDS(s, BOTH_SOUNDS(WIND_ID + i - 1, ATTR_STOP));
+        }
+
+        WORDS(s, BOTH_SOUNDS(WIND_ID + i, ATTR_START));
+        ACTION_IF(s, IS(STRENGTH, i + 1), IS_LESS(HEARD, SOFT + 1 + i));
+    }
+
+    WORDS(s, BECOMES(HEARD, SOFT), BOTH_SOUNDS(SOFT_WIND_ID, ATTR_START));
+    ACTION_IF(s, IS(STRENGTH, 0), IS(HEARD, 0), IS(STARTED, 0));
+    WORDS(s, BECOMES(HEARD, SOFT + 1), BOTH_SOUNDS(SOFT_WIND_ID, ATTR_STOP), BOTH_SOUNDS(WIND_ID, ATTR_START));
+    ACTION_IF(s, IS(STRENGTH, 0), IS_LESS(HEARD, SOFT + 1), IS(SCENE, SCENE_OVER));
+}
+
+/* What each pipe does, from the state of the puzzle */
+static void add_notes(Stage *s)
+{
+    int i;
+
+    stage_event(s, NOTES);
+
+    for (i = 0; i < PIPES; i++)
+    {
+        const int marker = NOTE_ID + i;
+
+        WORDS(s, BECOMES(PIPE_STATE(i), SILENT));
+        ACTION_IF(s, ROOM_LOADED);
+        WORDS(s, BECOMES(PIPE_STATE(i), CHOKES), PIPE_CHOKES(marker));
+        ACTION_IF(s, SCENE, NUM(VAMPIRES_COME), AT_LEAST, END, IS(PIPE_STATE(i), SILENT), AIR, STRENGTH, PLUS, NUM(CATHEDRAL_WEBS + WEBS), LESS);
+        WORDS(s, BECOMES(PIPE_STATE(i), CLEAR), PIPE_CLEARS(marker));
+        ACTION_IF(s, IS(PIPE_OPEN(i), 1), IS(MOVING, 0), IS_LESS(PIPE_STATE(i), CLEAR));
+        /* nothing chokes it any more, but its valve is shut */
+        WORDS(s, BECOMES(PIPE_STATE(i), SILENT), PIPE_ENDS_CHOKING(marker));
+        ACTION_IF(s, IS(PIPE_STATE(i), CHOKES), IS(AIR, CATHEDRAL_WEBS), IS(STRENGTH, WEBS));
     }
 }
 
@@ -294,15 +443,15 @@ static void add_organ(Stage *s)
         WAIT(s, 15);
         WORDS(s, BOTH_SOUNDS(STONE_ID, ATTR_START), MOVES(PIPE_GROUP + i, PIPE_LIFT, PIPE_TIME));
         WAIT(s, PIPE_TIME / 2);
-        WORDS(s, SOUND(NOTE_ID + i, 0, ATTR_START), END, TIMER(CHANNEL_TIME), TONE(i));
-        WAIT(s, PIPE_TIME / 2 + 30 - CHANNEL_TIME);
-        WORDS(s, FREES_ALL, TIMER(NOTE_TIME), SOUND(NOTE_ID + i, 0, ATTR_STOP), END, BECOMES(MOVING, 0));
+        WORDS(s, BECOMES(PIPE_STATE(i), CLEAR), PIPE_CLEARS(NOTE_ID + i));
+        WAIT(s, PIPE_TIME / 2 + 30);
+        WORDS(s, FREES_ALL, BECOMES(MOVING, 0));
         ACTION_IF(s, ANSWERS(VALVE_ID + i, ATTR_SWITCHTURNINGON), IS(PIPE_OPEN(i), 0), IS(AIR, CATHEDRAL_WEBS));
 
         WAIT(s, CHOKE_WAIT);
-        WORDS(s, SOUND(NOTE_ID + i, 0, ATTR_START), END, TIMER(CHANNEL_TIME), SOUND(NOTE_ID + i, 0, ATTR_SET_PITCH), CHOKE_TONE, CHOKE_TIME, END);
+        WORDS(s, SOUND(NOTE_ID + i, PIPE_CLEAR, ATTR_START), END, TIMER(CHANNEL_TIME), SOUND(NOTE_ID + i, PIPE_CLEAR, ATTR_SET_PITCH), CHOKE_TONE, CHOKE_TIME, END);
         WAIT(s, CHOKE_TIME);
-        WORDS(s, SOUND(NOTE_ID + i, 0, ATTR_STOP), END, OBJ(VALVE_ID + i), ATTR(ATTR_SWITCHOFF), END);
+        WORDS(s, SOUND(NOTE_ID + i, PIPE_CLEAR, ATTR_STOP), END, OBJ(VALVE_ID + i), ATTR(ATTR_SWITCHOFF), END);
         ACTION_IF(s, ANSWERS(VALVE_ID + i, ATTR_SWITCHTURNINGON), IS(PIPE_OPEN(i), 0), IS_LESS(AIR, CATHEDRAL_WEBS));
     }
 }
@@ -321,16 +470,6 @@ static void count_air(Stage *s)
     }
 }
 
-static void all_notes(Stage *s, int how)
-{
-    int i;
-
-    for (i = 0; i < PIPES; i++)
-    {
-        WORDS(s, SOUND(NOTE_ID + i, 0, how), END);
-    }
-}
-
 static void all_valves(Stage *s, int how)
 {
     int i;
@@ -344,7 +483,6 @@ static void all_valves(Stage *s, int how)
 static void add_ending(Stage *s)
 {
     static const PathKey eye[] = STILL(-4900, 0, 900), target[] = STILL(3000, 0, -900);
-    static const PathKey door_eye[] = STILL(6300, -1000, -1500), door_target[] = STILL(9700, 0, -1900);
     int i;
 
     stage_event(s, ENDING);
@@ -352,26 +490,18 @@ static void add_ending(Stage *s)
     count_air(s);
     ACTION_IF(s, ROOM_LOADED);
     all_valves(s, ATTR_DISABLE);
-    ACTION_IF(s, ROOM_LOADED, IS_LESS(STRENGTH, WEBS));
+    ACTION_IF(s, ROOM_LOADED);
     WORDS(s, BECOMES(UNLOCKED, 1));
     all_valves(s, ATTR_ENABLE);
-    ACTION_IF(s, IS(STRENGTH, WEBS), IS(UNLOCKED, 0));
-    WORDS(s, MOVES(DOOR_GROUP, DOOR_DROP, 1));
-    ACTION_IF(s, ROOM_LOADED, IS(SOUNDED, 1));
+    ACTION_IF(s, IS(STRENGTH, WEBS), IS(STARTED, 1), IS(UNLOCKED, 0));
 
     WORDS(s, BECOMES(SOUNDED, 1), HOLDS_ALL);
     stage_shot(s, eye, target);
     WAIT(s, 30);
-    all_notes(s, ATTR_START);
-    WORDS(s, SHAKES(90, 10), TIMER(CHANNEL_TIME), TONE(PIPES - 1));
-    WAIT(s, 40 - CHANNEL_TIME);
+    WORDS(s, SHAKES(90, 10));
+    WAIT(s, 40);
     WORDS(s, BECOMES(DEADLY, 1), TIMER(1), BECOMES(DEADLY, 0));
     WAIT(s, 150);
-    stage_shot(s, door_eye, door_target);
-    WAIT(s, 20);
-    WORDS(s, BOTH_SOUNDS(STONE_ID, ATTR_START), MOVES(DOOR_GROUP, DOOR_DROP, DOOR_TIME));
-    WAIT(s, DOOR_TIME + 30);
-    all_notes(s, ATTR_STOP);
     WORDS(s, FREES_ALL);
     ACTION_IF(s, HE_IS_HERE, IS(PIPE_OPEN(0), 1), IS(PIPE_OPEN(1), 1), IS(PIPE_OPEN(2), 1), IS(PIPE_OPEN(3), 1), IS(MOVING, 0), IS(SOUNDED, 0));
 
@@ -387,7 +517,9 @@ const char *pinnacle_pipes(Drm *level, Bank *sounds)
 {
     static const char *const names[] = { "blaze", "dust", "hndtrch", "sphincb", "updraft", "valve", "wallcr", "web" };
     Drm *d = &level[CATHY56];
+    char name[16];
     Stage s;
+    int i;
 
     if (!split_pipes(d))
     {
@@ -395,6 +527,12 @@ const char *pinnacle_pipes(Drm *level, Bank *sounds)
     }
 
     name_objects(d, names, COUNT(names));
+
+    for (i = 0; pipe_views_made() && (i < PIPE_ROOMS); i++)
+    {
+        pipe_view_name(i, name, sizeof(name));
+        hide_doorway(d, VIEW_DOORWAY + i, name, 1);
+    }
 
     if (!add_vampires(d, &level[CATHY38]))
     {
@@ -411,6 +549,7 @@ const char *pinnacle_pipes(Drm *level, Bank *sounds)
     add_wind(&s);
     add_organ(&s);
     add_ending(&s);
+    add_notes(&s);
 
-    return stage_close(&s) ? NULL : "cathy56 has no room for the puzzle";
+    return (stage_close(&s) && pinnacle_scene(d, &level[TREAT14])) ? NULL : "cathy56 has no room for the puzzle";
 }

@@ -362,7 +362,6 @@ static int voice_length(int number) { (void)number; return 0; }
 
 static short *is_open(void) { return &find_event(RING_UNIT, 9)->eventVariables[0]; }
 static short *has_looked(void) { return &find_event(RING_UNIT, 9)->eventVariables[1]; }
-static int hidden(int prop) { return (props[prop].flags & 0x800) != 0; }
 
 /* 0: no column, 1: the closed one, 2: the open one, -1: both, or a half state */
 static int column(void)

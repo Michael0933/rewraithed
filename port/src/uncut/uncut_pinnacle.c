@@ -6,10 +6,10 @@
  * goes down to Zephon's room (cathy55). April has the tunnel without the Pinnacle, and the retail
  * game has a wall in the tunnel's mouth.
  *
- *  - The arch is open. The two flat layers in the round door become a group that sinks.
+ *  - The arch is open. A new door behind the ring of the round one sinks, in place of its two flat layers.
  *  - cathy63 is April's. A wall of 2560 in it has nothing to climb, so the way goes down only.
  *  - Zephon's wall opens to April's corridor, and April's living door (sphincb) is in it until
- *    the pipes have sounded.
+ *    the valve of the Pinnacle starts the pipes.
  *  - Zephon's first scene waits until Raziel is in the room. It compares only x, which is also
  *    true in the tunnel.
  *  - The webs, the wind and the pipes are in uncut_pinnacle_pipes.c, and the unfinished walls in
@@ -422,15 +422,16 @@ static int hold_scene(Drm *d)
     return (ev != 0) && (d->body[ev + E_NUMACTIONS] == 1) && edit_script(d, ev, E_CONDITIONS, 0, &asks, 1);
 }
 
-/* The living door is shut in the mouth of the tunnel, until the pipes have sounded. Its clip 0
- * shuts it. 1, or 0. */
+/* The living door is shut in the mouth of the tunnel, until the valve of the Pinnacle starts the pipes. An older save can have
+ * the end of the puzzle without the valve. Its clip 0 shuts the door. 1, or 0. */
 static int seal_mouth(Drm *d, Drm *april)
 {
     enum { EVENT = 5, SHUT = 30 };      /* the clip's last frame: 14 steps of 214 between its keys, and a frame is 100 */
-    enum { LOADED, SOUNDED, SEAL };
+    enum { LOADED, SOUNDED, STARTS, SEAL };
     static const ObjectCopy door = { "sphincb", 1, 0, SEAL_ID };
     static const short shuts[] = { LOADED_WITH(LOADED, SOUNDED, 0, AND) }, shut[] = { DO, POSE(SEAL, SHUT, ATTR_SET), DONE };
-    static const short opens[] = { LOADED_WITH(LOADED, SOUNDED, 1, AND) }, open[] = { DO, POSE(SEAL, 0, ATTR_SET), DONE };
+    static const short opens[] = { IF, OBJ(LOADED), ATTR(ATTR_CROSSED), END, VARIABLE(SOUNDED, 0), VARIABLE(STARTS, 0), PLUS, NUM(1), AT_LEAST, END, ENDIF };
+    static const short open[] = { DO, POSE(SEAL, 0, ATTR_SET), DONE };
     long ev;
 
     if ((find_event(d, EVENT) != 0) || !copy_objects(d, april, &door, 1, NULL))
@@ -442,11 +443,11 @@ static int seal_mouth(Drm *d, Drm *april)
     ev = add_event(d, EVENT);
 
     {
-        const long unit = g32(d, L_UNIT_ID);
+        const long unit = g32(d, L_UNIT_ID), pinnacle = hash_unit("cathy56");
         const int index[] =
         {
-            event_object(d, ev, EVENT_ID_SIGNAL, -4, unit, 0), event_object(d, ev, EVENT_ID_EVENT, ENDING, hash_unit("cathy56"), 0),
-            object_by_id(d, ev, SEAL_ID)
+            event_object(d, ev, EVENT_ID_SIGNAL, -4, unit, 0), event_object(d, ev, EVENT_ID_EVENT, ENDING, pinnacle, 0),
+            event_object(d, ev, EVENT_ID_EVENT, PINNACLE_EVENT, pinnacle, 0), object_by_id(d, ev, SEAL_ID)
         };
 
         add_action(d, ev, shuts, COUNT(shuts), shut, COUNT(shut), index);
@@ -519,6 +520,7 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
      * tunnel has a light grey behind it. */
     take_fog(&level[CATHY56], &level[TREAT14]);
     p32(&level[CATHY56], L_UNIT_FLAGS, g32(&level[CATHY56], L_UNIT_FLAGS) & ~FLAG_BATTLE);
+    name_music(&level[CATHY56], "kn");      /* Kain's, from the valve on (music_change.c) */
     take_water(&level[CATHY63], &level[CATHY56]);
     name_objects(&level[CATHY63], NULL, 0);
 

@@ -598,9 +598,27 @@ int lost_levels_convert(HWND owner, HFONT font, int dpi)
     return 1;
 }
 
-int defiance_level_convert(HWND owner, const wchar_t *title, const wchar_t *question)
+static char defiance_folder[MAX_PATH];
+
+int defiance_level_known(void)
 {
     char folder[MAX_PATH];
+
+    /* a new conversion of the Lost Levels takes the Pinnacle's line out of units.txt */
+    return (lost_levels_ready() && defiance_converted()) ||
+        defiance_find(defiance_folder, sizeof(defiance_folder)) ||
+        defiance_check(defiance_folder, folder, sizeof(folder));
+}
+
+int defiance_level_find(HWND owner, const wchar_t *title, const wchar_t *question)
+{
+    return defiance_level_known() ||
+        ask_game_folder(owner, title, question, L"The folder Legacy of Kain: Defiance Remastered is installed in",
+            L"the Defiance Remaster's files (bigfile.x64.dat)", defiance_check, defiance_folder, sizeof(defiance_folder));
+}
+
+int defiance_level_convert(HWND owner, const wchar_t *title)
+{
     char error[512];
     wchar_t text[800];
     HCURSOR old;
@@ -611,15 +629,8 @@ int defiance_level_convert(HWND owner, const wchar_t *title, const wchar_t *ques
         return 1;
     }
 
-    if (!defiance_find(folder, sizeof(folder)) &&
-        !ask_game_folder(owner, title, question, L"The folder Legacy of Kain: Defiance Remastered is installed in",
-            L"the Defiance Remaster's files (bigfile.x64.dat)", defiance_check, folder, sizeof(folder)))
-    {
-        return 0;
-    }
-
     old = SetCursor(LoadCursor(NULL, IDC_WAIT));
-    ok = defiance_convert(folder, error, sizeof(error));
+    ok = defiance_convert(defiance_folder, error, sizeof(error));
     SetCursor(old);
 
     if (!ok)
@@ -627,6 +638,7 @@ int defiance_level_convert(HWND owner, const wchar_t *title, const wchar_t *ques
         _snwprintf(text, 800, L"Cathedral Pinnacle couldn't be converted.\n\n%hs", error);
         text[799] = L'\0';
         MessageBoxW(owner, text, title, MB_ICONWARNING);
+        defiance_folder[0] = '\0';      /* if he picked it, he can pick another one the next time */
     }
 
     return ok;
@@ -699,8 +711,9 @@ int lost_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     lst = NULL;
 
     if ((state.done == 1) && (state.chosen >= 0) && (_stricmp(lost_levels[state.chosen].unit, DEFIANCE_UNIT) == 0) &&
-        !defiance_level_convert(owner, L"Load Lost Levels", L"Cathedral Pinnacle comes from Legacy of Kain: Defiance "
-            L"Remastered, which wasn't found in Steam's libraries.\n\nChoose the folder it is installed in?"))
+        !(defiance_level_find(owner, L"Load Lost Levels", L"Cathedral Pinnacle comes from Legacy of Kain: Defiance "
+            L"Remastered, which wasn't found in Steam's libraries.\n\nChoose the folder it is installed in?") &&
+            defiance_level_convert(owner, L"Load Lost Levels")))
     {
         return 0;
     }

@@ -179,6 +179,8 @@ int main(void)
     return 0;
 }
 
+int port_has_flag(const char *name) { return strcmp(name, "-uncut") == 0; }
+
 Level *STREAM_GetLevelWithID(long id)
 {
     (void)id;

@@ -376,12 +376,18 @@ long port_daylight_music(Level *room) { return room->unitFlags & SHAFT; }
 /* --- the game --- */
 
 static Level level;
+static Level *moved_level;      /* it is there instead, or NULL */
 static Instance raziel;
 static char heard[256], playing[16];    /* the themes so far, and the one that plays now */
 static int started[16], themes;         /* when each began, in updates */
 
 Level *STREAM_GetLevelWithID(long id)
 {
+    if (moved_level != NULL)
+    {
+        return moved_level;
+    }
+
     CHECK(id == level.streamUnitID);
 
     return &level;
@@ -1090,6 +1096,83 @@ static void test_forge(void)
     uncut = 0;
 }
 
+/* The Pinnacle with -uncut: its file names Kain's theme, and he hears it from the valve in the niche on */
+static void test_pinnacle(void)
+{
+    static Event events[2];
+    static struct { long count; Event *event[2]; } list = { 2, { &events[0], &events[1] } };
+    static struct { Level level; char name[4]; } copy;
+    int quick;
+
+    for (quick = 0; quick < 2; quick++)
+    {
+        scenario = "before the valve of the Pinnacle there is no music";
+        start();
+        port_settings.quickMusic = quick;
+        uncut = 1;
+        events[0] = (Event){ .eventNumber = 3, .eventVariables = { 1, 1 } };
+        events[1] = (Event){ .eventNumber = 4 };
+        level.streamUnitID = raziel.currentStreamUnitID = -4743;
+        level.PuzzleInstances = (EventPointers *)&list;
+        enter("bb", 0);
+        beats(120);
+        CHECK(is_heard("aa room") && (playing[0] == 0));
+
+        scenario = "after it his theme plays within two seconds, with no other music before it";
+        events[1].eventVariables[0] = 1;
+        frames(60);
+        CHECK(is_heard("aa room, bb room") && (level.dynamicMusicName != NULL));
+        beats(120);
+        CHECK(strcmp(playing, "bb room") == 0);
+
+        scenario = "a load in the Pinnacle, whose file is at another place in the memory";
+        start();
+        port_settings.quickMusic = quick;
+        uncut = 1;
+        copy.level = level;
+        strcpy(copy.name, "bb");
+        copy.level.dynamicMusicName = copy.name;
+        copy.level.PuzzleInstances = (EventPointers *)&list;
+        copy.level.streamUnitID = raziel.currentStreamUnitID = -4743;
+        moved_level = &copy.level;
+        events[1].eventVariables[0] = 0;
+        frames(5);
+        CHECK(copy.level.dynamicMusicName == NULL);
+        events[1].eventVariables[0] = 1;
+        frames(1);
+        CHECK(copy.level.dynamicMusicName == copy.name);
+        moved_level = NULL;
+
+        scenario = "a Pinnacle of another build has no such event, and has its music";
+        start();
+        port_settings.quickMusic = quick;
+        uncut = 1;
+        level.streamUnitID = raziel.currentStreamUnitID = -4743;
+        enter("bb", 0);
+        frames(5);
+        CHECK(level.dynamicMusicName != NULL);
+
+        scenario = "without -uncut nothing hides the music of that room";
+        start();
+        port_settings.quickMusic = quick;
+        uncut = 0;
+        events[1].eventVariables[0] = 0;
+        level.PuzzleInstances = (EventPointers *)&list;
+        level.streamUnitID = raziel.currentStreamUnitID = -4743;
+        enter("bb", 0);
+        frames(5);
+        CHECK(level.dynamicMusicName != NULL);
+
+        scenario = "another room with such an event has its music";
+        uncut = 1;
+        level.streamUnitID = raziel.currentStreamUnitID = -4744;
+        frames(5);
+        CHECK(level.dynamicMusicName != NULL);
+    }
+
+    uncut = 0;
+}
+
 int main(void)
 {
     static const struct itimerval limit = { .it_value.tv_sec = 5 };     /* of the processor's time */
@@ -1107,6 +1190,7 @@ int main(void)
     test_load_game();
     test_battle();
     test_forge();
+    test_pinnacle();
 
     return 0;
 }

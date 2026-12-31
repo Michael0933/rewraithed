@@ -15,7 +15,7 @@ enum { FILES = CATHEDRAL_FILES };
 #include "../common/level_image.h"
 #undef level
 
-enum { STEAM_SFX = 71 };
+enum { STEAM_SFX = 71, OWN_SFX = 5 };
 
 /* --- the rooms --- */
 
@@ -127,6 +127,7 @@ static void give_light(int file, int piece, int from, int to, int red, int green
 static void make_rooms(void)
 {
     static const long steam[] = { 3250, 3253, 3256 }, old[] = { 900 };
+    static const int with_sounds[] = { CATHY8, CATHY40, CATHY67, CATHY68, CATHY69, CATHY19 };
     int i;
 
     empty_rooms(&cathedral_route);
@@ -149,7 +150,14 @@ static void make_rooms(void)
     }
 
     give_sounds(CATHY38, steam, COUNT(steam), STEAM_SFX, 1);
-    give_sounds(CATHY8, old, 1, 5, 1);
+
+    for (i = 0; i < COUNT(with_sounds); i++)
+    {
+        if (cathedral_route.file[with_sounds[i]].parts & READ_SOUNDS)      /* as uncut_routes.c does it */
+        {
+            give_sounds(with_sounds[i], old, 1, OWN_SFX, 1);
+        }
+    }
 }
 
 /* --- the walls --- */
@@ -435,11 +443,38 @@ static int added;
 static int build(char *report, size_t size) { (void)report; (void)size; return 0; }
 static void make_images(void) { }
 
+#define SAVED_EVENTS
+static SavedEventSmallVars pinnacle;    /* what the save has of the Pinnacle's scene. A savedID of 0: he was never there */
+
 #define find_intro  find_game_intro
 #define find_event  find_game_event
 #include "../common/event_game.h"
 
 static int voice_length(int number) { (void)number; return 0; }
+
+SavedBasic *SAVE_GetSavedEvent(long areaID, long eventNumber)
+{
+    CHECK((areaID == hash_unit("cathy56")) && (eventNumber == PINNACLE_EVENT));
+
+    return (pinnacle.savedID != 0) ? (SavedBasic *)&pinnacle : NULL;
+}
+
+/* a new record for a room that he has never entered */
+void *SAVE_GetSavedBlock(long saveType, long extraSize)
+{
+    CHECK((saveType == SAVED_ID_EVENT_SMALL_VARS) && (extraSize == 0));
+    memset(&pinnacle, 1, sizeof(pinnacle));
+
+    return &pinnacle;
+}
+
+static void valve_turned(int turned)
+{
+    pinnacle.savedID = SAVED_ID_EVENT_SMALL_VARS;
+    pinnacle.areaID = hash_unit("cathy56");
+    pinnacle.eventNumber = PINNACLE_EVENT;
+    pinnacle.eventVariables[0] = (char)turned;
+}
 
 static void start(const char *name)
 {
@@ -449,6 +484,7 @@ static void start(const char *name)
 
     CHECK(make_way() == NULL);
     scenario = name;
+    memset(&pinnacle, 0, sizeof(pinnacle));
 
     for (u = 0; u < UNIT_COUNT; u++)
     {
@@ -459,8 +495,6 @@ static void start(const char *name)
 }
 
 static short *variable(int unit, int v) { return &find_event(unit, 9)->eventVariables[v]; }
-static int hidden(int prop) { return (props[prop].flags & 0x800) != 0; }
-static int heard(const char *line) { return strstr(trace, line) != NULL; }
 
 /* he goes over the trigger (COLLIDE_HandleSignal) */
 static void cross(int unit, int number)
@@ -495,17 +529,16 @@ static void test_webs(void)
     };
     int i;
 
-    start("fire burns a web, which goes away after its clip, and its pipe sounds for a while");
+    start("fire burns a web, which goes away after its clip, and no pipe sounds before the valve of the Pinnacle");
     room_loads(VAULT_UNIT);
-    CHECK(!hidden(NORTH_WEB) && !hidden(SOUTH_WEB) && (trace[0] == 0));
+    run(5);
+    CHECK(!hidden(NORTH_WEB) && !hidden(SOUTH_WEB) && !heard("sound"));
     props[SOUTH_WEB].flags |= 8;                /* the engine marks it (InteractPhysOb) */
     run(50);
-    CHECK((*variable(VAULT_UNIT, 1) == 1) && !hidden(SOUTH_WEB));
+    CHECK((*variable(VAULT_UNIT, 1) == 1) && !hidden(SOUTH_WEB) && heard("sound 7499 3 start\n"));      /* it burns */
     run(30);
-    CHECK(hidden(SOUTH_WEB) && !hidden(NORTH_WEB) && (*variable(VAULT_UNIT, 0) == 0));
-    CHECK(heard("sound 7499 0 start\n") && heard("pitch -380 0\n") && !heard("stop"));
-    run(150);
-    CHECK(heard("sound 7499 0 stop\n") && !heard("sound 7498"));
+    CHECK(hidden(SOUTH_WEB) && !hidden(NORTH_WEB) && (*variable(VAULT_UNIT, 0) == 0) && heard("sound 7499 3 stop\n"));
+    CHECK(!heard("7499 0") && !heard("7499 1") && !heard("sound 7498"));
 
     scenario = "it does not burn again";
     trace[0] = 0;
@@ -513,10 +546,30 @@ static void test_webs(void)
     run(100);
     CHECK(!heard("sound"));
 
-    scenario = "it is gone when he comes back, and the other one is there";
+    scenario = "it is gone when he comes back, and the other one is there. The pipes sound from the valve on";
     props[SOUTH_WEB].flags = 0;
+    valve_turned(1);
     room_loads(VAULT_UNIT);
+    run(100);
     CHECK(hidden(SOUTH_WEB) && !hidden(NORTH_WEB));
+    CHECK(heard("sound 7499 0 start\n") && !heard("7499 1 start") && heard("sound 7498 1 start\n") && heard("sound 7498 2 start\n") && !heard("7498 0 start"));
+
+    scenario = "a pipe gets clear when its web burns, and its sound goes on";
+    trace[0] = 0;
+    props[NORTH_WEB].flags |= 8;
+    run(100);
+    CHECK(heard("sound 7498 1 stop\n") && heard("sound 7498 2 stop\n") && heard("sound 7498 0 start\n") && !heard("sound 7498 0 stop") && !heard("7499"));
+
+    scenario = "it sounds in the next visit too";
+    trace[0] = 0;
+    room_loads(VAULT_UNIT);
+    run(5);
+    CHECK(heard("sound 7498 0 start\n") && heard("sound 7499 0 start\n"));
+
+    scenario = "and each room starts its sounds one time in a visit";
+    trace[0] = 0;
+    run(300);
+    CHECK(!heard("sound"));
 
     start("each kind of Force breaks the bricks");
     room_loads(HALL_UNIT);
@@ -549,8 +602,13 @@ static void test_webs(void)
 
 /* --- what the rooms load --- */
 
+/* the number of the sound, after its record */
+static int sfx_of(const ObjectEventSound *sound) { return *(const short *)(sound + 1); }
+
 static void test_objects(void)
 {
+    enum { PIPE_SOUND = 7491 };     /* UniqueID of the first marker */
+    int note[CATHEDRAL_WEBS];
     static const int web_room[CATHEDRAL_WEBS] = { CATHY8, CATHY8, CATHY38, CATHY40, CATHY67, CATHY68, CATHY69, CATHY19, CATHY19 };
     int i, k, variable, other;
     short at[3];
@@ -563,10 +621,44 @@ static void test_objects(void)
         Drm *d = &level[web_room[i]];
 
         CHECK((intro_of(d, 7480 + i) != 0) && has_object(d, "WEB") && bank_has(&sounds[web_room[i]], STEAM_SFX));
-        CHECK(g32(d, L_SOUNDS) == ((web_room[i] == CATHY38) ? 4 : (web_room[i] == CATHY8) ? 3 : (web_room[i] == CATHY19) ? 2 : 1));
+        CHECK(g32(d, L_SOUNDS) == ((web_room[i] == CATHY38) ? 4 : ((web_room[i] == CATHY8) || (web_room[i] == CATHY19)) ? 3 : 2));
+        CHECK((web_room[i] == CATHY38) || bank_has(&sounds[web_room[i]], OWN_SFX));     /* its own stay */
     }
 
-    CHECK(bank_has(&sounds[CATHY8], 5));        /* its own stay */
+    scenario = "a pipe has its own note, two wavering sounds an octave lower when it chokes, and the flames of its web";
+
+    for (i = 0; i < CATHEDRAL_WEBS; i++)
+    {
+        Drm *d = &level[web_room[i]];
+        long marker = ptr(d, L_SOUND_LIST);
+        const ObjectEventSound *sound[4];
+
+        for (; g32(d, marker + SFXMKR_ID) != PIPE_SOUND + i; marker += SFXMKR_SIZE)
+        {
+            CHECK(marker < ptr(d, L_SOUND_LIST) + g32(d, L_SOUNDS) * SFXMKR_SIZE);
+        }
+
+        CHECK(d->body[ptr(d, marker) + 2] == 4);
+
+        for (k = 0; k < 4; k++)
+        {
+            sound[k] = (const ObjectEventSound *)(d->body + ptr(d, marker) + 4 + k * 16);
+        }
+
+        note[i] = 1024 + sound[0]->pitch;
+
+        for (k = 1; k <= 2; k++)
+        {
+            CHECK((abs((1024 + sound[k]->pitch) * 2 - note[i]) <= 24) && (sound[k]->maxVolume < sound[0]->maxVolume) && (sfx_of(sound[k]) == STEAM_SFX));
+        }
+
+        CHECK((sound[1]->pitch != sound[2]->pitch) && (sfx_of(sound[0]) == STEAM_SFX) && (sfx_of(sound[3]) == 46));
+
+        for (k = 0; k < i; k++)
+        {
+            CHECK(abs(note[k] - note[i]) > 20);
+        }
+    }
 
     scenario = "a web of a room that has moved since April moves with it";
     intro_place(&level[CATHY40], intro_of(&level[CATHY40], 7483), at);

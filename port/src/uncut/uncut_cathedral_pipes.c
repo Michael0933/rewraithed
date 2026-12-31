@@ -9,13 +9,16 @@
  *  - cathy68's pipe is behind a gate that Raziel passes in the spectral realm, and a hand torch is in a
  *    corridor beside it. The wall before cathy67's pipe has loose bricks, which the Force breaks.
  *  - A lit torch or the Fire Reaver burns a web (SENSES.c). April's scripts wait for an event that the
- *    game does not send. Then the pipe sounds.
+ *    game does not send.
+ *  - The pipes are silent until the valve of the Pinnacle starts them. From then on they sound: a pipe with a web
+ *    chokes, and a clear one has its note.
  *  - In a pipe the camera goes near to Raziel, as in April.
  *
  * The last room of the way, the Cathedral's Pinnacle, asks if all webs are gone (uncut_pinnacle_pipes.c).
  * Called from uncut_routes.c.
  */
 #include <math.h>
+#include <string.h>
 
 #include "Libs/SDK.h"
 
@@ -285,28 +288,28 @@ static int fit_walls(Drm *level)
 
 /* --- the webs --- */
 
-enum { WEB_ID = 7480, BRICK_ID = WEB_ID + CATHEDRAL_WEBS, TORCH_ID, SOUND_ID };
-
-#define BURN_TIME       60      /* the frames of the web's clip, and a little more */
-#define CHANNEL_TIME    6       /* a sound has no pitch before it has a channel */
-#define NOTE_TIME       120
+enum { BRICK_ID = PIPE_WEB_ID + CATHEDRAL_WEBS, TORCH_ID, SOUND_ID };        /* UniqueIDs */
 
 typedef struct
 {
     short room, april, num;     /* the web's number there */
     short wall;                 /* its place in walls[], or -1: the pipe is the retail game's */
-    short steam, tone;          /* the sound marker of cathy38, and its pitch */
+    short note;
 } Web;
 
-/* The webs of one room are beside each other. No two pipes have one tone. */
+/* The webs of one room are beside each other. The notes are C, D, E, F, G, A and the C over them. The second pipes of cathy8 and
+ * cathy19 are an octave lower. */
 static const Web webs[CATHEDRAL_WEBS] =
 {
-    { CATHY8, APRIL_CATHY8, 1, -1, 3250, 0 }, { CATHY8, APRIL_CATHY8, 2, -1, 3250, -190 }, { CATHY38, APRIL_CATHY38, 1, 0, 3253, -190 },
-    { CATHY40, APRIL_CATHY40, 1, 1, 3253, 0 }, { CATHY67, APRIL_CATHY67, 1, 2, 3256, 0 }, { CATHY68, APRIL_CATHY68, 1, 3, 3256, -190 },
-    { CATHY69, APRIL_CATHY69, 1, 4, 3250, -380 }, { CATHY19, APRIL_CATHY19, 1, 5, 3256, -380 }, { CATHY19, APRIL_CATHY19, 2, 6, 3253, -380 }
+    { CATHY8, APRIL_CATHY8, 1, -1, 120 }, { CATHY8, APRIL_CATHY8, 2, -1, -452 }, { CATHY38, APRIL_CATHY38, 1, 0, -116 },
+    { CATHY40, APRIL_CATHY40, 1, 1, -5 }, { CATHY67, APRIL_CATHY67, 1, 2, -344 }, { CATHY68, APRIL_CATHY68, 1, 3, 337 },
+    { CATHY69, APRIL_CATHY69, 1, 4, -260 }, { CATHY19, APRIL_CATHY19, 1, 5, -167 }, { CATHY19, APRIL_CATHY19, 2, 6, -595 }
 };
 
+/* the event's variables */
+#define BURNED(web)     VARIABLE(EVENT_NO(CATHEDRAL_EVENT), (web))      /* the first or the second web of the room */
 #define BRICKS_GONE     VARIABLE(EVENT_NO(CATHEDRAL_EVENT), 2)
+#define HEARD(web)      VARIABLE(EVENT_NO(CATHEDRAL_EVENT), 3 + (web))  /* what its pipe does, in this visit only */
 
 static int is_second(int i)
 {
@@ -320,18 +323,66 @@ const char *cathedral_web(int i, int *variable)
     return cathedral_route.file[webs[i].room].name;
 }
 
-/* The web is gone for ever, and its pipe sounds */
+int cathedral_note(int i)
+{
+    return webs[i].note;
+}
+
+int add_pipe_sounds(Drm *d, long id, const short at[3], int note, Drm *cathy38, Bank *bank, const Bank *cathy38Bank)
+{
+    enum { STEAM = 3250, HEADER = 4, FLAMES = 46 };     /* cathy38's marker, with one sound. Then the crackle of burning monsters */
+    const int wavers = (1024 + note) / 2 - 1024;        /* 1024 is the sample's own pitch */
+    const struct { int pitch, volume; } state[PIPE_SOUNDS] = { { note, 90 }, { wavers, 62 }, { wavers + 10, 62 }, { -300, 85 } };
+    long old, data;
+    int i;
+
+    if (!add_sounds(d, id, at, cathy38, STEAM, bank, cathy38Bank))
+    {
+        return 0;
+    }
+
+    data = append(d, HEADER + PIPE_SOUNDS * EVENT_SOUND_SIZE);
+    old = last_sounds(d) - HEADER;
+
+    if (d->bad)
+    {
+        return 0;
+    }
+
+    memcpy(d->body + data, d->body + old, HEADER);
+    d->body[data + 2] = PIPE_SOUNDS;
+
+    for (i = 0; i < PIPE_SOUNDS; i++)
+    {
+        const long record = data + HEADER + i * EVENT_SOUND_SIZE;
+
+        memcpy(d->body + record, d->body + old + HEADER, EVENT_SOUND_SIZE);
+        p16(d, record + FIELD(ObjectEventSound, pitch), state[i].pitch);
+        d->body[record + FIELD(ObjectEventSound, maxVolume)] = (unsigned char)state[i].volume;
+    }
+
+    p16(d, data + HEADER + WEB_BURNS * EVENT_SOUND_SIZE + SIZE(ObjectEventSound), FLAMES);
+    p32(d, ptr(d, L_SOUND_LIST) + (g32(d, L_SOUNDS) - 1) * SFXMKR_SIZE, data);
+
+    return !d->bad;
+}
+
+/* The web is gone for ever */
 static void add_web(Stage *s, int i)
 {
-    const int var = is_second(i), sound = SOUND_ID + i;
+    const int web = PIPE_WEB_ID + i, sound = SOUND_ID + i, var = is_second(i);
 
-    WORDS(s, GONE(WEB_ID + i));
-    ACTION_IF(s, ROOM_LOADED, IS(VARIABLE(EVENT_NO(CATHEDRAL_EVENT), var), 1));
-    WORDS(s, BECOMES(VARIABLE(EVENT_NO(CATHEDRAL_EVENT), var), 1), TIMER(BURN_TIME), GONE(WEB_ID + i),
-        SOUND(sound, 0, ATTR_START), END, TIMER(CHANNEL_TIME), SOUND(sound, 0, ATTR_SET_PITCH), webs[i].tone, 0, END);
-    WAIT(s, NOTE_TIME);
-    WORDS(s, SOUND(sound, 0, ATTR_STOP), END);
-    ACTION_IF(s, ANSWERS(WEB_ID + i, ATTR_INTERACTED), IS(VARIABLE(EVENT_NO(CATHEDRAL_EVENT), var), 0));
+    s->there = hash_unit("cathy56");
+    WORDS(s, BECOMES(HEARD(var), SILENT));
+    ACTION_IF(s, ROOM_LOADED);
+    WORDS(s, GONE(web));
+    ACTION_IF(s, ROOM_LOADED, IS(BURNED(var), 1));
+    WORDS(s, BECOMES(BURNED(var), 1), SOUND(sound, WEB_BURNS, ATTR_START), END, TIMER(BURN_TIME), GONE(web), SOUND(sound, WEB_BURNS, ATTR_STOP), END);
+    ACTION_IF(s, ANSWERS(web, ATTR_INTERACTED), IS(BURNED(var), 0));
+    WORDS(s, BECOMES(HEARD(var), CHOKES), PIPE_CHOKES(sound));
+    ACTION_IF(s, IS(PIPES_STARTED, 1), IS(BURNED(var), 0), IS(HEARD(var), SILENT));
+    WORDS(s, BECOMES(HEARD(var), CLEAR), PIPE_CLEARS(sound));
+    ACTION_IF(s, IS(PIPES_STARTED, 1), IS(BURNED(var), 1), IS_LESS(HEARD(var), CLEAR));
 }
 
 /* April's camera of the pipes */
@@ -350,20 +401,20 @@ static int fill_pipe(Drm *level, Bank *sounds, int i)
 {
     const Web *w = &webs[i];
     const int *shift = (w->wall >= 0) ? walls[w->wall].shift : NULL;
-    const ObjectCopy web = { "WEB", w->num, 0, WEB_ID + i };
+    const ObjectCopy web = { "WEB", w->num, 0, PIPE_WEB_ID + i };
     Drm *d = &level[w->room];
     Bank *bank = &sounds[w->room];
     short at[3];
     Stage s;
 
-    if (((bank->snf == NULL) && !bank_seed(bank, &sounds[CATHY38])) || !copy_objects(d, &level[w->april], &web, 1, shift))
+    if (!copy_objects(d, &level[w->april], &web, 1, shift))
     {
         return 0;
     }
 
-    intro_place(d, intro_of(d, WEB_ID + i), at);
+    intro_place(d, intro_of(d, PIPE_WEB_ID + i), at);
 
-    if (!add_sounds(d, SOUND_ID + i, at, &level[CATHY38], w->steam, bank, &sounds[CATHY38]))
+    if (!add_pipe_sounds(d, SOUND_ID + i, at, w->note, &level[CATHY38], bank, &sounds[CATHY38]))
     {
         return 0;
     }
@@ -479,7 +530,6 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
     return add_things(level) ? NULL : "April's bricks or torch are not as expected";
 }
 
-#define SILENT_ROOM     NEW_LEVEL | NEW_BLOCK | NEW_SOUNDS      /* it has no sounds of its own */
 #define PIPE_ROOM       NEW_LEVEL | READ_BLOCK | READ_SOUNDS | NEW_SOUNDS
 #define APRIL_ROOM      READ_LEVEL | READ_BLOCK | MOVE_PICTURES
 
@@ -489,9 +539,9 @@ const Route cathedral_route =
         { "cathy8", NULL, NULL, PIPE_ROOM },
         { "cathy38", NULL, NULL, PIPE_ROOM },
         { "cathy40", NULL, NULL, PIPE_ROOM },
-        { "cathy67", NULL, NULL, SILENT_ROOM },
-        { "cathy68", NULL, NULL, SILENT_ROOM },
-        { "cathy69", NULL, NULL, SILENT_ROOM },
+        { "cathy67", NULL, NULL, PIPE_ROOM | NEW_BLOCK },
+        { "cathy68", NULL, NULL, PIPE_ROOM | NEW_BLOCK },
+        { "cathy69", NULL, NULL, PIPE_ROOM | NEW_BLOCK },
         { "cathy19", NULL, NULL, PIPE_ROOM | NEW_BLOCK },
         { "cathy65", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
         { "cathy70", NULL, NULL, NEW_BLOCK },

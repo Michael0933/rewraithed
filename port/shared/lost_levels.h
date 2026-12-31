@@ -17,8 +17,9 @@
  * each unit's 512x256 texture block, its neighbours' textures with it
  * (tools/lost_levels/ll_area.py is the same converter in Python).
  *
- * One more comes from Legacy of Kain: Defiance Remastered, when it is
- * installed: Cathedral Pinnacle, the cut cathy56 (defiance_level.h).
+ * One more comes from Legacy of Kain: Defiance Remastered: Cathedral
+ * Pinnacle, the cut cathy56 (defiance_level.h). The others don't need it,
+ * -uncut does.
  */
 #ifndef REWRAITHED_LOST_LEVELS_H
 #define REWRAITHED_LOST_LEVELS_H

@@ -4,7 +4,7 @@
  * reads the built rooms, and its event code (EVENT.c) runs their scripts. The builder's first file is
  * included, for the tables. */
 #include "../../../src/uncut/uncut_pinnacle.c"
-#include "uncut_cathedral.h"
+#include "uncut_pipe_views.h"
 #include "../../common/check.h"
 #include "../common/small_room.h"
 #include "../common/image_moves.h"
@@ -13,13 +13,14 @@ enum { FILES = PINNACLE_FILES };
 #include "../common/way_rooms.h"
 #include "../common/room_sounds.h"
 #include "../common/way_checks.h"
+#include <math.h>
 #define level           image_level     /* a function there, and the rooms here */
 #include "../common/level_image.h"
 #undef level
 
 /* --- the rooms --- */
 
-enum { STEAM_SFX = 71, WIND_SFX, STONE_SFX, UNKNOWN_SFX };
+enum { STEAM_SFX = 71, WIND_SFX, STONE_SFX, UNKNOWN_SFX, DISC_VOLUME = 90 };
 
 /* The bridge: a floor in the light of its neighbours, the way to treat13, and the trigger with no signal */
 enum { FAR_END = 2 };
@@ -30,8 +31,8 @@ static const Piece4 bridge_piece[] =
 };
 
 /* The Pinnacle. A pipe has 42 pieces between its lid and the ceiling, which are flat. The door has two layers with a small
- * piece of its frame between them. Then the blind arch, the round door's corridor, and the floor. */
-enum { PIPE_PIECES = 42, PIPE_ALL = PIPE_PIECES + 2, DOOR = PIPES * PIPE_ALL, FRAME = DOOR + 2, ARCH, CORRIDOR = ARCH + 4, BARREL_SIDE, PEAK_FLOOR,
+ * piece of its frame between them. The ring round it has the corner that gives the new door its light. Then the blind arch, the round door's corridor, and the floor. */
+enum { PIPE_PIECES = 42, PIPE_ALL = PIPE_PIECES + 2, DOOR = PIPES * PIPE_ALL, FRAME = DOOR + 2, RING, ARCH, CORRIDOR = ARCH + 4, BARREL_SIDE, PEAK_FLOOR,
     BRICKS, BACK = BRICKS + 9, VAULTED, SLAB, LANDING, PEAK_PIECES };
 #define SIDE            640     /* of a square with the filler */
 #define NARROW          500
@@ -63,6 +64,7 @@ static void make_peak(void)
     make_piece(DOOR, (Piece4){ UPRIGHT(9610, -1243, 9610, 1100, -3142, -668), 0, NULL });
     make_piece(DOOR + 1, (Piece4){ UPRIGHT(9868, 1100, 9868, -1243, -3142, -668), 0, NULL });
     make_piece(FRAME, (Piece4){ UPRIGHT(9613, 647, 9613, 827, -1785, -1434), 0, NULL });
+    make_piece(RING, (Piece4){ UPRIGHT(9865, 737, 9865, 942, -1785, -1434), 0, NULL });
 
     for (i = 0; i < 4; i++)
     {
@@ -166,6 +168,12 @@ static void give_filler(int file, int piece, int of, int x, int y)
     entry[11] = 0x80;           /* the attributes, which stay */
 }
 
+/* sound `number` of the sound marker `marker` of a room */
+static long sound_record(Drm *d, int marker, int number)
+{
+    return ptr(d, ptr(d, L_SOUND_LIST) + marker * SFXMKR_SIZE) + 4 + number * EVENT_SOUND_SIZE;
+}
+
 static void make_rooms(void)
 {
     static const long steam[] = { 3250, 3253, 3256 }, wind[] = { 1540, 1541, 1542 }, stone[] = { 2312 };
@@ -223,6 +231,12 @@ static void make_rooms(void)
     p32(&level[CATHY63], offsetof(Level, backColorR), 0x808080);
     give_sounds(CATHY38, steam, COUNT(steam), STEAM_SFX, 1);
     give_sounds(CATHY36, wind, COUNT(wind), WIND_SFX, 2);
+
+    for (i = 0; i < 2; i++)
+    {
+        level[CATHY36].body[sound_record(&level[CATHY36], 0, i) + offsetof(ObjectEventSound, maxVolume)] = DISC_VOLUME;
+    }
+
     give_sounds(SKINNR14, stone, COUNT(stone), STONE_SFX, 2);
 }
 
@@ -254,6 +268,37 @@ const char *cathedral_web(int i, int *variable)
     *variable = i & 1;
 
     return hall_name(i / 2);
+}
+
+int cathedral_note(int i) { return i; }
+
+/* one sound is enough here: the trace has the numbers of the three states */
+int add_pipe_sounds(Drm *d, long id, const short at[3], int note, Drm *cathy38, Bank *bank, const Bank *cathy38Bank)
+{
+    (void)note;
+
+    return add_sounds(d, id, at, cathy38, 3250, bank, cathy38Bank);
+}
+
+/* --- the views of the Cathedral, in rooms of the test --- */
+
+static int views;               /* 1: the game got them */
+
+int pipe_views_made(void) { return views; }
+void pipe_view_name(int number, char *name, size_t size) { snprintf(name, size, "view%d", number + 1); }
+
+/* the first two have two webs */
+int pipe_room_webs(int number, int *web)
+{
+    *web = number + MIN(number, 2);
+
+    return (number < 2) ? 2 : 1;
+}
+
+void pipe_view_sound(int web, short at[3])
+{
+    at[0] = (short)(web * 100);
+    at[1] = at[2] = 0;
 }
 
 SavedBasic *SAVE_GetSavedEvent(long areaID, long eventNumber)
@@ -396,6 +441,67 @@ static void test_ways(void)
     CHECK(g32(nest, T(nest) + T_NUMTREES) == 6);
 }
 
+/* The hole of the stone ring has a radius of 757 at its end. Its middle is at y -8 and z -1916, and it ends at x 9865 */
+static void test_slab(Drm *d)
+{
+    enum { HOLE = 757, MIDDLE_Y = -8, MIDDLE_Z = -1916, RING_END = 9865 };
+    long leaf = ptr(d, find_tree(d, DOOR_GROUP) + 4), face = ptr(d, leaf + 8);
+    int turn, i, k, top = -9999, sides[2] = { 0 };
+
+    scenario = "the round door is behind the ring, covers its hole, and lets him through when it is down";
+
+    for (i = 0; i < 16; i++)
+    {
+        int at[3][3];
+        double n[3];
+
+        for (k = 0; k < 3; k++)
+        {
+            corner(d, face + i * FACE_SIZE, k, at[k]);
+            CHECK(at[k][0] >= RING_END);
+            top = (at[k][2] > top) ? at[k][2] : top;
+        }
+
+        corners_normal(at, n);
+        CHECK((n[0] != 0) && (at[0][0] == at[1][0]) && (at[1][0] == at[2][0]));
+        sides[n[0] > 0]++;
+    }
+
+    CHECK((sides[0] == 8) && (sides[1] == 8) && (top + DOOR_DROP < MIDDLE_Z - HOLE));
+
+    /* each place on the rim of the hole is in a face of both sides */
+    for (turn = 0; turn < 64; turn++)
+    {
+        const double y = MIDDLE_Y + HOLE * cos(turn * 0.0981748), z = MIDDLE_Z + HOLE * sin(turn * 0.0981748);
+        int covered[2] = { 0 };
+
+        for (i = 0; i < 16; i++)
+        {
+            int at[3][3], left = 0, right = 0;
+            double n[3];
+
+            for (k = 0; k < 3; k++)
+            {
+                corner(d, face + i * FACE_SIZE, k, at[k]);
+            }
+
+            for (k = 0; k < 3; k++)
+            {
+                const int *a = at[k], *b = at[(k + 1) % 3];
+                const double cross = (b[1] - a[1]) * (z - a[2]) - (b[2] - a[2]) * (y - a[1]);
+
+                left += (cross >= 0);
+                right += (cross <= 0);
+            }
+
+            corners_normal(at, n);
+            covered[n[0] > 0] |= (left == 3) || (right == 3);
+        }
+
+        CHECK(covered[0] && covered[1]);
+    }
+}
+
 static void test_groups(void)
 {
     static const short layer_low[3] = { 9609, -1250, -3150 }, layer_high[3] = { 9869, 1105, -660 };
@@ -413,8 +519,9 @@ static void test_groups(void)
         CHECK(g16(d, ptr(d, T(d) + T_TREES) + (PIPE_GROUP + i) * TREE_SIZE + TREE_FLAGS) == 0);     /* it shows, and it stops him */
     }
 
-    CHECK((group_faces(d, DOOR_GROUP) == 4) && (faces_in(d, layer_low, layer_high) == 2));
+    CHECK((group_faces(d, DOOR_GROUP) == 16) && (faces_in(d, layer_low, layer_high) == 4));      /* the frame and the ring stay */
     CHECK((g32(d, T(d) + T_NUMTREES) == 7) && (find_tree(d, DOOR_GROUP) == ptr(d, T(d) + T_TREES) + DOOR_GROUP * TREE_SIZE));
+    test_slab(d);
 }
 
 static void test_pictures(void)
@@ -610,8 +717,8 @@ static void test_walls(void)
 
 /* --- the puzzle, in the game's event code --- */
 
-enum { PEAK_UNIT, NEST_UNIT, UNIT_COUNT };
-enum { WEB_PROP, DRAFT_PROP = 3, DUST_PROP = 6, VALVE_PROP = 9, VAMPIRE_PROP = 13, SEAL_PROP = 17, MARKER_PROP, INSTANCES };
+enum { PEAK_UNIT, NEST_UNIT, BRIDGE_UNIT, VIEW_UNIT, UNIT_COUNT = VIEW_UNIT + PIPE_ROOMS };
+enum { WEB_PROP, DRAFT_PROP = 3, DUST_PROP = 6, VALVE_PROP = 9, VAMPIRE_PROP = 13, SEAL_PROP = 17, MARKER_PROP, NICHE_PROP, VIEW_WEB_PROP, INSTANCES = VIEW_WEB_PROP + CATHEDRAL_WEBS };
 
 static int added;
 
@@ -620,7 +727,27 @@ static void make_images(void) { }
 
 #define find_intro  find_game_intro
 #define find_event  find_game_event
+#define TRACE_SIZE  65536
+#include "Game/CAMERA.h"
+#define CAMERA_SetMode  note_camera     /* the harness's, which writes the line */
 #include "../common/event_game.h"
+#undef CAMERA_SetMode
+
+/* the cuts of the scene: the frame of the test, and the camera's two paths */
+static struct { int at; Spline *path[2]; } cuts[40];
+static int cut_count, clock_now;
+
+void CAMERA_SetMode(Camera *camera, long mode)
+{
+    if ((mode == 5) && (cut_count < COUNT(cuts)))
+    {
+        cuts[cut_count].at = clock_now;
+        cuts[cut_count].path[0] = camera->Spline00->positional;
+        cuts[cut_count++].path[1] = camera->Spline01->positional;
+    }
+
+    note_camera(camera, mode);
+}
 
 static int voice_length(int number) { (void)number; return 900; }
 
@@ -640,29 +767,80 @@ static uintptr_t answer(Instance *instance, int number)
     return ((number == queryHitState) && (i == VAMPIRE_PROP + dead)) ? 0x40000000 : 0;
 }
 
+/* a view has its webs, and a way of the camera for the room and one for each web */
+static void load_view(int number)
+{
+    static const short nowhere[3];
+    static const PathKey wide[] = { { VIEW_TICKS, { 0, 0, 0 } }, { 0, { 100, 0, 0 } } }, near[] = { { IN_PIPE_TICKS, { 0, 0, 0 } }, { 0, { 100, 0, 0 } } };
+    static const Piece4 floor[] = { FLOOR(0, 0, 0) };
+    char name[16];
+    const SmallRoom plan = { name, 0, floor, 1 };
+    int web, webs = pipe_room_webs(number, &web), i;
+    unsigned char *file;
+    long size;
+    Drm d;
+    Stage s;
+
+    pipe_view_name(number, name, sizeof(name));
+    small_room(&d, &plan);
+    stage_open(&s, &d, webs + 2 * (1 + webs), VIEW_CAMERA(number, 0), 1);
+
+    for (i = 0; i < webs; i++)
+    {
+        stage_put(&s, VIEW_WEB_ID + web + i, "WEB", i + 1, nowhere, 0);
+    }
+
+    stage_setup(&s, wide, wide);
+
+    for (i = 0; i < webs; i++)
+    {
+        stage_setup(&s, near, near);
+    }
+
+    CHECK(stage_close(&s) && ((file = drm_save(&d, &size)) != NULL));
+    load_unit(VIEW_UNIT + number, file, size);
+    free(file);
+    drm_free(&d);
+}
+
 static void start(const char *name)
 {
     static const Prop prop[INSTANCES] =
     {
         { PEAK_UNIT, 7400 }, { PEAK_UNIT, 7401 }, { PEAK_UNIT, 7402 }, { PEAK_UNIT, 7403 }, { PEAK_UNIT, 7404 }, { PEAK_UNIT, 7405 }, { PEAK_UNIT, 7406 },
         { PEAK_UNIT, 7407 }, { PEAK_UNIT, 7408 }, { PEAK_UNIT, 7409 }, { PEAK_UNIT, 7410 }, { PEAK_UNIT, 7411 }, { PEAK_UNIT, 7412 },
-        { PEAK_UNIT, 6648 }, { PEAK_UNIT, 6649 }, { PEAK_UNIT, 6650 }, { PEAK_UNIT, 6651 }, { NEST_UNIT, SEAL_ID }, { NEST_UNIT, 901 }
+        { PEAK_UNIT, 6648 }, { PEAK_UNIT, 6649 }, { PEAK_UNIT, 6650 }, { PEAK_UNIT, 6651 }, { NEST_UNIT, SEAL_ID }, { NEST_UNIT, 901 },
+        { PEAK_UNIT, NICHE_VALVE_ID },
+#define VIEW_WEB(number, web)   { VIEW_UNIT + (number), VIEW_WEB_ID + (web) }
+        VIEW_WEB(0, 0), VIEW_WEB(0, 1), VIEW_WEB(1, 2), VIEW_WEB(1, 3), VIEW_WEB(2, 4), VIEW_WEB(3, 5), VIEW_WEB(4, 6), VIEW_WEB(5, 7), VIEW_WEB(6, 8)
     };
-    static const int file[UNIT_COUNT] = { CATHY56, CATHY55 };
+    static const int file[VIEW_UNIT] = { CATHY56, CATHY55, TREAT14 };
+    static int made = -1;
     int u;
 
-    CHECK(make_way() == NULL);
+    /* the builder makes the same rooms each time, but not with other views or pipes */
+    if (made != views * 2 + open_pipes)
+    {
+        CHECK(make_way() == NULL);
+        made = views * 2 + open_pipes;
+    }
+
     scenario = name;
 
-    for (u = 0; u < UNIT_COUNT; u++)
+    for (u = 0; u < VIEW_UNIT; u++)
     {
         load_built(u, file[u]);
+    }
+
+    for (u = 0; u < PIPE_ROOMS; u++)
+    {
+        load_view(u);
     }
 
     start_units(prop);
     answer_of = answer;
     turned = left_on = dead = -1;
-    *(short *)&find_event(PEAK_UNIT, 1)->eventVariables[4] = 1;     /* the line has been said */
+    find_event(PEAK_UNIT, 4)->eventVariables[0] = 1;        /* he has turned the valve in the niche */
     raziel.position.x = 5000;       /* the bridge is further along x than Zephon's marker */
 }
 
@@ -670,10 +848,20 @@ static short *variable(int unit, int number, int v) { return &find_event(unit, n
 
 static void webs_gone(void) { *variable(PEAK_UNIT, 1, 0) = *variable(PEAK_UNIT, 1, 1) = *variable(PEAK_UNIT, 1, 2) = 1; }
 
-static int hidden(int prop) { return (props[prop].flags & 0x800) != 0; }
 static int height(int group) { return levels[PEAK_UNIT]->terrain->BSPTreeArray[group].localOffset.z; }
 
-static int heard(const char *line) { return strstr(trace, line) != NULL; }
+static int count_of(const char *line)
+{
+    const char *at;
+    int found = 0;
+
+    for (at = trace; (at = strstr(at, line)) != NULL; at++)
+    {
+        found++;
+    }
+
+    return found;
+}
 
 /* fire on a web: the engine marks it (InteractPhysOb) */
 static void burn(int web)
@@ -693,17 +881,18 @@ static void turn(int valve)
 /* He saves now and loads: a save has the variables, and nothing of an action that runs */
 static void save_and_load(void)
 {
-    short kept[3][5];
+    enum { EVENTS = 5 };
+    short kept[EVENTS][5];
     int i;
 
-    for (i = 0; i < 3; i++)
+    for (i = 0; i < EVENTS; i++)
     {
         memcpy(kept[i], variable(PEAK_UNIT, i + 1, 0), sizeof(kept[i]));
     }
 
     start(scenario);
 
-    for (i = 0; i < 3; i++)
+    for (i = 0; i < EVENTS; i++)
     {
         memcpy(variable(PEAK_UNIT, i + 1, 0), kept[i], sizeof(kept[i]));
     }
@@ -752,7 +941,7 @@ static void test_saves(void)
         }
 
         run(700);
-        CHECK((*variable(PEAK_UNIT, 3, 0) == 1) && (height(DOOR_GROUP) == -2474) && (gameTrackerX.gameFlags == 0));
+        CHECK((*variable(PEAK_UNIT, 3, 0) == 1) && (gameTrackerX.gameFlags == 0));
     }
 
     for (first = 0; first < PIPES; first++)
@@ -784,61 +973,80 @@ static void test_saves(void)
     CHECK(!heard("camera"));
     raziel.currentStreamUnitID = levels[PEAK_UNIT]->streamUnitID;
     run(900);
-    CHECK((*variable(PEAK_UNIT, 3, 0) == 1) && (height(DOOR_GROUP) == -2474));
+    CHECK(*variable(PEAK_UNIT, 3, 0) == 1);
 
-    start("a save before the line starts does not take it away");
-    *variable(PEAK_UNIT, 1, 4) = 0;
-    run(30);
-    save_and_load();
-    run(200);
-    CHECK(heard("voice 475"));
-    trace[0] = 0;
-    save_and_load();
-    run(200);
-    CHECK(!heard("voice"));
+    for (first = 0; first < PIPES; first++)
+    {
+        start("a save from before the valve in the niche, with an open pipe, has the way down open");
+        *variable(PEAK_UNIT, 4, 0) = 0;
+        room_loads(PEAK_UNIT);
+        run(3);
+        CHECK((height(DOOR_GROUP) == 0) && !heard("wallcr"));
+        *variable(PEAK_UNIT, 2, first) = 1;
+        room_loads(PEAK_UNIT);
+        run(3);
+        CHECK((*variable(PEAK_UNIT, 4, 0) == 1) && (height(DOOR_GROUP) == -1800));
+    }
 }
+
+/* the UniqueID of the room's sound marker `i` */
+static int room_marker(int i) { return (int)g32(&level[CATHY56], ptr(&level[CATHY56], L_SOUND_LIST) + i * SFXMKR_SIZE + SFXMKR_ID); }
+
+/* sound `number` of a marker started, and did not stop after it */
+static int goes_on(int marker, int number)
+{
+    char on[40], off[40];
+    const char *line, *last = NULL;
+
+    snprintf(on, sizeof(on), "sound %d %d start", marker, number);
+    snprintf(off, sizeof(off), "sound %d %d stop", marker, number);
+
+    for (line = trace; (line = strstr(line, on)) != NULL; line++)
+    {
+        last = line;
+    }
+
+    return (last != NULL) && (strstr(last, off) == NULL);
+}
+
+static int blows(int marker) { return goes_on(marker, 1); }
 
 static void test_wind(void)
 {
+    enum { WINDS = 2 + PIPES + CATHEDRAL_WEBS, SOFTEST = WINDS + 3 };       /* places in the list of markers, after the stones and the pipes */
     static const int order[] = { 1, 0, 2 };
     int i, k;
 
-    start("he hears the line one time, after the sounds had time to load");
-    *variable(PEAK_UNIT, 1, 4) = 0;
-    run(90);
-    CHECK(!heard("voice"));
-    run(60);
-    CHECK(heard("voice 475"));
-    trace[0] = 0;
-    run(2000);
-    CHECK(!heard("voice"));
-
-    start("at first there is no wind, and the valves are locked");
+    start("before the valve a soft wind blows, no pipe sounds, and the valves are locked");
+    *variable(PEAK_UNIT, 4, 0) = 0;
     room_loads(PEAK_UNIT);
+    run(3);
 
     for (i = 0; i < 3; i++)
     {
         CHECK(!hidden(WEB_PROP + i) && hidden(DRAFT_PROP + i) && hidden(DUST_PROP + i));
     }
 
-    for (i = 7409; i <= 7412; i++)
+    for (i = 1; i <= 4; i++)
     {
         char line[40];
 
-        snprintf(line, sizeof(line), "post valve#%d 800022 0\n", i - 7408);
+        snprintf(line, sizeof(line), "post valve#%d 800022 0\n", i);
         CHECK(heard(line));
     }
+
+    for (i = 0; i < WINDS; i++)
+    {
+        CHECK(!blows(room_marker(i)));
+    }
+
+    CHECK(blows(room_marker(SOFTEST)) && !heard("music"));
 
     scenario = "each web that burns lets its own wind in, and the wind gets louder";
 
     for (i = 0; i < 3; i++)
     {
-        char line[60];
-
-        trace[0] = 0;
         burn(order[i]);
-        snprintf(line, sizeof(line), "sound %d 0 start", (int)(g32(&level[CATHY56], ptr(&level[CATHY56], L_SOUND_LIST) + (5 + i) * SFXMKR_SIZE + SFXMKR_ID)));
-        CHECK(heard(line));
 
         for (k = 0; k < 3; k++)
         {
@@ -846,10 +1054,16 @@ static void test_wind(void)
 
             CHECK(gone == ((order[0] == k) || ((i > 0) && (order[1] == k)) || (i > 1)));
             CHECK((hidden(WEB_PROP + k) == gone) && (hidden(DRAFT_PROP + k) == !gone) && (hidden(DUST_PROP + k) == !gone));
+            CHECK(blows(room_marker(WINDS + k)) == (k == i));
         }
 
-        CHECK(heard("post valve#1 800021 0\n") == (i == 2));        /* the third one unlocks the valves */
+        CHECK(!blows(room_marker(SOFTEST)) && !heard(" 800021 "));
     }
+
+    scenario = "with the valve in the niche turned too, the others turn";
+    *variable(PEAK_UNIT, 4, 0) = 1;
+    run(3);
+    CHECK(heard("post valve#1 800021 0\n") && heard("post valve#4 800021 0\n"));
 
     scenario = "the wind and the open tunnels are there when he comes back";
 
@@ -864,10 +1078,15 @@ static void test_wind(void)
 
     for (i = 0; i < 3; i++)
     {
-        CHECK(hidden(WEB_PROP + i) && !hidden(DRAFT_PROP + i) && !hidden(DUST_PROP + i));
+        CHECK(hidden(WEB_PROP + i) && !hidden(DRAFT_PROP + i) && !hidden(DUST_PROP + i) && (blows(room_marker(WINDS + i)) == (i == 2)));
     }
 
-    CHECK(heard("post valve#4 800021 0\n") && !heard(" 800022 "));
+    CHECK(heard("post valve#4 800021 0\n") && !blows(room_marker(SOFTEST)));
+
+    start("after the valve the wind blows, and dust comes out of each tunnel, also with all webs");
+    room_loads(PEAK_UNIT);
+    run(5);
+    CHECK(blows(room_marker(WINDS)) && !blows(room_marker(SOFTEST)) && !hidden(DUST_PROP) && !hidden(DUST_PROP + 2) && hidden(DRAFT_PROP));
 }
 
 static void open_all(int first)
@@ -881,6 +1100,16 @@ static void open_all(int first)
     {
         turn((first + i * 3) % PIPES);
     }
+}
+
+/* Which of the pipe's sounds go on: a bit for each */
+enum { CLEAR_NOTE = 1, CHOKED_NOTES = 6 };
+
+static int sounds_of(int pipe)
+{
+    const int marker = room_marker(2 + pipe);
+
+    return goes_on(marker, 0) | goes_on(marker, 1) << 1 | goes_on(marker, 2) << 2;
 }
 
 static void test_pipes(void)
@@ -898,22 +1127,18 @@ static void test_pipes(void)
     }
 
     CHECK((*variable(PEAK_UNIT, 2, 2) == 1) && (*variable(PEAK_UNIT, 2, 4) == 0) && heard("camera restore\n") && (gameTrackerX.gameFlags == 0));
+    CHECK((sounds_of(2) == CLEAR_NOTE) && (sounds_of(0) == 0) && (sounds_of(1) == 0) && (sounds_of(3) == 0));     /* it goes on, and nothing chokes the others */
+    CHECK(strstr(trace, "camera restore") > strstr(trace, "sound 7427 0 start"));       /* he sees and hears it open */
     trace[0] = 0;
     turn(2);
     CHECK(!heard("camera"));
 
-    scenario = "the fourth pipe has a tone of its own, after its sound has started";
-    trace[0] = 0;
-    turn(0);
-    CHECK(!heard("pitch -"));
-    turn(3);
-    CHECK(heard("pitch -190 0\n") && (strstr(trace, "pitch -190") > strstr(trace, "0 start")));
-
     scenario = "the pipe is still up when he comes back";
     levels[PEAK_UNIT]->terrain->BSPTreeArray[PIPE_GROUP + 2].localOffset.z = 0;
+    trace[0] = 0;
     room_loads(PEAK_UNIT);
     run(3);
-    CHECK((height(PIPE_GROUP + 2) == 1920) && (height(PIPE_GROUP + 1) == 0));
+    CHECK((height(PIPE_GROUP + 2) == 1920) && (height(PIPE_GROUP + 1) == 0) && (sounds_of(2) == CLEAR_NOTE) && (sounds_of(1) == 0) && (count_of(" 1 start") == 1));      /* that one is the wind */
 }
 
 static void test_lock(void)
@@ -934,16 +1159,16 @@ static void test_lock(void)
 
         webs_gone();
         room_loads(PEAK_UNIT);
-        CHECK(heard("post valve#1 800021 0\n"));     /* he can turn it */
-        trace[0] = 0;
+        run(3);
+        CHECK(heard("post valve#1 800021 0\n") && (sounds_of(1) == CHOKED_NOTES));      /* he can turn it */
         left_on = 1;
         turn(1);
         CHECK((height(PIPE_GROUP + 1) == 0) && (*variable(PEAK_UNIT, 2, 1) == 0) && !heard("camera") && (gameTrackerX.gameFlags == 0));
-        CHECK(heard(" 0 start") && heard("pitch -600 20\n") && heard(" 0 stop") && heard("post valve#2 800020 0\n"));
+        CHECK(heard("pitch -600 20\n") && (sounds_of(1) == CHOKED_NOTES) && heard("post valve#2 800020 0\n"));
         left_on = -1;
         trace[0] = 0;
         turn(1);
-        CHECK(heard(" 0 start"));
+        CHECK(heard("pitch -600 20\n"));
     }
 
     scenario = "a valve that a save left on in the choke is off when he comes back";
@@ -972,7 +1197,8 @@ static void test_lock(void)
     *variable(PEAK_UNIT, 2, 0) = *variable(PEAK_UNIT, 2, 1) = *variable(PEAK_UNIT, 2, 2) = *variable(PEAK_UNIT, 2, 3) = *variable(PEAK_UNIT, 3, 0) = 1;
     room_loads(PEAK_UNIT);
     run(3);
-    CHECK((height(DOOR_GROUP) == -2474) && (height(PIPE_GROUP) == 1920));
+    CHECK((height(DOOR_GROUP) == -1800) && (height(PIPE_GROUP) == 1920) && (sounds_of(0) == CLEAR_NOTE) && (sounds_of(3) == CLEAR_NOTE));
+    CHECK(!heard("sound 7425 1 start"));       /* also with a web in the Cathedral */
 
     open_pipes = 0;
 }
@@ -983,12 +1209,11 @@ static void test_end(void)
 
     for (first = 0; first < 2; first++)
     {
-        start("after the fourth pipe the vampires die and the round door sinks, in any order");
+        start("after the fourth pipe the vampires die, in any order of the pipes");
         dead = first * 3;
-        CHECK(height(DOOR_GROUP) == 0);
         open_all(first);
         run(700);
-        CHECK((*variable(PEAK_UNIT, 3, 0) == 1) && (height(DOOR_GROUP) == -2474) && (gameTrackerX.gameFlags == 0));
+        CHECK((*variable(PEAK_UNIT, 3, 0) == 1) && (gameTrackerX.gameFlags == 0));
 
         for (i = 0; i < 4; i++)
         {
@@ -999,12 +1224,11 @@ static void test_end(void)
         }
     }
 
-    scenario = "the door is still down when he comes back, and nobody plays the end again";
-    levels[PEAK_UNIT]->terrain->BSPTreeArray[DOOR_GROUP].localOffset.z = 0;
+    scenario = "nobody plays the end again when he comes back";
     trace[0] = 0;
     room_loads(PEAK_UNIT);
     run(900);
-    CHECK((height(DOOR_GROUP) == -2474) && !heard("camera") && !heard("40017"));
+    CHECK(!heard("camera") && !heard("40017"));
 }
 
 static void test_nest(void)
@@ -1018,13 +1242,285 @@ static void test_nest(void)
     run(5);
     CHECK(*variable(NEST_UNIT, 3, 0) == 1);
 
-    start("the living door is shut until the pipes have sounded");
+    start("the living door is shut until the valve in the niche has turned, or the pipes have sounded in an old save");
+    *variable(PEAK_UNIT, 4, 0) = 0;
     room_loads(NEST_UNIT);
-    CHECK(heard("pose sphincb#1 0 frame 30\n"));
+    CHECK(heard("pose sphincb#1 0 frame 30\n") && !heard("frame 0\n"));
     *variable(PEAK_UNIT, 3, 0) = 1;
     trace[0] = 0;
     room_loads(NEST_UNIT);
     CHECK(heard("sphincb#1 0") && !heard("frame 30"));
+    *variable(PEAK_UNIT, 3, 0) = 0;
+    *variable(PEAK_UNIT, 4, 0) = 1;
+    trace[0] = 0;
+    room_loads(NEST_UNIT);
+    CHECK(strstr(trace, "animation sphincb#1 0 frames 0") > strstr(trace, "pose sphincb#1 0 frame 30"));
+}
+
+/* --- the scene --- */
+
+enum { SCENE_FRAMES = 2300, LIFE = 4000 };
+enum { ON_BRIDGE = 7, ON_BLADE, ALL_FOUR = 12, FIRST_VIEW, CUTS = FIRST_VIEW + PIPE_ROOMS + 2 };      /* cuts of the scene: the last one is behind him */
+
+/* the frame of the scene at which `line` comes for the first time after `from`, or -1 */
+static int frame_of(const char *line, int from)
+{
+    const char *at;
+    int now = 0, n;
+
+    for (at = trace; *at != '\0'; at = strchr(at, '\n') + 1)
+    {
+        now += (sscanf(at, "wait %d", &n) == 1) ? n : 0;
+
+        if ((now >= from) && (strncmp(at, line, strlen(line)) == 0))
+        {
+            return now;
+        }
+    }
+
+    return -1;
+}
+
+static int path_frames(const Spline *path)
+{
+    int frames = 0, i;
+
+    for (i = 0; i < path->numkeys; i++)
+    {
+        frames += path->key[i].count;
+    }
+
+    return frames;
+}
+
+static int is_still(const vecL *speed) { return (speed->x == 0) && (speed->y == 0) && (speed->z == 0); }
+
+static void scene_runs(int frames)
+{
+    for (; frames > 0; frames--)
+    {
+        run(1);
+        clock_now++;
+    }
+}
+
+/* he turns the valve in the niche */
+static void scene_starts(void)
+{
+    *variable(PEAK_UNIT, 4, 0) = 0;
+    room_loads(PEAK_UNIT);
+    trace[0] = 0;
+    waited = 0;
+    cut_count = clock_now = 0;
+    turned = NICHE_PROP - VALVE_PROP;
+    scene_runs(1);
+    turned = -1;
+}
+
+/* the first web of view `number`, and how many are gone there */
+static int gone_in(int number, int *web, int *webs)
+{
+    int gone = 0, i;
+
+    *webs = pipe_room_webs(number, web);
+
+    for (i = *web; i < *web + *webs; i++)
+    {
+        gone += hall[i / 2].eventVariables[i & 1];
+    }
+
+    return gone;
+}
+
+/* the sound marker of web `web` in its view says so in the time from `from` to `to` */
+static int view_sound(int web, int number, const char *what, int from, int to)
+{
+    char line[40];
+    int at;
+
+    snprintf(line, sizeof(line), "sound %d %d %s\n", VIEW_SOUND_ID + web, number, what);
+    at = frame_of(line, from);
+
+    return (at >= from) && (at <= to);
+}
+
+/* one of the ways of the camera in view `number` */
+static int is_way_of(int number, const Spline *path)
+{
+    int way, found = 0;
+
+    for (way = 0; way < 3; way++)
+    {
+        const Intro *in = find_game_intro(VIEW_UNIT + number, VIEW_CAMERA(number, way));
+
+        found |= (in != NULL) && (in->multiSpline->positional == path);
+    }
+
+    return found;
+}
+
+/* The rooms of the Cathedral, from the cut `first` on. The first web that is left has its room first. The camera goes into its pipe. */
+static void check_views(int first)
+{
+    int shown[PIPE_ROOMS] = { 0 }, start = 0, c, v, i, web, webs;
+
+    while ((start < PIPE_ROOMS - 1) && (gone_in(start, &web, &webs) == webs))
+    {
+        start++;
+    }
+
+    start = (gone_in(start, &web, &webs) == webs) ? 0 : start;      /* all are gone */
+
+    for (c = first; c <= first + PIPE_ROOMS; c++)
+    {
+        for (v = 0; (v < PIPE_ROOMS) && !is_way_of(v, cuts[c].path[0]); v++)
+        {
+        }
+
+        CHECK(v < PIPE_ROOMS);
+        CHECK((c > first + 1) || (v == start));
+        shown[v]++;
+        gone_in(v, &web, &webs);
+
+        for (i = web; i < web + webs; i++)
+        {
+            const int gone = hall[i / 2].eventVariables[i & 1], from = cuts[c].at, to = cuts[c + 1].at;
+
+            CHECK(hidden(VIEW_WEB_PROP + i) == gone);
+            CHECK((c == first + 1) || (view_sound(i, PIPE_CLEAR, "start", from, to) == gone));
+            CHECK((c == first + 1) || (view_sound(i, PIPE_CHOKED, "start", from, to) == !gone));
+            CHECK((c == first) || (view_sound(i, PIPE_CLEAR, "stop", from, to + 1) && view_sound(i, PIPE_CHOKED_TOO, "stop", from, to + 1)));
+        }
+    }
+
+    for (v = 0; v < PIPE_ROOMS; v++)
+    {
+        CHECK(shown[v] == ((v == start) ? 2 : 1));
+    }
+}
+
+/* nobody stands beside himself after a cut: each vampire has one place in the air, over the post where he lands */
+static void check_vampires(void)
+{
+    int post[VAMPIRES][2], i, k;
+
+    for (i = 0; i < VAMPIRES; i++)
+    {
+        char line[40];
+        const char *at;
+        int x, y, z, turn;
+
+        snprintf(line, sizeof(line), "position wallcr#%d", i + 1);
+        CHECK((count_of(line) == 1) && ((at = strstr(trace, line)) != NULL) && (sscanf(at + strlen(line), "%d %d %d", &x, &y, &z) == 3));
+        snprintf(line, sizeof(line), "rotation wallcr#%d 0 0 ", i + 1);
+        CHECK((count_of(line) == 1) && (sscanf(strstr(trace, line) + strlen(line), "%d", &turn) == 1));
+        CHECK(z > -1500);           /* the floor is at -2872 */
+
+        post[i][0] = x;
+        post[i][1] = y;
+
+        for (k = 0; k < i; k++)
+        {
+            CHECK(hypot(post[k][0] - x, post[k][1] - y) > 600);
+        }
+    }
+}
+
+static void test_scene(void)
+{
+    static const int save_at[] = { 1, 200, 500, 800, 1300, 1400, 1800, 2130 };
+    int left, i, k;
+
+    views = open_pipes = 1;
+
+    for (left = -1; left < CATHEDRAL_WEBS; left++)
+    {
+        start("the valve starts the scene, and the rooms of the Cathedral show which pipes have a web");
+
+        for (i = 0; i < CATHEDRAL_WEBS; i++)
+        {
+            hall[i / 2].savedID = SAVED_ID_EVENT_SMALL_VARS;
+            hall[i / 2].eventVariables[i & 1] = (left < 0) || ((i != left) && (i % 4 != 3) && (i < left));      /* all, or those before the first one that is left */
+        }
+
+        scene_starts();
+        scene_runs(SCENE_FRAMES);
+        CHECK(count_of("camera campath") == CUTS);
+
+        scenario = "no camera moves longer than its picture shows, or stands for long";
+
+        for (i = 0; i < cut_count; i++)
+        {
+            const int end = (i + 1 < cut_count) ? cuts[i + 1].at : frame_of("camera restore", 0);
+            const int moves_for = path_frames(cuts[i].path[0]), lasts = end - cuts[i].at;
+
+            /* on the bridge and on the blade it moves at the cut already. The views are the test's own */
+            if ((i != ON_BRIDGE) && (i != ON_BLADE) && ((i < FIRST_VIEW) || (i == cut_count - 1)))
+            {
+                const Spline *path = cuts[i].path[0];
+
+                CHECK(is_still(&path->key[0].dd) && is_still(&path->key[path->numkeys - 1].ds));
+            }
+
+            CHECK((moves_for <= lasts + 2) && (moves_for >= lasts - 40) && (path_frames(cuts[i].path[1]) <= moves_for));
+        }
+
+        check_views(FIRST_VIEW);
+    }
+
+    scenario = "the line comes one time, and the fight begins after it";
+    check_vampires();
+    scene_runs(LIFE);
+    CHECK((count_of("voice 475\n") == 1) && (count_of("camera campath") == CUTS) && (count_of("camera restore\n") == 1));
+    CHECK((frame_of("post raziel 4000e 1", 0) < frame_of("voice 475", 0)) && (frame_of("post raziel 4000e 0", 0) == frame_of("camera restore", 0)));
+    CHECK((frame_of("broadcast 10 4000e 0", 0) == frame_of("camera restore", 0)) && (gameTrackerX.gameFlags == 0));
+    CHECK(heard("camera rotation 179\n") && heard("sound 7671 0 stop\n"));        /* from behind him, and without the scene's wind */
+
+    scenario = "the round door sinks in the scene, and the pipes and the wind go on after it";
+    CHECK((height(DOOR_GROUP) == DOOR_DROP) && (*variable(PEAK_UNIT, 4, 0) == 1) && heard("post valve#5 800022 0\n"));
+    CHECK((sounds_of(0) == CHOKED_NOTES) && (sounds_of(3) == CHOKED_NOTES) && !hidden(DUST_PROP) && blows(room_marker(2 + PIPES + CATHEDRAL_WEBS)));
+
+    scenario = "the valve in the niche starts nothing more";
+    trace[0] = 0;
+    turned = NICHE_PROP - VALVE_PROP;
+    run(50);
+    turned = -1;
+    CHECK(!heard("camera"));
+
+    for (i = 0; i < COUNT(save_at); i++)
+    {
+        start("a save in the scene");
+        memset(hall, 0, sizeof(hall));
+        scene_starts();
+        scene_runs(save_at[i]);
+        save_and_load();
+        run(100);
+        CHECK((height(DOOR_GROUP) == DOOR_DROP) && (*variable(PEAK_UNIT, 4, 0) == 1) && (gameTrackerX.gameFlags == 0));
+        CHECK(!heard("camera") && !heard("voice") && heard("post valve#5 800022 0\n"));
+
+        for (k = 0; k < VAMPIRES; k++)      /* he stands on the floor, and can fight */
+        {
+            char line[40];
+            const char *at;
+            int z;
+
+            snprintf(line, sizeof(line), "position wallcr#%d", k + 1);
+            CHECK((count_of(line) == 1) && ((at = strstr(trace, line)) != NULL) && (sscanf(at + strlen(line), "%*d %*d %d", &z) == 1) && (z == -2872));
+            snprintf(line, sizeof(line), "post wallcr#%d 4000e 0", k + 1);
+            CHECK(frame_of(line, 0) > 0);
+        }
+
+        CHECK((sounds_of(1) == CHOKED_NOTES) && !hidden(DUST_PROP + 1));
+    }
+
+    start("without the views the scene goes from the half circle to the fight");
+    views = 0;
+    start(scenario);
+    scene_starts();
+    scene_runs(SCENE_FRAMES);
+    CHECK((count_of("camera campath") == CUTS - PIPE_ROOMS - 1) && (count_of("camera restore\n") == 1) && (gameTrackerX.gameFlags == 0));
+    CHECK(frame_of("camera restore", 0) - cuts[ALL_FOUR].at < 200);       /* no camera waits for the views */
+    open_pipes = 0;
 }
 
 /* --- what the room loads --- */
@@ -1065,7 +1561,7 @@ static void test_objects(void)
 
     scenario = "each camera path has the flag of the disc's";
 
-    for (i = 1; i <= 4 + 2 * PIPES; i++)
+    for (i = 1; i <= 2 + 2 * PIPES; i++)
     {
         CHECK(g32(d, find_intro(d, "campath", i) + I_FLAGS) == 0x10000);
     }
@@ -1080,7 +1576,18 @@ static void test_objects(void)
     }
 
     scenario = "the room's bank has the steam, the wind and the stone";
-    CHECK(bank_has(&sounds[CATHY56], STEAM_SFX) && bank_has(&sounds[CATHY56], WIND_SFX) && bank_has(&sounds[CATHY56], STONE_SFX) && (g32(d, L_SOUNDS) == 8));
+    CHECK(bank_has(&sounds[CATHY56], STEAM_SFX) && bank_has(&sounds[CATHY56], WIND_SFX) && bank_has(&sounds[CATHY56], STONE_SFX) && (g32(d, L_SOUNDS) == 21));
+
+    scenario = "the first wind has the disc's volume, the soft one is softer, and he hears that of the scene everywhere";
+
+    for (i = 0; i < 2; i++)
+    {
+        const long first = sound_record(d, 15, i), soft = sound_record(d, 18, i), scene = sound_record(d, 19, i);
+
+        CHECK((d->body[first + offsetof(ObjectEventSound, maxVolume)] == DISC_VOLUME) && (d->body[soft + offsetof(ObjectEventSound, maxVolume)] == 40));
+        CHECK((g16(d, soft + offsetof(ObjectEventSound, minVolDistance)) == 12000) && (d->body[scene + offsetof(ObjectEventSound, maxVolume)] == 53));
+        CHECK(g16(d, scene + offsetof(ObjectEventSound, minVolDistance)) == 0);
+    }
 }
 
 /* --- rooms that are not as expected --- */
@@ -1127,6 +1634,7 @@ int main(void)
     test_lock();
     test_end();
     test_nest();
+    test_scene();
     test_objects();
     test_refusals();
     free_units();

@@ -149,6 +149,7 @@ void port_achievements_frame(void);   /* achievements.c */
 
 void GAMELOOP_Process(GameTracker *gameTracker)
 {
+    const long by_clock = gameTrackerX.decoupleGame;
     int i;
 
     port_achievements_frame();
@@ -173,8 +174,9 @@ void GAMELOOP_Process(GameTracker *gameTracker)
         skip_start();
     }
 
-    /* the rest of the scene, unseen */
+    /* the rest of the scene, unseen, a full tick (33 ms) an update. By the clock an unseen update has 1 or 2 ms */
     skip_drawing_off = 1;
+    gameTrackerX.decoupleGame = 0;
 
     for (i = 0; (i < SKIP_UPDATES_PER_FRAME) && in_cutscene() && (skip_frames < SKIP_LIMIT); i++)
     {
@@ -183,6 +185,7 @@ void GAMELOOP_Process(GameTracker *gameTracker)
     }
 
     skip_drawing_off = 0;
+    gameTrackerX.decoupleGame = by_clock;
 
     if (!in_cutscene() || (skip_frames >= SKIP_LIMIT))
     {

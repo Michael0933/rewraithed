@@ -6,7 +6,8 @@
  * Called from these scenes:
  *
  *  - the third Kain fight (uncut_kain3_*.c), and the Reaver's door (uncut_reaver_door.c, uncut_retreat_seal.c)
- *  - the Pinnacle (uncut_pinnacle_pipes.c), the sounding pipes (uncut_cathedral_pipes.c), the reed (uncut_cathedral_reed.c)
+ *  - the Pinnacle (uncut_pinnacle_pipes.c, uncut_pinnacle_scene.c, uncut_pipe_views.c)
+ *  - the sounding pipes (uncut_cathedral_pipes.c), the reed (uncut_cathedral_reed.c)
  *  - the Spirit Glyph's altar (uncut_spirit_altar.c)
  *  - the Elder God's lines after the last bosses (uncut_story_lines.c)
  *  - undrct25's door (uncut_under_priestess.c)
@@ -26,6 +27,7 @@ void stage_open(Stage *s, Drm *d, int objects, int id, int num)
     s->left = objects;
     s->id = id;
     s->num = num;
+    s->soft = 0;
     s->n = 0;
     grow_intros(d, objects);
 }
@@ -122,7 +124,17 @@ void stage_way(Stage *s, int id, const char *name, int num, const PathKey *key, 
 
 int stage_path(Stage *s, const PathKey *key)
 {
-    put_camera(s->d, next_object(s), s->num++, s->id, room_origin, key, count_keys(key));
+    long it = next_object(s), keys;
+    int a;
+
+    put_camera(s->d, it, s->num++, s->id, room_origin, key, count_keys(key));
+    keys = ptr(s->d, ptr(s->d, ptr(s->d, it + I_PATH)));
+
+    for (a = 0; s->soft && (a < 3); a++)
+    {
+        p32(s->d, keys + KEY_OUT + a * 4, 0);
+        p32(s->d, keys + (count_keys(key) - 1) * KEY_SIZE + KEY_IN + a * 4, 0);
+    }
 
     return s->id++;
 }
@@ -196,6 +208,11 @@ static int stage_object(Stage *s, int object)
 {
     static const int type[] = { EVENT_ID_EVENT, EVENT_ID_TGROUP, EVENT_ID_SIGNAL, EVENT_ID_EVENT, EVENT_ID_AREA, EVENT_ID_AREA };
     int kind = (object + 1000) / 2000 - 5;
+
+    if (object >= OBJECT_THERE(0))
+    {
+        return event_object(s->d, s->ev, EVENT_ID_INSTANCE, 0, s->there, object - OBJECT_THERE(0));
+    }
 
     if (kind < 0)
     {

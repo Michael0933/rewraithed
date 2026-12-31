@@ -11,6 +11,9 @@ void port_mod_add_data(const char *game_path, const unsigned char *bytes, long s
 /* 1 if the list has the file */
 int port_mod_has_file(const char *game_path);
 
+/* its bytes, or NULL */
+const unsigned char *port_mod_file_data(const char *game_path, long *size);
+
 /* A room that the disc lacks gets a directory: a copy of the one of `source`, an
  * existing room. Without one, the game stops when it loads the room. */
 void port_mod_new_unit(const char *unit, const char *source);

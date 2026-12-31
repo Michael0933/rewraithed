@@ -4511,8 +4511,8 @@ int lost_levels_extract(const char *remaster, LostLevelsProgress progress, void 
 
     free_pages();
 
-    /* Cathedral Pinnacle, from the Defiance Remaster when it is installed. It is
-     * optional: the launcher converts it later if it isn't there, and says what is wrong. */
+    /* Cathedral Pinnacle, from the Defiance Remaster when Steam has it. A
+     * failure does not stop the Lost Levels: the launcher converts it after them, and says what is wrong. */
     if (ok)
     {
         char defiance[MAX_PATH];

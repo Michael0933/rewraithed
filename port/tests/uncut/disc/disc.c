@@ -10,6 +10,7 @@
  * make stay in memory. */
 #include "achievement_pictures.h"
 #include "uncut_boss_music.h"
+#include "uncut_pipe_views.h"
 #include "uncut_forge_music.h"
 #include "uncut_forges.h"
 #include "uncut_ids.h"
@@ -176,6 +177,8 @@ static int lost_music(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
     return 1;
 }
 
+static unsigned char *read_served(void *ctx, const char *path, long *size);
+
 /* a builder with its own rooms, or a way of uncut_routes.c */
 static const struct
 {
@@ -203,6 +206,7 @@ static const struct
     { "the way to the Retreat", NULL, NULL, WAY_RETREAT },
     { "the third Kain fight", NULL, NULL, WAY_KAIN3 },      /* it changes the rooms of the way before it (waits) */
     { "the door before the bridge", NULL, NULL, WAY_RETREAT_SEAL },
+    { "the views of the Cathedral's rooms", uncut_pipe_views, read_served },
     { "the Undercity", NULL, NULL, WAY_UNDERCITY },
     { "the Citadel at night", NULL, NULL, WAY_CITADEL },
     { "the Spirit Forge", NULL, NULL, WAY_SPIRIT_FORGE },
@@ -272,6 +276,26 @@ static unsigned char *read_route(void *ctx, const char *build, const char *path,
     return ((data != NULL) || ((build != NULL) && !lost)) ? data : whole_file("", path, size);
 }
 
+/* a room with the changes of the builders before */
+static unsigned char *read_served(void *ctx, const char *path, long *size)
+{
+    int i, last = -1;
+
+    for (i = 0; (i = find_made(path, i, count)) >= 0; i++)
+    {
+        last = i;
+    }
+
+    if (last < 0)
+    {
+        return read_disc(ctx, path, size);
+    }
+
+    *size = made[last].size;
+
+    return memcpy(malloc((size_t)*size), made[last].data, (size_t)*size);
+}
+
 static int build(int i, UncutAddFile add, int *before, char *report, size_t size)
 {
     return (builder[i].build != NULL) ? builder[i].build(builder[i].read, add, NULL, report, size) :
@@ -288,7 +312,7 @@ static void add_file(void *ctx, const char *path, const unsigned char *data, lon
     m->data = (unsigned char *)malloc((size_t)size);
     memcpy(m->data, data, (size_t)size);
     m->size = size;
-    m->read = reader;
+    m->read = (reader == read_served) ? read_disc : reader;     /* the rooms before it are loaded by then */
     count++;
 }
 
@@ -410,6 +434,12 @@ static int has_trigger(Level *level, long num)
     return 0;
 }
 
+/* a room that only a scene shows: its doorways have no trigger, and its fog is far */
+static int is_view(const char *room)
+{
+    return strncmp(room, PIPE_VIEW, strlen(PIPE_VIEW)) == 0;
+}
+
 /* Each doorway has its trigger. If the room behind it is made too, that one has the doorway back, with these numbers. */
 static void check_doorways(Level *level, const char *room, int length)
 {
@@ -422,9 +452,9 @@ static void check_doorways(Level *level, const char *room, int length)
         Level *other = (comma != NULL) ? made_room(portal[i].tolevelname, (int)(comma - portal[i].tolevelname)) : NULL;
         int there = (comma != NULL) ? atoi(comma + 1) : 0, matches = 0;
 
-        if ((comma == NULL) || !has_trigger(level, portal[i].MSignalID))
+        if ((comma == NULL) || (has_trigger(level, portal[i].MSignalID) == (is_view(room) || is_view(portal[i].tolevelname))))
         {
-            fault("no trigger for the doorway to", portal[i].tolevelname);
+            fault("the wrong trigger for the doorway to", portal[i].tolevelname);
         }
 
         for (k = (other != NULL) ? portals(other, &back) - 1 : -1; k >= 0; k--)
@@ -565,7 +595,7 @@ static void check_fog(const Level *level, const char *room)
         }
     }
 
-    if ((level->holdFogFar > 12288) || (level->spectralFogFar > 12288))
+    if (!is_view(room) && ((level->holdFogFar > 12288) || (level->spectralFogFar > 12288)))
     {
         fault("no fog in", room);
     }
@@ -853,8 +883,8 @@ static const struct
     { "lair31", "lair9", 22 }, { "treat14", "cathy56", 22 }, { "cathy63", "cathy55", 19 }, { "cathy55", "cathy63", 18 },
     { "mrlock3", "lair9", 17 }, { "mrlock12", "lair11", 14 }, { "lair11", "lair4", 11 }, { "nightb5", "adda1", 10 },
     { "mrlock9", "lair4", 10 }, { "lair12", "lair4", 8 }, { "lair9", "lair31", 8 }, { "lair4", "lair11", 8 },
-    { "lair9", "mrlock3", 8 }, { "undrct12", "undrct11", 7 }, { "mrlock7", "mrlock1", 6 }, { "cathy56", "treat14", 6 },
-    { "cathy56", "cathy63", 6 }, { "lair9", "lair20", 5 }, { "lair9", "lair7", 5 }, { "lair9", "lair16", 5 },
+    { "lair9", "mrlock3", 8 }, { "undrct12", "undrct11", 7 }, { "mrlock7", "mrlock1", 6 }, { "cathy56", "treat14", 5 },
+    { "cathy56", "cathy63", 7 }, { "lair9", "lair20", 5 }, { "lair9", "lair7", 5 }, { "lair9", "lair16", 5 },
     { "lair9", "lair17", 5 }, { "lair9", "lair21", 5 }, { "mrlock2", "mrlock1", 5 }, { "mrlock4", "mrlock10", 5 },
     { "lair7", "lair9", 4 }, { "lair17", "lair9", 4 }, { "lair21", "lair9", 4 }, { "lair9", "lair6", 4 },
     { "lair2", "lair24", 4 }, { "oracle1", "oracle23", 4 }, { "lair2", "lair30", 4 }, { "lair24", "lair11", 4 },
@@ -906,7 +936,7 @@ static void test_blocks(World *w)
                 next = (next_room(w, room, before) == next) ? NULL : next;      /* a second doorway to the same room */
             }
 
-            if (next == NULL)
+            if ((next == NULL) || is_view(room->name) || is_view(next->name))      /* uncut_scene_block.c changes the block for a view */
             {
                 continue;
             }

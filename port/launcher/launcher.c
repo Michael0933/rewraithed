@@ -24,7 +24,6 @@
 #include "qols.h"
 #include "ra_window.h"
 #include "earlier.h"
-#include "defiance_level.h"
 #include "lost_levels.h"
 #include "mods_window.h"
 #include "editor.h"
@@ -953,7 +952,6 @@ static const wchar_t *game_exe_name(void)
 static int uncut_discs_found(void *message)
 {
     wchar_t *text = (wchar_t *)message;
-    char folder[MAX_PATH];
     HCURSOR old = SetCursor(LoadCursor(NULL, IDC_WAIT));
     int found = 1;
     int disc;
@@ -975,12 +973,12 @@ static int uncut_discs_found(void *message)
     /* play() asks for these after the discs */
     if (!lost_levels_ready())
     {
-        wcscat(text, L"\u2022 the Lost Levels, from Soul Reaver 1 & 2 Remastered (the next step)\n");
+        wcscat(text, L"\u2022 the Lost Levels, from Soul Reaver 1 & 2 Remastered (asked for next)\n");
     }
 
-    if (!defiance_converted() && !defiance_find(folder, sizeof(folder)))
+    if (!defiance_level_known())
     {
-        wcscat(text, L"\u2022 Cathedral Pinnacle, from Defiance Remastered (optional, the last step)\n");
+        wcscat(text, L"\u2022 the Cathedral Pinnacle, from Defiance Remastered (asked for next)\n");
     }
 
     wcscat(text, L"\nEach prototype is your own disc image (its .cue and .bin, or a .bin or .img alone), in a folder with "
@@ -1087,8 +1085,8 @@ static int play(void)
         }
     }
 
-    /* -uncut requires the retail game, the prototypes' discs and the Lost Levels (port/src/pc_main.c).
-     * The Cathedral Pinnacle is optional: only its rooms need Defiance Remastered. */
+    /* -uncut requires the retail game, the prototypes' discs, the Lost Levels and the Cathedral Pinnacle
+     * (port/src/pc_main.c) */
     if (parameter_given("-uncut") && (settings.gameVersion == GAME_JULY14))
     {
         MessageBoxW(main_window, L"-uncut needs the Retail version of the game. Choose Retail as Game Version, or remove "
@@ -1121,6 +1119,14 @@ static int play(void)
         {
             return 0;
         }
+
+        /* before the Lost Levels, whose conversion takes minutes. The Pinnacle's own needs them ready. */
+        if (!defiance_level_find(main_window, L"Cathedral Pinnacle",
+            L"-uncut needs the Cathedral Pinnacle. It comes from Legacy of Kain: Defiance Remastered, which wasn't "
+            L"found in Steam's libraries.\n\nChoose the folder it is installed in?"))
+        {
+            return 0;
+        }
     }
 
     if (parameter_given("-uncut") && !lost_levels_ready())
@@ -1140,12 +1146,9 @@ static int play(void)
         }
     }
 
-    if (parameter_given("-uncut"))
+    if (parameter_given("-uncut") && !defiance_level_convert(main_window, L"Cathedral Pinnacle"))
     {
-        defiance_level_convert(main_window, L"Cathedral Pinnacle",
-            L"The Cathedral Pinnacle comes from Legacy of Kain: Defiance Remastered, which wasn't found in Steam's "
-            L"libraries. Without it, -uncut leaves out the way over the Retreat's bridge, the pipe puzzle and the "
-            L"tunnel behind Zephon. All the rest works.\n\nChoose the folder it is installed in?");
+        return 0;
     }
 
     GetModuleFileNameW(NULL, dir, MAX_PATH);

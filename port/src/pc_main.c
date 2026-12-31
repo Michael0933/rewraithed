@@ -10,6 +10,7 @@
 #include "settings.h"
 #include "proto_disc.h"
 #include "lost_levels.h"
+#include "defiance_level.h"
 #include "port/gpu_hooks.h"
 #include "port/pgxp.h"
 #include "port/software.h"
@@ -368,7 +369,8 @@ int main(int argc, char **argv)
 #endif
 
     /* -uncut requires the prototypes' discs in the proto folder (proto_disc.h).
-     * It also requires the Lost Levels, which have the Smokestack. */
+     * It also requires the Lost Levels, which have the Smokestack, and the Cathedral
+     * Pinnacle (defiance_level.h): its valve starts the pipes of the whole Cathedral. */
     if (port_has_flag("-uncut"))
     {
         int disc;
@@ -388,6 +390,14 @@ int main(int argc, char **argv)
         if (!lost_levels_ready())
         {
             printf("[rewraithed] -uncut is off, it needs the Lost Levels: Load Lost Levels in the launcher\n");
+            drop_flag("-uncut");
+            argc = port_argc;
+        }
+
+        if (!defiance_converted())
+        {
+            printf("[rewraithed] -uncut is off, it needs the Cathedral Pinnacle, from Defiance Remastered: press Play in "
+                "the launcher\n");
             drop_flag("-uncut");
             argc = port_argc;
         }

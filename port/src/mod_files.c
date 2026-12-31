@@ -104,7 +104,8 @@ static void read_units_txt(const char *disk_path)
     fclose(f);
 }
 
-int port_mod_has_file(const char *game_path)
+/* the first file for the path, or NULL */
+static ModFile *find_mod_file(const char *game_path)
 {
     int i;
 
@@ -112,11 +113,16 @@ int port_mod_has_file(const char *game_path)
     {
         if (_stricmp(mod_files[i].path, game_path) == 0)
         {
-            return 1;
+            return &mod_files[i];
         }
     }
 
-    return 0;
+    return NULL;
+}
+
+int port_mod_has_file(const char *game_path)
+{
+    return find_mod_file(game_path) != NULL;
 }
 
 static void add_mod_file(const char *game_path, const char *disk_path, void *ctx)
@@ -887,7 +893,7 @@ static BigFileEntry *earlier_disc_entry(long hash)
     return NULL;
 }
 
-/* a file's data, read the first time the drive asks for one of its sectors */
+/* a file's data, read the first time that something asks for it */
 static int load_mod_file(ModFile *m)
 {
     FILE *f;
@@ -915,6 +921,20 @@ static int load_mod_file(ModFile *m)
     fclose(f);
 
     return 1;
+}
+
+const unsigned char *port_mod_file_data(const char *game_path, long *size)
+{
+    ModFile *m = find_mod_file(game_path);
+
+    if ((m == NULL) || !load_mod_file(m))
+    {
+        return NULL;
+    }
+
+    *size = m->length;
+
+    return m->data;
 }
 
 /* -uncut: the uncut rooms' objects get UniqueIDs of their own (uncut_ids.c), also in

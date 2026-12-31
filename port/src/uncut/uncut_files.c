@@ -20,6 +20,7 @@
 #include "uncut_kain2.h"
 #include "uncut_lost_music.h"
 #include "uncut_monster_clip.h"
+#include "uncut_pipe_views.h"
 #include "uncut_priestess_object.h"
 #include "uncut_ramp_clips.h"
 #include "uncut_reaver_icons.h"
@@ -156,6 +157,30 @@ static void end_waiting(void)
     }
 }
 
+/* a copy of a file that waits, or NULL */
+static unsigned char *read_waiting(const char *path, long *size)
+{
+    const int i = find_waiting(path);
+
+    if ((i < 0) || (waiting[i].data == NULL))
+    {
+        return NULL;
+    }
+
+    *size = waiting[i].size;
+
+    return copy_of(waiting[i].data, *size);
+}
+
+/* a room with the changes of the ways before, or the disc's */
+static unsigned char *read_changed(void *ctx, const char *path, long *size)
+{
+    unsigned char *data = read_waiting(path, size);
+    const unsigned char *served = (data == NULL) ? port_mod_file_data(path, size) : NULL;
+
+    return (data != NULL) ? data : (served != NULL) ? copy_of(served, *size) : port_mod_read_disc(ctx, path, size);
+}
+
 /* the Water Forge is in lost\uncut */
 static unsigned char *read_water(void *ctx, const char *path, long *size)
 {
@@ -171,13 +196,11 @@ static unsigned char *read_water(void *ctx, const char *path, long *size)
 static unsigned char *read_way(void *ctx, const char *build, const char *path, long *size)
 {
     char (*image)[600] = ctx;
-    int i = (build == NULL) ? find_waiting(path) : -1;
-    unsigned char *data;
+    unsigned char *data = (build == NULL) ? read_waiting(path, size) : NULL;
 
-    if ((i >= 0) && (waiting[i].data != NULL))
+    if (data != NULL)
     {
-        *size = waiting[i].size;
-        return copy_of(waiting[i].data, *size);
+        return data;
     }
 
     if ((build != NULL) && (strcmp(build, LOST) != 0))
@@ -242,6 +265,10 @@ static const Builder turel = { uncut_turel_scene, read_lost_or_disc, LOST_READY,
     "-uncut's Turel fight", "Turel's fight, ", "no Turel fight: " };
 
 static const Builder priestess = { uncut_priestess_object, read_lost_or_disc, LOST_READY, "-uncut's Priestess", "", "" };
+
+/* after the Cathedral's pipes, and before the Pinnacle, whose scene shows them */
+static const Builder pipe_views = { uncut_pipe_views, read_changed, DISC_AREAS,
+    "-uncut's views of the Cathedral", "views of the Cathedral for the Pinnacle, ", "no views of the Cathedral for the Pinnacle: " };
 
 /* a music file in the mods folder comes first */
 static const Builder forge_music = { uncut_forge_music, port_mod_read_disc, 0, "-uncut's music", "the forges' music: ", "the forges' music: " };
@@ -477,6 +504,19 @@ void port_uncut_files_lost(void)
     }
 
     start_ways(&retreat_way, 1);
+    start(&pipe_views);
+
+    if (pipe_views_made())
+    {
+        char name[16];
+        int i;
+
+        for (i = 0; i < PIPE_ROOMS; i++)
+        {
+            pipe_view_name(i, name, sizeof(name));
+            port_mod_new_unit(name, "cathy55");
+        }
+    }
 
     /* a prototype's areas have rooms of their own */
     if (!port_earlier_areas_on())

@@ -1005,6 +1005,13 @@ struct UncutGame
         }
     }
     void lostLevels(int version) const { write(path("lost/index.txt"), "version " + QByteArray::number(version) + "\n"); }
+    void readyLostLevels() const
+    {
+        for (int version = 1; !lost_levels_ready() && version < 1000; version++)
+        {
+            lostLevels(version);
+        }
+    }
     void pinnacle() const
     {
         QDir(folder.path()).mkpath("lost/kain2/area/cathy/bin");
@@ -1012,10 +1019,9 @@ struct UncutGame
         write(path("lost/kain2/area/cathy/bin/cathy56.crm"), "");
         write(path("lost/units.txt"), "cathy56 = cathy55\n");
     }
-    /* Defiance Remastered in Steam, but its file has no levels */
-    void damagedDefiance() const
+    /* Defiance Remastered in Steam or in another folder, but its file has no levels */
+    void damagedDefiance(const QString &game = ".local/share/Steam/steamapps/common/Legacy of Kain Defiance Remastered") const
     {
-        const QString game = ".local/share/Steam/steamapps/common/Legacy of Kain Defiance Remastered";
         QDir(folder.path()).mkpath(game);
         write(path(game + "/bigfile.x64.dat"), QByteArray(4, 0));
     }
@@ -1078,17 +1084,18 @@ static void uncut(QApplication &app)
     static_assert(std::size(names) == PROTO_DISC_COUNT);
     static const char *const lostLevels = "-uncut needs the Lost Levels (the Undercity and other cut areas). They aren't loaded, or were "
         "loaded with an older version of Rewraithed.\n\nLoad the Lost Levels now, then play? This takes a minute or two.";
-    int version = 1;
+    const QString defiance = "-uncut needs the Cathedral Pinnacle. It comes from Legacy of Kain: Defiance Remastered, which wasn't found "
+        "in Steam's libraries.\n\nChoose the folder it is installed in?";
 
-    const auto needs = [](const QList<int> &discs, const QString &question, bool pinnacle = true)
+    const auto needs = [](const QList<int> &discs, const QString &question, bool pinnacle = true, bool lostLevels = true)
     {
         QString text = "-uncut needs these, which weren't found:\n";
         for (int disc : discs)
         {
             text += QString::fromUtf8("\u2022 the ") + names[disc] + " prototype\n";
         }
-        return text + QString::fromUtf8("\u2022 the Lost Levels, from Soul Reaver 1 & 2 Remastered (the next step)\n") +
-               (pinnacle ? QString::fromUtf8("\u2022 Cathedral Pinnacle, from Defiance Remastered (optional, the last step)\n") : QString()) +
+        return text + (lostLevels ? QString::fromUtf8("\u2022 the Lost Levels, from Soul Reaver 1 & 2 Remastered (asked for next)\n") : QString()) +
+               (pinnacle ? QString::fromUtf8("\u2022 the Cathedral Pinnacle, from Defiance Remastered (asked for next)\n") : QString()) +
                "\nEach prototype is your own disc image (its .cue and .bin, or a .bin or .img alone), in a folder with any name. "
                "Load Earlier Areas can also unpack it from its archive (.7z or .zip).\n\n" + question;
     };
@@ -1110,6 +1117,9 @@ static void uncut(QApplication &app)
         play(name, [&] { startLauncher(app); }, steps);
     };
     const auto lost = message("Lost Levels", lostLevels, "No");
+    const auto pinnacle = [&](const char *button) { return message("Cathedral Pinnacle", defiance, button); };
+    const auto picksDefiance = [](const QString &folder)
+    { return picks("The folder Legacy of Kain: Defiance Remastered is installed in", folder); };
     /* the folder old has no discs: the player picks another one, and then the rest */
     const auto pickFirst = [&](const UncutGame &game, const char *folder, const Steps &rest)
     {
@@ -1131,7 +1141,7 @@ static void uncut(QApplication &app)
         game.discs("any name");
         run("another folder", pickFirst(game, "three",
                                         {message("-uncut", needs({2}, again(game.path("three"))), "Yes"), picks("-uncut", game.path("none")),
-                                         message("-uncut", needs({0, 1, 2, 3}, again(game.path("none"))), "Yes"), picks("-uncut", game.path("any name")), lost}));
+                                         message("-uncut", needs({0, 1, 2, 3}, again(game.path("none"))), "Yes"), picks("-uncut", game.path("any name")), pinnacle("No")}));
         check(game.chosen("Proto") == game.path("any name"), "the picked folder is saved");
 
         game.writeIni();
@@ -1142,7 +1152,7 @@ static void uncut(QApplication &app)
 
         /* a game folder, which has them in its proto folder */
         game.discs("other game/proto");
-        run("a game folder", pickFirst(game, "other game", {lost}));
+        run("a game folder", pickFirst(game, "other game", {pinnacle("No")}));
         check(game.chosen("Proto") == game.path("other game/proto"), "the proto folder inside is saved");
         game.writeIni();
         game.discs("third game/proto/mine", PROTO_DISC_MAY);
@@ -1150,7 +1160,7 @@ static void uncut(QApplication &app)
 
         /* a folder of the player's own that also has an empty proto folder */
         QDir(game.path("any name")).mkdir("proto");
-        run("not the folder inside", pickFirst(game, "any name", {lost}));
+        run("not the folder inside", pickFirst(game, "any name", {pinnacle("No")}));
         check(game.chosen("Proto") == game.path("any name"), "the folder itself is saved");
         check(!game.started(), "no game without the files");
 
@@ -1158,8 +1168,11 @@ static void uncut(QApplication &app)
         game.damagedDefiance();
         run("Steam has Defiance", {message("-uncut", needs({0, 1, 2, 3}, first(old), false), "No")});
         QDir(game.path(".local")).removeRecursively();
+        /* a new conversion of the Lost Levels takes the converted Pinnacle away */
         game.pinnacle();
-        run("the Pinnacle is converted", {message("-uncut", needs({0, 1, 2, 3}, first(old), false), "No")});
+        run("the Pinnacle of old Lost Levels", {message("-uncut", needs({0, 1, 2, 3}, first(old)), "No")});
+        game.readyLostLevels();
+        run("only the discs missing", {message("-uncut", needs({0, 1, 2, 3}, first(old), false, false), "No")});
     }
 
     UncutGame game;
@@ -1169,9 +1182,31 @@ static void uncut(QApplication &app)
         run(names[disc], {message("-uncut", needs({disc}, first(game.path("old"))), "No")});
     }
     game.discs("proto");
-    run("only the Lost Levels missing", {lost});
-    game.lostLevels(version);
-    run("old Lost Levels", {lost});
+
+    /* Defiance comes before the Lost Levels. Steam does not have it: its folder is asked for until it is right */
+    run("no Defiance", {pinnacle("No")});
+    run("cancel, then no", {pinnacle("Yes"), picksDefiance(""), pinnacle("No")});
+    run("no Defiance in the folder", {pinnacle("Yes"), picksDefiance(game.path("none")),
+                                      message("Cathedral Pinnacle", "That folder doesn't have the Defiance Remaster's files (bigfile.x64.dat):\n" +
+                                          game.path("none") + "\n\n" + defiance, "No")});
+    game.damagedDefiance("defiance");
+    run("a picked Defiance, then the Lost Levels", {pinnacle("Yes"), picksDefiance(game.path("defiance")), lost});
+    run("Defiance is picked one time only", {lost});
+    check(!game.started(), "no game without Defiance and the Lost Levels");
+
+    /* the folder that he picked is wrong after all: he can pick another one */
+    const auto damaged = message("Cathedral Pinnacle", "Cathedral Pinnacle couldn't be converted.\n\nThe Defiance Remaster's "
+        "bigfile.x64.dat doesn't have the level CATHY56A (Cathedral Pinnacle).", "OK");
+    game.readyLostLevels();
+    run("a damaged Defiance", {damaged});
+    run("another one after the damaged Defiance", {pinnacle("No")});
+    check(!game.started(), "no game without the Pinnacle");
+
+    game.pinnacle();
+    game.lostLevels(1);
+    run("the Pinnacle of old Lost Levels", {pinnacle("No")});
+    game.damagedDefiance();
+    run("Defiance in Steam, old Lost Levels", {lost});
 
     /* Steam does not have the Remaster: its folder is asked for until it is right */
     const QString remaster = "Soul Reaver 1 & 2 Remastered wasn't found in Steam's libraries. The Lost Levels come from its files.\n\n"
@@ -1182,34 +1217,15 @@ static void uncut(QApplication &app)
                             "Soul Reaver I-II/1):\n" + game.path("none") + "\n\n" + remaster, "No")});
     check(!game.started(), "no game without the Lost Levels");
 
-    while (!lost_levels_ready() && version < 1000)
-    {
-        game.lostLevels(++version);
-    }
-
-    /* the Pinnacle is optional: the game starts with each answer */
-    const QString defiance = "The Cathedral Pinnacle comes from Legacy of Kain: Defiance Remastered, which wasn't found in Steam's libraries. "
-        "Without it, -uncut leaves out the way over the Retreat's bridge, the pipe puzzle and the tunnel behind Zephon. All the rest works."
-        "\n\nChoose the folder it is installed in?";
-    const auto pinnacle = [&](const char *button) { return message("Cathedral Pinnacle", defiance, button); };
-    const auto picksDefiance = [](const QString &folder)
-    { return picks("The folder Legacy of Kain: Defiance Remastered is installed in", folder); };
-    run("no Pinnacle", {pinnacle("No")});
-    check(game.started(), "the game starts without the Pinnacle");
-    run("cancel, then no", {pinnacle("Yes"), picksDefiance(""), pinnacle("No")});
-    check(game.started(), "the game starts after Cancel");
-    run("no Defiance in the folder", {pinnacle("Yes"), picksDefiance(game.path("none")),
-                                      message("Cathedral Pinnacle", "That folder doesn't have the Defiance Remaster's files (bigfile.x64.dat):\n" +
-                                          game.path("none") + "\n\n" + defiance, "No")});
-    check(game.started(), "the game starts after a wrong folder");
+    game.readyLostLevels();
+    QFile::remove(game.path("lost/units.txt"));
+    run("a damaged Defiance in Steam", {damaged});
+    check(!game.started(), "no game after a failed conversion");
     game.writeIni("");
     run("no question without -uncut", {});
     check(game.started(), "the game starts without -uncut");
     game.writeIni();
-    game.damagedDefiance();
-    run("a damaged Defiance", {message("Cathedral Pinnacle", "Cathedral Pinnacle couldn't be converted.\n\nThe Defiance Remaster's "
-        "bigfile.x64.dat doesn't have the level CATHY56A (Cathedral Pinnacle).", "OK")});
-    check(game.started(), "the game starts after a failed conversion");
+    QDir(game.path(".local")).removeRecursively();
     game.pinnacle();
     run("all there", {});
     check(game.started(), "the game starts");

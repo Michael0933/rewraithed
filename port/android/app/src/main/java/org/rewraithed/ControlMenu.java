@@ -46,7 +46,8 @@ final class ControlMenu extends ScrollView {
         flags = options(context);
         File files = context.getExternalFilesDir(null);
         boolean ready = files != null && new File(files, "lost/index.txt").isFile()
-                && new File(files, "lost/units.txt").isFile() && new File(files, "proto").isDirectory();
+                && new File(files, "lost/units.txt").isFile() && new File(files, "proto").isDirectory()
+                && new File(files, "lost/kain2/area/cathy/bin/cathy56.drm").isFile();
         uncut = ready && settings.getBoolean("uncut", false);
 
         setFillViewport(true);
@@ -67,7 +68,7 @@ final class ControlMenu extends ScrollView {
         extended.setEnabled(ready);
         extended.setAlpha(ready ? 1f : .45f);
         TextView info = label(left, ready ? context.getString(R.string.separate_saves)
-                : "Uncut requires the prototypes and Lost Levels.", 13, 0xffb5c5b9);
+                : "Uncut requires the prototypes, the Lost Levels and the Cathedral Pinnacle.", 13, 0xffb5c5b9);
         info.setPadding(0, dp(10), 0, dp(14));
         play = button(left, "", v -> launch.accept(uncut));
         play.setGravity(Gravity.CENTER);

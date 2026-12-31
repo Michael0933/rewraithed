@@ -56,7 +56,9 @@ if(TARGET rewraithed-jly14)
     # cathedral_reed.c includes uncut_cathedral_reed.c
     game_regression(cathedral_reed uncut/builders/cathedral_reed.c "uncut_stage;${room_modules};EVENT;LOAD3D;RESOLVE;SPLINE" RETAIL PARTIAL)
     # pinnacle.c includes uncut_pinnacle.c
-    game_regression(pinnacle uncut/builders/pinnacle.c "uncut_pinnacle_pipes;uncut_pinnacle_walls;uncut_squares;uncut_stage;${room_modules};EVENT;LOAD3D;RESOLVE;SPLINE" RETAIL PARTIAL)
+    game_regression(pinnacle uncut/builders/pinnacle.c "uncut_pinnacle_pipes;uncut_pinnacle_scene;uncut_pinnacle_walls;uncut_squares;uncut_stage;${room_modules};EVENT;LOAD3D;RESOLVE;SPLINE" RETAIL PARTIAL)
+    # pipe_views.c includes uncut_pipe_views.c
+    game_regression(pipe_views uncut/builders/pipe_views.c "uncut_stage;${room_modules};LOAD3D;RESOLVE" RETAIL PARTIAL)
     game_regression(pillars_story uncut/builders/pillars_story.c "uncut_pillars_story;${room_modules};EVENT;LOAD3D;RESOLVE;SIGNAL;SPLINE" RETAIL PARTIAL)
     game_regression(story_lines uncut/builders/story_lines.c "uncut_stage;uncut_story_lines;${room_modules};EVENT;LOAD3D;RESOLVE;SAVEINFO;SPLINE" RETAIL PARTIAL)
     game_regression(morlock_water uncut/builders/morlock_water.c
@@ -88,7 +90,7 @@ if(TARGET rewraithed-jly14)
 
     # all builders with the player's own files (REWRAITHED_TEST_FILES), or skipped
     game_regression(disc uncut/disc/disc.c
-        "achievement_pictures;uncut_boss_music;uncut_music;uncut_forge_music;uncut_canyon_balcony;uncut_cathedral_pipes;uncut_cathedral_reed;uncut_citadel_night;uncut_february_water;uncut_force_altar;uncut_fire_forge;uncut_forge_scene;uncut_sunlight_forge;uncut_water_forge;uncut_glyphs;uncut_ids;uncut_kain2;uncut_kain3;uncut_kain3_arena;uncut_kain3_fight;uncut_kain3_hall;uncut_kain3_intro;uncut_kain3_scene;uncut_stage;uncut_lair_doors;uncut_lair_lava;uncut_lair_light;uncut_lair_scenes;uncut_lair_state;uncut_lair_retreat;uncut_lost_music;uncut_monster_clip;uncut_morlock_caves;uncut_morlock_water;uncut_oracle_route;uncut_pillars_story;uncut_pillars_way;uncut_pinnacle;uncut_pinnacle_pipes;uncut_pinnacle_walls;uncut_squares;uncut_under_priestess;uncut_priestess_scene;uncut_priestess_story;uncut_priestess_object;uncut_ramp_clips;uncut_reaver_door;uncut_reaver_icons;uncut_red_effects;uncut_retreat_door;uncut_retreat_seal;uncut_routes;uncut_smokestack;uncut_sound_bell;uncut_sound_forge;uncut_sound_way;uncut_spirit_altar;uncut_spirit_cast;uncut_spirit_forge;uncut_stone_forge;uncut_story_lines;uncut_sunlight_way;uncut_tiles;uncut_turel_banners;uncut_turel_end;uncut_turel_gate;uncut_turel_intro;uncut_turel_scene;uncut_turel_stand;uncut_turel_water;uncut_undercity;uncut_undercity_rooms;uncut_undercity_water;${room_modules};proto_convert;proto_disc;ANIMG2;LOAD3D;RESOLVE;STREAM;warpgate_hooks" RETAIL PARTIAL
+        "achievement_pictures;uncut_boss_music;uncut_music;uncut_forge_music;uncut_canyon_balcony;uncut_cathedral_pipes;uncut_cathedral_reed;uncut_citadel_night;uncut_february_water;uncut_force_altar;uncut_fire_forge;uncut_forge_scene;uncut_sunlight_forge;uncut_water_forge;uncut_glyphs;uncut_ids;uncut_kain2;uncut_kain3;uncut_kain3_arena;uncut_kain3_fight;uncut_kain3_hall;uncut_kain3_intro;uncut_kain3_scene;uncut_stage;uncut_lair_doors;uncut_lair_lava;uncut_lair_light;uncut_lair_scenes;uncut_lair_state;uncut_lair_retreat;uncut_lost_music;uncut_monster_clip;uncut_morlock_caves;uncut_morlock_water;uncut_oracle_route;uncut_pillars_story;uncut_pillars_way;uncut_pinnacle;uncut_pinnacle_pipes;uncut_pinnacle_scene;uncut_pinnacle_walls;uncut_pipe_views;uncut_squares;uncut_under_priestess;uncut_priestess_scene;uncut_priestess_story;uncut_priestess_object;uncut_ramp_clips;uncut_reaver_door;uncut_reaver_icons;uncut_red_effects;uncut_retreat_door;uncut_retreat_seal;uncut_routes;uncut_smokestack;uncut_sound_bell;uncut_sound_forge;uncut_sound_way;uncut_spirit_altar;uncut_spirit_cast;uncut_spirit_forge;uncut_stone_forge;uncut_story_lines;uncut_sunlight_way;uncut_tiles;uncut_turel_banners;uncut_turel_end;uncut_turel_gate;uncut_turel_intro;uncut_turel_scene;uncut_turel_stand;uncut_turel_water;uncut_undercity;uncut_undercity_rooms;uncut_undercity_water;${room_modules};proto_convert;proto_disc;ANIMG2;LOAD3D;RESOLVE;STREAM;warpgate_hooks" RETAIL PARTIAL
         WRAP lost_levels_folder)
     set_tests_properties(disc_retail PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 
@@ -107,6 +109,7 @@ if(TARGET rewraithed-jly14)
     game_regression(turel_evade uncut/game/turel_evade.c
         "uncut_turel;uncut_turel_death;uncut_turel_shot;uncut_turel_throw;uncut_turel_route;MONAPI;MONTABLE;MONLIB;MONSTER;MATH3D;PHYSICS;STATE;ANIMG2;INSTNCG2;POOLMMG2;QUATVM;TIMERG2;VM" RETAIL
         HASM PARTIAL WRAP MON_DefaultInit MON_TestForTerrainImpale MonsterProcess port_psx_rand)
+    game_regression(scene_block uncut/game/scene_block.c "uncut_scene_block;uncut_image;LOAD3D;RESOLVE" RETAIL PARTIAL WRAP DrawSync)
     game_regression(turel_route uncut/game/turel_route.c "uncut_turel_route;MATH3D" RETAIL)
     game_regression(spirit_glyph uncut/game/spirit_glyph.c
         "uncut_spirit;uncut_glyphs;uncut_imbue;uncut_reaver;uncut_force;GLYPH;FX;COLLIDE;MONLIB;MONSTER;HUMAN;SOUL;ANIMG2;ANMG2ILF;MATH3D;STATE;POOLMMG2;aluka"

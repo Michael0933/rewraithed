@@ -1,14 +1,40 @@
 /*
- * -uncut: the webs in the sounding pipes of the Silenced Cathedral (uncut_cathedral_pipes.c), for the
- * lock of the Pinnacle (uncut_pinnacle_pipes.c).
+ * -uncut: the webs in the sounding pipes of the Silenced Cathedral (uncut_cathedral_pipes.c). The lock of the
+ * Pinnacle asks for them (uncut_pinnacle_pipes.c), and its scene shows their rooms (uncut_pipe_views.h).
  */
 #ifndef REWRAITHED_UNCUT_CATHEDRAL_H
 #define REWRAITHED_UNCUT_CATHEDRAL_H
 
+#include "uncut_script.h"     /* Drm, Bank */
+
 #define CATHEDRAL_WEBS  9
 #define CATHEDRAL_EVENT 9       /* of the seven rooms with a web, and of the one with the reed */
+#define PIPE_WEB_ID     7480    /* UniqueID of the first web */
 
 /* The room of web `i`. `variable` gets the one of the room's event CATHEDRAL_EVENT that is 1 when the web is gone. */
 const char *cathedral_web(int i, int *variable);
+
+/* The sound marker of a pipe, at its web. A script starts one of the three states, and the game goes on with it. A web in a pipe
+ * lets the note waver an octave lower, with two sounds. */
+enum { PIPE_CLEAR, PIPE_CHOKED, PIPE_CHOKED_TOO, WEB_BURNS, PIPE_SOUNDS };
+
+/* `note` is the pitch of the clear sound, from that of the disc's sample. `cathy38` is the disc's, with its bank. 1, or 0. */
+int add_pipe_sounds(Drm *d, long id, const short at[3], int note, Drm *cathy38, Bank *bank, const Bank *cathy38Bank);
+
+/* the note of the pipe with web `i` */
+int cathedral_note(int i);
+
+/* what a pipe does in this visit: a variable of its room */
+enum { SILENT, CHOKES, CLEAR };
+
+#define BURN_TIME       60      /* the frames of the web's clip, and a little more */
+
+#define PIPE_CHOKES(marker) SOUND(marker, PIPE_CHOKED, ATTR_START), END, SOUND(marker, PIPE_CHOKED_TOO, ATTR_START), END
+#define PIPE_ENDS_CHOKING(marker)   SOUND(marker, PIPE_CHOKED, ATTR_STOP), END, SOUND(marker, PIPE_CHOKED_TOO, ATTR_STOP), END
+#define PIPE_CLEARS(marker) PIPE_ENDS_CHOKING(marker), SOUND(marker, PIPE_CLEAR, ATTR_START), END
+
+/* 1 after the valve in the Pinnacle's niche: a variable of cathy56, for a stage whose room `there` it is */
+#define PINNACLE_EVENT  4
+#define PIPES_STARTED   VARIABLE(EVENT_THERE(PINNACLE_EVENT), 0)
 
 #endif

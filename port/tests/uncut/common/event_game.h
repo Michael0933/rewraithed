@@ -124,6 +124,10 @@ static const char *sound_of(SoundInstance *soundInst)
     return NULL;
 }
 
+/* what the scripts have done: the prop is not there, or the trace has the line */
+static inline int hidden(int prop) { return (props[prop].flags & 0x800) != 0; }
+static inline int heard(const char *line) { return strstr(trace, line) != NULL; }
+
 static Intro *find_intro(int unit, long id)
 {
     for (int i = 0; i < levels[unit]->numIntros; i++)

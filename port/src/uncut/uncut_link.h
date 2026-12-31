@@ -25,6 +25,10 @@ int add_signal(Drm *d, int num, int stream);
  * the trigger's faces. Each side needs its own call. */
 int link_doorway(Drm *d, int num, const char *target, int there);
 
+/* A doorway with no shape and no trigger at the room's origin, to doorway `there` of the unit `target`. The game loads that
+ * unit beside this one, and shows nothing through the doorway. The two origins are at one place. Each side needs its own call. */
+void hide_doorway(Drm *d, int num, const char *target, int there);
+
 /* Doorway `num` leads nowhere any more: it loses its portal, and its trigger
  * loses its signal. The hole in the wall stays. 1, or 0 for no such doorway. */
 int close_doorway(Drm *d, int num);

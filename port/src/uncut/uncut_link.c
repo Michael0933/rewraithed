@@ -131,22 +131,38 @@ static void shape_portal(Drm *d, long portal, int num)
     }
 }
 
-/* a new portal with the shape of the trigger's two faces */
-static long add_portal(Drm *d, int num)
+/* a new portal without a shape */
+static long add_portal(Drm *d)
 {
     long units = ptr(d, T(d) + T_PORTALS), count = g32(d, units), portal = units + 4 + count * PORTAL_SIZE;
 
     insert(d, portal, PORTAL_SIZE);
     p32(d, units, count + 1);
-    shape_portal(d, portal, num);
 
     return portal;
+}
+
+/* a portal and a trigger have the unit that they lead to, and a text with it and the doorway there */
+static void set_target(Drm *d, long text, long unit, const char *target, int there)
+{
+    char name[16];
+
+    snprintf(name, sizeof(name), "%s,%d", target, there);
+    set_name16(d, text, name);
+    p32(d, unit, hash_unit(target));
+}
+
+void hide_doorway(Drm *d, int num, const char *target, int there)
+{
+    const long portal = add_portal(d);
+
+    p32(d, portal + P_NUMBER, num);
+    set_target(d, portal, portal + P_UNIT, target, there);
 }
 
 int link_doorway(Drm *d, int num, const char *target, int there)
 {
     long face = signal_face(d, num), portal, signal;
-    char name[16];
     int off;
 
     if ((ptr(d, T(d) + T_PORTALS) == 0) || (face == 0) || (g16(d, face + F_ENTRY) != g16(d, face + FACE_SIZE + F_ENTRY)))
@@ -154,15 +170,13 @@ int link_doorway(Drm *d, int num, const char *target, int there)
         return 0;
     }
 
-    snprintf(name, sizeof(name), "%s,%d", target, there);
-
     if ((portal = find_portal(d, num)) == 0)
     {
-        portal = add_portal(d, num);
+        portal = add_portal(d);
+        shape_portal(d, portal, num);
     }
 
-    set_name16(d, portal, name);
-    p32(d, portal + P_UNIT, hash_unit(target));
+    set_target(d, portal, portal + P_UNIT, target, there);
     face = signal_face(d, num);
     signal = ptr(d, T(d) + T_SIGNALS) + (g16(d, face + F_ENTRY) & 0xFFFF);
 
@@ -175,8 +189,7 @@ int link_doorway(Drm *d, int num, const char *target, int there)
         signal = ptr(d, T(d) + T_SIGNALS) + off;
     }
 
-    p32(d, signal + SIGNAL_LIST + 8, hash_unit(target));
-    set_name16(d, signal + SIGNAL_LIST + 12, name);
+    set_target(d, signal + SIGNAL_LIST + 12, signal + SIGNAL_LIST + 8, target, there);
 
     return !d->bad;
 }

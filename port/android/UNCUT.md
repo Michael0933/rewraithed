@@ -2,14 +2,14 @@
 
 Start with a working US retail installation on the device. Close the game before updating the optional files. Retail uses `memcard1.mcd` and Uncut uses `memcard1-uncut.mcd`.
 
-Run the installer from the repository root on Windows with Python 3.11 or newer, Visual Studio with C++ tools, and one connected ADB device. Keep your game data outside the repository. Supply a folder containing the February 4, February 16, April 14 and May 12 prototypes from 1999. Each image can be in its own immediate subfolder. The retail disc folder must contain the US image used by the game.
+Run the installer from the repository root on Windows with Python 3.11 or newer, Visual Studio with C++ tools, and one connected ADB device. Keep your game data outside the repository. Supply a folder containing the February 4, February 16, April 14 and May 12 prototypes from 1999. Each image can be in its own immediate subfolder. The retail disc folder must contain the US image used by the game. Uncut also needs Soul Reaver 1 & 2 Remastered (the Lost Levels) and Legacy of Kain: Defiance Remastered (the Cathedral Pinnacle) installed on the PC.
 
 ```powershell
 python tools/android_uncut.py "D:\Games\Prototypes" --check
 python tools/android_uncut.py "D:\Games\Prototypes" --disc "D:\Games\Retail" --adb "..\platform-tools\adb.exe" --ds
 ```
 
-Use `--ds` for Rewraithed DS. Its application ID is `org.rewraithed.ds`. Build it with `python tools/build_android.py --ds`. Omit `--ds` for the standard org.rewraithed app. The installer uses the desktop launcher's Steam detection and Lost Levels converter. Use `--remaster "D:\Games\Soul Reaver I-II"` to specify the installed remaster manually. Use `--prototypes-only` to stage the available prototypes while waiting for the rest. The tool checks their SHA-256 hashes and skips identical copies on subsequent runs.
+Use `--ds` for Rewraithed DS. Its application ID is `org.rewraithed.ds`. Build it with `python tools/build_android.py --ds`. Omit `--ds` for the standard org.rewraithed app. The installer uses the desktop launcher's Steam detection and converters. Use `--remaster "D:\Games\Soul Reaver I-II"` and `--defiance "D:\Games\Legacy of Kain Defiance Remastered"` to specify the installed remasters manually. Use `--prototypes-only` to stage the available prototypes while waiting for the rest. The tool checks their SHA-256 hashes and skips identical copies on subsequent runs.
 
 The converted files go to the app's external files directory under `lost` and the images under `proto`. The installer publishes the conversion index last. Open the app icon to choose Normal or Uncut. Explicit ADB launch arguments bypass the chooser. If the engine rejects Uncut, check `rewraithed.log` in the same directory for missing inputs or an outdated conversion.
 

@@ -27,7 +27,7 @@ int defiance_find(char *out, size_t size);
 int defiance_check(const char *folder, char *out, size_t size);
 
 /* 1 if the level is converted already (its files in the lost folder, its
- * line in lost\units.txt) */
+ * line in lost\units.txt). -uncut requires it (port/src/pc_main.c). */
 int defiance_converted(void);
 
 /* Converts the level from the Defiance Remaster in `folder` into the lost

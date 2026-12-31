@@ -19,6 +19,7 @@
  *    Force Glyph's altar has the Abbey's forge. So this comes from the room's script too.
  *  - Into the Sunlight Glyph's room or the Spirit Glyph's, with -uncut: the same, as both have
  *    the Smokestack's music. Into the Fire Glyph's too, for a save.
+ *  - In the Cathedral's Pinnacle, with -uncut: no music until the valve in its niche starts the pipes.
  *  - Into a third area while the transition plays: the music of Raziel's area loads, up to
  *    the last bar of the transition.
  *  - After a load or a new start: the music has none of the last game's variables, realm
@@ -251,10 +252,41 @@ static void shorten_phrases(void)
     }
 }
 
+/* With -uncut, the file of the Pinnacle (cathy56) names its music. The game sees the name only when variable 0 of event 4 is set
+ * (uncut_pinnacle_scene.c). Without a name the old area's music fades out. A Pinnacle without that event has its music. */
+static void hide_music(void)
+{
+    enum { PINNACLE = -4743, EVENT = 4 };
+    static long place;          /* of the name in the level, which the game can move in memory */
+    Level *level;
+
+    if (!port_has_flag("-uncut") || (gameTrackerX.playerInstance == NULL))
+    {
+        return;
+    }
+
+    level = STREAM_GetLevelWithID(gameTrackerX.playerInstance->currentStreamUnitID);
+
+    if ((level == NULL) || (level->streamUnitID != PINNACLE))
+    {
+        return;
+    }
+
+    if (level->dynamicMusicName != NULL)
+    {
+        place = level->dynamicMusicName - (char *)level;
+    }
+
+    level->dynamicMusicName = ((place != 0) && (script_state(level, EVENT, 0) != 0)) ? (char *)level + place : NULL;
+}
+
 /* Each frame, as a theme of the old area can start while the change waits, and sets the
- * count to 0. The control tracks look only at the count's bar and its least value. */
+ * count to 0. The control tracks look only at the count's bar and its least value. The Pinnacle hides its music
+ * without QuickMusic too. */
 void port_music_quick(void)
 {
+    hide_music();
+
     if (!port_settings.quickMusic)
     {
         return;

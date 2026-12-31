@@ -24,6 +24,7 @@
 #define NUM(n)          12, (n)
 #define EQUALS          4       /* in the middle of a statement: 1 or 0 */
 #define PLUS            13
+#define TIMES           15
 #define AT_LEAST        20      /* the same */
 #define LESS            21, END
 #define REMAINDER       24
@@ -354,7 +355,10 @@ extern const Part upgrade_part[UPGRADE_PARTS];
  * is not loaded (WaitingToLoadSFX in EVENT.c). 1, or 0. */
 int add_sounds(Drm *d, long id, const short at[3], Drm *donor, long marker, Bank *bank, const Bank *donorBank);
 
-/* The same with the sounds that the object `object` has. Each place of a room can have them. */
+/* the first record (ObjectEventSound, and an sfx ID after it) of the sound marker that came last */
+long last_sounds(Drm *d);
+
+/* add_sounds with the sounds that the object `object` has. Each place of a room can have them. */
 int add_object_sounds(Drm *d, long id, const short at[3], Drm *object, Bank *bank, const Bank *objectBank);
 
 /* The object `d` gets the two sounds of the object `object`, which a script starts. Each has one sfx ID. The

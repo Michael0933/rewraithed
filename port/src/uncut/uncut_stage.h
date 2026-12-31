@@ -15,6 +15,7 @@
 #define EVENT_THERE(n)  (16000 + (n))   /* an event of the room `there` */
 #define THIS_ROOM       18000           /* the room itself, for ATTR_INUNIT */
 #define ROOM_THERE      20000           /* and the room `there` */
+#define OBJECT_THERE(id)    (22000 + (id))  /* the object with that UniqueID in the room `there` */
 #define STAGE_RAZIEL    0               /* the player, for the functions that take an actor */
 
 #define ROOM_LOADS      SIGNAL_NO(-4)
@@ -26,10 +27,11 @@
 typedef struct
 {
     Drm *d;
-    long there;                 /* the unit of EVENT_THERE and ROOM_THERE */
+    long there;                 /* the unit of EVENT_THERE, ROOM_THERE and OBJECT_THERE */
     long ev;                    /* the event that gets the scene */
     int left;                   /* how many objects are to come */
     int id, num;                /* of the next path */
+    int soft;                   /* 1: a camera's path starts and ends at speed 0, as on the disc */
     short w[STAGE_WORDS];
     int n;
 } Stage;

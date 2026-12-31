@@ -21,6 +21,7 @@ STracker StreamTracker;
 static Instance raziel;
 static Uint32 now;
 static int updates, skip_all;
+static Uint32 last_update, scene_time;      /* ms */
 static int looked_at;           /* the update that the port's achievements saw last */
 
 void GAMELOOP_Process(GameTracker *gameTracker);
@@ -42,10 +43,14 @@ unsigned short CINE_Pad(int pad)
     return (pad == 0) ? (unsigned short)~0x4000 : 0xFFFF;   /* Cross is held */
 }
 
-/* one update of a scene that gives control back at its end */
+/* One update of a scene that gives control back at its end. As in GAMELOOP.c, its length is by the clock, 1 ms or more, or a tick */
 void GAMELOOP_Process_psx(GameTracker *gameTracker)
 {
-    if (++updates == SCENE_UPDATES)
+    scene_time += (gameTracker->decoupleGame == 0) ? 33 : (now > last_update) ? now - last_update : 1;
+    last_update = now;
+    updates++;
+
+    if (scene_time >= SCENE_UPDATES * 33)
     {
         gameTracker->gameFlags &= ~0x10;
     }
@@ -73,7 +78,10 @@ static int frames_shown(long unit)
     gameTrackerX.debugFlags2 = skip_all ? 0x800000 : 0;
     gameTrackerX.gameFlags = 0x10;
     theCamera.mode = 5;
+    gameTrackerX.decoupleGame = 1;
     updates = 0;
+    scene_time = 0;
+    last_update = now;
 
     for (frames = 0; gameTrackerX.gameFlags & 0x10; frames++)
     {
@@ -83,6 +91,9 @@ static int frames_shown(long unit)
 
     /* the end of a skipped scene, before its room can go */
     assert((frames == SCENE_UPDATES) || (looked_at == updates));
+
+    assert(gameTrackerX.decoupleGame == 1);
+    assert(updates <= SCENE_UPDATES + 1);   /* an unseen update is a whole tick: the skip has a limit of updates */
 
     GAMELOOP_Process(&gameTrackerX);    /* play goes on */
 
