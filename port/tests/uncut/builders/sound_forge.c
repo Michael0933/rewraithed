@@ -144,6 +144,8 @@ static const SmallRoom plan[FILES] =
 
 #define OWN_WORD        (100 * BLOCK_W + 479)   /* no picture is there */
 #define DRAW_CODE       52      /* the byte after a corner's colour: how it is drawn */
+#define OWN_ORDER       (-30)   /* a face of the tower that is drawn over nearer ones */
+#define LOW_ORDER(i)    (((i) % 3 == 0) ? 0 : -20 - (i) % 8)    /* of face `i` of the passage */
 #define OLD_NORMAL      1       /* a normal of the spectral realm that differs from all of cathy43's */
 
 /* These corners of cathy43 move in the spectral realm: one at the doorway, two at the forge, and two far behind the bars. The last one is in a wall,
@@ -234,6 +236,12 @@ static void make_rooms(void)
         put_picture(entry_at(tower, SHOWN + i), &p, 64);
     }
 
+    for (i = 0; i < g32(d, T(d) + T_NUMFACES); i++)
+    {
+        d->body[ptr(d, T(d) + T_FACES) + i * FACE_SIZE + FIELD(TFace, sortPush)] = (unsigned char)LOW_ORDER(i);
+    }
+
+    tower->body[face_of(tower, &tower_piece[SHOWN], 0) + FIELD(TFace, sortPush)] = OWN_ORDER;
     paint(CATHY43, 0);
     paint(CATHY44, 0);
     make_bell();
@@ -578,6 +586,34 @@ static void test_copy(void)
     }
 }
 
+static void test_order(void)
+{
+    Drm *d = &level[CATHY43], *tower = &level[CATHY42];
+    int kept = 0;
+    long i;
+
+    scenario = "the cave is drawn where it is: not over the forge or his feet, and a near wall does not vanish";
+
+    for (i = 0; i < g32(d, T(d) + T_NUMFACES); i++)
+    {
+        const long face = ptr(d, T(d) + T_FACES) + i * FACE_SIZE;
+
+        CHECK(push_of(d, face) == (is_drawn(d, face) ? 0 : LOW_ORDER(i)));
+        kept += !is_drawn(d, face) && (LOW_ORDER(i) != 0);
+    }
+
+    CHECK(kept > 0);        /* a face that is not drawn keeps its value */
+
+    scenario = "so is the part of it that the tower has, and the tower's own faces keep their order";
+
+    for (i = 0; i < g32(tower, T(tower) + T_NUMFACES); i++)
+    {
+        const long face = ptr(tower, T(tower) + T_FACES) + i * FACE_SIZE;
+
+        CHECK(push_of(tower, face) == ((face == face_of(tower, &tower_piece[SHOWN], 0)) ? OWN_ORDER : 0));
+    }
+}
+
 static void test_light(void)
 {
     Drm *d = &level[CATHY43];
@@ -796,6 +832,7 @@ int main(void)
     test_opening();
     test_arch();
     test_copy();
+    test_order();
     test_light();
     test_forge();
     test_strike();

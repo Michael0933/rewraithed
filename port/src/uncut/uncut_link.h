@@ -136,6 +136,14 @@ int list_group_faces(Drm *d, int id, long *face, int most);
 
 #define GROUP_FACES     96      /* of a group of water or rock: at most */
 
+/* The drawn faces of the terrain group `id` in the box (NULL: all) get the value `by` (TFace.sortPush), in steps of 16.
+ * Below 0 the game sorts a face nearer than it is, and above 0 farther. A low value has a cost: the face covers things
+ * that are nearer, and it vanishes close to the camera. Returns how many faces. */
+int push_faces(Drm *d, int id, const short (*box)[3], int by);
+
+/* No drawn face of the room sorts nearer than it is */
+void sort_in_place(Drm *d);
+
 /* In the material realm each corner of the terrain group `id` gets the light `to`, or for a `from` that is not 0 only
  * those that have `from` in all three colours. 1, or 0 for no such group. */
 int light_group(Drm *d, int id, int from, const int to[3]);

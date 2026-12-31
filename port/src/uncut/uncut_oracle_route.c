@@ -4,7 +4,8 @@
  * retail game's dead end nightb11. This file writes into copies of the rooms:
  *
  *  - nightb5's far doorway leads to adda1, which leads to oracle2 and adda2.
- *    adda1's entrance is wider than the doorway, so a wall goes around it.
+ *    adda1's entrance is wider than the doorway, so a wall goes around it. It ends at the
+ *    arch of nightb5's tunnel.
  *    The corners of oracle2's doorway go to those of adda1's.
  *  - nightb11's two monsters are in adda1. nightb5 shuts its gate behind
  *    Raziel and opens it when they are dead (event 4).
@@ -32,6 +33,34 @@ static const short adda1_shift[3] = { -7823, -23822, -6940 };
 /* adda1's opening is six tiles wide and high, nightb5's doorway four */
 static const Wall frame = { { -1968, -11276, 1760 }, 6, 6, 4, 4 };
 static const short frame_like[3] = { -1968, -11276, 3680 };
+
+/* The wall's opening is square, and this fills it up to the arch. Call it before fit_doorway: the doorway's corners have no
+ * light and no draw command, and add_quads would take them. 1, or 0 for a room without the wall. */
+static int close_arch(Drm *d)
+{
+#define FRONT(x, z)     { x, -11276, z }
+#define STONE           336, 64         /* the wall's picture */
+    /* a corner of the wall, then the one of the arch beside it: add_quads takes its light from the one before it */
+    static const short corner[][3] =
+    {
+        FRONT(-1328, 1760), FRONT(-1008, 1760), FRONT(-1328, 2400), FRONT(-1008, 2400),
+        FRONT(-1328, 3040), FRONT(-1008, 3040), FRONT(-1328, 3680), FRONT(-688, 3680),
+        FRONT(1232, 1760), FRONT(911, 1760), FRONT(1232, 2400), FRONT(911, 2400),
+        FRONT(1232, 3040), FRONT(911, 3040), FRONT(1232, 3680), FRONT(591, 3680),
+        FRONT(-1328, 4320), FRONT(-688, 4320), FRONT(-48, 4320), FRONT(-49, 4000), FRONT(592, 4320), FRONT(1232, 4320)
+    };
+    static const Quad quad[] =
+    {
+        { { 1, 0, 2, 3 }, STONE }, { { 3, 2, 4, 5 }, STONE }, { { 5, 4, 6, 7 }, STONE },
+        { { 7, 6, 16, 17 }, STONE }, { { 19, 7, 17, 18 }, STONE },
+        { { 8, 9, 11, 10 }, STONE }, { { 10, 11, 13, 12 }, STONE }, { { 12, 13, 15, 14 }, STONE },
+        { { 14, 15, 20, 21 }, STONE }, { { 15, 19, 18, 20 }, STONE }
+    };
+
+    return add_quads(d, corner, COUNT(corner), quad, COUNT(quad));
+#undef STONE
+#undef FRONT
+}
 
 /* --- the monsters --- */
 
@@ -312,10 +341,10 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
 
     (void)sounds;
 
-    if (!fit_rim(&level[ORACLE2], 53, d, adda1_shift, 260) ||
+    if (!fit_rim(&level[ORACLE2], 53, d, adda1_shift, 260) || !add_wall(d, &frame, frame_like, 1) || !close_arch(d) ||
         !fit_doorway(d, 51, 51, &level[NIGHTB5], 99, nightb5_shift) || !fit_doorway(&level[ORACLE2], 53, 53, d, 52, adda1_shift) ||
         !link_doorway(&level[NIGHTB5], 99, "adda1", 51) || !link_doorway(d, 51, "nightb5", 99) ||
-        !link_doorway(d, 52, "oracle2", 53) || !link_doorway(&level[ORACLE2], 53, "adda1", 52) || !add_wall(d, &frame, frame_like, 1))
+        !link_doorway(d, 52, "oracle2", 53) || !link_doorway(&level[ORACLE2], 53, "adda1", 52))
     {
         return "the doorways between nightb5, adda1 and oracle2 are not as expected";
     }

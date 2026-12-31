@@ -56,6 +56,10 @@ enum
 #define PRIESTESS_GATE_EVENT    1
 #define PRIESTESS_DOOR_EXISTS   1       /* the variable */
 
+/* The terrain groups of the hall's upper doors */
+#define PRIESTESS_NORTH_GROUP   7
+#define PRIESTESS_SOUTH_GROUP   8
+
 #define PRIESTESS_CALLED    3       /* her signal for the first wave is over, and a scene still holds Raziel */
 #define PRIESTESS_DEFEATED  9
 

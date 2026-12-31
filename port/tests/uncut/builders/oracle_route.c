@@ -10,10 +10,11 @@
 
 /* --- the wall around the entrance --- */
 
+static const Piece4 side[] = { { { { -1968, -10636, 3040 }, { -1968, -11276, 3040 }, { -1968, -11276, 3680 }, { -1968, -10636, 3680 } }, 0, NULL } };
+static const SmallRoom entrance = { "adda1", 0, side, COUNT(side), NULL, 0, 0, 0 };
+
 static void test_frame(void)
 {
-    static const Piece4 side[] = { { { { -1968, -10636, 3040 }, { -1968, -11276, 3040 }, { -1968, -11276, 3680 }, { -1968, -10636, 3680 } }, 0, NULL } };
-    static const SmallRoom entrance = { "adda1", 0, side, COUNT(side), NULL, 0, 0, 0 };
     Drm d;
     int x, z;
 
@@ -32,6 +33,66 @@ static void test_frame(void)
         }
     }
 
+    drm_free(&d);
+}
+
+/* What is left open is nightb5's arch. In (x, z), the corners go round it */
+static int in_arch(int x, int z)
+{
+    static const short arch[][2] = { { -1008, 1760 }, { 911, 1760 }, { 911, 3040 }, { 591, 3680 }, { -49, 4000 }, { -688, 3680 }, { -1008, 3040 } };
+    int i, in = 1;
+
+    for (i = 0; i < COUNT(arch); i++)
+    {
+        const short *a = arch[i], *b = arch[(i + 1) % COUNT(arch)];
+
+        in = in && ((long)(b[0] - a[0]) * (z - a[1]) - (long)(b[1] - a[1]) * (x - a[0]) > 0);
+    }
+
+    return in;
+}
+
+static void test_arch(void)
+{
+    static const Picture stone = { 336, 64, 64, 64, 0, 384, 244, 0 };
+    static const int bright[6] = { 90, 80, 70, 5, 6, 7 };
+    int x, z, light[6];
+    long v;
+    Drm d;
+
+    scenario = "the wall goes on to the arch of nightb5's tunnel";
+    small_room(&d, &entrance);
+    point_at(&d, T(&d) + T_MORPHCOLOR, append(&d, COUNT(side) * 4 * 2));
+    put_picture(d.body + ptr(&d, T(&d) + T_TEXSTART), &stone, 64);
+
+    for (v = 0; v < COUNT(side) * 4; v++)
+    {
+        put_light(&d, v, bright);
+    }
+
+    CHECK(add_wall(&d, &frame, frame_like, 1));
+    CHECK(close_arch(&d));
+
+    for (x = -1967; x < 1872; x += 36)      /* no such point is on an edge */
+    {
+        for (z = 1762; z < 5600; z += 40)
+        {
+            CHECK(walls_at(&d, COUNT(side) * 2, x, z) == !in_arch(x, z));
+        }
+    }
+
+    scenario = "it has the wall's light";
+
+    for (v = 0; v < g32(&d, T(&d) + T_NUMVERTICES); v++)
+    {
+        get_light(&d, v, light);
+        CHECK(memcmp(light, bright, sizeof(light)) == 0);
+    }
+
+    scenario = "an entrance without the wall";
+    drm_free(&d);
+    small_room(&d, &entrance);
+    CHECK(!close_arch(&d));
     drm_free(&d);
 }
 
@@ -259,6 +320,7 @@ int main(void)
 
     test_light();
     test_frame();
+    test_arch();
     test_monsters();
     test_gate();
     test_upgrade();

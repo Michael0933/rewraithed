@@ -1139,6 +1139,45 @@ int clear_group(Drm *d, int id)
     return (faces > 0) && !d->bad;
 }
 
+int push_faces(Drm *d, int id, const short (*box)[3], int by)
+{
+    const long tree = find_tree(d, id);
+    long leaf = (tree != 0) ? ptr(d, tree + TREE_LEAVES) : 0;
+    int pushed = 0, i;
+
+    for (; (leaf != 0) && (leaf < ptr(d, tree + TREE_LEAVES_END)) && !d->bad; leaf += LEAF_SIZE)
+    {
+        for (i = 0; i < g16(d, leaf + LEAF_COUNT); i++)
+        {
+            const long face = ptr(d, leaf + LEAF_FACES) + i * FACE_SIZE;
+
+            if (is_drawn(d, face) && ((box == NULL) || face_in_box(d, face, box[0], box[1])) && !d->bad)
+            {
+                d->body[face + FIELD(TFace, sortPush)] = (unsigned char)by;
+                pushed++;
+            }
+        }
+    }
+
+    return pushed;
+}
+
+void sort_in_place(Drm *d)
+{
+    long i;
+
+    for (i = 0; (i < g32(d, T(d) + T_NUMFACES)) && !d->bad; i++)
+    {
+        const long face = ptr(d, T(d) + T_FACES) + i * FACE_SIZE;
+        const int flags = g16(d, face + F_FLAGS);
+
+        if ((flags < 0) && is_drawn(d, face))       /* TFace.sortPush is the high byte */
+        {
+            p16(d, face + F_FLAGS, flags & 0xFF);
+        }
+    }
+}
+
 int light_group(Drm *d, int id, int from, const int to[3])
 {
     long face[GROUP_FACES];

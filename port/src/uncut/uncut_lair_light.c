@@ -10,6 +10,8 @@
  *  - lair1 has no fog in the Lost Levels, so its far walls appeared at once. It gets that of lair32.
  *  - lair11 and the corridors beside the halls get it too. A doorway shows the next room with the
  *    shorter fog of the two, so a hall was one flat grey.
+ *  - lair1's lava and walls do not cover nearer things, and do not vanish near the camera. They have
+ *    the drawing order of February.
  *  - Two tiles of lair4's climbing wall have no picture. They get the one beside them.
  *
  * lair4, lair10, mrlock10 and mrlock12 have whole stones (uncut_tiles.c).
@@ -334,6 +336,7 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
         }
     }
 
+    sort_in_place(&level[LAIR1]);
     lava_creatures(&level[LAIR1]);
 
     for (i = 0; i < COUNT(fog); i++)

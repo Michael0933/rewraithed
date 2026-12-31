@@ -736,7 +736,7 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
 
     if (!undercity_walls(level))
     {
-        return "the walls of the main chamber or the alcove, the levers' steps, undrct12's bars or the stairs are not as expected";
+        return "the walls of the main chamber or the alcove, the lamp, the levers' steps, undrct12's bars or the stairs are not as expected";
     }
 
     if (!set_camera(&level[UNDRCT24], find_event(&level[UNDRCT24], 1), 10, release, COUNT(release)) ||

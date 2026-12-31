@@ -3,8 +3,8 @@
  * hall's upper doors to an arch in the Human Citadel (city9). The Lost Levels have one filler picture there, and the
  * arch has no door in any build. So the looks and the door are this port's own.
  *
- *  - The two upper doors show the carved door of the cells.
- *  - The stairs have the bricks, slabs and plaster of the Citadel.
+ *  - The two upper doors show the carved door of the cells. They lift behind the stone over them.
+ *  - The stairs have the bricks, slabs and plaster of the Citadel. The front of a step is the edge of a slab.
  *  - The arch has a carved door too. A switch inside opens it for good, and a scene shows how it lifts. From the
  *    Citadel it is shut until then, so nobody comes in behind the Priestess.
  *  - A save in which she was dead before the door existed finds it open. He could have been on its other side.
@@ -58,6 +58,7 @@ static const SharedImage flat[] =
 static const short filler[2] = { 112, 255 };            /* its colour table, in both stairs */
 
 #define CITADEL_LOOK(plaster) \
+    { RISER, CITADEL, 1, 1, { { 128, 64 } } }, \
     { WALL, CITADEL, 1, 1, { { 144, 64 } } }, \
     { FLOOR, CITADEL, 2, 2, { { 128, 64 }, { 128, 128 }, { 112, 191 }, { 128, 64 } } }, \
     { CEILING, plaster, 1, 1, { { 32, 64 } } }
@@ -73,15 +74,19 @@ static const SquareSet stairs[] = { CITADEL_LOOK(CITADEL) }, last_stairs[] = { C
 #define LAST_COLUMN     63      /* of a picture of the door */
 #define LAST_LINE       62
 
+#define EVEN            5       /* a side is not flat: its corners are up to so far from its place */
+
 /* One side of a door: a wall along the axis `along`. On the other axis it is at `at` */
 typedef struct
 {
     short group, along, at, middle, half, floor;
 } Side;
 
+/* each door has two sides: the one with the lower place, then the other one */
 static const Side upper_door[] =
 {
-    { 7, 0, 1748, 4762, 676, 3200 }, { 7, 0, 2130, 4979, 640, 3200 }, { 8, 1, 1780, -1069, 640, 3200 }, { 8, 1, 2167, -864, 688, 3200 }
+    { PRIESTESS_NORTH_GROUP, 0, 1748, 4762, 676, 3200 }, { PRIESTESS_NORTH_GROUP, 0, 2130, 4979, 640, 3200 },
+    { PRIESTESS_SOUTH_GROUP, 1, 1780, -1069, 640, 3200 }, { PRIESTESS_SOUTH_GROUP, 1, 2167, -864, 688, 3200 }
 };
 static const Side arch_door = { DOOR_GROUP, 0, DOOR_Y, DOOR_X, TILE, 0 };
 
@@ -101,7 +106,7 @@ static int carve(Drm *d, const Side *side, int low)
         for (k = 0; k < 3; k++)
         {
             face_corner(d, ptr(d, T(d) + T_FACES) + face[i] * FACE_SIZE, k, at[k]);
-            on = on && (abs(at[k][!side->along] - side->at) <= 5);
+            on = on && (abs(at[k][!side->along] - side->at) <= EVEN);
         }
 
         if (!on)
@@ -123,21 +128,6 @@ static int carve(Drm *d, const Side *side, int low)
     }
 
     return carved;
-}
-
-static int carve_upper_doors(Drm *d)
-{
-    int i;
-
-    for (i = 0; i < COUNT(upper_door); i++)
-    {
-        if (carve(d, &upper_door[i], HALL_LOW) != SIDE_FACES)
-        {
-            return 0;
-        }
-    }
-
-    return 1;
 }
 
 /* --- the order of drawing --- */
@@ -181,22 +171,20 @@ static int is_behind(Drm *d, long face, const Doorway *w, int deep)
     return 1;
 }
 
-/* The faces of a group in the box get the value `by`. With `w`, only those that is_behind finds. No box: all faces.
- * Returns how many */
-static int push(Drm *d, int id, const short (*box)[3], const Doorway *w, int deep, int by)
+/* As push_faces, for the room's own faces (group 0) that is_behind finds */
+static int push_behind(Drm *d, const short (*box)[3], const Doorway *w, int deep, int by)
 {
-    const long tree = find_tree(d, id);
-    long leaf = (tree != 0) ? ptr(d, tree + TREE_LEAVES) : 0;
+    const long tree = find_tree(d, 0);
+    long leaf = ptr(d, tree + TREE_LEAVES);
     int pushed = 0, i;
 
-    for (; (leaf != 0) && (leaf < ptr(d, tree + TREE_LEAVES_END)) && !d->bad; leaf += LEAF_SIZE)
+    for (; (leaf < ptr(d, tree + TREE_LEAVES_END)) && !d->bad; leaf += LEAF_SIZE)
     {
         for (i = 0; i < g16(d, leaf + LEAF_COUNT); i++)
         {
             const long face = ptr(d, leaf + LEAF_FACES) + i * FACE_SIZE;
 
-            if (is_drawn(d, face) && ((box == NULL) || face_in_box(d, face, box[0], box[1])) &&
-                ((w == NULL) || is_behind(d, face, w, deep)) && !d->bad)
+            if (is_drawn(d, face) && face_in_box(d, face, box[0], box[1]) && is_behind(d, face, w, deep) && !d->bad)
             {
                 d->body[face + FIELD(TFace, sortPush)] = (unsigned char)by;
                 pushed++;
@@ -215,8 +203,8 @@ static int order_door(Drm *d, Drm *scratch, const Doorway *w, int deep, int own,
     const short box[2][3] = { { w->x - REACH, w->y - REACH, -20 }, { w->x + REACH, w->y + REACH, ARCH_TOP } };
     const short line[2][2] = { { w->x - w->dy, w->y + w->dx }, { w->x + w->dy, w->y - w->dx } };
 
-    return cut_tiles(d, scratch, box[0], box[1], line[0], line[1]) && (push(d, 0, box, w, deep, behind) > 0) &&
-        (push(d, w->group, NULL, NULL, 0, own) > 0);
+    return cut_tiles(d, scratch, box[0], box[1], line[0], line[1]) && (push_behind(d, box, w, deep, behind) > 0) &&
+        (push_faces(d, w->group, NULL, own) > 0);
 }
 
 /* The raised gate is only 23 behind the wall over its arch, so the game draws that wall later. The gate keeps its value.
@@ -229,7 +217,61 @@ static int cover_gate(Drm *d)
 {
     static const short wall[2][3] = { { 3699, 2128, 600 }, { 3701, 4690, 2900 } };
 
-    return push(d, 0, wall, NULL, 0, -WALL_NEARER) > 0;
+    return push_faces(d, 0, wall, -WALL_NEARER) > 0;
+}
+
+/* An upper door is as thick as the wall, and the stone over it is not nearer. So the door would show in front of the stone
+ * when it lifts. Its sides go back, and the stone covers them. */
+#define DEEPER          40
+#define STONE_NEARER    16      /* with 24 the stone vanishes near the camera */
+
+/* The corners of the side go `by` along the other axis, also those that the rest of the door has in common with it */
+static void set_back(Drm *d, const Side *side, int by)
+{
+    long face[GROUP_FACES];
+    const int faces = list_group_faces(d, side->group, face, GROUP_FACES);
+    int i;
+
+    for (i = 0; (i < faces * 3) && !d->bad; i++)
+    {
+        const long corner = g16(d, ptr(d, T(d) + T_FACES) + face[i / 3] * FACE_SIZE + i % 3 * 2) & 0xFFFF;
+        const long place = ptr(d, T(d) + T_VERTICES) + corner * VERTEX_SIZE + !side->along * 2;
+
+        if (abs(g16(d, place) - side->at) <= EVEN)
+        {
+            p16(d, place, g16(d, place) + by);
+        }
+    }
+}
+
+/* 1, or 0 for a hall without the doors or the stone */
+static int hang_upper_doors(Drm *d)
+{
+    int s, i;
+
+    for (s = 0; s < COUNT(upper_door); s++)
+    {
+        const Side *side = &upper_door[s];
+        short over[2][3];       /* the stone: as wide as the door, and up to two squares higher */
+
+        for (i = 0; i < 2; i++)
+        {
+            const int out = i ? 1 : -1;
+
+            over[i][side->along] = side->middle + out * (side->half + EVEN);
+            over[i][!side->along] = side->at + out * EVEN;
+            over[i][2] = side->floor + (i + 1) * DOOR_SQUARES * TILE + out;
+        }
+
+        if ((carve(d, side, HALL_LOW) != SIDE_FACES) || (push_faces(d, 0, over, -STONE_NEARER) == 0))
+        {
+            return 0;
+        }
+
+        set_back(d, side, (s & 1) ? -DEEPER : DEEPER);      /* the two sides of a door look away from each other */
+    }
+
+    return !d->bad;
 }
 
 static int order_hall(Drm *d, Drm *scratch)
@@ -335,7 +377,7 @@ const char *under_priestess(Drm *level, const LinkRoom *room, Bank *sounds, Drm 
 
     flat_images(room, flat, COUNT(flat));
 
-    if (!carve_upper_doors(hall) || !order_hall(hall, scratch))
+    if (!hang_upper_doors(hall) || !order_hall(hall, scratch))
     {
         return "the doors of undrct17 are not as expected";
     }

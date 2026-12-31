@@ -11,7 +11,8 @@
  *  - The gate of undrct5 takes undrct8's block, and undrct12's takes the one behind the bars. The two
  *    beside the levers go.
  *  - The levers of undrct5 and undrct12 stand on a step, out of the blocks' way.
- *  - undrct3's block stands in its alcove again, as in February.
+ *  - undrct3's block stands in its alcove again, as in February. The wall round it covers the block.
+ *  - undrct1's lowest lamp comes out of the wall.
  *  - The walls of the chamber (undrct1 and undrct22) go up into the fog, and the doorway
  *    between its two halves goes up with them.
  *  - Raziel can hold the end of undrct1's wooden walkway. It gets an upright face.
@@ -601,8 +602,36 @@ static int open_alcove(Drm *d, Drm *february)
     return !d->bad && !february->bad;
 }
 
+/* The wall round the alcove is almost as far away as the block, so the game draws the block over it. The wall sorts nearer.
+ * Beside the alcove, -10 would cover Raziel's arm when he slides along it. Over it, -3 would cover the edge of a lamp.
+ * 1, or 0 for another wall. */
+static int cover_block(Drm *d)
+{
+    static const short beside[2][3] = { { 21119, 5439, -12121 }, { 21119, 7360, -11481 } };
+    static const short over[2][3] = { { 21119, 5439, -11481 }, { 21119, 7360, -10841 } };
+
+    return (push_faces(d, 0, beside, -6) == 4) && (push_faces(d, 0, over, -2) == 6);
+}
+
+/* The lamp hangs 279 inside its wall in all builds, and the others 50 to 68. It goes 217 to +y, out of the wall.
+ * 1, or 0 for no such lamp. */
+static int move_lamp(Drm *d)
+{
+    const long lamp = find_intro(d, "lantrn", 0);
+
+    if (lamp == 0)
+    {
+        return 0;
+    }
+
+    p16(d, lamp + I_PLACE + 2, g16(d, lamp + I_PLACE + 2) + 217);
+
+    return 1;
+}
+
 int undercity_walls(Drm *level)
 {
-    return raise_levers(level) && open_alcove(&level[UNDRCT3], &level[FEB_UNDRCT3]) && add_edge(&level[UNDRCT1]) && fit_bars(&level[UNDRCT12]) &&
-           free_stairs(level) && raise_chamber(&level[UNDRCT1], &level[UNDRCT22]);
+    return raise_levers(level) && open_alcove(&level[UNDRCT3], &level[FEB_UNDRCT3]) && cover_block(&level[UNDRCT3]) &&
+           add_edge(&level[UNDRCT1]) && move_lamp(&level[UNDRCT1]) && fit_bars(&level[UNDRCT12]) && free_stairs(level) &&
+           raise_chamber(&level[UNDRCT1], &level[UNDRCT22]);
 }

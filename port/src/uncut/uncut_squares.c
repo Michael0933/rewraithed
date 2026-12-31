@@ -353,10 +353,27 @@ const ImageMove *find_picture(const ImageMove *move, int moves, int of, int x, i
     return NULL;
 }
 
-/* a texture entry for the face, which shows its part of the square's picture. The attributes stay as in `entry`. */
-static void write_entry(Drm *d, long face, const Square *s, const ImageMove *picture, unsigned char entry[ENTRY_SIZE])
+/* the height of a step's front, or 0 for all other squares */
+static int riser_height(const Square *s)
 {
-    const int lines = (picture->lines != 0) ? picture->lines : picture->h;
+    int low = s->at[0][2], high = low, i;
+
+    for (i = 1; i < s->corners; i++)
+    {
+        low = MIN(low, s->at[i][2]);
+        high = MAX(high, s->at[i][2]);
+    }
+
+    return ((s->side == WALL) && (high - low < RISER_HIGH)) ? high - low : 0;
+}
+
+/* A texture entry for the face, which shows its part of the square's picture. The front of a step that is `riser` high
+ * shows only so much of the picture, from its top. The attributes stay as in `entry`. */
+static void write_entry(Drm *d, long face, const Square *s, const ImageMove *picture, int riser,
+    unsigned char entry[ENTRY_SIZE])
+{
+    const int all = (picture->lines != 0) ? picture->lines : picture->h;
+    const int lines = (riser != 0) ? MAX(all * riser / TILE, 1) : all;
     int clut = ((picture->toClutX + BLOCK_W) >> 4) | (picture->toClutY << 6), at[3], k, i;
 
     for (k = 0; k < 3; k++)
@@ -388,6 +405,7 @@ static int lay_pictures(Drm *d, const Square *square, int squares, const SquareS
     for (i = 0; ok && (i < squares); i++)
     {
         const Square *s = &square[i];
+        const int riser = riser_height(s), side = s->side | ((riser != 0) ? RISER : 0);
         const SquareSet *from = set;
         const ImageMove *picture;
         const short *at;
@@ -397,7 +415,7 @@ static int lay_pictures(Drm *d, const Square *square, int squares, const SquareS
             continue;
         }
 
-        while (!(from->sides & s->side))     /* the sets of a room have all sides */
+        while (!(from->sides & side))     /* the sets of a room have all sides */
         {
             from++;
         }
@@ -410,7 +428,7 @@ static int lay_pictures(Drm *d, const Square *square, int squares, const SquareS
         for (k = 0; ok && (k < s->corners - 2); k++)
         {
             memcpy(entry[made], d->body + start + (g16(d, s->face[k] + F_ENTRY) & 0xFFFF), ENTRY_SIZE);
-            write_entry(d, s->face[k], s, picture, entry[made]);
+            write_entry(d, s->face[k], s, picture, (from->sides & RISER) ? riser : 0, entry[made]);
 
             for (n = 0; memcmp(entry[n], entry[made], ENTRY_SIZE) != 0; n++)
             {

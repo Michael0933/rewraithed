@@ -4,7 +4,10 @@
 
 #include "uncut_link.h"
 
-enum { FLOOR = 1, CEILING = 2, WALL = 4 };          /* the sides that a set is for */
+/* The sides that a set is for. RISER is the front of a step: a wall lower than RISER_HIGH. It shows as much of the
+ * picture's top as it is high. Its set comes before that of the walls. In a room without one it is a wall. */
+enum { FLOOR = 1, CEILING = 2, WALL = 4, RISER = 8 };
+#define RISER_HIGH      200
 
 #define SET_TILES       8
 

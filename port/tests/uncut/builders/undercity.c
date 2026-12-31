@@ -474,7 +474,10 @@ static const struct { int room; short low[3], high[3]; } tile[] =
     { UNDRCT12, { 15360, 21760, -6681 }, { 16000, 22400, -6681 } }, { UNDRCT12, { 15360, 22400, -6681 }, { 16000, 22400, -6521 } },
     { UNDRCT12, { 15360, 22400, -6521 }, { 16000, 23040, -6521 } }, { UNDRCT12, { 14720, 21760, -6681 }, { 15360, 22400, -6681 } },
     { UNDRCT3, { 21119, 6079, -12121 }, { 21119, 6719, -11481 } }, { UNDRCT3, { 21119, 5439, -12121 }, { 21119, 6079, -11481 } },
-    { FEB_UNDRCT3, { 20479, 6079, -12121 }, { 20479, 6719, -11481 } }
+    { FEB_UNDRCT3, { 20479, 6079, -12121 }, { 20479, 6719, -11481 } },
+    /* the rest of the wall round the alcove, and one square that is not beside it */
+    { UNDRCT3, { 21119, 6719, -12121 }, { 21119, 7360, -11481 } }, { UNDRCT3, { 21119, 5439, -11481 }, { 21119, 6079, -10841 } }, { UNDRCT3, { 21119, 6079, -11481 }, { 21119, 6719, -10841 } },
+    { UNDRCT3, { 21119, 6719, -11481 }, { 21119, 7360, -10841 } }, { UNDRCT3, { 21119, 4799, -12121 }, { 21119, 5439, -11481 } }
 };
 
 static const short alcove_block[3] = { 20800, 6410, -12130 };       /* this test's place */
@@ -1315,6 +1318,22 @@ static void make_blocks(void)
     }
 }
 
+static const short lamp[3] = { 4000, 5000, -6000 };
+
+/* undrct1's lamps: number 0 hangs in the wall, and it is not the first one in the list */
+static void add_lamps(void)
+{
+    const short other[3] = { 1000, 2000, 3000 };
+    Drm *d = &rooms[UNDRCT1];
+    const long at = grow_intros(d, 2);
+
+    put_intro(d, at, "lantrn", 1, 41, other);
+    put_intro(d, at + INTRO_SIZE, "lantrn", 0, 42, lamp);
+}
+
+/* TFace.sortPush of each room's first face, which is a floor */
+static const struct { int room, order, built; } ordered[] = { { UNDRCT2, -30, 0 }, { UNDRCT20, -20, 0 }, { UNDRCT21, 16, 16 }, { UNDRCT5, -7, -7 } };
+
 static void make_rooms(void)
 {
     int room, i;
@@ -1342,6 +1361,12 @@ static void make_rooms(void)
     add_far_block();
     make_camera(UNDRCT24);
     make_camera(UNDRCT25);
+    add_lamps();
+
+    for (i = 0; i < COUNT(ordered); i++)
+    {
+        rooms[ordered[i].room].body[list_of(ordered[i].room, T_FACES) + FIELD(TFace, sortPush)] = (unsigned char)ordered[i].order;
+    }
 }
 
 /* --- the builder --- */
@@ -2488,6 +2513,59 @@ static void check_near_water(void)
     }
 }
 
+/* Two floors of undrct2 and undrct20 do not cover his legs, and do not vanish near the camera */
+static void check_floor_order(void)
+{
+    int i, k;
+
+    for (i = 0; i < COUNT(ordered); i++)
+    {
+        const BSPTree *tree = load_built(ordered[i].room)->terrain->BSPTreeArray;
+        const BSPLeaf *leaf;
+        int found = 0;
+
+        scenario = unit[ordered[i].room];
+
+        for (leaf = tree->startLeaves; leaf < tree->endLeaves; leaf++)
+        {
+            for (k = 0; k < leaf->numFaces; k++)
+            {
+                CHECK((leaf->faceList[k].sortPush == 0) || (leaf->faceList[k].sortPush == ordered[i].built));
+                found += leaf->faceList[k].sortPush != 0;
+            }
+        }
+
+        CHECK(found == (ordered[i].built != 0));
+    }
+}
+
+/* The lamp in the wall comes out to +y, and the other one stays */
+static void check_lamp(void)
+{
+    const Level *level = load_built(UNDRCT1);
+    int i, found = 0;
+
+    scenario = "undrct1's lamps";
+
+    for (i = 0; i < level->numIntros; i++)
+    {
+        const Intro *it = &level->introList[i];
+
+        if ((strcmp(it->name, "lantrn") == 0) && (it->intronum == 0))
+        {
+            CHECK((it->position.x == lamp[0]) && (it->position.z == lamp[2]) && (abs(it->position.y - lamp[1] - 217) < 20));
+            found++;
+        }
+        else if (strcmp(it->name, "lantrn") == 0)
+        {
+            CHECK((it->position.x == 1000) && (it->position.y == 2000) && (it->position.z == 3000));
+            found++;
+        }
+    }
+
+    CHECK(found == 2);
+}
+
 /* From one doorway of these rooms the other one shows, so far away. Raziel is in the room beside
  * them, and the game does not draw what is behind the second doorway. */
 static void check_far_doorways(void)
@@ -2816,7 +2894,8 @@ static void check_alcove(void)
     Level *level = load_built(UNDRCT3);
     Terrain *terrain = level->terrain;
     Drm *february = &rooms[FEB_UNDRCT3];
-    int i, lit = 0;
+    const BSPLeaf *leaf;
+    int i, k, lit = 0, beside_it = 0, over_it = 0;
 
     scenario = "undrct3's alcove";
     CHECK((faces_in(terrain, low, high, 0, NULL) == 10) && (faces_in(terrain, front, high, 0, NULL) == 0) && (faces_in(terrain, beside, beside_end, 1, NULL) == 2));
@@ -2846,6 +2925,37 @@ static void check_alcove(void)
 
     CHECK(lit == 4);
     CHECK(memcmp(&level->introList[2].position, alcove_block, sizeof(alcove_block)) == 0);
+    scenario = "the wall round the alcove covers the block in it, but not Raziel beside it";
+
+    for (leaf = terrain->BSPTreeArray->startLeaves; leaf < terrain->BSPTreeArray->endLeaves; leaf++)
+    {
+        for (k = 0; k < leaf->numFaces; k++)
+        {
+            const TFace *face = &leaf->faceList[k];
+            const Vertex *a = &terrain->vertexList[face->face.v0].vertex, *b = &terrain->vertexList[face->face.v1].vertex, *c = &terrain->vertexList[face->face.v2].vertex;
+            const int y = (a->y + b->y + c->y) / 3, z = (a->z + b->z + c->z) / 3;
+
+            if (face->sortPush == 0)
+            {
+                continue;
+            }
+
+            CHECK((a->x == high[0]) && (b->x == high[0]) && (c->x == high[0]) && (face->sortPush < 0) && (face->sortPush > -10));
+            CHECK((y > beside[1]) && (y < high[1] + 641));
+
+            if (z < high[2])
+            {
+                beside_it++;
+            }
+            else
+            {
+                CHECK((z < high[2] + 640) && (face->sortPush > -3));       /* a lamp hangs there */
+                over_it++;
+            }
+        }
+    }
+
+    CHECK((beside_it == 4) && (over_it == 6));
     CHECK(level->introList[1].position.z == gate[0].lever[2]);      /* its lever had a step before */
 }
 
@@ -3308,7 +3418,7 @@ static void other_voice(int room, int at) { other_word(room, 0, view, COUNT(view
 static void other_pose(int room, int at) { other_word(room, 1, speech, COUNT(speech), at); }
 
 #define NO_SCRIPT   "the switches or the water are not as expected"
-#define NO_WALL     "the walls of the main chamber or the alcove, the levers' steps, undrct12's bars or the stairs are not as expected"
+#define NO_WALL     "the walls of the main chamber or the alcove, the lamp, the levers' steps, undrct12's bars or the stairs are not as expected"
 
 int main(void)
 {
@@ -3351,6 +3461,8 @@ int main(void)
         { "undrct5 without a lever", other_intro, UNDRCT5, 1, NO_WALL },
         { "undrct12 without a lever", other_intro, UNDRCT12, 1, NO_WALL },
         { "another wall in front of undrct3's alcove", other_vertex, UNDRCT3, ROOM_VERTICES + STAIR_VERTICES, NO_WALL },
+        { "undrct3 with another wall round the alcove", other_vertex, UNDRCT3, ROOM_VERTICES + STAIR_VERTICES + 8, NO_WALL },
+        { "undrct1 without the lamp in the wall", other_intro, UNDRCT1, 1, NO_WALL },
         { "undrct3 without a block", other_intro, UNDRCT3, 2, NO_WALL },
         { "a February undrct3 without a block", other_intro, FEB_UNDRCT3, 0, NO_WALL },
         { "a February undrct3 without its alcove", other_vertex, FEB_UNDRCT3, ROOM_VERTICES, NO_WALL },
@@ -3446,6 +3558,8 @@ int main(void)
     check_thin_tower();
     check_water_light();
     check_near_water();
+    check_floor_order();
+    check_lamp();
     check_far_doorways();
     check_gates();
     check_far_blocks();

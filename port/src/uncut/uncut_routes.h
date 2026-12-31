@@ -150,8 +150,9 @@ int priestess_story(Drm *d, Drm *dumah, Bank *bank, const Bank *dumahBank);
 int undercity_water(Drm *level);
 
 /* undrct1's walkway gets an edge that Raziel can hold, undrct12 its bars, and the
- * ramps over stairs go. Two levers get a step, and undrct3's block its alcove. The main chamber's walls and the doorway between its two halves
- * go up into the fog (uncut_undercity_rooms.c). 1, or 0. */
+ * ramps over stairs go. Two levers get a step. undrct3's block gets its alcove, and the wall round that covers it.
+ * undrct1's lowest lamp comes out of the wall. The main chamber's walls and the doorway between its two halves go up
+ * into the fog (uncut_undercity_rooms.c). 1, or 0. */
 int undercity_walls(Drm *level);
 
 /* The way behind the Priestess' hall (uncut_under_priestess.c). undrct17's upper doors, undrct24 and undrct25 get their looks.

@@ -368,7 +368,8 @@ static short door_sound(Drm *d, long ev)
 
 /* An upper door sounds, and opens by its own switch alone. In the Lost Levels the north one waits for the south one.
  * The gate's event counts the open doors. Each door's event has a variable that tells if its door is one of them.
- * An older save has only the count, and then the first one is the south door. */
+ * An older save has only the count, and then the first one is the south door.
+ * An open door is hidden, or its edge would show under the stone. The save keeps that (SAVE_UpdateLevelWithSave). */
 static int fit_upper_door(Drm *d, int number)
 {
     const int south = number == SOUTH_DOOR, count = south ? 2 : DOORS_OPEN;
@@ -376,6 +377,8 @@ static int fit_upper_door(Drm *d, int number)
     const short state = (short)event_object(d, ev, EVENT_ID_EVENT, PRIESTESS_GATE_EVENT, unit, 0);
     const short north = (short)event_object(d, ev, EVENT_ID_EVENT, NORTH_DOOR, unit, 0);
     const short own = (short)event_object(d, ev, EVENT_ID_EVENT, number, unit, 0), sound = door_sound(d, ev);
+    const int group = south ? PRIESTESS_SOUTH_GROUP : PRIESTESS_NORTH_GROUP;
+    const short door = (short)event_object(d, ev, EVENT_ID_TGROUP, group, unit, 0);
     const short waits[] = { 1, ANY, ATTR(ATTR_VARIABLE), 0, NUM(count - 1), AND };
     const short counts[] = { 1, ANY, ATTR(ATTR_VARIABLE), 0, NUM(count), SET };
     const short south_shut[] = { VARIABLE(state, 0), VARIABLE(north, 0), NUM(1), PLUS, AND };
@@ -386,7 +389,7 @@ static int fit_upper_door(Drm *d, int number)
     const short opens[] =
     {
         VARIABLE(own, 0), NUM(1), SET, VARIABLE(state, 0), VARIABLE(state, 0), NUM(1), PLUS, SET, DOOR_MOVES(sound),
-        TIMER(DOOR_OPEN), DOOR_STOPS(sound)
+        TIMER(DOOR_OPEN), DOOR_STOPS(sound), OBJ(door), ATTR(ATTR_HIDE), NUM(1), SET
     };
     const Edit shut = { waits, COUNT(waits), NULL, 0, south ? south_shut : north_shut, south ? COUNT(south_shut) : COUNT(north_shut) };
     const Edit moves = { counts, COUNT(counts), NULL, 0, opens, COUNT(opens) };

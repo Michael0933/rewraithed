@@ -14,6 +14,8 @@ enum { STONE_ROOMS = MRLOCK10, LEVELS = MRLOCK12 + 1 };      /* the rooms that t
 #define UNLIT           (4 | (4 << 5) | (4 << 10))
 #define LIT(g, b)       (((g) << 5) | ((b) << 10))
 
+#define LOW_ORDER       (-40)   /* TFace.sortPush: a face that sorts nearer than it is */
+
 enum { WALLS = 4, TILES = 3 };      /* lair4 has three more: tiles of its climbing wall. The last one has a picture */
 
 static Piece4 piece[WALLS + COUNT(moves) + TILES] = { WALL(0), WALL(1000), WALL(2000), WALL(3000) };
@@ -271,6 +273,17 @@ static void make_rooms(void)
         }
     }
 
+    for (i = 0; i <= LAIR4; i++)        /* the lava hall's faces, and one of the next room */
+    {
+        Drm *d = &level[i];
+        int k;
+
+        for (k = 0; k < ((i == LAIR1) ? g32(d, T(d) + T_NUMFACES) : 1); k++)
+        {
+            d->body[ptr(d, T(d) + T_FACES) + k * FACE_SIZE + FIELD(TFace, sortPush)] = (unsigned char)((k % 3 == 1) ? 0 : LOW_ORDER);
+        }
+    }
+
     make_plain(&level[LAIR4]);
     add_script(&level[1], 1, 1);        /* lair4's door */
     add_script(&level[2], 3, 5);        /* lair10's wall */
@@ -320,6 +333,15 @@ int main(void)
         CHECK(piece_has(&level[i], 0, LIT(20, 10)) && piece_has(&level[i], 1, LIT(12, 18)));
         CHECK(piece_has(&level[i], 2, LIT(12, 18)) && piece_has(&level[i], 3, LIT(12, 18)));    /* that of the nearest one */
     }
+
+    scenario = "the lava hall's walls and lava are drawn where they are, and the next room keeps its order";
+
+    for (i = 0; i < g32(&level[LAIR1], T(&level[LAIR1]) + T_NUMFACES); i++)
+    {
+        CHECK(level[LAIR1].body[ptr(&level[LAIR1], T(&level[LAIR1]) + T_FACES) + i * FACE_SIZE + FIELD(TFace, sortPush)] == 0);
+    }
+
+    CHECK((signed char)level[LAIR4].body[ptr(&level[LAIR4], T(&level[LAIR4]) + T_FACES) + FIELD(TFace, sortPush)] == LOW_ORDER);
 
     scenario = "each picture is in the block of each room that shows it";
 

@@ -428,6 +428,16 @@ static int gate_is_shut(void)
     return 0;
 }
 
+/* the terrain of an upper door is neither drawn nor solid */
+static int is_gone(int door)
+{
+    const int group = (door == NORTH_DOOR) ? PRIESTESS_NORTH_GROUP : PRIESTESS_SOUTH_GROUP;
+
+    CHECK(level->terrain->BSPTreeArray[group].ID == group);
+
+    return (level->terrain->BSPTreeArray[group].flags & 0x3) == 0x3;
+}
+
 /* The room loads with these variables in the save: those of the gate, the entrance and the fight. */
 static void load_room(int gate, int seen, int fight, int wave)
 {
@@ -866,7 +876,9 @@ static void test_switches(void)
         state_of(first)[1] = 1;
         run(2);
         CHECK((moves == 1) && (stops == 0) && (state_of(1)[0] == 2) && (frame[door] == 60) && (frame[other] == 0));
+        CHECK(!is_gone(door) && !is_gone(other));      /* one sees how it lifts */
         run(100);
+        CHECK(is_gone(door) && !is_gone(other));
         CHECK((moves == 1) && (stops == 1) && (state_of(1)[0] == 2));
 
         if (row[i].reload)
@@ -882,7 +894,7 @@ static void test_switches(void)
 
         state_of(second)[1] = 1;
         run(100);
-        CHECK((moves == stops) && (state_of(1)[0] == 3) && (frame[other] == 60));
+        CHECK((moves == stops) && (state_of(1)[0] == 3) && (frame[other] == 60) && is_gone(other));
         CHECK(moves == (row[i].reload ? 1 : 2));
     }
 

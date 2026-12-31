@@ -7,6 +7,8 @@
  *    from it to the doorway. Raziel glides to it from the ledge beside cathy40.
  *  - cathy43 and cathy44 are April's. The passage has iron bars, which he can phase
  *    through in the spectral realm. Two of its doorways lead to rooms that are gone.
+ *  - cathy43's floor and walls do not cover the forge or Raziel's legs, and its near walls do not
+ *    vanish. They have the drawing order of February 16.
  *  - The forge has its scripts in April, but not three of the scene's objects. They
  *    are February 16's, as is the bell (uncut_sound_bell.c). The scene gives the Sound
  *    Reaver (uncut_content.c), and Raziel strikes the bell at its end.
@@ -352,6 +354,8 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
     {
         return "the light of cathy43 is not as expected";
     }
+
+    sort_in_place(passage_room);        /* before the tower gets a part of it */
 
     if (!copy_stretch(&level[CATHY42], passage_room))
     {

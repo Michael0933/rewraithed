@@ -16,8 +16,8 @@
 
 /* --- the rooms --- */
 
-enum { CELL_PIECES = 6, GATE_PIECES = 3, DOOR_PIECES = 2, UPPER = 4 };
-enum { GROUND = COUNT(cell) * CELL_PIECES + GATE_PIECES, HALL_PIECES = GROUND + COUNT(cell) * DOOR_PIECES + COUNT(upper_door) * UPPER + 1 };
+enum { CELL_PIECES = 6, GATE_PIECES = 3, DOOR_PIECES = 2, UPPER = 4, STONE_PIECES = 3 };
+enum { STONES = COUNT(cell) * CELL_PIECES + GATE_PIECES, GROUND = STONES + STONE_PIECES * COUNT(upper_door), HALL_PIECES = GROUND + COUNT(cell) * DOOR_PIECES + COUNT(upper_door) * UPPER + 1 };
 enum { CELL_FLOOR, CELL_LEFT, CELL_RIGHT, CELL_CEILING, CELL_OVER, CELL_DEEP };         /* the pieces of a cell */
 enum { OVER_GATE = COUNT(cell) * CELL_PIECES, ABOVE_TORCH, BESIDE_GATE };
 #define ARCH_WIDE       500
@@ -81,6 +81,24 @@ static void plan_hall(void)
         *next++ = gate[k];
     }
 
+    /* the wall round each side of the upper doors: over it, beside that, and beside the door */
+    for (i = 0; i < COUNT(upper_door); i++)
+    {
+        const Side *s = &upper_door[i];
+
+        for (k = 0; k < STONE_PIECES; k++, next++)
+        {
+            for (z = 0; z < 4; z++)
+            {
+                const int right = (z == 1) || (z == 2), left = (k == 0) ? -s->half : s->half;
+
+                next->at[z][s->along] = (short)(s->middle + (right ? left + ((k == 0) ? 2 * s->half : 300) : left));
+                next->at[z][!s->along] = s->at;
+                next->at[z][2] = (short)(s->floor + ((k < 2) ? 1280 : 0) + (z > 1) * 640);
+            }
+        }
+    }
+
     for (i = 0; i < COUNT(cell); i++)
     {
         for (k = 0; k < DOOR_PIECES; k++)
@@ -109,13 +127,18 @@ static void plan_hall(void)
     *next = gate[GATE_PIECES];
 }
 
-/* Two walls beside each other, a floor of two squares by two, and a ceiling. The last piece has a finished picture */
-enum { STAIR_WALL, STAIR_FLOOR = STAIR_WALL + 2, STAIR_CEILING = STAIR_FLOOR + 4, FINISHED, STAIR_PIECES };
+/* Two walls beside each other, a floor of two squares by two, and a ceiling. Then the fronts of a high and a low step, a low
+ * wall, and a sloped floor. The last piece has a finished picture */
+enum { STAIR_WALL, STAIR_FLOOR = STAIR_WALL + 2, STAIR_CEILING = STAIR_FLOOR + 4, HIGH_STEP, LOW_STEP, LOW_WALL, SLOPE, FINISHED, STAIR_PIECES };
 #define TILE4(x, y, z)  QUAD(x, y, z, (x) + 640, y, z, (x) + 640, (y) + 640, z, x, (y) + 640, z)
 #define STAIR(z) \
     { UPRIGHT(0, 0, 640, 0, z, (z) + 640), 0, NULL }, { UPRIGHT(640, 0, 1280, 0, z, (z) + 640), 0, NULL }, \
     TILE4(0, 0, z), TILE4(640, 0, z), TILE4(0, 640, z), TILE4(640, 640, z), \
-    QUAD(0, 640, (z) + 640, 640, 640, (z) + 640, 640, 0, (z) + 640, 0, 0, (z) + 640), TILE4(3000, 3000, z)
+    QUAD(0, 640, (z) + 640, 640, 640, (z) + 640, 640, 0, (z) + 640, 0, 0, (z) + 640), \
+    { UPRIGHT(5000, 0, 5640, 0, z, (z) + 160), 0, NULL }, { UPRIGHT(5000, 900, 5640, 900, z, (z) + 40), 0, NULL }, \
+    { UPRIGHT(5000, 1800, 5640, 1800, z, (z) + 200), 0, NULL }, \
+    QUAD(7000, 0, z, 7640, 0, z, 7640, 640, (z) + 100, 7000, 640, (z) + 100), \
+    TILE4(3000, 3000, z)
 static const Piece4 stairs_piece[] = { STAIR(0) };
 
 /* the same in undrct25, and the arch behind it. The room ends at the doorway */
@@ -406,7 +429,8 @@ static void check_carved(Drm *d, long face, int along, int middle, int half, int
 
 static void test_upper_doors(void)
 {
-    static const struct { int group, along, at, middle, half; } side[] = { { 7, 0, 1748, 4762, 676 }, { 7, 0, 2130, 4979, 640 }, { 8, 1, 1780, -1069, 640 }, { 8, 1, 2167, -864, 688 } };
+    /* `at`: 40 behind the wall, which is at 1748, 2130, 1780 and 2167 */
+    static const struct { int group, along, at, middle, half; } side[] = { { 7, 0, 1788, 4762, 676 }, { 7, 0, 2090, 4979, 640 }, { 8, 1, 1820, -1069, 640 }, { 8, 1, 2127, -864, 688 } };
     Drm *d = &level[UNDRCT17];
     int s, i, found;
 
@@ -436,6 +460,24 @@ static void test_upper_doors(void)
         }
 
         CHECK(found == 2 * UPPER);
+    }
+
+    scenario = "the wall over an upper door covers the door that goes up behind it";
+
+    for (s = 0; s < COUNT(side); s++)
+    {
+        for (i = 0; i < 2; i++)
+        {
+            const Piece4 *stone = &hall_piece[STONES + s * STONE_PIECES];
+
+            CHECK(push_of(d, face_of(d, &stone[0], i)) < 0);
+            CHECK((push_of(d, face_of(d, &stone[1], i)) == 0) && (push_of(d, face_of(d, &stone[2], i)) == 0));
+        }
+
+        for (i = 0; i < faces_of(d, side[s].group); i++)
+        {
+            CHECK(push_of(d, face_at_place(d, side[s].group, i)) == 0);
+        }
     }
 }
 
@@ -471,8 +513,8 @@ static void test_stairs(void)
                 }
 
                 scenario = "the stairs have bricks, slabs and plaster, in the block of each room that shows them";
-                CHECK((i < STAIR_FLOOR) ? (picture == BRICK) : (i < STAIR_CEILING) ? (picture >= SLAB) && (picture <= THIRD_SLAB) : (picture == PLASTER));
-                seen[picture]++;
+                CHECK(((i < STAIR_FLOOR) || (i == LOW_WALL)) ? (picture == BRICK) : (i == STAIR_CEILING) ? (picture == PLASTER) : (picture >= SLAB) && (picture <= THIRD_SLAB));
+                seen[picture] += (i >= STAIR_FLOOR) && (i < STAIR_CEILING);
 
                 for (k = 0; k < FILES; k++)
                 {
@@ -480,6 +522,19 @@ static void test_stairs(void)
 
                     CHECK(!beside || ((picture == PLASTER) && (k == stair[s].not_in)) || (shown(d, face, k) == picture));
                 }
+
+                scenario = "the front of a step shows the slab's edge, as high as the step is: 10 of its size to a line";
+
+                for (k = 0; (k < 3) && ((i == HIGH_STEP) || (i == LOW_STEP)); k++)
+                {
+                    int at[3];
+
+                    corner(d, face, k, at);
+                    CHECK(e[k * 4 + 1] == pictures[picture].toY + ((at[2] == stair[s].piece[i].at[2][2]) ? 0 : (i == HIGH_STEP) ? 15 : 3));
+                }
+
+                scenario = "a sloped floor shows the whole slab";
+                CHECK((i != SLOPE) || (abs(e[0 * 4 + 1] - e[1 * 4 + 1]) > 60) || (abs(e[1 * 4 + 1] - e[2 * 4 + 1]) > 60));
 
                 scenario = "a brick wall is the right way up";
 
@@ -800,6 +855,21 @@ static void no_cell_door(void) { put_faces(3, 0); }
 static void long_cell_door(void) { put_faces(3, 30000); }
 static void no_gate_wall(void) { int k; for (k = 0; k < 8; k++) { put_corner(UNDRCT17, OVER_GATE, k, 0, 3600); } }     /* and ABOVE_TORCH */
 static void short_arch(void) { int k; for (k = 0; k < CELL_PIECES * 4; k++) { put_corner(UNDRCT17, 0, k, 1, 500 + k % 4); } }
+/* the arch of the first cell goes 860 behind its door */
+static void deep_arch(void)
+{
+    int piece;
+
+    for (piece = CELL_FLOOR; piece <= CELL_CEILING; piece++)
+    {
+        const int level_piece = (piece == CELL_FLOOR) || (piece == CELL_CEILING);
+
+        put_corner(UNDRCT17, piece, 2, 1, -800);
+        put_corner(UNDRCT17, piece, level_piece ? 3 : 1, 1, -800);
+    }
+}
+
+static void no_stone(void) { int k; for (k = 0; k < 4; k++) { put_corner(UNDRCT17, STONES, k, 1, 1900); } }
 static void no_filler24(void) { no_filler(UNDRCT24); }
 static void no_filler25(void) { no_filler(UNDRCT25); }
 static void more_groups(void) { static const int box[6]; grow_terrain(&level[UNDRCT25], 0, 0, 1); put_tree(&level[UNDRCT25], 4, 0, 0, box, 0, 4); }
@@ -814,6 +884,7 @@ static void test_refusals(void)
         { "an upper door with one square less", less_upper_door, "doors of undrct17" }, { "a cell without its door", no_cell_door, "doors of undrct17" },
         { "a cell's door that goes past the end of the file", long_cell_door, "doors of undrct17" },
         { "no wall over the gate", no_gate_wall, "doors of undrct17" }, { "a cell's arch that does not go past the door", short_arch, "doors of undrct17" },
+        { "an arch that is too deep", deep_arch, "doors of undrct17" }, { "no stone over an upper door", no_stone, "doors of undrct17" },
         { "a finished undrct24", no_filler24, "stairs" }, { "a finished undrct25", no_filler25, "stairs" }, { "one more group in undrct25", more_groups, "arch" },
         { "another corner at the arch", other_corner, "arch" }, { "undrct25 without a signal", no_signal, "arch" }, { "no sound", no_sound, "sounds" }
     };
