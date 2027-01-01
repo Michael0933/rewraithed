@@ -17,8 +17,9 @@
  *    save has the script and not the count.
  *  - Into a forge, with -uncut: the music remembers one used forge for all of them, and the
  *    Force Glyph's altar has the Abbey's forge. So this comes from the room's script too.
- *  - Into the Sunlight Glyph's room or the Spirit Glyph's, with -uncut: the same, as both have
- *    the Smokestack's music. Into the Fire Glyph's and the Sound Glyph's too, for a save.
+ *  - Into the Sunlight Glyph's room or the Fire Glyph's, with -uncut: the same, as both have
+ *    the Underworld's music. Into the Spirit Glyph's and the Sound Glyph's too, for a save. Without
+ *    the way to the Sunlight Glyph (uncut_sunlight_way.c) its room can have the Smokestack's music.
  *  - In the Priestess' hall, with -uncut: her piece from the shutting gate until Raziel can
  *    move in her first wave. Then the area's battle music until she is dead, also when he
  *    looks at no enemy.
@@ -72,8 +73,8 @@ enum
     PLAY_ON = 3,                /* a room where the theme of the glyph room next to it plays on */
     BEATS = 8,                  /* of the theme that plays, or of the transition */
     FADE = 11,                  /* the volume of the combat's theme after the combat */
-    GLYPH_SOLVED = 110,         /* the Underworld's theme plays in its glyph room */
-    SMOKESTACK_SOLVED,          /* and the Smokestack's in its two */
+    GLYPH_SOLVED = 110,         /* the Underworld's theme plays in its two glyph rooms */
+    SMOKESTACK_SOLVED,          /* and the Smokestack's in its own */
     SOLVED = 120,
     SEEN_GLYPH_ROOM = 122,      /* a control track's copy of GLYPH_ROOM */
     BATTLE_ROOM = 124,
@@ -135,7 +136,8 @@ static const struct
     { 1006, 4, 2, FORGE_SOLVED },       /* out15, the Force Glyph */
     { 1480, 2, 2, GLYPH_SOLVED },       /* fire4, the Fire Glyph */
     { -10920, 3, 1, SMOKESTACK_SOLVED },    /* mrlock8, the Spirit Glyph: he has it */
-    { 9100, 0, 3, SMOKESTACK_SOLVED },      /* sunrm1, the Sunlight Glyph */
+    { 9100, 0, 3, GLYPH_SOLVED },           /* sunrm1, the Sunlight Glyph */
+    { 9100, 0, 3, SMOKESTACK_SOLVED },      /* and without the way to it */
     { -17475, 0, 3, TOMB_SOLVED },          /* soundg5, the Sound Glyph */
     { -17476, 0, 3, TOMB_SOLVED, -17475 }   /* soundg4, the hall before it, where the theme starts */
 };

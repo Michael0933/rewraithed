@@ -1087,11 +1087,11 @@ static void test_forge(void)
         { "the Spirit Glyph's altar, before the sacrifice", -10920, GLYPH_ROOM, 1, 3, 0, NO_CHANGE, 0, 1 },
         { "the Spirit Glyph's altar, with the glyph on it", -10920, GLYPH_ROOM, 1, 0, 1, NO_CHANGE, 0, 1 },
         { "the Spirit Glyph's altar, he has the glyph", -10920, GLYPH_ROOM, 1, 3, 1, NO_CHANGE, 0, 2 },
-        { "the Sunlight Glyph's room, in its puzzle", 9100, GLYPH_ROOM, 1, 0, 1, NO_CHANGE, 0, 1 },
-        { "the Sunlight Glyph's room, before the glyph", 9100, GLYPH_ROOM, 1, 0, 2, NO_CHANGE, 0, 1 },
-        { "the Sunlight Glyph's room, he has the glyph", 9100, GLYPH_ROOM, 1, 0, 3, NO_CHANGE, 0, 2 },
+        { "the Sunlight Glyph's room, in its puzzle", 9100, GLYPH_ROOM, 1, 0, 1, NO_CHANGE, 1, 1 },
+        { "the Sunlight Glyph's room, before the glyph", 9100, GLYPH_ROOM, 1, 0, 2, NO_CHANGE, 1, 1 },
+        { "the Sunlight Glyph's room, he has the glyph", 9100, GLYPH_ROOM, 1, 0, 3, NO_CHANGE, 2, 2 },
         { "the disc's Sunlight Glyph", 9100, GLYPH_ROOM, 0, 0, 3, NO_CHANGE },
-        { "a damaged save: solved", 9100, GLYPH_ROOM, 1, 0, 4, NO_CHANGE, 0, 2 }
+        { "a damaged save: solved", 9100, GLYPH_ROOM, 1, 0, 4, NO_CHANGE, 2, 2 }
     };
     static Event event;
     static struct { long count; Event *event[1]; } list = { 1, { &event } };

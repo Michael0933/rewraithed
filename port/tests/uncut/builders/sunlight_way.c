@@ -1,6 +1,6 @@
 /* uncut_sunlight_way.c: the niche behind train9's bars opens into the tunnel, which
- * leads to the lighthouse's lake. cathy1 has a wall in the gate's place, and Dumah's
- * vampires are in the lighthouse.
+ * leads to the lighthouse's lake. cathy1 has a wall in the gate's place. The lighthouse
+ * has Dumah's vampires and the Underworld's music.
  * The rooms are the test's own. Only the places that the builder looks for are the
  * game's. The file is included, for its table of pictures. */
 #include "../../../src/uncut/uncut_sunlight_way.c"
@@ -287,6 +287,38 @@ static void test_gate(void)
     CHECK(entry_of_face(d, face_of(d, &gate_piece[OTHER_WALL], 0)) == entry_at(d, OTHER_WALL));
 }
 
+/* the music that the files name (uncut_routes.c writes it) */
+static void test_music(void)
+{
+    static const char *const lighthouse[] =
+    {
+        "fill5", "fill1", "fill2", "fill3", "filtuna1", "filtunb1", "gasrm1", "gastuna1", "gastunb1", "htorm1", "htotun1", "intvaly1", "litein1", "litetun1",
+        "litrnda1", "litrndb1", "pisaira1", "pisairb1", "pistair1", "piston1", "pistunl1", "sunrm1", "suntnl1", "suntnlb1"
+    };
+    int i, k;
+
+    scenario = "the list of files has no gap and no row too many";
+    CHECK((sunlight_way_route.file[FILES - 1].name != NULL) && (sunlight_way_route.file[FILES].name == NULL));
+
+    for (i = 0; i < COUNT(lighthouse); i++)
+    {
+        static char name[64];
+
+        snprintf(name, sizeof(name), "the lighthouse has the Underworld's music, %s", lighthouse[i]);
+        scenario = name;
+
+        for (k = 0; (k < FILES) && (strcmp(sunlight_way_route.file[k].name, lighthouse[i]) != 0); k++)
+        {
+        }
+
+        CHECK((k < FILES) && (sunlight_way_route.file[k].parts & NEW_LEVEL) && (sunlight_way_route.file[k].music != NULL) &&
+              (strcmp(sunlight_way_route.file[k].music, "uw") == 0));
+    }
+
+    scenario = "the Cathedral keeps its music";
+    CHECK((sunlight_way_route.file[CATHY1].music == NULL) && (sunlight_way_route.file[CATHY72].music == NULL));
+}
+
 static void test_pictures(void)
 {
     static const struct { int file, starts_as; } base[] = { { TRAIN10, TRAIN9 }, { FILL5, FILL1 }, { TRAIN8, TRAIN8 } };
@@ -356,6 +388,7 @@ int main(void)
     test_vampires();
     test_lake();
     test_gate();
+    test_music();
     test_pictures();
     test_refusals();
     free_rooms();

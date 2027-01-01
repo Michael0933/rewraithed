@@ -13,6 +13,8 @@
  *  - cathy1 has February's wall in the gate's place.
  *  - Dumah's vampires are in the lighthouse again, from the lake to the glyph. The
  *    retail game has Turel's there.
+ *  - The lighthouse has the Underworld's music, as in February. The Smokestack has the
+ *    music that the retail game has here.
  *
  * Called from uncut_routes.c.
  */
@@ -22,7 +24,9 @@
 #include "uncut_script.h"
 
 enum { TRAIN9, TRAIN10, FILL5, FILL1, FILTUNA1, INTVALY1, LITRNDA1, SUNTNLB1, GASRM1, LITEIN1, PISTON1, PISTAIR1,
-       CATHY1, TRAIN8, TRAIN11, FEBRUARY_CATHY1, CATHY72, FILES };
+       CATHY1, TRAIN8, TRAIN11, FEBRUARY_CATHY1, CATHY72,
+       LIGHTHOUSE,                          /* its other rooms, which get only the music */
+       FILES = LIGHTHOUSE + 14 };
 
 #define BARS_DOORWAY    24      /* train9's, as in April */
 #define LAKE_DOORWAY    76      /* fill1's. In the retail game it leads to cathy73 */
@@ -236,7 +240,7 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
     room[TRAIN10].base = room[TRAIN9].image;
     room[FILL5].base = room[FILL1].image;
 
-    if (!move_images(room, FILES, moves, COUNT(moves)))
+    if (!move_images(room, LIGHTHOUSE, moves, COUNT(moves)))
     {
         return "the textures are not as expected";
     }
@@ -290,21 +294,35 @@ const Route sunlight_way_route =
     {
         { "train9", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
         { "train10", NULL, APRIL, NEW_LEVEL | NEW_BLOCK, "uw" },
-        { "fill5", NULL, APRIL, NEW_LEVEL | NEW_BLOCK, "ml" },
-        { "fill1", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
-        { "filtuna1", NULL, NULL, NEW_LEVEL },
-        { "intvaly1", NULL, NULL, NEW_LEVEL },
-        { "litrnda1", NULL, NULL, NEW_LEVEL },
-        { "suntnlb1", NULL, NULL, NEW_LEVEL },
-        { "gasrm1", NULL, NULL, NEW_LEVEL },
-        { "litein1", NULL, NULL, NEW_LEVEL },
-        { "piston1", NULL, NULL, NEW_LEVEL },
-        { "pistair1", NULL, NULL, NEW_LEVEL },
+        { "fill5", NULL, APRIL, NEW_LEVEL | NEW_BLOCK, "uw" },
+        { "fill1", NULL, NULL, NEW_LEVEL | NEW_BLOCK, "uw" },
+        { "filtuna1", NULL, NULL, NEW_LEVEL, "uw" },
+        { "intvaly1", NULL, NULL, NEW_LEVEL, "uw" },
+        { "litrnda1", NULL, NULL, NEW_LEVEL, "uw" },
+        { "suntnlb1", NULL, NULL, NEW_LEVEL, "uw" },
+        { "gasrm1", NULL, NULL, NEW_LEVEL, "uw" },
+        { "litein1", NULL, NULL, NEW_LEVEL, "uw" },
+        { "piston1", NULL, NULL, NEW_LEVEL, "uw" },
+        { "pistair1", NULL, NULL, NEW_LEVEL, "uw" },
         { "cathy1", NULL, NULL, NEW_LEVEL },
         { "train8", NULL, NULL, NEW_BLOCK },
         { "train11", NULL, NULL, NEW_BLOCK },
         { "cathy1", NULL, FEBRUARY_16, READ_LEVEL | READ_BLOCK | MOVE_PICTURES },
-        { "cathy72", NULL, NULL, READ_LEVEL }
+        { "cathy72", NULL, NULL, READ_LEVEL },
+        { "fill2", NULL, NULL, NEW_LEVEL, "uw" },
+        { "fill3", NULL, NULL, NEW_LEVEL, "uw" },
+        { "filtunb1", NULL, NULL, NEW_LEVEL, "uw" },
+        { "gastuna1", NULL, NULL, NEW_LEVEL, "uw" },
+        { "gastunb1", NULL, NULL, NEW_LEVEL, "uw" },
+        { "htorm1", NULL, NULL, NEW_LEVEL, "uw" },
+        { "htotun1", NULL, NULL, NEW_LEVEL, "uw" },
+        { "litetun1", NULL, NULL, NEW_LEVEL, "uw" },
+        { "litrndb1", NULL, NULL, NEW_LEVEL, "uw" },
+        { "pisaira1", NULL, NULL, NEW_LEVEL, "uw" },
+        { "pisairb1", NULL, NULL, NEW_LEVEL, "uw" },
+        { "pistunl1", NULL, NULL, NEW_LEVEL, "uw" },
+        { "sunrm1", NULL, NULL, NEW_LEVEL, "uw" },
+        { "suntnl1", NULL, NULL, NEW_LEVEL, "uw" }
     },
     FILES, change_rooms
 };
