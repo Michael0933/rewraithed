@@ -2,6 +2,7 @@
  * the game's loader. Then the game's music code (SOUND_ProcessMusicLoad) says
  * which music it loads in each. */
 #include "uncut_lost_music.h"
+#include "uncut_routes.h"
 #include "Game/LOAD3D.h"
 #include "Game/SOUND.h"
 #include "Game/STREAM.h"
@@ -180,6 +181,9 @@ int main(void)
 }
 
 int port_has_flag(const char *name) { return strcmp(name, "-uncut") == 0; }
+
+/* the music hides before the valve of the Pinnacle only on its own way (music_change.c) */
+int uncut_way_made(UncutWay way) { CHECK(way == WAY_PINNACLE); return 0; }
 
 Level *STREAM_GetLevelWithID(long id)
 {

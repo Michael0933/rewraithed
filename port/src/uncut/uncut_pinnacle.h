@@ -1,6 +1,7 @@
 /*
  * -uncut: the way over the bridge (uncut_pinnacle.c), and the walls of its rooms (uncut_pinnacle_walls.c). Then the
- * pipes that end it (uncut_pinnacle_pipes.c), and the scene of its valve (uncut_pinnacle_scene.c).
+ * pipes that end it (uncut_pinnacle_pipes.c), and the scene of its valve (uncut_pinnacle_scene.c). The scene on the
+ * bridge is in uncut_pinnacle_view.c.
  */
 #ifndef REWRAITHED_UNCUT_PINNACLE_H
 #define REWRAITHED_UNCUT_PINNACLE_H
@@ -14,7 +15,8 @@ enum
 {
     TREAT14, CATHY56, CATHY63, CATHY55,
     APRIL_CATHY55,              /* for the corridor behind Zephon */
-    CATHY36, CATHY38, SKINNR14, /* the disc's, for the wind, the pipes and a stone that moves */
+    CATHY36, CATHY38, SKINNR14, /* the disc's, for the wind of the pit, the pipes and a stone that moves */
+    CATHY1,                     /* the disc's courtyard, for the wind on the bridge */
     CATHY8, CATHY19, CATHY65,   /* finished rooms, which give pictures */
     WEB, SPHINCB,               /* April's objects */
     PINNACLE_FILES
@@ -31,14 +33,10 @@ enum
 #define CELLAR          (1 << CATHY65)
 
 /* the terrain groups of cathy56: its place in the list is its number */
-enum { PIPE_GROUP = 1, PIPES = 4, DOOR_GROUP = 6 };
+enum { PIPE_GROUP = 1, PIPES = ORGAN_PIPES, DOOR_GROUP = 6 };
 
-/* Another room asks for variable 0 of two events of cathy56. ENDING's is 1 after the end of the puzzle. PINNACLE_EVENT's
- * (uncut_cathedral.h) is 1 after the valve in the niche. */
-#define ENDING          3
-
-#define ORGAN           2       /* the event of the four pipes, */
-#define PIPE_OPEN(i)    VARIABLE(EVENT_NO(ORGAN), i)        /* and 1 for a pipe that is up */
+/* Another room asks for variable 0 of these two events of cathy56 (uncut_cathedral.h) */
+#define SOUNDED         VARIABLE(EVENT_NO(PINNACLE_END), 0)
 
 #define STARTED         VARIABLE(EVENT_NO(PINNACLE_EVENT), 0)
 #define SCENE           VARIABLE(EVENT_NO(PINNACLE_EVENT), 1)
@@ -56,9 +54,7 @@ enum
     SCENE_OVER
 };
 
-/* UniqueIDs. A save has a place for the dead up to 6655. Nobody can kill the others */
-#define VAMPIRES        4
-#define VAMPIRE_ID      6648
+/* UniqueIDs, beside VAMPIRE_ID */
 #define DUST_ID         7406    /* one in front of each tunnel of the pit */
 #define NICHE_VALVE_ID  7670
 #define SCENE_WIND_ID   7671    /* one hears it in each room of the scene */
@@ -83,6 +79,10 @@ const char *pinnacle_pipes(Drm *level, Bank *sounds);
 /* The scene of the valve in the niche: it starts the pipes, the vampires come, and the round door opens. `bridge` is
  * treat14. Call it after pinnacle_pipes. 1, or 0. */
 int pinnacle_scene(Drm *d, Drm *bridge);
+
+/* Raziel looks up at the tower when he comes to the bridge, and the bridge gets a wind. `sounds` is the bridge's empty
+ * bank. `courtyard` is the disc's cathy1, with its sounds. 1, or 0. */
+int pinnacle_view(Drm *bridge, Drm *courtyard, Bank *sounds, const Bank *courtyardSounds);
 
 /* Walls, floors and ceilings with the filler picture get those of finished rooms. `move` has the pictures at
  * their new places. 1, or 0 for a room or a picture that is not as expected. */

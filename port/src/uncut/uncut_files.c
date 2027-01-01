@@ -119,7 +119,8 @@ static struct
     { "\\kain2\\area\\cathy\\bin\\cathy65.drm" }, { "\\kain2\\area\\cathy\\bin\\cathy65.crm" }, { "\\kain2\\area\\cathy\\bin\\cathy19.drm" },
     { "\\kain2\\area\\cathy\\bin\\cathy19.crm" }, { "\\kain2\\area\\cathy\\bin\\cathy21.crm" },
     { "\\kain2\\area\\cathy\\bin\\cathy8.drm" }, { "\\kain2\\area\\cathy\\bin\\cathy38.drm" }, { "\\kain2\\area\\cathy\\bin\\cathy40.drm" },
-    { "\\kain2\\area\\cathy\\bin\\cathy67.drm" }, { "\\kain2\\area\\cathy\\bin\\cathy68.drm" }, { "\\kain2\\area\\cathy\\bin\\cathy69.drm" }
+    { "\\kain2\\area\\cathy\\bin\\cathy67.drm" }, { "\\kain2\\area\\cathy\\bin\\cathy68.drm" }, { "\\kain2\\area\\cathy\\bin\\cathy69.drm" },
+    { "\\kain2\\area\\cathy\\bin\\cathy56.drm" }
 };
 
 #define WAITING     ((int)(sizeof(waiting) / sizeof(waiting[0])))

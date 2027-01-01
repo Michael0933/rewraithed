@@ -425,6 +425,16 @@ psycross_fixup(render/PsyX_render.cpp
     FIND    "void GR_StoreFrameBuffer(int x, int y, int w, int h)\n{\n#if USE_OPENGL\n"
     REPLACE "void GR_StoreFrameBuffer(int x, int y, int w, int h)\n{\n\tif (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > VRAM_WIDTH || y + h > VRAM_HEIGHT)\n\t\treturn;\n\n#if USE_OPENGL\n")
 
+# A draw call for each change of the blending. In the far view of hasm_terrain.c, two for each face of a tower:
+# its texture, and the fog over it. The larger table is not in the static data, which must stay in reach of an
+# ordering table.
+psycross_fixup(gpu/PsyX_GPU.cpp
+    FIND    "#define MAX_DRAW_SPLITS\t 4096"
+    REPLACE "#define MAX_DRAW_SPLITS\t 16384")
+psycross_fixup(gpu/PsyX_GPU.cpp
+    FIND    "GPUDrawSplit g_splits[MAX_DRAW_SPLITS];"
+    REPLACE "static GPUDrawSplit* const g_splits = new GPUDrawSplit[MAX_DRAW_SPLITS]();")
+
 # GPU packets: the hardware reads the tag, then `len` command words back to
 # back, each sized by its own opcode. PsyCross assumes one tag per command,
 # but Soul Reaver packs several commands per packet (e.g. a texture-page word
@@ -841,26 +851,27 @@ game_fixup(Game/PIPE3D.c
     FIND    "        LIGHT_PresetInstanceLight(instance, 2048, &lm);\n\n        modelFadeValue = INSTANCE_GetFadeValue(instance);\n\n        PIPE3D_TransformAnimatedSplitInstanceVertices("
     REPLACE "        extern void port_dc_pose(Model *model, MATRIX *bones);\n\n        port_dc_pose(model, matrixPool);\n        LIGHT_PresetInstanceLight(instance, 2048, &lm);\n\n        modelFadeValue = INSTANCE_GetFadeValue(instance);\n\n        PIPE3D_TransformAnimatedSplitInstanceVertices(")
 
-# Primitive pools of 64000 words instead of 24000. A model is drawn only
+# Primitive pools of 96000 words instead of 24000. A model is drawn only
 # when numFaces * 12 words are still free in the frame's pool
 # (PIPE3D_InstanceTransformAndDraw), and the Dreamcast Raziel needs
 # 14664: past the level's own primitives the
 # PlayStation pools no longer had that much, and he was not drawn at all.
+# The far view of hasm_terrain.c needs 70000 without him.
 # The pools stay in the PSX RAM view: ordering table links are 24-bit and only
 # lead back into it (PORT_OT_PTR). Normally in the game heap; with
 # RetroAchievements on, above the heap, which is then the US release's own
 # size (port_prim_base, memory.c).
 game_fixup(Game/GAMELOOP.c
     FIND    "    primBase = MEMPACK_Malloc(216600, MEMORY_TYPE_GAME_STATIC);\n"
-    REPLACE "    {\n        extern void *port_prim_base(long size);\n\n        primBase = port_prim_base((3072 * 4) + (3072 * 4) + (2 * (12 + (64000 * 4))));\n    }\n")
+    REPLACE "    {\n        extern void *port_prim_base(long size);\n\n        primBase = port_prim_base((3072 * 4) + (3072 * 4) + (2 * (12 + (96000 * 4))));\n    }\n")
 
 game_fixup(Game/GAMELOOP.c
     FIND    "    primPool[1] = (PrimPool *)(primBase + ((3072 * 4) + (3072 * 4) + 96012));\n"
-    REPLACE "    primPool[1] = (PrimPool *)(primBase + ((3072 * 4) + (3072 * 4) + (12 + (64000 * 4))));\n")
+    REPLACE "    primPool[1] = (PrimPool *)(primBase + ((3072 * 4) + (3072 * 4) + (12 + (96000 * 4))));\n")
 
 game_fixup(Game/GAMELOOP.c
     FIND    "    primPool[0]->lastPrim = &primPool[0]->prim[23988];\n    primPool[1]->lastPrim = &primPool[1]->prim[23988];\n"
-    REPLACE "    primPool[0]->lastPrim = &primPool[0]->prim[63988];\n    primPool[1]->lastPrim = &primPool[1]->prim[63988];\n")
+    REPLACE "    primPool[0]->lastPrim = &primPool[0]->prim[95988];\n    primPool[1]->lastPrim = &primPool[1]->prim[95988];\n")
 
 # Primitives whose texture page has bit 15 set are drawn from a texture of
 # the port's (port/psycross/psyx_port.cpp), not from VRAM.
@@ -2268,7 +2279,11 @@ game_fixup(Game/INSTANCE.c
 # The dead of this hunt come back only where the camera does not see it.
 game_fixup(Game/MONSTER/MONAPI.c
     FIND    "        if (regen->regenTime < time)\n"
-    REPLACE "        extern int port_last_rush_returns(const MONAPI_Regenerator *regen, unsigned long time);\n\n        if (port_last_rush_returns(regen, time))\n")
+    REPLACE "        extern int port_last_rush_returns(MONAPI_Regenerator *regen, unsigned long time);\n\n        if (port_last_rush_returns(regen, time))\n")
+# Each frame: a vampire who came back hunts Raziel, and all of them burn when the organ sounds.
+game_fixup(Game/MONSTER/MONAPI.c
+    FIND    "    regen = &GlobalSave->regenEntries[0];\n\n    if ((GlobalSave->flags & 0x1))\n"
+    REPLACE "    {\n        extern void port_last_rush_frame(void);\n\n        port_last_rush_frame();\n    }\n\n    regen = &GlobalSave->regenEntries[0];\n\n    if ((GlobalSave->flags & 0x1))\n")
 
 # The music's extra variable selects the night mix outdoors.
 game_fixup(Game/RAZIEL/RAZIEL.c

@@ -5,7 +5,7 @@
 #ifndef REWRAITHED_UNCUT_CATHEDRAL_H
 #define REWRAITHED_UNCUT_CATHEDRAL_H
 
-#include "uncut_script.h"     /* Drm, Bank */
+#include "uncut_stage.h"
 
 #define CATHEDRAL_WEBS  9
 #define CATHEDRAL_EVENT 9       /* of the seven rooms with a web, and of the one with the reed */
@@ -14,9 +14,17 @@
 /* The room of web `i`. `variable` gets the one of the room's event CATHEDRAL_EVENT that is 1 when the web is gone. */
 const char *cathedral_web(int i, int *variable);
 
+/* Words that set variable `variable` of the room's event `event` to the number of webs that are gone. They leave `there`
+ * of the stage at another room. */
+void cathedral_count(Stage *s, int event, int variable);
+
 /* The sound marker of a pipe, at its web. A script starts one of the three states, and the game goes on with it. A web in a pipe
  * lets the note waver an octave lower, with two sounds. */
 enum { PIPE_CLEAR, PIPE_CHOKED, PIPE_CHOKED_TOO, WEB_BURNS, PIPE_SOUNDS };
+
+/* the notes of the Pinnacle's four pipes. A marker has four sounds at most */
+#define ORGAN_PIPES     PIPE_SOUNDS
+extern const short organ_note[ORGAN_PIPES];
 
 /* `note` is the pitch of the clear sound, from that of the disc's sample. `cathy38` is the disc's, with its bank. 1, or 0. */
 int add_pipe_sounds(Drm *d, long id, const short at[3], int note, Drm *cathy38, Bank *bank, const Bank *cathy38Bank);
@@ -36,5 +44,13 @@ enum { SILENT, CHOKES, CLEAR };
 /* 1 after the valve in the Pinnacle's niche: a variable of cathy56, for a stage whose room `there` it is */
 #define PINNACLE_EVENT  4
 #define PIPES_STARTED   VARIABLE(EVENT_THERE(PINNACLE_EVENT), 0)
+
+/* The same for its organ, which sounds when all nine webs are gone */
+#define PINNACLE_END    3
+#define ORGAN_SOUNDED   VARIABLE(EVENT_THERE(PINNACLE_END), 0)
+
+/* UniqueIDs of those who come in its scene. A save has a place for the dead up to 6655. Nobody can kill the scene's other objects */
+#define VAMPIRES        4
+#define VAMPIRE_ID      6648
 
 #endif

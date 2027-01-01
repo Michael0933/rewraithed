@@ -416,7 +416,7 @@ static int blow_scene(Stage *s, Drm *vision, int light)
     WAIT(s, 4);
     SAY(s, 216);
     WAIT(s, 10);
-    WORDS(s, PLAYER, ATTR(ATTR_MOVETOPOS), OBJ(RAZIEL_NEAR), ATTR(ATTR_POSITION), SET);        /* 16 a tick */
+    WORDS(s, WALKS_TO(RAZIEL_NEAR));        /* 16 a tick */
     WAIT(s, 30);
     show(s, &comes_nearer);
     WAIT(s, 30);

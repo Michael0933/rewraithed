@@ -9,7 +9,8 @@
  *  - The bridge (treat14) and the views of the Cathedral's rooms (uncut_pipe_views.c) have their cameras in their
  *    own files, so the game draws them.
  *  - STARTED is the first statement: a skip or a save at any moment leaves the puzzle right.
- *  - When he comes back, the round door is down, and the living vampires are there.
+ *  - When he comes back, the round door is down, and the living vampires are there until the organ sounds.
+ *  - For each dead one a hunter comes (uncut_last_rush.c).
  *
  * The state of the visit is SCENE (uncut_pinnacle.h). Called from uncut_pinnacle_pipes.c.
  */
@@ -116,7 +117,7 @@ static void add_vampire(Stage *s, int i)
     WORDS(s, OBJ(who), ATTR(ATTR_INTRO), NUM(1), SET, TIMER(2), OBJ(who), ATTR(ATTR_STOPCONTROL), END);
     stage_stand(s, who, POST_ID + i);
     WORDS(s, ANIMATION(who, STANCE, ATTR_PLAYLOOP), TIMER(5), OBJ(who), ATTR(ATTR_STARTCONTROL), END);
-    ACTION_IF(s, IS(SCENE, COMES_BACK));
+    ACTION_IF(s, IS(SCENE, COMES_BACK), IS(SOUNDED, 0));
 }
 
 /* --- the rooms of the Cathedral --- */
@@ -235,7 +236,6 @@ static void add_views(Stage *s)
 /* --- the scene --- */
 
 #define BECOMES_FOR_A_TICK(state)   BECOMES(SCENE, state), TIMER(1), BECOMES(SCENE, (state) + 1)
-#define WALKS_TO(marker)            PLAYER, ATTR(ATTR_MOVETOPOS), OBJ(marker), ATTR(ATTR_POSITION), SET
 
 typedef struct
 {
@@ -340,19 +340,13 @@ static void add_story(Stage *s)
     ACTION_IF(s, IS(SCENE, LINE_COMES));
 }
 
-/* When he comes back, the room is as after the scene. A save from before the scene can have a puzzle that is half done. */
+/* When he comes back, the room is as after the scene. */
 static void add_return(Stage *s)
 {
     int i;
 
     WORDS(s, BECOMES(SCENE, NO_SCENE), BECOMES(VIEW_SHOWN, 0));
     ACTION_IF(s, ROOM_LOADED);
-
-    for (i = 0; i < PIPES; i++)
-    {
-        WORDS(s, BECOMES(STARTED, 1));
-        ACTION_IF(s, ROOM_LOADED, IS(PIPE_OPEN(i), 1));
-    }
 
     WORDS(s, MOVES(DOOR_GROUP, DOOR_DROP, 1), OBJ(NICHE_VALVE_ID), ATTR(ATTR_DISABLE), END);
 

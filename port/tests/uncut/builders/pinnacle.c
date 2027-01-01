@@ -20,7 +20,7 @@ enum { FILES = PINNACLE_FILES };
 
 /* --- the rooms --- */
 
-enum { STEAM_SFX = 71, WIND_SFX, STONE_SFX, UNKNOWN_SFX, DISC_VOLUME = 90 };
+enum { STEAM_SFX = 71, WIND_SFX, STONE_SFX, COURTYARD_SFX, UNKNOWN_SFX, DISC_VOLUME = 90 };
 
 /* The bridge: a floor in the light of its neighbours, the way to treat13, and the trigger with no signal */
 enum { FAR_END = 2 };
@@ -135,6 +135,7 @@ static const SmallRoom plan[FILES] =
     [CATHY36] = { "cathy36", 0, one_piece, 1, NULL, 0, 0, 0 },
     [CATHY38] = { "cathy38", 0, one_piece, 1, organ_object, COUNT(organ_object), 0, 0 },
     [SKINNR14] = { "skinnr14", 0, one_piece, 1, NULL, 0, 0, 0 },
+    [CATHY1] = { "cathy1", 0, one_piece, 1, NULL, 0, 0, 0 },
     [CATHY8] = { "cathy8", 0, finished_piece, COUNT(finished_piece), NULL, 0, 0, 0 },
     [CATHY19] = { "cathy19", 0, finished_piece, COUNT(finished_piece), NULL, 0, 0, 0 },
     [CATHY65] = { "cathy65", 0, finished_piece, COUNT(finished_piece), NULL, 0, 0, 0 }
@@ -176,7 +177,9 @@ static long sound_record(Drm *d, int marker, int number)
 
 static void make_rooms(void)
 {
-    static const long steam[] = { 3250, 3253, 3256 }, wind[] = { 1540, 1541, 1542 }, stone[] = { 2312 };
+    static const long steam[] = { 3250, 3253, 3256 }, wind[] = { 1540, 1541, 1542 }, stone[] = { 2312 }, courtyard[] = { 1513 };
+    /* two sounds that a room plays by itself: a header of 18 bytes each (type 0, one sfx ID), and the ID */
+    static const unsigned char of_the_room[4 + 2 * 20] = { 0xBE, 0xEF, 2, [5] = 1, [22] = COURTYARD_SFX, [25] = 1, [42] = COURTYARD_SFX };
     Drm *peak;
     long leaf, face;
     int i;
@@ -238,6 +241,10 @@ static void make_rooms(void)
     }
 
     give_sounds(SKINNR14, stone, COUNT(stone), STONE_SFX, 2);
+    give_sounds(CATHY1, courtyard, COUNT(courtyard), COURTYARD_SFX, 2);
+    leaf = append(&level[CATHY1], sizeof(of_the_room));
+    memcpy(level[CATHY1].body + leaf, of_the_room, sizeof(of_the_room));
+    point_at(&level[CATHY1], ptr(&level[CATHY1], L_SOUND_LIST), leaf);
 }
 
 /* --- the webs of the Cathedral, in rooms of the test --- */
@@ -271,6 +278,20 @@ const char *cathedral_web(int i, int *variable)
 }
 
 int cathedral_note(int i) { return i; }
+const short organ_note[ORGAN_PIPES];
+
+void cathedral_count(Stage *s, int event, int variable)
+{
+    int i, web;
+
+    WORDS(s, BECOMES(VARIABLE(EVENT_NO(event), variable), 0));
+
+    for (i = 0; i < CATHEDRAL_WEBS; i++)
+    {
+        s->there = hash_unit(cathedral_web(i, &web));
+        WORDS(s, VARIABLE(EVENT_NO(event), variable), VARIABLE(EVENT_NO(event), variable), VARIABLE(EVENT_THERE(CATHEDRAL_EVENT), web), PLUS, SET);
+    }
+}
 
 /* one sound is enough here: the trace has the numbers of the three states */
 int add_pipe_sounds(Drm *d, long id, const short at[3], int note, Drm *cathy38, Bank *bank, const Bank *cathy38Bank)
@@ -718,12 +739,16 @@ static void test_walls(void)
 /* --- the puzzle, in the game's event code --- */
 
 enum { PEAK_UNIT, NEST_UNIT, BRIDGE_UNIT, VIEW_UNIT, UNIT_COUNT = VIEW_UNIT + PIPE_ROOMS };
-enum { WEB_PROP, DRAFT_PROP = 3, DUST_PROP = 6, VALVE_PROP = 9, VAMPIRE_PROP = 13, SEAL_PROP = 17, MARKER_PROP, NICHE_PROP, VIEW_WEB_PROP, INSTANCES = VIEW_WEB_PROP + CATHEDRAL_WEBS };
+enum { WEB_PROP, DRAFT_PROP = 3, DUST_PROP = 6, VAMPIRE_PROP = 9, SEAL_PROP = 13, MARKER_PROP, NICHE_PROP, VIEW_WEB_PROP, INSTANCES = VIEW_WEB_PROP + CATHEDRAL_WEBS };
 
 static int added;
 
 static int build(char *report, size_t size) { (void)report; (void)size; return 0; }
 static void make_images(void) { }
+
+/* The script disables the valve in the niche, or enables it (ATTR_DISABLE, ATTR_ENABLE) */
+#define LOCKS       "post valve#5 800022 0\n"
+#define FREES       "post valve#5 800021 0\n"
 
 #define find_intro  find_game_intro
 #define find_event  find_game_event
@@ -751,8 +776,7 @@ void CAMERA_SetMode(Camera *camera, long mode)
 
 static int voice_length(int number) { (void)number; return 900; }
 
-static int turned;          /* the valve that he turns, or -1 */
-static int left_on;         /* the valve that he has turned, or -1. The script can turn it back */
+static int turned;          /* 1: he turns the valve in the niche */
 static int dead;            /* the vampire that is dead already, or -1 */
 
 static uintptr_t answer(Instance *instance, int number)
@@ -761,7 +785,7 @@ static uintptr_t answer(Instance *instance, int number)
 
     if (number == queryPhysicalStatus)
     {
-        return (i == VALVE_PROP + turned) ? 5 : (i == VALVE_PROP + left_on);        /* on, and turning */
+        return (turned && (i == NICHE_PROP)) ? 5 : 0;       /* on, and turning */
     }
 
     return ((number == queryHitState) && (i == VAMPIRE_PROP + dead)) ? 0x40000000 : 0;
@@ -808,7 +832,7 @@ static void start(const char *name)
     static const Prop prop[INSTANCES] =
     {
         { PEAK_UNIT, 7400 }, { PEAK_UNIT, 7401 }, { PEAK_UNIT, 7402 }, { PEAK_UNIT, 7403 }, { PEAK_UNIT, 7404 }, { PEAK_UNIT, 7405 }, { PEAK_UNIT, 7406 },
-        { PEAK_UNIT, 7407 }, { PEAK_UNIT, 7408 }, { PEAK_UNIT, 7409 }, { PEAK_UNIT, 7410 }, { PEAK_UNIT, 7411 }, { PEAK_UNIT, 7412 },
+        { PEAK_UNIT, 7407 }, { PEAK_UNIT, 7408 },
         { PEAK_UNIT, 6648 }, { PEAK_UNIT, 6649 }, { PEAK_UNIT, 6650 }, { PEAK_UNIT, 6651 }, { NEST_UNIT, SEAL_ID }, { NEST_UNIT, 901 },
         { PEAK_UNIT, NICHE_VALVE_ID },
 #define VIEW_WEB(number, web)   { VIEW_UNIT + (number), VIEW_WEB_ID + (web) }
@@ -839,7 +863,8 @@ static void start(const char *name)
 
     start_units(prop);
     answer_of = answer;
-    turned = left_on = dead = -1;
+    turned = 0;
+    dead = -1;
     find_event(PEAK_UNIT, 4)->eventVariables[0] = 1;        /* he has turned the valve in the niche */
     raziel.position.x = 5000;       /* the bridge is further along x than Zephon's marker */
 }
@@ -870,14 +895,6 @@ static void burn(int web)
     run(100);
 }
 
-static void turn(int valve)
-{
-    turned = valve;
-    run(2);
-    turned = -1;
-    run(400);
-}
-
 /* He saves now and loads: a save has the variables, and nothing of an action that runs */
 static void save_and_load(void)
 {
@@ -900,73 +917,58 @@ static void save_and_load(void)
     room_loads(PEAK_UNIT);
 }
 
+/* all nine webs of the Cathedral are gone but `left`, or all for -1 */
+static void cathedral_webs(int left)
+{
+    int i;
+
+    for (i = 0; i < CATHEDRAL_WEBS; i++)
+    {
+        hall[i / 2].savedID = SAVED_ID_EVENT_SMALL_VARS;
+        hall[i / 2].eventVariables[i & 1] = (i != left);
+    }
+}
+
 static void test_saves(void)
 {
+    static const int save_at[] = { 1, 40, 100, 140, 250 };
     int i, first;
 
     for (first = 0; first < 3; first++)
     {
-        start("a save while a web burns does not lock the valves for ever");
+        start("a save while a web burns does not lock the valve for ever");
+        *variable(PEAK_UNIT, 4, 0) = 0;
         room_loads(PEAK_UNIT);
         props[WEB_PROP + first].flags |= 8;
         run(30);
         save_and_load();
-        CHECK(hidden(WEB_PROP + first) && !hidden(DRAFT_PROP + first) && !heard("post valve#1 800021 0\n"));
+        CHECK(hidden(WEB_PROP + first) && !hidden(DRAFT_PROP + first) && heard(LOCKS) && !heard(FREES));
 
         for (i = 1; i < 3; i++)
         {
             burn((first + i) % 3);
         }
 
-        CHECK(heard("post valve#1 800021 0\n"));
+        CHECK(heard(FREES));
     }
 
-    for (first = 0; first < PIPES; first++)
+    open_pipes = 1;
+
+    for (i = 0; i < COUNT(save_at); i++)
     {
-        start("a save while a pipe sounds does not take the end away");
+        start("a save in the end does not take it away");
+        cathedral_webs(-1);
         webs_gone();
         room_loads(PEAK_UNIT);
-
-        for (i = 0; i < PIPES; i++)
-        {
-            turned = (first + i) % PIPES;
-            run(2);
-            turned = -1;
-            run((i == first) ? 10 : 400);
-
-            if (i == first)
-            {
-                save_and_load();
-            }
-        }
-
+        run(save_at[i]);
+        save_and_load();
         run(700);
-        CHECK((*variable(PEAK_UNIT, 3, 0) == 1) && (gameTrackerX.gameFlags == 0));
-    }
-
-    for (first = 0; first < PIPES; first++)
-    {
-        start("three pipes are not enough, and the end waits until the fourth one is up");
-        webs_gone();
-        room_loads(PEAK_UNIT);
-
-        for (i = 0; i < PIPES; i++)
-        {
-            *variable(PEAK_UNIT, 2, i) = (i != first);
-        }
-
-        run(100);
-        CHECK(*variable(PEAK_UNIT, 3, 0) == 0);
-        turned = first;
-        run(2);
-        turned = -1;
-        run(150);
-        CHECK((height(PIPE_GROUP + first) == 1920) && (*variable(PEAK_UNIT, 3, 0) == 0));
+        CHECK((*variable(PEAK_UNIT, 3, 0) == 1) && (gameTrackerX.gameFlags == 0) && (height(PIPE_GROUP) == 1920));
     }
 
     scenario = "the end waits until he is in the room";
     start(scenario);
-    *variable(PEAK_UNIT, 2, 0) = *variable(PEAK_UNIT, 2, 1) = *variable(PEAK_UNIT, 2, 2) = *variable(PEAK_UNIT, 2, 3) = 1;
+    cathedral_webs(-1);
     raziel.currentStreamUnitID = levels[NEST_UNIT]->streamUnitID;
     room_loads(PEAK_UNIT);
     run(100);
@@ -977,7 +979,8 @@ static void test_saves(void)
 
     for (first = 0; first < PIPES; first++)
     {
-        start("a save from before the valve in the niche, with an open pipe, has the way down open");
+        start("a save from when each pipe had a valve, with an open pipe, does not need the one in the niche");
+        memset(hall, 0, sizeof(hall));
         *variable(PEAK_UNIT, 4, 0) = 0;
         room_loads(PEAK_UNIT);
         run(3);
@@ -985,8 +988,10 @@ static void test_saves(void)
         *variable(PEAK_UNIT, 2, first) = 1;
         room_loads(PEAK_UNIT);
         run(3);
-        CHECK((*variable(PEAK_UNIT, 4, 0) == 1) && (height(DOOR_GROUP) == -1800));
+        CHECK((*variable(PEAK_UNIT, 4, 0) == 1) && (height(DOOR_GROUP) == -1800) && (height(PIPE_GROUP + first) == 0));
     }
+
+    open_pipes = 0;
 }
 
 /* the UniqueID of the room's sound marker `i` */
@@ -1017,7 +1022,7 @@ static void test_wind(void)
     static const int order[] = { 1, 0, 2 };
     int i, k;
 
-    start("before the valve a soft wind blows, no pipe sounds, and the valves are locked");
+    start("before the valve a soft wind blows, no pipe sounds, and the valve is stuck");
     *variable(PEAK_UNIT, 4, 0) = 0;
     room_loads(PEAK_UNIT);
     run(3);
@@ -1027,13 +1032,7 @@ static void test_wind(void)
         CHECK(!hidden(WEB_PROP + i) && hidden(DRAFT_PROP + i) && hidden(DUST_PROP + i));
     }
 
-    for (i = 1; i <= 4; i++)
-    {
-        char line[40];
-
-        snprintf(line, sizeof(line), "post valve#%d 800022 0\n", i);
-        CHECK(heard(line));
-    }
+    CHECK(heard(LOCKS) && !heard(FREES));
 
     for (i = 0; i < WINDS; i++)
     {
@@ -1042,7 +1041,7 @@ static void test_wind(void)
 
     CHECK(blows(room_marker(SOFTEST)) && !heard("music"));
 
-    scenario = "each web that burns lets its own wind in, and the wind gets louder";
+    scenario = "each web that burns lets its own wind in, and the wind gets louder. The third one frees the valve";
 
     for (i = 0; i < 3; i++)
     {
@@ -1057,13 +1056,8 @@ static void test_wind(void)
             CHECK(blows(room_marker(WINDS + k)) == (k == i));
         }
 
-        CHECK(!blows(room_marker(SOFTEST)) && !heard(" 800021 "));
+        CHECK(!blows(room_marker(SOFTEST)) && (count_of(FREES) == (i == 2)));
     }
-
-    scenario = "with the valve in the niche turned too, the others turn";
-    *variable(PEAK_UNIT, 4, 0) = 1;
-    run(3);
-    CHECK(heard("post valve#1 800021 0\n") && heard("post valve#4 800021 0\n"));
 
     scenario = "the wind and the open tunnels are there when he comes back";
 
@@ -1081,25 +1075,13 @@ static void test_wind(void)
         CHECK(hidden(WEB_PROP + i) && !hidden(DRAFT_PROP + i) && !hidden(DUST_PROP + i) && (blows(room_marker(WINDS + i)) == (i == 2)));
     }
 
-    CHECK(heard("post valve#4 800021 0\n") && !blows(room_marker(SOFTEST)));
+    CHECK(heard(LOCKS) && (strstr(trace, FREES) > strstr(trace, LOCKS)) && !blows(room_marker(SOFTEST)));
 
-    start("after the valve the wind blows, and dust comes out of each tunnel, also with all webs");
+    start("after the valve the wind blows, and dust comes out of each tunnel, also with all webs. Nothing frees the valve again");
     room_loads(PEAK_UNIT);
     run(5);
+    CHECK(heard(LOCKS) && !heard(FREES));
     CHECK(blows(room_marker(WINDS)) && !blows(room_marker(SOFTEST)) && !hidden(DUST_PROP) && !hidden(DUST_PROP + 2) && hidden(DRAFT_PROP));
-}
-
-static void open_all(int first)
-{
-    int i;
-
-    webs_gone();
-    room_loads(PEAK_UNIT);
-
-    for (i = 0; i < PIPES; i++)
-    {
-        turn((first + i * 3) % PIPES);
-    }
 }
 
 /* Which of the pipe's sounds go on: a bit for each */
@@ -1112,123 +1094,81 @@ static int sounds_of(int pipe)
     return goes_on(marker, 0) | goes_on(marker, 1) << 1 | goes_on(marker, 2) << 2;
 }
 
-static void test_pipes(void)
+static void check_pipes(int lifted, int sounds)
 {
     int i;
 
-    start("a valve lifts its own pipe, and he can move again");
-    webs_gone();
-    room_loads(PEAK_UNIT);
-    turn(2);
-
     for (i = 0; i < PIPES; i++)
     {
-        CHECK(height(PIPE_GROUP + i) == ((i == 2) ? 1920 : 0));
+        CHECK((height(PIPE_GROUP + i) == lifted) && (sounds_of(i) == sounds));
     }
-
-    CHECK((*variable(PEAK_UNIT, 2, 2) == 1) && (*variable(PEAK_UNIT, 2, 4) == 0) && heard("camera restore\n") && (gameTrackerX.gameFlags == 0));
-    CHECK((sounds_of(2) == CLEAR_NOTE) && (sounds_of(0) == 0) && (sounds_of(1) == 0) && (sounds_of(3) == 0));     /* it goes on, and nothing chokes the others */
-    CHECK(strstr(trace, "camera restore") > strstr(trace, "sound 7427 0 start"));       /* he sees and hears it open */
-    trace[0] = 0;
-    turn(2);
-    CHECK(!heard("camera"));
-
-    scenario = "the pipe is still up when he comes back";
-    levels[PEAK_UNIT]->terrain->BSPTreeArray[PIPE_GROUP + 2].localOffset.z = 0;
-    trace[0] = 0;
-    room_loads(PEAK_UNIT);
-    run(3);
-    CHECK((height(PIPE_GROUP + 2) == 1920) && (height(PIPE_GROUP + 1) == 0) && (sounds_of(2) == CLEAR_NOTE) && (sounds_of(1) == 0) && (count_of(" 1 start") == 1));      /* that one is the wind */
 }
 
-static void test_lock(void)
+static void test_organ(void)
 {
-    int left, i;
+    int left;
 
     open_pipes = 1;
 
     for (left = 0; left < CATHEDRAL_WEBS; left++)
     {
-        start("while one web of the Cathedral is left, a pipe chokes and its valve goes back");
-
-        for (i = 0; i < CATHEDRAL_WEBS; i++)
-        {
-            hall[i / 2].savedID = SAVED_ID_EVENT_SMALL_VARS;
-            hall[i / 2].eventVariables[i & 1] = (i != left);
-        }
-
+        start("while one web of the Cathedral is left, all four pipes choke");
+        cathedral_webs(left);
         webs_gone();
         room_loads(PEAK_UNIT);
-        run(3);
-        CHECK(heard("post valve#1 800021 0\n") && (sounds_of(1) == CHOKED_NOTES));      /* he can turn it */
-        left_on = 1;
-        turn(1);
-        CHECK((height(PIPE_GROUP + 1) == 0) && (*variable(PEAK_UNIT, 2, 1) == 0) && !heard("camera") && (gameTrackerX.gameFlags == 0));
-        CHECK(heard("pitch -600 20\n") && (sounds_of(1) == CHOKED_NOTES) && heard("post valve#2 800020 0\n"));
-        left_on = -1;
-        trace[0] = 0;
-        turn(1);
-        CHECK(heard("pitch -600 20\n"));
+        run(500);
+        check_pipes(0, CHOKED_NOTES);
+        CHECK((*variable(PEAK_UNIT, 3, 0) == 0) && !heard("camera") && (gameTrackerX.gameFlags == 0));
+        CHECK(heard(LOCKS) && !heard(FREES));       /* he has turned the valve */
     }
 
-    scenario = "a valve that a save left on in the choke is off when he comes back";
-    left_on = 1;
+    start("he has never been in a hall with a web");
+    cathedral_webs(-1);
+    hall[2].savedID = 0;
+    room_loads(PEAK_UNIT);
+    run(500);
+    check_pipes(0, CHOKED_NOTES);
+
+    start("no web of the Cathedral is left: the pipes lift, and then all four sound");
+    cathedral_webs(-1);
+    room_loads(PEAK_UNIT);
+    run(60);
+    CHECK((height(PIPE_GROUP) > 0) && (height(PIPE_GROUP) < 1920) && (height(PIPE_GROUP + 3) == height(PIPE_GROUP)));
+    CHECK((sounds_of(0) == 0) && (*variable(PEAK_UNIT, 3, 0) == 0));       /* the vampires die when it is 1 (uncut_last_rush.c) */
+    run(700);
+    check_pipes(1920, CLEAR_NOTE);
+    CHECK((*variable(PEAK_UNIT, 3, 0) == 1) && (gameTrackerX.gameFlags == 0) && heard("shake") && (count_of("camera restore\n") == 1));
+
+    scenario = "nobody plays the end again when he comes back, and no vampire is there";
+    levels[PEAK_UNIT]->terrain->BSPTreeArray[PIPE_GROUP + 2].localOffset.z = 0;
     trace[0] = 0;
     room_loads(PEAK_UNIT);
-    CHECK(heard("post valve#2 800020 0\n") && !heard("post valve#1 800020"));
-    left_on = -1;
+    run(900);
+    CHECK((height(PIPE_GROUP + 2) == 1920) && (sounds_of(2) == CLEAR_NOTE) && !heard("camera") && !heard("wallcr"));
 
-    scenario = "with the last one gone, the pipes open when he comes back";
-    hall[(CATHEDRAL_WEBS - 1) / 2].eventVariables[(CATHEDRAL_WEBS - 1) & 1] = 1;
+    start("the last web burned in the Cathedral: the pipes are up when he comes back");
+    cathedral_webs(-1);
+    *variable(PEAK_UNIT, 3, 0) = 1;
     room_loads(PEAK_UNIT);
-    turn(1);
-    CHECK(height(PIPE_GROUP + 1) == 1920);
-
-    start("he has never been in a hall with a web");
-    hall[2].savedID = 0;
-    webs_gone();
-    room_loads(PEAK_UNIT);
-    turn(1);
-    CHECK((height(PIPE_GROUP + 1) == 0) && heard("pitch -600 20\n"));
+    run(100);
+    check_pipes(1920, CLEAR_NOTE);
+    CHECK((height(DOOR_GROUP) == -1800) && !heard("camera") && !heard("wallcr"));
 
     start("a Pinnacle that is finished in an old save stays open");
     memset(hall, 0, sizeof(hall));
     webs_gone();
+    *variable(PEAK_UNIT, 4, 0) = 0;
     *variable(PEAK_UNIT, 2, 0) = *variable(PEAK_UNIT, 2, 1) = *variable(PEAK_UNIT, 2, 2) = *variable(PEAK_UNIT, 2, 3) = *variable(PEAK_UNIT, 3, 0) = 1;
     room_loads(PEAK_UNIT);
     run(3);
-    CHECK((height(DOOR_GROUP) == -1800) && (height(PIPE_GROUP) == 1920) && (sounds_of(0) == CLEAR_NOTE) && (sounds_of(3) == CLEAR_NOTE));
-    CHECK(!heard("sound 7425 1 start"));       /* also with a web in the Cathedral */
+    check_pipes(1920, CLEAR_NOTE);
+    CHECK((height(DOOR_GROUP) == -1800) && !heard("sound 7425 1 start") && !heard("wallcr"));       /* also with a web in the Cathedral */
 
     open_pipes = 0;
-}
-
-static void test_end(void)
-{
-    int first, i;
-
-    for (first = 0; first < 2; first++)
-    {
-        start("after the fourth pipe the vampires die, in any order of the pipes");
-        dead = first * 3;
-        open_all(first);
-        run(700);
-        CHECK((*variable(PEAK_UNIT, 3, 0) == 1) && (gameTrackerX.gameFlags == 0));
-
-        for (i = 0; i < 4; i++)
-        {
-            char line[40];
-
-            snprintf(line, sizeof(line), "post wallcr#%d 40017 3\n", i + 1);
-            CHECK(heard(line) == (i != dead));      /* a script waits forever for one who is dead */
-        }
-    }
-
-    scenario = "nobody plays the end again when he comes back";
-    trace[0] = 0;
+    start("a game without the sounding pipes of the Cathedral: no web is missing");
     room_loads(PEAK_UNIT);
-    run(900);
-    CHECK(!heard("camera") && !heard("40017"));
+    run(700);
+    check_pipes(1920, CLEAR_NOTE);
 }
 
 static void test_nest(void)
@@ -1312,9 +1252,9 @@ static void scene_starts(void)
     trace[0] = 0;
     waited = 0;
     cut_count = clock_now = 0;
-    turned = NICHE_PROP - VALVE_PROP;
+    turned = 1;
     scene_runs(1);
-    turned = -1;
+    turned = 0;
 }
 
 /* the first web of view `number`, and how many are gone there */
@@ -1445,7 +1385,10 @@ static void test_scene(void)
 
         scene_starts();
         scene_runs(SCENE_FRAMES);
-        CHECK(count_of("camera campath") == CUTS);
+
+        /* the organ sounds at once when no web is left */
+        CHECK((count_of("camera campath") == CUTS + (left < 0)) && ((height(PIPE_GROUP) > 0) == (left < 0)));
+        cut_count = CUTS;
 
         scenario = "no camera moves longer than its picture shows, or stands for long";
 
@@ -1477,14 +1420,14 @@ static void test_scene(void)
     CHECK(heard("camera rotation 179\n") && heard("sound 7671 0 stop\n"));        /* from behind him, and without the scene's wind */
 
     scenario = "the round door sinks in the scene, and the pipes and the wind go on after it";
-    CHECK((height(DOOR_GROUP) == DOOR_DROP) && (*variable(PEAK_UNIT, 4, 0) == 1) && heard("post valve#5 800022 0\n"));
+    CHECK((height(DOOR_GROUP) == DOOR_DROP) && (*variable(PEAK_UNIT, 4, 0) == 1) && heard(LOCKS));
     CHECK((sounds_of(0) == CHOKED_NOTES) && (sounds_of(3) == CHOKED_NOTES) && !hidden(DUST_PROP) && blows(room_marker(2 + PIPES + CATHEDRAL_WEBS)));
 
     scenario = "the valve in the niche starts nothing more";
     trace[0] = 0;
-    turned = NICHE_PROP - VALVE_PROP;
+    turned = 1;
     run(50);
-    turned = -1;
+    turned = 0;
     CHECK(!heard("camera"));
 
     for (i = 0; i < COUNT(save_at); i++)
@@ -1496,7 +1439,7 @@ static void test_scene(void)
         save_and_load();
         run(100);
         CHECK((height(DOOR_GROUP) == DOOR_DROP) && (*variable(PEAK_UNIT, 4, 0) == 1) && (gameTrackerX.gameFlags == 0));
-        CHECK(!heard("camera") && !heard("voice") && heard("post valve#5 800022 0\n"));
+        CHECK(!heard("camera") && !heard("voice") && heard(LOCKS));
 
         for (k = 0; k < VAMPIRES; k++)      /* he stands on the floor, and can fight */
         {
@@ -1530,7 +1473,7 @@ static void test_scene(void)
 
 static void test_objects(void)
 {
-    static const char *const name[] = { "blaze", "dust", "hndtrch", "updraft", "valve", "wallcr", "web" };
+    static const char *const name[] = { "dust", "updraft", "valve", "wallcr", "web" };
     Drm *d = &level[CATHY56];
     int i, k;
 
@@ -1549,6 +1492,17 @@ static void test_objects(void)
 
     CHECK(has_object(&level[CATHY55], "sphincb") && !has_object(&level[CATHY63], "wallcr"));
 
+    scenario = "no fire, no torch, and one valve, in the niche";
+    CHECK(!has_object(d, "blaze") && !has_object(d, "hndtrch"));
+
+    for (i = 0; i < g32(d, T(d) + T_NUMINTROS); i++)
+    {
+        const long it = ptr(d, T(d) + T_INTROS) + i * INTRO_SIZE;
+
+        CHECK((strcmp((char *)d->body + it, "valve") != 0) || (g32(d, it + I_ID) == NICHE_VALVE_ID));
+        CHECK((strcmp((char *)d->body + it, "blaze") != 0) && (strcmp((char *)d->body + it, "hndtrch") != 0));
+    }
+
     scenario = "no two objects of the room have one UniqueID";
 
     for (i = 0; i < g32(d, T(d) + T_NUMINTROS); i++)
@@ -1561,7 +1515,7 @@ static void test_objects(void)
 
     scenario = "each camera path has the flag of the disc's";
 
-    for (i = 1; i <= 2 + 2 * PIPES; i++)
+    for (i = 1; i <= 2; i++)
     {
         CHECK(g32(d, find_intro(d, "campath", i) + I_FLAGS) == 0x10000);
     }
@@ -1588,6 +1542,9 @@ static void test_objects(void)
         CHECK((g16(d, soft + offsetof(ObjectEventSound, minVolDistance)) == 12000) && (d->body[scene + offsetof(ObjectEventSound, maxVolume)] == 53));
         CHECK(g16(d, scene + offsetof(ObjectEventSound, minVolDistance)) == 0);
     }
+
+    scenario = "the bridge has its scene, and the wind of the Cathedral's courtyard";
+    CHECK((find_event(&level[TREAT14], 1) != 0) && bank_has(&sounds[TREAT14], COURTYARD_SFX) && (g32(&level[TREAT14], L_SOUNDS) == 1));
 }
 
 /* --- rooms that are not as expected --- */
@@ -1602,6 +1559,8 @@ static void no_meeting(void) { p16(&level[CATHY55], find_event(&level[CATHY55], 
 static void no_seal(void) { rename_object(APRIL_CATHY55, "sphincb", 1); }
 static void no_vampire(void) { rename_object(CATHY38, "wallcr", 2); }
 static void no_steam(void) { p32(&level[CATHY38], ptr(&level[CATHY38], L_SOUND_LIST) + SFXMKR_ID, 1); }
+static void no_wind(void) { p32(&level[CATHY1], ptr(&level[CATHY1], L_SOUND_LIST) + SFXMKR_ID, 1); }
+static void no_pit_wind(void) { p32(&level[CATHY36], ptr(&level[CATHY36], L_SOUND_LIST) + SFXMKR_ID, 1); }
 static void no_picture(void) { memcpy(entry_at(&level[CATHY63], 12), entry_at(&level[CATHY63], 11), ENTRY_SIZE); }     /* nobody shows one of the table's */
 
 static void no_brick(void) { memcpy(entry_at(&level[CATHY8], 1), entry_at(&level[CATHY8], 0), ENTRY_SIZE); }
@@ -1614,7 +1573,7 @@ static void test_refusals(void)
         { "another arch", other_arch, "arch" }, { "another pipe", less_pipe, "pipes" }, { "another door", other_layer, "round door" },
         { "another wall behind Zephon", other_wall, "wall behind Zephon" }, { "April's tunnel without its lower end", no_end, "cathy63" },
         { "a Zephon without his scene", no_meeting, "cathy55" }, { "no living door", no_seal, "sphincb" }, { "no vampire", no_vampire, "cathy38" },
-        { "no steam", no_steam, "sounds" }
+        { "no steam", no_steam, "sounds" }, { "no wind for the pit", no_pit_wind, "sounds" }, { "no wind for the bridge", no_wind, "the scene on the bridge" }
     };
 
     check_spoiled(row, COUNT(row));
@@ -1630,9 +1589,7 @@ int main(void)
     CHECK(make_way() == NULL);
     test_saves();
     test_wind();
-    test_pipes();
-    test_lock();
-    test_end();
+    test_organ();
     test_nest();
     test_scene();
     test_objects();

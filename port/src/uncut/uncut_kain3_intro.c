@@ -103,7 +103,7 @@ static void comes_in(Stage *s, int kain)
     stage_stand(s, KAIN3_KAIN, kain);
     KAIN3_STANDS(s, 0);
     stage_stand(s, STAGE_RAZIEL, DOORSTEP);
-    WORDS(s, PLAYER, ATTR(ATTR_MOVETOPOS), OBJ(STOPS), ATTR(ATTR_POSITION), SET);
+    WORDS(s, WALKS_TO(STOPS));
 }
 
 /* Kain fades, and is at the place where he starts to fight `later` ticks before Raziel has his control */

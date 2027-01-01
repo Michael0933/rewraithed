@@ -13,7 +13,7 @@
 #define GROUP_NO(n)     (12000 + (n))   /* a terrain group */
 #define SIGNAL_NO(n)    (14000 + (n))
 #define EVENT_THERE(n)  (16000 + (n))   /* an event of the room `there` */
-#define THIS_ROOM       18000           /* the room itself, for ATTR_INUNIT */
+#define THIS_ROOM       18000           /* the room itself, for ATTR_INUNIT and its fog */
 #define ROOM_THERE      20000           /* and the room `there` */
 #define OBJECT_THERE(id)    (22000 + (id))  /* the object with that UniqueID in the room `there` */
 #define STAGE_RAZIEL    0               /* the player, for the functions that take an actor */
@@ -136,12 +136,14 @@ void stage_stand(Stage *s, int who, int marker);
 /* --- pieces of a scene --- */
 
 #define LOOKS_AHEAD     PLAYER, ATTR(ATTR_STOPLOOKAT), NUM(1), SET
+#define WALKS_TO(o)     PLAYER, ATTR(ATTR_MOVETOPOS), OBJ(o), ATTR(ATTR_POSITION), SET
 #define LOOKS_AT(o)     PLAYER, ATTR(ATTR_LOOKAT), OBJ(o), ATTR(ATTR_POSITION), SET
 
-/* The camera goes back to him, and he goes on */
-#define FREES_RAZIEL \
-    CAMERA(ATTR_SETFOCUS), PLAYER, SET, CAMERA(ATTR_RESTOREMODE), END, TIMER(5), \
-    GAME, ATTR(ATTR_SCREENWIPE), 11, 15, END, PLAYER, ATTR(ATTR_STOPLOOKAT), END, PLAYER, ATTR(ATTR_STARTCONTROL), END
+/* The camera goes back to him, and he goes on. A scene can turn the camera between the two */
+#define CAMERA_GOES_BACK    CAMERA(ATTR_SETFOCUS), PLAYER, SET, CAMERA(ATTR_RESTOREMODE), END
+#define RAZIEL_GOES_ON \
+    TIMER(5), GAME, ATTR(ATTR_SCREENWIPE), 11, 15, END, PLAYER, ATTR(ATTR_STOPLOOKAT), END, PLAYER, ATTR(ATTR_STARTCONTROL), END
+#define FREES_RAZIEL    CAMERA_GOES_BACK, RAZIEL_GOES_ON
 
 #define SHOW(o)         OBJ(o), ATTR(ATTR_UNHIDE), END
 #define GONE(o)         OBJ(o), ATTR(ATTR_HIDE), END

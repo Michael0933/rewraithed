@@ -19,7 +19,8 @@
  *    Force Glyph's altar has the Abbey's forge. So this comes from the room's script too.
  *  - Into the Sunlight Glyph's room or the Spirit Glyph's, with -uncut: the same, as both have
  *    the Smokestack's music. Into the Fire Glyph's too, for a save.
- *  - In the Cathedral's Pinnacle, with -uncut: no music until the valve in its niche starts the pipes.
+ *  - On the way to the Cathedral's Pinnacle and in it, with -uncut: no music until the valve in its niche starts the
+ *    pipes. The way is its bridge and the room before that.
  *  - Into a third area while the transition plays: the music of Raziel's area loads, up to
  *    the last bar of the transition.
  *  - After a load or a new start: the music has none of the last game's variables, realm
@@ -41,9 +42,11 @@
 #include "Game/PSX/AADLIB.h"
 #include "Game/PSX/AADSEQEV.h"
 
+#include "event_variable.h"
 #include "settings.h"
 #include "uncut_boss_music.h"  /* TUREL_COUNT */
 #include "uncut_forge_music.h" /* FORGE_SOLVED: the area's theme plays in a forge */
+#include "uncut_routes.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -84,7 +87,7 @@ enum
 #define RAHAB_COUNT 0       /* July raises his first flag when he dies */
 #endif
 
-#define KEEP        255     /* this value of the script says nothing about the count */
+#define NO_COUNT    255     /* this value of the script says nothing about the count */
 
 /* of two rows for one room, the second one decides */
 static const struct
@@ -102,7 +105,7 @@ static const struct
     { 6738, 2, 0, 106, { 0, 1, 1 } },               /* boss2 */
     { 31442, 1, 4, 109, { 0, 0, 1 } },              /* pillars1, Kain */
     { -10922, 7, 0, TUREL_COUNT, { 0, 1, 1 } },     /* mrlock6, Turel: his scene */
-    { -10922, 8, 4, TUREL_COUNT, { KEEP, 2, 2 } }   /* and his death */
+    { -10922, 8, 4, TUREL_COUNT, { NO_COUNT, 2, 2 } }   /* and his death */
 };
 
 /* With -uncut. Event 1 of each room has its puzzle. */
@@ -152,7 +155,7 @@ static void count_flags(int variable)
     {
         int state = (level->streamUnitID == rooms[i].unit) ? script_state(level, rooms[i].event, rooms[i].variable) : -1;
 
-        if ((state >= 0) && (state < COUNT(rooms[i].flags)) && (rooms[i].flags[state] != KEEP))
+        if ((state >= 0) && (state < COUNT(rooms[i].flags)) && (rooms[i].flags[state] != NO_COUNT))
         {
             aadSetUserVariable(rooms[i].count, rooms[i].flags[state]);
         }
@@ -252,32 +255,35 @@ static void shorten_phrases(void)
     }
 }
 
-/* With -uncut, the file of the Pinnacle (cathy56) names its music. The game sees the name only when variable 0 of event 4 is set
- * (uncut_pinnacle_scene.c). Without a name the old area's music fades out. A Pinnacle without that event has its music. */
+/* With -uncut, these rooms name their music in their files. The game sees the name only when the valve of the Pinnacle
+ * starts the pipes (uncut_pinnacle_scene.c). Without a name the old area's music fades out. */
 static void hide_music(void)
 {
     enum { PINNACLE = -4743, EVENT = 4 };
-    static long place;          /* of the name in the level, which the game can move in memory */
+    static const long silent[] = { 80, 81, PINNACLE };      /* treat13, treat14, cathy56 */
+    static long place[COUNT(silent)];                       /* of the name in the level, which the game can move in memory */
     Level *level;
+    int i;
 
-    if (!port_has_flag("-uncut") || (gameTrackerX.playerInstance == NULL))
+    if (!port_has_flag("-uncut") || !uncut_way_made(WAY_PINNACLE) || (gameTrackerX.playerInstance == NULL))
     {
         return;
     }
 
     level = STREAM_GetLevelWithID(gameTrackerX.playerInstance->currentStreamUnitID);
 
-    if ((level == NULL) || (level->streamUnitID != PINNACLE))
+    for (i = 0; (i < COUNT(silent)) && (level != NULL); i++)
     {
-        return;
-    }
+        if (level->streamUnitID == silent[i])
+        {
+            if (level->dynamicMusicName != NULL)
+            {
+                place[i] = level->dynamicMusicName - (char *)level;
+            }
 
-    if (level->dynamicMusicName != NULL)
-    {
-        place = level->dynamicMusicName - (char *)level;
+            level->dynamicMusicName = ((place[i] != 0) && (port_event_variable(PINNACLE, EVENT, 0) != 0)) ? (char *)level + place[i] : NULL;
+        }
     }
-
-    level->dynamicMusicName = ((place != 0) && (script_state(level, EVENT, 0) != 0)) ? (char *)level + place : NULL;
 }
 
 /* Each frame, as a theme of the old area can start while the change waits, and sets the

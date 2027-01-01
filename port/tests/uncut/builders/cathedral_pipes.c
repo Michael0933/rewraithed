@@ -452,7 +452,7 @@ static void test_pictures(void)
 /* --- the webs, in the game's event code --- */
 
 enum { VAULT_UNIT, HALL_UNIT, ORGAN_UNIT, NEST_UNIT, GATE_UNIT, GLASS_UNIT, UNIT_COUNT };
-enum { NORTH_WEB, SOUTH_WEB, HALL_WEB, BRICK, INSTANCES };
+enum { NORTH_WEB, SOUTH_WEB, HALL_WEB, BRICK, ORGAN_WEB, NEST_WEB, GATE_WEB, GLASS_WEB, INSTANCES };
 
 static int added;
 
@@ -460,7 +460,7 @@ static int build(char *report, size_t size) { (void)report; (void)size; return 0
 static void make_images(void) { }
 
 #define SAVED_EVENTS
-static SavedEventSmallVars pinnacle;    /* what the save has of the Pinnacle's scene. A savedID of 0: he was never there */
+static SavedEventSmallVars kept[8];     /* what the save has of the rooms that are not loaded. A savedID of 0: a free place */
 
 #define find_intro  find_game_intro
 #define find_event  find_game_event
@@ -468,39 +468,70 @@ static SavedEventSmallVars pinnacle;    /* what the save has of the Pinnacle's s
 
 static int voice_length(int number) { (void)number; return 0; }
 
+/* the end of CAMERA_SetShake */
+void GAMEPAD_Shock1(int speed, int time) { (void)speed; (void)time; note("shake"); }
+
 SavedBasic *SAVE_GetSavedEvent(long areaID, long eventNumber)
 {
-    CHECK((areaID == hash_unit("cathy56")) && (eventNumber == PINNACLE_EVENT));
+    int i;
 
-    return (pinnacle.savedID != 0) ? (SavedBasic *)&pinnacle : NULL;
+    for (i = 0; i < COUNT(kept); i++)
+    {
+        if ((kept[i].savedID != 0) && (kept[i].areaID == areaID) && (kept[i].eventNumber == eventNumber))
+        {
+            return (SavedBasic *)&kept[i];
+        }
+    }
+
+    return NULL;
 }
 
-/* a new record for a room that he has never entered */
+/* a new record for a room that he has never entered. It has old bytes */
 void *SAVE_GetSavedBlock(long saveType, long extraSize)
 {
+    int i = 0;
+
+    while (kept[i].savedID != 0)
+    {
+        CHECK(++i < COUNT(kept));
+    }
+
     CHECK((saveType == SAVED_ID_EVENT_SMALL_VARS) && (extraSize == 0));
-    memset(&pinnacle, 1, sizeof(pinnacle));
+    memset(&kept[i], 1, sizeof(kept[i]));
 
-    return &pinnacle;
+    return &kept[i];
 }
 
-static void valve_turned(int turned)
+/* a variable of a room that is not loaded */
+static char *far_variable(const char *room, int number, int variable)
 {
-    pinnacle.savedID = SAVED_ID_EVENT_SMALL_VARS;
-    pinnacle.areaID = hash_unit("cathy56");
-    pinnacle.eventNumber = PINNACLE_EVENT;
-    pinnacle.eventVariables[0] = (char)turned;
+    SavedEventSmallVars *saved = (SavedEventSmallVars *)SAVE_GetSavedEvent(hash_unit(room), number);
+
+    if (saved == NULL)
+    {
+        saved = SAVE_GetSavedBlock(SAVED_ID_EVENT_SMALL_VARS, 0);
+        memset(saved, 0, sizeof(*saved));
+        saved->savedID = SAVED_ID_EVENT_SMALL_VARS;
+        saved->areaID = hash_unit(room);
+        saved->eventNumber = (char)number;
+    }
+
+    return &saved->eventVariables[variable];
 }
+
+static void valve_turned(int turned) { *far_variable("cathy56", PINNACLE_EVENT, 0) = (char)turned; }
+static int organ_sounded(void) { return *far_variable("cathy56", 3, 0); }
 
 static void start(const char *name)
 {
     static const int file[UNIT_COUNT] = { CATHY19, CATHY67, CATHY38, CATHY40, CATHY68, CATHY69 };
-    static const Prop prop[INSTANCES] = { { VAULT_UNIT, 7487 }, { VAULT_UNIT, 7488 }, { HALL_UNIT, 7484 }, { HALL_UNIT, 7489 } };
+    static const Prop prop[INSTANCES] = { { VAULT_UNIT, 7487 }, { VAULT_UNIT, 7488 }, { HALL_UNIT, 7484 }, { HALL_UNIT, 7489 },
+        { ORGAN_UNIT, 7482 }, { NEST_UNIT, 7483 }, { GATE_UNIT, 7485 }, { GLASS_UNIT, 7486 } };
     int u;
 
     CHECK(make_way() == NULL);
     scenario = name;
-    memset(&pinnacle, 0, sizeof(pinnacle));
+    memset(kept, 0, sizeof(kept));
 
     for (u = 0; u < UNIT_COUNT; u++)
     {
@@ -596,6 +627,8 @@ static void test_webs(void)
     run(300);
     CHECK(!heard("sound"));
 
+    CHECK(!organ_sounded());
+
     start("each kind of Force breaks the bricks");
     room_loads(HALL_UNIT);
     CHECK(!hidden(BRICK));
@@ -637,6 +670,110 @@ static void test_webs(void)
     }
 }
 
+/* the nine webs in the Cathedral's order: the unit of the room, or -1 for cathy8, which is not loaded */
+static const struct { int unit, variable, prop; } nine[CATHEDRAL_WEBS] =
+{
+    { -1, 0 }, { -1, 1 }, { ORGAN_UNIT, 0, ORGAN_WEB }, { NEST_UNIT, 0, NEST_WEB }, { HALL_UNIT, 0, HALL_WEB }, { GATE_UNIT, 0, GATE_WEB },
+    { GLASS_UNIT, 0, GLASS_WEB }, { VAULT_UNIT, 0, NORTH_WEB }, { VAULT_UNIT, 1, SOUTH_WEB }
+};
+
+static void set_web(int i, int gone)
+{
+    if (nine[i].unit < 0)
+    {
+        *far_variable("cathy8", 9, nine[i].variable) = (char)gone;
+    }
+    else
+    {
+        *variable(nine[i].unit, nine[i].variable) = (short)gone;
+    }
+}
+
+/* the four notes of the organ, from the marker of the room of web `i` */
+static int chord(int i, const char *what)
+{
+    int k, notes = 0;
+
+    for (k = 0; k < 4; k++)
+    {
+        char line[40];
+
+        snprintf(line, sizeof(line), "sound %d %d %s\n", 7765 + i, k, what);
+        notes += heard(line);
+    }
+
+    return notes;
+}
+
+/* All webs are gone but `last` and `other` (-1 for none). He is in the room of `last`, and burns it */
+static void burn_last(const char *name, int last, int other, int valve)
+{
+    int i, u;
+
+    start(name);
+    valve_turned(valve);
+
+    for (i = 0; i < CATHEDRAL_WEBS; i++)
+    {
+        set_web(i, (i != last) && (i != other));
+    }
+
+    raziel.currentStreamUnitID = levels[nine[last].unit]->streamUnitID;
+
+    for (u = 0; u < UNIT_COUNT; u++)
+    {
+        room_loads(u);
+    }
+
+    run(5);
+    trace[0] = 0;
+    props[nine[last].prop].flags |= 8;
+    run(50);
+    CHECK(!organ_sounded() && !heard("shake"));     /* it still burns */
+    run(300);
+}
+
+static void test_organ(void)
+{
+    int last, first;
+
+    for (last = 2; last < CATHEDRAL_WEBS; last++)
+    {
+        first = (last == 8) ? 7 : last;             /* the marker is at the first web of the room */
+        burn_last("the ninth web burns: the organ sounds in his room, and the ground shakes", last, -1, 1);
+        CHECK((organ_sounded() == 1) && heard("shake") && (chord(first, "start") == 4) && (chord(first, "stop") == 4));
+
+        scenario = "it sounds one time";
+        trace[0] = 0;
+        room_loads(nine[last].unit);
+        run(300);
+        CHECK(!heard("shake") && (chord(first, "start") == 0));
+
+        burn_last("the eighth web burns: nothing happens", last, (last + 3) % CATHEDRAL_WEBS, 1);
+        CHECK(!organ_sounded() && !heard("shake") && (chord(first, "start") == 0));
+
+        burn_last("the ninth web burns before the valve: nothing happens", last, -1, 0);
+        CHECK(!organ_sounded() && !heard("shake") && (chord(first, "start") == 0));
+    }
+
+    start("a save with no web left: the organ sounds in the room with a web where he is");
+    valve_turned(1);
+
+    for (last = 0; last < CATHEDRAL_WEBS; last++)
+    {
+        set_web(last, 1);
+    }
+
+    raziel.currentStreamUnitID = 1;
+    room_loads(HALL_UNIT);
+    room_loads(GATE_UNIT);
+    run(20);
+    CHECK(!organ_sounded());
+    raziel.currentStreamUnitID = levels[GATE_UNIT]->streamUnitID;
+    run(20);
+    CHECK(organ_sounded() && (chord(5, "start") == 4) && (chord(4, "start") == 0));
+}
+
 #undef find_intro
 #undef find_event
 
@@ -662,7 +799,7 @@ static void test_objects(void)
         Drm *d = &level[web_room[i]];
 
         CHECK((intro_of(d, 7480 + i) != 0) && has_object(d, "WEB") && bank_has(&sounds[web_room[i]], STEAM_SFX));
-        CHECK(g32(d, L_SOUNDS) == ((web_room[i] == CATHY38) ? 4 : ((web_room[i] == CATHY8) || (web_room[i] == CATHY19)) ? 3 : 2));
+        CHECK(g32(d, L_SOUNDS) == ((web_room[i] == CATHY38) ? 5 : ((web_room[i] == CATHY8) || (web_room[i] == CATHY19)) ? 4 : 3));
         CHECK((web_room[i] == CATHY38) || bank_has(&sounds[web_room[i]], OWN_SFX));     /* its own stay */
     }
 
@@ -698,6 +835,29 @@ static void test_objects(void)
         for (k = 0; k < i; k++)
         {
             CHECK(abs(note[k] - note[i]) > 20);
+        }
+    }
+
+    scenario = "the first web of each room has the four notes of the organ";
+
+    for (i = 0; i < CATHEDRAL_WEBS; i++)
+    {
+        static const short organ[4] = { -452, -344, -167, 120 };        /* A, C, E, A */
+        Drm *d = &level[web_room[i]];
+        long marker = ptr(d, L_SOUND_LIST);
+        const long end = marker + g32(d, L_SOUNDS) * SFXMKR_SIZE;
+
+        for (; (marker < end) && (g32(d, marker + SFXMKR_ID) != 7765 + i); marker += SFXMKR_SIZE)
+        {
+        }
+
+        CHECK((marker == end) == ((i > 0) && (web_room[i] == web_room[i - 1])));
+
+        for (k = 0; (k < 4) && (marker < end); k++)
+        {
+            const ObjectEventSound *sound = (const ObjectEventSound *)(d->body + ptr(d, marker) + 4 + k * 16);
+
+            CHECK((d->body[ptr(d, marker) + 2] == 4) && (sound->pitch == organ[k]) && (sfx_of(sound) == STEAM_SFX) && (sound->maxVolume > 0));
         }
     }
 
@@ -791,6 +951,7 @@ int main(void)
     CHECK(make_way() == NULL);
     test_pictures();
     test_webs();
+    test_organ();
     test_objects();
     test_refusals();
     free_units();

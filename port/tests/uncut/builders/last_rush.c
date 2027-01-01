@@ -1,19 +1,22 @@
-/* uncut_last_rush.c: the vampires in the files of the seven rooms with webs. The rooms are small ones of the test's
- * own. When the hunt is on has its test in uncut/game/last_rush.c. */
+/* uncut_last_rush.c: the vampires in the files of the seven rooms with webs, and of the Pinnacle. The rooms are small
+ * ones of the test's own. When the hunt is on has its test in uncut/game/last_rush.c. */
 #include "../common/small_room.h"
 #include "uncut_routes.h"
 
-enum { ROOMS = 7, FIRST_ID = 7730, VAMPIRES = 25, OWN_NAMES = 2 };
+#include <math.h>
+
+enum { WEB_ROOMS = 7, PINNACLE = WEB_ROOMS, ROOMS, FIRST_ID = 7730, VAMPIRES = 25, OWN_NAMES = 2 };
+enum { SCENES_FOUR = 4, SCENE_ID = 6648, HUNTERS = 10, FLOOR = -2872, NOT_YET = 8 };
 
 static const struct { const char *name; int vampires; const char *clans[2]; int each[2]; } room[ROOMS] =
 {
     { "cathy38", 4, { "wallcr", "skinner" }, { 2, 2 } }, { "cathy40", 4, { "wallcr", "aluka" }, { 2, 2 } }, { "cathy19", 2, { "morlock" }, { 2 } },
     { "cathy67", 4, { "wallcr", "aluka" }, { 2, 2 } }, { "cathy68", 4, { "wallcr", "ronin" }, { 2, 2 } }, { "cathy69", 4, { "wallcr", "aluka" }, { 2, 2 } },
-    { "cathy8", 3, { "wallcr", "morlock" }, { 1, 2 } }
+    { "cathy8", 3, { "wallcr", "morlock" }, { 1, 2 } }, { "cathy56", 0 }
 };
 
 static Drm before[ROOMS], after[ROOMS];
-static int served, spoiled = -1, gone, silent;
+static int served, spoiled = -1, gone, silent, scenes_gone, no_list, no_command;
 
 /* cathy38's scenes of the open hatches, one for both of its own two and one for each */
 enum { BOTH = -2, FIRST = -3, SECOND = -4, SCENES = 3 };
@@ -67,8 +70,14 @@ static unsigned char *give(void *ctx, const char *build, const char *path, long 
     int i = place_of(path);
     /* cathy38's two. The other rooms have them too, which does not matter */
     const SmallObject object[] = { { "wallcr", 1, 3240, { 1, 2, 3 }, 0 }, { "wallcr", 2, (gone && (i == 0)) ? 99 : 3236, { 4, 5, 6 }, 0 }, { "valve", 1, 50, { 7, 8, 9 }, 1 } };
-    const SmallRoom plan = { room[i].name, 0, piece, COUNT(piece), object, COUNT(object), 0, 0 };
+    const SmallObject four[] =
+    {
+        { "wallcr", 1, SCENE_ID, { 1, 2, 9000 }, 0 }, { "wallcr", 2, SCENE_ID + 1, { 4, 5, 9000 }, 0 }, { "valve", 1, 50, { 7, 8, 9 }, 1 },
+        { "wallcr", 3, SCENE_ID + 2, { 1, 2, 9000 }, 0 }, { "wallcr", 4, scenes_gone ? 99 : SCENE_ID + 3, { 4, 5, 9000 }, 0 }
+    };
+    const SmallRoom plan = { room[i].name, 0, piece, COUNT(piece), (i == PINNACLE) ? four : object, (i == PINNACLE) ? COUNT(four) : COUNT(object), 0, 0 };
     long names;
+    int k;
 
     CHECK((ctx == NULL) && (build == NULL));
     drm_free(&before[i]);
@@ -82,6 +91,18 @@ static unsigned char *give(void *ctx, const char *build, const char *path, long 
     if (i == 0)
     {
         add_hatch_scenes(&before[i]);
+    }
+
+    /* What the scene's four do is in their own lists, each with another age. The last command has no time: he does not come back */
+    for (k = 0; (i == PINNACLE) && (k < SCENES_FOUR); k++)
+    {
+        const short own[] = { 6, 1, 30 + k, 0, 77, 1, 5, 0, (no_command && (k == 1)) ? 78 : 9, 0, 0, 0 };
+        const long it = intro_of(&before[i], SCENE_ID + k);
+
+        if ((it != 0) && !(no_list && (k == 1)))
+        {
+            put_data(&before[i], it, own, COUNT(own));
+        }
     }
 
     if (i == spoiled)
@@ -168,6 +189,88 @@ static void check_room(int r, int first)
     CHECK((list + (own + i + 1) * (long)sizeof(Intro) > a->size) || (g32(a, list + (own + i) * (long)sizeof(Intro) + offsetof(Intro, UniqueID)) != first + i));
 }
 
+/* The Pinnacle's hunters are in its list, for the hook to bring one. It does not name the guests' objects, as only one
+ * clan is in memory. The game writes down the scene's four when they die. They wait for the scene as before. */
+static void check_pinnacle(void)
+{
+    static const char *const clan[HUNTERS / 2] = { "wallcr", "skinner", "ronin", "aluka", "morlock" };
+    Drm *a = &after[PINNACLE], *b = &before[PINNACLE];
+    const long t = g32(a, 0), own = g32(b, offsetof(Level, numIntros)), list = ptr(a, offsetof(Level, introList)), names = ptr(a, offsetof(Level, objectNameList));
+    int i, k, four = 0;
+
+    CHECK((g32(a, offsetof(Level, numIntros)) == own + HUNTERS) && (g32(a, t + offsetof(Terrain, numIntros)) == own + HUNTERS));
+    CHECK((ptr(a, t + offsetof(Terrain, introList)) == list) && (a->body[names + OWN_NAMES * 16] == 255));
+
+    for (i = 0; i < own; i++)
+    {
+        const long it = list + i * (long)sizeof(Intro), id = g32(a, it + offsetof(Intro, UniqueID));
+
+        CHECK(id == g32(b, ptr(b, offsetof(Level, introList)) + i * (long)sizeof(Intro) + offsetof(Intro, UniqueID)));
+        CHECK(g16(a, it + offsetof(Intro, position)) == g16(b, ptr(b, offsetof(Level, introList)) + i * (long)sizeof(Intro) + offsetof(Intro, position)));
+
+        if ((id >= SCENE_ID) && (id < SCENE_ID + SCENES_FOUR))
+        {
+            const long data = ptr(a, it + offsetof(Intro, data));
+
+            /* he does the same as before, and comes back */
+            CHECK((command(a, data, 6) == 30 + id - SCENE_ID) && (command(a, data, 77) == 5) && (command(a, data, 9) == 20));
+            four++;
+        }
+    }
+
+    CHECK(four == SCENES_FOUR);
+
+    for (i = 0; i < HUNTERS; i++)
+    {
+        const long it = list + (own + i) * (long)sizeof(Intro), data = ptr(a, it + offsetof(Intro, data)), at = it + offsetof(Intro, position);
+
+        CHECK(strcmp((const char *)a->body + it, clan[i / 2]) == 0);
+        CHECK((g32(a, it + offsetof(Intro, UniqueID)) == FIRST_ID + VAMPIRES + i) && (g32(a, it + offsetof(Intro, flags)) == NOT_YET));
+        CHECK((command(a, data, 6) == 1) && (command(a, data, 1) == 2) && (command(a, data, 2) == 11) && (command(a, data, 9) == 20));
+
+        /* on the floor, and no two in one place */
+        CHECK((g16(a, at + 4) >= FLOOR) && (g16(a, at + 4) <= FLOOR + 10));
+
+        for (k = 0; k < i; k++)
+        {
+            const long other = list + (own + k) * (long)sizeof(Intro) + offsetof(Intro, position);
+
+            CHECK(abs(g16(a, at) - g16(a, other)) + abs(g16(a, at + 2) - g16(a, other + 2)) > 800);
+        }
+    }
+}
+
+/* The monsters find their ways from one of these places to the next, and see no way through a pipe or over the pit */
+static void check_way_points(void)
+{
+    enum { MIDDLE = 1490, PIT = 2550, PIPE = 750, FAR = 6000, NEW = 8 };
+    static const int pipe[4][2] = { { 5230, 3724 }, { 5221, -3752 }, { -2247, 3733 }, { -2255, -3744 } };
+    Drm *a = &after[PINNACLE];
+    const long had = g32(&before[PINNACLE], offsetof(Level, NumberOfPlanMarkers)), list = ptr(a, offsetof(Level, PlanMarkerList)) + had * (long)sizeof(PlanMkr);
+    int i, k, step;
+
+    CHECK(g32(a, offsetof(Level, NumberOfPlanMarkers)) == had + NEW);
+
+    for (i = 0; i < NEW; i++)
+    {
+        const long here = list + i * (long)sizeof(PlanMkr), next = list + (i + 1) % NEW * (long)sizeof(PlanMkr);
+
+        CHECK((g16(a, here + 4) == FLOOR) && (g16(a, here + 6) > 0) && (g16(a, here + 6) < 0x1000));       /* the high bits are for walls and water */
+
+        for (step = 0; step <= 10; step++)
+        {
+            const double x = g16(a, here) + (g16(a, next) - g16(a, here)) * step / 10.0, y = g16(a, here + 2) + (g16(a, next + 2) - g16(a, here + 2)) * step / 10.0;
+
+            CHECK((hypot(x - MIDDLE, y) > PIT + 300) && (hypot(x - MIDDLE, y) < FAR));
+
+            for (k = 0; k < 4; k++)
+            {
+                CHECK(hypot(x - pipe[k][0], y - pipe[k][1]) > PIPE + 300);
+            }
+        }
+    }
+}
+
 /* The game tries a statement on a vampire who is not there again and again, and Raziel would stand still for good. So
  * each cry is in an event of its own, which the scene does not wait for. */
 static void check_cries(void)
@@ -228,12 +331,16 @@ int main(void)
     CHECK(uncut_way(WAY_LAST_RUSH, give, take, NULL, report, sizeof(report)) && (served == ROOMS) && uncut_way_made(WAY_LAST_RUSH));
     CHECK(strcmp(report, "vampires of all clans hunt Raziel until the organ of the Pinnacle sounds") == 0);
 
-    for (i = 0; i < ROOMS; i++)
+    for (i = 0; i < WEB_ROOMS; i++)
     {
         scenario = room[i].name;
         check_room(i, id);
         id += room[i].vampires;
     }
+
+    scenario = "the Pinnacle";
+    check_pinnacle();
+    check_way_points();
 
     CHECK(id == FIRST_ID + VAMPIRES);
 
@@ -252,9 +359,27 @@ int main(void)
     CHECK(!uncut_way(WAY_LAST_RUSH, give, take, NULL, report, sizeof(report)) && (served == 0));
     CHECK(strcmp(report, "cathy38's scene of the hatches is not as expected") == 0);
 
-    scenario = "a room without a list of objects";
+    scenario = "the Pinnacle without one of the scene's four";
     silent = 0;
-    spoiled = ROOMS - 1;
+    scenes_gone = 1;
+    CHECK(!uncut_way(WAY_LAST_RUSH, give, take, NULL, report, sizeof(report)) && (served == 0));
+    CHECK(strcmp(report, "cathy56's vampires are not as expected") == 0);
+
+    scenario = "the Pinnacle with one of the four who has no list";
+    scenes_gone = 0;
+    no_list = 1;
+    CHECK(!uncut_way(WAY_LAST_RUSH, give, take, NULL, report, sizeof(report)) && (served == 0));
+    CHECK(strcmp(report, "cathy56's vampires are not as expected") == 0);
+
+    scenario = "the Pinnacle with one of the four whose list has no such command";
+    no_list = 0;
+    no_command = 1;
+    CHECK(!uncut_way(WAY_LAST_RUSH, give, take, NULL, report, sizeof(report)) && (served == 0));
+    CHECK(strcmp(report, "cathy56's vampires are not as expected") == 0);
+
+    scenario = "a room without a list of objects";
+    no_command = 0;
+    spoiled = WEB_ROOMS - 1;
     CHECK(!uncut_way(WAY_LAST_RUSH, give, take, NULL, report, sizeof(report)) && (served == 0));
     CHECK(strcmp(report, "cathy8 is not as expected") == 0);
 

@@ -16,10 +16,11 @@
 
 #include <string.h>
 
-enum { UNIT = 12, CATHY55 = -4744, CATHY56 = -4743 };
+enum { UNIT = 12, CATHY55 = -4744, CATHY56 = -4743, CATHY63 = -4736 };
 enum { INTRODUCED = 8, STOPPED = 0x400, DANGER = 8, FORGE = 0x100, GLYPH = 0x200, BATTLE = 0x400 };
 enum { FIRST_ID = 7730, OWN = 2, ADDED = 4 };       /* cathy38 has the first four of the list */
 
+int FindObjectName(char *name);
 void SAVE_Init_psx(GameTracker *gt);
 void MONAPI_DeleteRegen(MONAPI_Regenerator *regen);
 
@@ -72,6 +73,7 @@ static void set_story(const int value[FACTS], int inMemory)
     static struct { long count; Event *event[FACTS]; } events[FACTS];
     static Terrain ground;
     static Level room[FACTS];
+    static char no_names[] = { (char)255 };
     int i, k;
 
     ground.StreamUnits = &no_portals;
@@ -118,10 +120,25 @@ static void set_story(const int value[FACTS], int inMemory)
         }
 
         room[i].terrain = &ground;
+        room[i].objectNameList = no_names;
         room[i].PuzzleInstances = (EventPointers *)&events[i];
         room[i].streamUnitID = there->StreamUnitID = place[i].room;
         there->level = &room[i];
         there->used = 2;
+    }
+}
+
+/* All objects that the game asked for are in memory */
+static void objects_come(void)
+{
+    int i;
+
+    for (i = 0; i < COUNT(objects); i++)
+    {
+        if (objects[i].objectStatus == OBJECTTRACKER_LOADING)
+        {
+            objects[i].objectStatus = OBJECTTRACKER_USED;
+        }
     }
 }
 
@@ -159,11 +176,64 @@ static void load(const char *name, int flags)
     level.dynamicMusicName = music;
     level.unitFlags = (short)flags;
     level.waterZLevel = 1;
-    level.streamUnitID = unit->StreamUnitID = UNIT;
+    level.streamUnitID = unit->StreamUnitID = (strcmp(name, "cathy63") == 0) ? CATHY63 : UNIT;
     unit->level = &level;
     strcpy(unit->baseAreaName, world);
     STREAM_FinishLoad(unit);
     CHECK(unit->used == 2);
+    objects_come();
+}
+
+/* Zephon's room: his body and four legs, between two other objects. His pictures load, or not */
+static void load_nest(int on)
+{
+    enum { PARTS = 7, FIRST = 1668, OBJECTS = 4 };
+    static const char *const object[PARTS] = { "portal", "walboss", "walbosb", "walbosb", "walbosb", "walbosb", "portal" };
+    static const char *const listed[OBJECTS] = { "autoface", "walbosb", "WALBOSS", "portal" };
+    static Intro parts[PARTS];
+    static char list[OBJECTS + 1][16], nest_name[] = "cathy55";
+    int i;
+
+    memset(&level, 0, sizeof(level));
+    memset(objects, 0, sizeof(objects));
+    memset(unit, 0, sizeof(*unit));
+    memset(parts, 0, sizeof(parts));
+
+    for (i = 0; i < PARTS; i++)
+    {
+        strcpy(parts[i].name, object[i]);
+        parts[i].UniqueID = FIRST + i;
+    }
+
+    for (i = 0; i < OBJECTS; i++)
+    {
+        strcpy(list[i], listed[i]);
+    }
+
+    list[OBJECTS][0] = (char)255;
+    terrain = (Terrain){ .numBSPTrees = 2, .BSPTreeArray = tree, .StreamUnits = &no_portals, .numIntros = PARTS, .introList = parts };
+    level.terrain = &terrain;
+    level.numIntros = PARTS;
+    level.introList = parts;
+    level.objectNameList = list;
+    level.worldName = nest_name;
+    level.waterZLevel = 1;
+    level.streamUnitID = unit->StreamUnitID = CATHY55;
+    unit->level = &level;
+    strcpy(unit->baseAreaName, nest_name);
+    STREAM_FinishLoad(unit);
+
+    CHECK((FindObjectName("walboss") == -1) == on);
+    CHECK((FindObjectName("walbosb") == -1) == on);
+    CHECK((FindObjectName("autoface") >= 0) && (FindObjectName("portal") >= 0));
+
+    for (i = 0; i < PARTS; i++)
+    {
+        const int gone = on && (i > 0) && (i < PARTS - 1);
+
+        CHECK(!SAVE_IsUniqueIDDeadDead(FIRST + i) == !gone);
+        CHECK(!(parts[i].flags & 0x4000));      /* a script that asks for his place gets the same answer as before */
+    }
 }
 
 /* The room is as the builder left it, or it has the hunt */
@@ -208,6 +278,25 @@ static void check_load(void)
         check_room(row[i].on, row[i].vampires, row[i].theme, row[i].flags);
     }
 
+    /* It is in memory beside the Pinnacle when the valve turns */
+    for (i = 0; i < 4; i++)
+    {
+        static const struct { const char *scenario; int organ, made, uncut, theme; } tunnel[] =
+        {
+            { "the tunnel before the valve", 0, 1, 1, 1 }, { "the tunnel after the organ", 1, 1, 1, 0 },
+            { "the tunnel in a prototype's areas", 0, 0, 1, 0 }, { "the tunnel without -uncut", 0, 1, 0, 0 }
+        };
+        const int story[FACTS] = { tunnel[i].organ, 0, 2 };
+
+        scenario = tunnel[i].scenario;
+        SAVE_Init_psx(&gameTrackerX);
+        set_story(story, 1);
+        made = tunnel[i].made;
+        uncut = tunnel[i].uncut;
+        load("cathy63", 0);
+        check_room(0, 0, tunnel[i].theme, 0);
+    }
+
     made = uncut = 1;
     scenario = "a new game";
     SAVE_Init_psx(&gameTrackerX);
@@ -222,7 +311,7 @@ static void check_story(void)
 {
     enum { STATES = 2 * 2 * 4 };
     static char name[80];
-    int i, id;
+    int i;
 
     for (i = 0; i < 2 * STATES; i++)
     {
@@ -236,12 +325,7 @@ static void check_story(void)
         set_story(value, inMemory);
         load("cathy38", 0);
         check_room(on, on ? ADDED : 0, on, 0);
-        load("cathy55", 0);
-
-        for (id = 1669; id <= 1673; id++)
-        {
-            CHECK(!SAVE_IsUniqueIDDeadDead(id) == !on);
-        }
+        load_nest(on);
     }
 }
 
@@ -261,21 +345,20 @@ static void check_zephon(void)
             SavedIntro *saved = SAVE_GetSavedBlock(SAVED_ID_INSTANCE, 0);
 
             saved->introUniqueID = (short)id;
-            saved->birthUnitID = UNIT;
+            saved->birthUnitID = CATHY55;
             saved->streamUnitID = UNIT + 1;         /* so the load itself does not use it */
         }
 
         load("cathy38", 0);
         CHECK(!SAVE_IsUniqueIDDeadDead(1669));
-        load("cathy55", 0);
+        load_nest(on);
 
         for (id = 1668; id <= 1674; id++)
         {
             Intro part = { .UniqueID = id };
             const int gone = on && (id >= 1669) && (id <= 1673);
 
-            CHECK(!SAVE_IsUniqueIDDeadDead(id) == !gone);
-            CHECK(!SAVE_HasSavedIntro(&part, UNIT) == gone);
+            CHECK(!SAVE_HasSavedIntro(&part, CATHY55) == gone);
         }
     }
 }
@@ -326,6 +409,9 @@ enum { NOW = 100000 };
 static int in_picture, behind_wall, wall_not_drawn, wall_without_picture;      /* a bit for each place: 1 << intro */
 static Intro *back;
 static Position back_at;
+static int lives;               /* 1: those who come are in the list of the living */
+
+static void add_living(int id);
 
 static int place_of(int x)
 {
@@ -355,7 +441,8 @@ Instance *__wrap_INSTANCE_IntroduceInstance(Intro *intro, short streamUnitID)
 {
     MONAPI_Regenerator *regen = GlobalSave->regenEntries;
 
-    CHECK((streamUnitID == UNIT) && (back == NULL));
+    CHECK((streamUnitID == level.streamUnitID) && ((back == NULL) || lives));
+    CHECK((FindObjectName(intro->name) >= 0) && (objects[FindObjectName(intro->name)].objectStatus == OBJECTTRACKER_USED));
     back = intro;
     back_at = intro->position;
 
@@ -366,6 +453,12 @@ Instance *__wrap_INSTANCE_IntroduceInstance(Intro *intro, short streamUnitID)
     }
 
     MONAPI_DeleteRegen(regen);
+
+    if (lives)
+    {
+        add_living(intro->UniqueID);
+        INSTANCE_Find(intro->UniqueID)->position = intro->position;
+    }
 
     return &raziel;
 }
@@ -476,6 +569,451 @@ static void check_returns(void)
     CHECK((back == NULL) && (GlobalSave->numRegens == 1));
 }
 
+/* --- the Pinnacle --- */
+
+/* The scene's four, then two Zephonim, then two of each guest clan */
+enum { SCENE_ID = 6648, PLACES = 4, ZEPHONIM = 7755, GUESTS = 7757, GUEST_CLANS = 4, PEAK_INTROS = PLACES + 2 + 2 * GUEST_CLANS, MOST_WAITING = 9 };
+
+static const char *const clan[GUEST_CLANS] = { "skinner", "ronin", "aluka", "morlock" };
+static Intro peak[PEAK_INTROS];
+static Instance living[PEAK_INTROS + 4];
+static Object vampire;
+static int posts, posted[COUNT(living)], killed[COUNT(living)];
+static unsigned long now;
+
+static Instance *alarmed_by;
+static Position alarmed_at;
+static int alarms;
+
+intptr_t SetMonsterAlarmData(Instance *sender, Position *position, int type)
+{
+    alarmed_by = sender;
+    alarmed_at = *position;
+
+    return type + 77;
+}
+
+static void vampire_message(Instance *him, unsigned long message, uintptr_t data)
+{
+    if (message == 0x1000011)       /* a monster hears it when he is near its place, and hunts the sender */
+    {
+        CHECK((data == 77) && (alarmed_by == &raziel) && (memcmp(&alarmed_at, &him->position, sizeof(alarmed_at)) == 0));
+        CHECK(him->flags2 & 0x80);  /* the game does not stop him when he is far away */
+        alarms += him->introUniqueID;
+        return;
+    }
+
+    CHECK((message == 0x40017) && (data == 3));       /* burned, as by ATTR_DESTROY 259 */
+    posts++;
+    posted[him - living]++;
+}
+
+static uintptr_t vampire_query(Instance *him, unsigned long query)
+{
+    CHECK(query == queryHitState);
+    return killed[him - living];
+}
+
+static void add_living(int id)
+{
+    Instance *him = living;
+
+    while (him->introUniqueID != 0)
+    {
+        him++;
+    }
+
+    CHECK(him < living + COUNT(living));
+    memset(him, 0, sizeof(*him));
+    him->introUniqueID = id;
+    him->object = &vampire;
+    him->messageFunc = (void *)vampire_message;
+    him->queryFunc = (void *)vampire_query;
+    him->position.x = (short)(-1000 * (1 + him - living));
+    him->next = instances.first;
+    instances.first = him;
+}
+
+static int is_living(int id)
+{
+    return INSTANCE_Find(id) != NULL;
+}
+
+/* His body is gone, and the game writes down when he comes back (MONAPI_AddToGenerator) */
+static void dies(int id)
+{
+    Instance *him = INSTANCE_Find(id), **link = &instances.first;
+
+    CHECK(him != NULL);
+
+    while (*link != him)
+    {
+        link = &(*link)->next;
+    }
+
+    *link = him->next;
+    him->introUniqueID = 0;
+    GlobalSave->regenEntries[(int)GlobalSave->numRegens++] = (MONAPI_Regenerator){ now + 20000, (short)id, CATHY56 };
+}
+
+static void load_peak(void)
+{
+    static struct { long count; Event *event[2]; } events = { 2, { &event[ORGAN], &event[VALVE] } };
+    static char peak_name[] = "cathy56";
+    int i;
+
+    memset(&level, 0, sizeof(level));
+    memset(objects, 0, sizeof(objects));
+    memset(unit, 0, sizeof(*unit));
+    memset(peak, 0, sizeof(peak));
+    memset(names, 0, sizeof(names));
+    memset(living, 0, sizeof(living));
+    instances.first = NULL;
+
+    for (i = 0; i < PEAK_INTROS; i++)
+    {
+        strcpy(peak[i].name, (i < PLACES + 2) ? "wallcr" : clan[(i - PLACES - 2) / 2]);
+        peak[i].UniqueID = (i < PLACES) ? SCENE_ID + i : ZEPHONIM + i - PLACES;
+        peak[i].flags = INTRODUCED;
+        peak[i].position.x = (short)(1000 * (i + 1));
+        peak[i].rotation.z = (short)(100 * (i + 1));
+    }
+
+    strcpy(names[0], "wallcr");
+    names[1][0] = (char)255;
+    strcpy(music, "kn");
+    terrain = (Terrain){ .numBSPTrees = 2, .BSPTreeArray = tree, .StreamUnits = &no_portals, .numIntros = PEAK_INTROS, .introList = peak };
+    level.terrain = &terrain;
+    level.numIntros = PEAK_INTROS;
+    level.introList = peak;
+    level.objectNameList = names;
+    level.worldName = peak_name;
+    level.dynamicMusicName = music;
+    level.waterZLevel = 1;
+    level.PuzzleInstances = (EventPointers *)&events;
+    level.streamUnitID = unit->StreamUnitID = CATHY56;
+    unit->level = &level;
+    strcpy(unit->baseAreaName, peak_name);
+    STREAM_FinishLoad(unit);
+    CHECK((unit->used == 2) && (level.numIntros == PEAK_INTROS));
+    objects_come();
+    in_picture = behind_wall = wall_not_drawn = wall_without_picture = 0;
+    lives = 1;
+    pool.numFreeInstances = 20;
+    gameTrackerX.gameData.asmData.MorphType = 0;
+    gameTrackerX.gameData.asmData.MorphTime = 1000;
+}
+
+/* a frame at the time `now` + `later`: who comes, or 0. Never more than four, and two of them guests of one clan */
+static int comes(int later)
+{
+    int id = 0, all = 0, guests = 0, clans = 0, i;
+
+    now += later;
+    gameTrackerX.currentMaterialTime = now;
+    back = NULL;
+    MONAPI_ProcessGenerator();
+    id = (back != NULL) ? back->UniqueID : 0;
+
+    for (i = 0; i < PEAK_INTROS; i++)
+    {
+        if (is_living(peak[i].UniqueID))
+        {
+            all++;
+
+            if (peak[i].UniqueID >= GUESTS)
+            {
+                guests++;
+                clans |= 1 << ((peak[i].UniqueID - GUESTS) / 2);
+            }
+        }
+    }
+
+    CHECK((all <= PLACES) && (guests <= 2) && ((clans & (clans - 1)) == 0));
+
+    return id;
+}
+
+static void start_peak(const int story[FACTS])
+{
+    int i;
+
+    SAVE_Init_psx(&gameTrackerX);
+    set_story(story, 1);
+    now = NOW;
+    gameTrackerX.currentMaterialTime = now;
+    load_peak();
+
+    for (i = 0; i < PLACES; i++)
+    {
+        add_living(SCENE_ID + i);
+    }
+}
+
+static int waits(int id)
+{
+    int i, found = 0;
+
+    for (i = 0; i < GlobalSave->numRegens; i++)
+    {
+        found += (GlobalSave->regenEntries[i].introUniqueID == id) && (GlobalSave->regenEntries[i].streamUnitID == CATHY56);
+    }
+
+    return found;
+}
+
+static void check_places(void)
+{
+    int i;
+
+    scenario = "the dead of the scene";
+    start_peak(hunt);
+    CHECK(GlobalSave->numRegens == 0);
+
+    for (i = 0; i < PLACES; i++)
+    {
+        const int hunter = ZEPHONIM + i;
+
+        dies(SCENE_ID + i);
+        CHECK((comes(19900) == 0) && SAVE_IsUniqueIDDeadDead(SCENE_ID + i) && waits(hunter) && (GlobalSave->numRegens == 1));
+
+        if (i == 2)
+        {
+            /* the first guest's file is not in memory. The room does not name it */
+            CHECK((FindObjectName("skinner") == -1) && (comes(200) == 0));
+            CHECK((comes(5000) == 0) && (objects[FindObjectName("skinner")].objectStatus == OBJECTTRACKER_LOADING));
+            objects_come();
+        }
+
+        alarms = 0;
+        CHECK((comes(200) == hunter) && is_living(hunter));
+        CHECK((alarms == 0) && (comes(10) == 0) && (alarms == hunter));      /* he hunts Raziel at once, wherever he came */
+        CHECK((comes(10) == 0) && (alarms == hunter));
+    }
+
+    CHECK((GlobalSave->numRegens == 0) && (FindObjectName("ronin") == -1));
+
+    scenario = "one guest dies, and comes back himself";
+
+    for (i = 0; i < 2; i++)
+    {
+        dies(GUESTS + i);
+        CHECK((comes(20100) == GUESTS + i) && (GlobalSave->numRegens == 0));
+    }
+
+    scenario = "a Zephonim dies, and comes back himself";
+    dies(ZEPHONIM);
+    CHECK(comes(20100) == ZEPHONIM);
+
+    scenario = "both guests die: the next clan";
+
+    for (i = 0; i <= GUEST_CLANS; i++)
+    {
+        const int old = i % GUEST_CLANS, next = (i + 1) % GUEST_CLANS;
+
+        dies(GUESTS + 2 * old);
+        CHECK(comes(1000) == 0);
+        dies(GUESTS + 2 * old + 1);
+        CHECK((comes(10) == 0) && waits(GUESTS + 2 * next) && waits(GUESTS + 2 * next + 1) && (GlobalSave->numRegens == 2));
+        CHECK((comes(19500) == 0) && (FindObjectName((char *)clan[next]) >= 0) && (FindObjectName((char *)clan[old]) == -1) && (FindObjectName("wallcr") >= 0));
+        CHECK(comes(1000) == 0);                /* one file for each */
+        objects_come();
+        comes(10);
+        CHECK(is_living(GUESTS + 2 * next) && is_living(GUESTS + 2 * next + 1) && (GlobalSave->numRegens == 0));
+    }
+
+    scenario = "the first of the next clan dies before the second one came";
+    dies(GUESTS + 2);
+    dies(GUESTS + 3);
+    CHECK((comes(10) == 0) && waits(GUESTS + 4) && waits(GUESTS + 5));
+    comes(20100);
+    objects_come();
+    in_picture = 1 << place_of(peak[PLACES + 2 + 5].position.x);
+    CHECK((comes(10) == GUESTS + 4) && waits(GUESTS + 5));
+    dies(GUESTS + 4);
+    CHECK((comes(10) == 0) && waits(GUESTS + 6) && waits(GUESTS + 7));
+}
+
+/* A place that he sees for long: another place of the hunters, never one of the scene's on the wall */
+static void check_hidden_places(void)
+{
+    enum { HUNTERS = (1 << PEAK_INTROS) - (1 << PLACES), HIDDEN = PLACES + 7 };
+    int i;
+
+    scenario = "the camera sees all places of the hunters but one";
+    start_peak(hunt);
+    in_picture = HUNTERS & ~(1 << HIDDEN);
+    dies(SCENE_ID);
+    alarms = 0;
+    CHECK((comes(20100) == 0) && (comes(14000) == 0) && (comes(2000) == ZEPHONIM) && (place_of(back_at.x) == HIDDEN));
+    CHECK((comes(10) == 0) && (alarms == ZEPHONIM));
+
+    scenario = "he still stands there: nobody comes into him";
+    dies(SCENE_ID + 1);
+    CHECK((comes(20100) == 0) && (comes(60000) == 0));
+    INSTANCE_Find(ZEPHONIM)->position.x += 500;
+    CHECK((comes(10) == ZEPHONIM + 1) && (place_of(back_at.x) == HIDDEN));
+
+    scenario = "two come in one frame: each at a place of his own";
+    start_peak(hunt);
+    dies(SCENE_ID);
+    dies(SCENE_ID + 1);
+    in_picture = HUNTERS & ~(1 << HIDDEN) & ~(1 << (HIDDEN - 3));
+    CHECK(comes(40000) != 0);
+    CHECK(is_living(ZEPHONIM) && is_living(ZEPHONIM + 1) && (INSTANCE_Find(ZEPHONIM)->position.x != INSTANCE_Find(ZEPHONIM + 1)->position.x));
+    CHECK((place_of(INSTANCE_Find(ZEPHONIM)->position.x) == HIDDEN - 3) && (place_of(INSTANCE_Find(ZEPHONIM + 1)->position.x) == HIDDEN));
+
+    scenario = "his own place is hidden, and another one stands there";
+    start_peak(hunt);
+    dies(SCENE_ID);
+    INSTANCE_Find(SCENE_ID + 1)->position = peak[PLACES].position;
+    CHECK((comes(20100) == 0) && (comes(14000) == 0) && (comes(2000) == ZEPHONIM) && (place_of(back_at.x) != PLACES));
+
+    start_peak(hunt);
+    in_picture = HUNTERS & ~(1 << HIDDEN);
+    dies(SCENE_ID);
+    CHECK(comes(40000) == ZEPHONIM);
+
+    scenario = "the camera sees all places of the hunters";
+    in_picture = HUNTERS;
+    dies(SCENE_ID + 1);
+    CHECK((comes(20100) == 0) && (comes(60000) == 0));
+
+    for (i = 0; i < PLACES; i++)
+    {
+        CHECK(peak[i].position.x == 1000 * (i + 1));
+    }
+
+    in_picture = 0;
+    CHECK(comes(10) == ZEPHONIM + 1);
+}
+
+/* He leaves the room, or loads a save. The save has no hunter who lives, and the list of those who wait can be there or not */
+static void check_peak_again(void)
+{
+    static const int alive[FACTS] = { 0, 1, 1 }, no_valve[FACTS] = { 0, 0, 2 };
+    static const struct { const char *scenario; const int *story; int dead, waiting, others, place[PLACES]; } row[] =
+    {
+        { "nobody of the scene is dead", hunt, 0, 0, 0, { 0 } },
+        { "two of the scene are dead", hunt, 1 | 4, 0, 0, { ZEPHONIM, 0, GUESTS } },
+        { "all four are dead", hunt, 15, 0, 0, { ZEPHONIM, ZEPHONIM + 1, GUESTS, GUESTS + 1 } },
+        { "a guest of the third clan waits", hunt, 15, GUESTS + 5, 0, { ZEPHONIM, ZEPHONIM + 1, GUESTS + 4, GUESTS + 5 } },
+        { "a Zephonim waits", hunt, 15, ZEPHONIM + 1, 0, { ZEPHONIM, ZEPHONIM + 1, GUESTS, GUESTS + 1 } },
+        { "others wait too", hunt, 15, 0, MOST_WAITING - 1, { ZEPHONIM } },
+        { "the organ has sounded", quiet, 15, 0, 0, { 0 } }, { "Zephon lives", alive, 15, 0, 0, { 0 } }, { "before the valve", no_valve, 15, 0, 0, { 0 } }
+    };
+    int i, k, count;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        scenario = row[i].scenario;
+        SAVE_Init_psx(&gameTrackerX);
+        set_story(row[i].story, 1);
+        now = NOW;
+        gameTrackerX.currentMaterialTime = now;
+
+        for (k = 0; k < PLACES; k++)
+        {
+            SAVE_SetDeadDeadBit(SCENE_ID + k, (row[i].dead >> k) & 1);
+        }
+
+        for (k = 0; k < row[i].others; k++)
+        {
+            GlobalSave->regenEntries[(int)GlobalSave->numRegens++] = (MONAPI_Regenerator){ NOW * 9, 3240, UNIT + 1 };
+        }
+
+        if (row[i].waiting != 0)
+        {
+            GlobalSave->regenEntries[(int)GlobalSave->numRegens++] = (MONAPI_Regenerator){ NOW + 5000, (short)row[i].waiting, CATHY56 };
+        }
+
+        load_peak();
+
+        for (k = 0, count = row[i].others; k < PLACES; k++)
+        {
+            CHECK((row[i].place[k] == 0) || (waits(row[i].place[k]) == 1));
+            count += row[i].place[k] != 0;
+        }
+
+        CHECK(GlobalSave->numRegens == count);
+    }
+
+    scenario = "the bridge and back: a guest and a Zephonim are still there";
+    SAVE_Init_psx(&gameTrackerX);
+    set_story(hunt, 1);
+
+    for (k = 0; k < PLACES; k++)
+    {
+        SAVE_SetDeadDeadBit(SCENE_ID + k, 1);
+    }
+
+    /* he followed Raziel out of the room, so the game keeps him */
+    load_peak();
+    GlobalSave->numRegens = 0;
+    add_living(ZEPHONIM);
+    add_living(GUESTS + 3);
+    unit->used = 1;
+    STREAM_FinishLoad(unit);
+    CHECK(!waits(ZEPHONIM) && waits(ZEPHONIM + 1) && waits(GUESTS + 2) && !waits(GUESTS + 3) && (GlobalSave->numRegens == 2));
+}
+
+static void check_organ(void)
+{
+    static const int id[] = { SCENE_ID, SCENE_ID + 3, FIRST_ID, FIRST_ID + 24, ZEPHONIM, GUESTS + 7, 3236, SCENE_ID - 1, SCENE_ID + PLACES, FIRST_ID - 1, GUESTS + 8 };
+    enum { OURS = 6, DYING = 1, DEAD = 3 };
+    int i, k;
+
+    for (k = 0; k < 3; k++)
+    {
+        static const char *const name[] = { "the organ sounds", "a prototype's areas", "the game without -uncut" };
+
+        scenario = name[k];
+        uncut = 1;
+        start_peak(hunt);
+        memset(living, 0, sizeof(living));
+        memset(posted, 0, sizeof(posted));
+        memset(killed, 0, sizeof(killed));
+        instances.first = NULL;
+        posts = 0;
+
+        for (i = 0; i < COUNT(id); i++)
+        {
+            add_living(id[i]);
+        }
+
+        killed[DYING] = 0x4000000;
+        killed[DEAD] = 0x40000000;
+        MONAPI_ProcessGenerator();
+        CHECK(posts == 0);
+
+        made = (k != 1);
+        uncut = (k != 2);
+        event[ORGAN].eventVariables[0] = 1;
+        GlobalSave->flags |= 1;             /* also in a scene */
+
+        for (i = 0; i < 3; i++)
+        {
+            MONAPI_ProcessGenerator();
+        }
+
+        for (i = 0; i < COUNT(id); i++)
+        {
+            CHECK(posted[i] == ((k == 0) && (i < OURS) && (i != DYING) && (i != DEAD)));
+        }
+
+        made = uncut = 1;
+    }
+
+    scenario = "he burned, and stays dead";
+    start_peak(hunt);
+    dies(SCENE_ID);
+    dies(SCENE_ID + 1);
+    comes(10);
+    event[ORGAN].eventVariables[0] = 1;
+    dies(SCENE_ID + 2);
+    CHECK((comes(30000) == 0) && (comes(10) == 0) && (GlobalSave->numRegens == 0));
+}
+
 int main(void)
 {
     raziel.object = calloc(1, sizeof(Object));
@@ -492,6 +1030,10 @@ int main(void)
     check_zephon();
     check_records();
     check_returns();
+    check_places();
+    check_hidden_places();
+    check_peak_again();
+    check_organ();
 
     puts("PASS last rush");
 

@@ -12,8 +12,8 @@
  *    the valve of the Pinnacle starts the pipes.
  *  - Zephon's first scene waits until Raziel is in the room. It compares only x, which is also
  *    true in the tunnel.
- *  - The webs, the wind and the pipes are in uncut_pinnacle_pipes.c, and the unfinished walls in
- *    uncut_pinnacle_walls.c.
+ *  - The webs, the wind and the pipes are in uncut_pinnacle_pipes.c, the unfinished walls in
+ *    uncut_pinnacle_walls.c, and the scene on the bridge in uncut_pinnacle_view.c.
  *
  * Two other builders make treat14 and cathy55. uncut_files.c keeps those until this way has run.
  * Called from uncut_routes.c.
@@ -427,10 +427,10 @@ static int hold_scene(Drm *d)
 static int seal_mouth(Drm *d, Drm *april)
 {
     enum { EVENT = 5, SHUT = 30 };      /* the clip's last frame: 14 steps of 214 between its keys, and a frame is 100 */
-    enum { LOADED, SOUNDED, STARTS, SEAL };
+    enum { LOADED, ENDED, STARTS, SEAL };
     static const ObjectCopy door = { "sphincb", 1, 0, SEAL_ID };
-    static const short shuts[] = { LOADED_WITH(LOADED, SOUNDED, 0, AND) }, shut[] = { DO, POSE(SEAL, SHUT, ATTR_SET), DONE };
-    static const short opens[] = { IF, OBJ(LOADED), ATTR(ATTR_CROSSED), END, VARIABLE(SOUNDED, 0), VARIABLE(STARTS, 0), PLUS, NUM(1), AT_LEAST, END, ENDIF };
+    static const short shuts[] = { LOADED_WITH(LOADED, ENDED, 0, AND) }, shut[] = { DO, POSE(SEAL, SHUT, ATTR_SET), DONE };
+    static const short opens[] = { IF, OBJ(LOADED), ATTR(ATTR_CROSSED), END, VARIABLE(ENDED, 0), VARIABLE(STARTS, 0), PLUS, NUM(1), AT_LEAST, END, ENDIF };
     static const short open[] = { DO, POSE(SEAL, 0, ATTR_SET), DONE };
     long ev;
 
@@ -446,7 +446,7 @@ static int seal_mouth(Drm *d, Drm *april)
         const long unit = g32(d, L_UNIT_ID), pinnacle = hash_unit("cathy56");
         const int index[] =
         {
-            event_object(d, ev, EVENT_ID_SIGNAL, -4, unit, 0), event_object(d, ev, EVENT_ID_EVENT, ENDING, pinnacle, 0),
+            event_object(d, ev, EVENT_ID_SIGNAL, -4, unit, 0), event_object(d, ev, EVENT_ID_EVENT, PINNACLE_END, pinnacle, 0),
             event_object(d, ev, EVENT_ID_EVENT, PINNACLE_EVENT, pinnacle, 0), object_by_id(d, ev, SEAL_ID)
         };
 
@@ -529,13 +529,18 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
         return "cathy63 has no start";
     }
 
+    if (!pinnacle_view(&level[TREAT14], &level[CATHY1], &sounds[TREAT14], &sounds[CATHY1]))
+    {
+        return "the scene on the bridge treat14 is not as expected";
+    }
+
     return pinnacle_pipes(level, sounds);
 }
 
 const Route pinnacle_route =
 {
     {
-        { "treat14", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
+        { "treat14", NULL, NULL, NEW_LEVEL | NEW_BLOCK | NEW_SOUNDS },
         { "cathy56", NULL, LOST, NEW_LEVEL | NEW_BLOCK | NEW_SOUNDS },
         { "cathy63", NULL, APRIL, NEW_LEVEL | NEW_BLOCK, "wc" },
         { "cathy55", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
@@ -543,6 +548,7 @@ const Route pinnacle_route =
         { "cathy36", NULL, NULL, READ_LEVEL | READ_SOUNDS },
         { "cathy38", NULL, NULL, READ_LEVEL | READ_SOUNDS },
         { "skinnr14", NULL, NULL, READ_LEVEL | READ_SOUNDS },
+        { "cathy1", NULL, NULL, READ_LEVEL | READ_SOUNDS },
         { "cathy8", NULL, NULL, READ_LEVEL | READ_BLOCK | MOVE_PICTURES },
         { "cathy19", NULL, NULL, READ_LEVEL | READ_BLOCK | MOVE_PICTURES },
         { "cathy65", NULL, NULL, READ_LEVEL | READ_BLOCK | MOVE_PICTURES },

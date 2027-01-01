@@ -32,6 +32,9 @@
 #define POLYGON_WIDTH       1024    /* what the PSX's GPU can draw */
 #define POLYGON_HEIGHT      512
 #define LEAF_PRIMS          0xC00   /* bytes of polygons to have left for a leaf */
+#define FAR_VIEW            20000   /* a level whose fog ends later is drawn to its end. The disc has none */
+#define NEAR_VIEW           8192    /* and up to here in the same order as the others */
+#define FAR_STEP            6       /* past that, the depths up to 32768 share what is left of the table */
 
 typedef struct
 {
@@ -49,6 +52,17 @@ typedef struct
     UVTYPE uv;
     unsigned int color;
 } Corner;
+
+/* Where a depth is in the ordering table */
+static int sort_depth(int depth)
+{
+    if ((depthQFogFar <= FAR_VIEW) || (depth <= NEAR_VIEW))
+    {
+        return depth;
+    }
+
+    return NEAR_VIEW + (((depth - NEAR_VIEW) / FAR_STEP) & 0xFFFC);
+}
 
 /* The light is a cube, and adds the more the nearer the vertex is to its centre. */
 static unsigned int light_vertex(const TerrainLight *light, const TVertex *vertex, unsigned int color)
@@ -204,7 +218,7 @@ static int draw_part(Drawing *d, const Corner *c0, const Corner *c1, const Corne
         d->out.cornerDepth[2] = z2;
         depth = (z0 < z1) ? z1 : z0;
         depth = (depth < z2) ? z2 : depth;
-        depth = (depth & 0xFFFC) + sortPush * 16;
+        depth = sort_depth(depth & 0xFFFC) + sortPush * 16;
 
         if ((depth < MIN_DEPTH) || (depth >= MAX_DEPTH))
         {
@@ -340,11 +354,10 @@ static void draw_divided(Drawing *d, const TFace *face, const TVertex *const ver
     draw_part(d, &c0, &c20, &c2, sortPush);
 }
 
-/* `fog`: of each corner. `far`: the depth of the farthest one */
+/* `fog`: of each corner. `far`: the depth of the farthest one. `place`: in the ordering table */
 static void draw_whole(Drawing *d, const TFace *face, const unsigned int uv[3], unsigned int color[3],
-    const int fog[3], int far)
+    const int fog[3], int far, int place)
 {
-    int depth = far + face->sortPush * 16;
     unsigned int *prim = d->out.prim;
     int i;
 
@@ -356,7 +369,7 @@ static void draw_whole(Drawing *d, const TFace *face, const unsigned int uv[3], 
         }
 
         set_textured(prim, color, uv);
-        hasm_add_polygon(&d->out, depth, 9);
+        hasm_add_polygon(&d->out, place, 9);
     }
     else
     {
@@ -368,13 +381,13 @@ static void draw_whole(Drawing *d, const TFace *face, const unsigned int uv[3], 
         }
 
         set_textured(prim, color, uv);
-        hasm_add_polygon(&d->out, depth, 9);
+        hasm_add_polygon(&d->out, place, 9);
 
         if ((far > depthQBlendStart) && !(face->attr & FACE_NO_FOG_OVERLAY) && !blended)
         {
             prim[1] |= COLOR_BLENDED;
             prim[6] = (prim[6] & ~(TPAGE_BLENDING << 16)) | (TPAGE_ADD << 16);
-            draw_fog(d, depth, uv, (uv[2] & 0xFF0000) != 0, fog);
+            draw_fog(d, place, uv, (uv[2] & 0xFF0000) != 0, fog);
         }
     }
 }
@@ -390,6 +403,7 @@ static void draw_face(Drawing *d, const TFace *face)
     int z0, z1, z2;
     int nearest;
     int farthest;
+    int place;
     int size;
     int i;
 
@@ -468,9 +482,9 @@ static void draw_face(Drawing *d, const TFace *face)
     nearest = (nearest < z2) ? nearest : z2;
     farthest = (z0 < z1) ? z1 : z0;
     farthest = ((farthest < z2) ? z2 : farthest) & 0xFFFC;
+    place = sort_depth(farthest) + face->sortPush * 16;
 
-    if ((farthest < MIN_DEPTH) || (farthest + face->sortPush * 16 <= 0) ||
-        (farthest + face->sortPush * 16 >= MAX_DEPTH) || (nearest >= depthQFogFar))
+    if ((farthest < MIN_DEPTH) || (place <= 0) || (place >= MAX_DEPTH) || (nearest >= depthQFogFar))
     {
         return;
     }
@@ -481,7 +495,7 @@ static void draw_face(Drawing *d, const TFace *face)
     }
     else
     {
-        draw_whole(d, face, uv, color, fog, farthest);
+        draw_whole(d, face, uv, color, fog, farthest, place);
     }
 }
 

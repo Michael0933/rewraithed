@@ -33,7 +33,7 @@ typedef enum
     WAY_CATHEDRAL,              /* into the sounding pipes of the Cathedral */
     WAY_REED,                   /* the reed in the ring round its fans, in the rooms that WAY_CATHEDRAL made */
     WAY_PINNACLE,               /* over the bridge to the Cathedral's Pinnacle, and down behind Zephon */
-    WAY_LAST_RUSH,              /* vampires for the way down from the Pinnacle, in the rooms that WAY_CATHEDRAL made */
+    WAY_LAST_RUSH,              /* vampires for the Pinnacle and the way down, in the rooms that WAY_CATHEDRAL and WAY_PINNACLE made */
     UNCUT_WAYS
 } UncutWay;
 

@@ -6,7 +6,8 @@
  * Called from these scenes:
  *
  *  - the third Kain fight (uncut_kain3_*.c), and the Reaver's door (uncut_reaver_door.c, uncut_retreat_seal.c)
- *  - the Pinnacle (uncut_pinnacle_pipes.c, uncut_pinnacle_scene.c, uncut_pipe_views.c)
+ *  - the Pinnacle (uncut_pinnacle_pipes.c, uncut_pinnacle_scene.c, uncut_pipe_views.c) and its bridge
+ *    (uncut_pinnacle_view.c)
  *  - the sounding pipes (uncut_cathedral_pipes.c), the reed (uncut_cathedral_reed.c)
  *  - the Spirit Glyph's altar (uncut_spirit_altar.c)
  *  - the Elder God's lines after the last bosses (uncut_story_lines.c)

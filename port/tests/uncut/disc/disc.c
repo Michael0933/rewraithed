@@ -581,7 +581,8 @@ static void check_objects(Level *level, Level *before)
 }
 
 /* The game draws no face that is 12288 away (MAX_DEPTH in port/src/hasm). With a fog that ends later, whole walls
- * appear at once. The rooms of `small` have none, and are not that long. */
+ * appear at once. The rooms of `small` have none, and are not that long. Only a fog that ends past 20000 is a far
+ * view (FAR_VIEW), and that is for a scene: no room has it from its start. */
 static void check_fog(const Level *level, const char *room)
 {
     static const char *const small[] = { "lair9.", "aluka13.", "aluka47.", "forge6." };
