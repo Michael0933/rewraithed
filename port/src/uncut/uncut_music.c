@@ -2,10 +2,10 @@
  * -uncut: pieces of music move from one music file of the discs to another.
  *
  * An area's file gets one or two more sequences. Its control track gets a part that
- * starts and stops them in a boss's room, a forge or the Priestess' hall. A file can get more
+ * starts and stops them in a boss's room, a glyph's, a forge or the Priestess' hall. A file can get more
  * than one such part. The area's own sequences and samples stay.
  *
- * Called from uncut_boss_music.c, uncut_forge_music.c and uncut_priestess_music.c.
+ * Called from uncut_boss_music.c, uncut_forge_music.c, uncut_glyph_music.c and uncut_priestess_music.c.
  * SOUND_ProcessMusicLoad (SOUND.c) loads the files, and AADSQCMD.c runs the control track.
  */
 #include <stdio.h>
@@ -24,8 +24,10 @@ static const MusicFile files[] =
     { "knsp", 24724, 0x710E9B6A, 432, 1636, 5, 35 },
     { "mlma", 25508, 0x6B35B8B5, 248, 1708, 7, 37 },
     { "mlsp", 29960, 0x67B14949, 472, 3128, 6, 48 },
+    { "pillar1", 38164, 0xEAEEF103, 328, 1428, 5, 30 },         /* May's name of plma */
     { "plma", 14804, 0x89E6BB09, 240, 1340, 4, 42 },
     { "plsp", 19788, 0xDD91E0B3, 472, 3128, 5, 40 },
+    { "snsp", 15520, 0xFC89D934, 472, 3128, 4, 40 },
     { "ucma", 33328, 0xE7A9887D, 232, 1728, 5, 33 },
     { "ucsp", 31020, 0x1B17E557, 472, 1972, 4, 31 },
     { "undrcty1", 38152, 0xDD57B4A7, 280, 1416, 5, 22 },        /* May's name of ucma */
@@ -330,6 +332,31 @@ void write_theme(Out *o, Theme *t, const Piece *like, const unsigned char *progr
     }
 
     command(o, BEAT, END_TRACK, 0, 0, 0, 0);
+}
+
+NewSequence cut_piece(Out *o, const Piece *p, const TrackPart *part, int parts)
+{
+    const unsigned long track = *(const unsigned long *)&p->sequence[1];
+    const unsigned char *from = (const unsigned char *)p->sequence;
+    int i;
+
+    o->size = 0;
+    put(o, from, track);
+
+    for (i = 0; i < parts; i++)
+    {
+        if (i == parts - 1)
+        {
+            command(o, part[i - 1].wait, LOOP_START, 1, 0, 0, 0);
+        }
+
+        put(o, from + track + part[i].from, part[i].to - part[i].from);
+    }
+
+    command(o, part[parts - 1].wait, LOOP_END, 0, 0, 0, 0);
+    command(o, BEAT, END_TRACK, 0, 0, 0, 0);
+
+    return (NewSequence){ o->data, o->size };
 }
 
 /* --- the areas' files --- */

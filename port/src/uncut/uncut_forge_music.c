@@ -10,9 +10,10 @@
  * In the spectral realm the forge has the Abbey's spectral version (alsp's sequence 5), with
  * sounds from the same music. That one has no second part.
  *
- * The Stone Forge is in Dumah's area, whose files have the bosses' themes too. So
- * uncut_boss_music.c gets its music from here. uncut_forge_music makes the two files too, for a
- * player without May's disc. With it, the game takes the first ones, those of the bosses.
+ * The Stone Forge is in Dumah's area, whose files have the bosses' themes too, and the Sunlight
+ * Forge in the tomb's, whose files have the Sound Glyph's piece. So uncut_boss_music.c and
+ * uncut_glyph_music.c get their music from here. uncut_forge_music makes these files too, for a
+ * player without May's disc. With it, the game takes the first ones, those of the other two.
  *
  * The Spirit Forge is in the Human Citadel's area, and the Undercity has the same music. So the
  * Priestess' piece (uncut_priestess_music.c) comes into those two files first.
@@ -126,11 +127,9 @@ typedef struct
     Stroke stroke[5];
 } Forge;
 
-enum { SPIRIT, FIRE, SUNLIGHT, SOUND, STONE, FORGES };
-
 static const Forge forges[FORGES] =
 {
-    [SPIRIT] =
+    [SPIRIT_FORGE] =
     {
         .area = { { "ctma", { 5, 51, 46 }, 45 }, { "ctsp", { 5, 51, 46 }, 45, 94 } },
         .voice =
@@ -154,7 +153,7 @@ static const Forge forges[FORGES] =
             { SPECTRAL_HIT_4, 18, -5, 1092 }, { SPECTRAL_HIT_5, 33, -8, 1048 }
         }
     },
-    [FIRE] =
+    [FIRE_FORGE] =
     {
         .area = { { "knma", { 5, 26, 21, 33 }, 17 }, { "knsp", { 5, 27, 22, 33 }, 18 } },
         .voice =
@@ -171,7 +170,7 @@ static const Forge forges[FORGES] =
             { SPECTRAL_HIT_4, 30, 0, 1080 }, { SPECTRAL_HIT_5, 3, -5, 819 }
         }
     },
-    [SUNLIGHT] =
+    [SUNLIGHT_FORGE] =
     {
         .area = { { "plma", { 5, 36, 31 }, 27, 66 }, { "plsp", { 5, 35, 30 }, 27, 96 } },
         .voice =
@@ -187,7 +186,7 @@ static const Forge forges[FORGES] =
             { USED, 15, 94, 3 * BEAT, 8 * BEAT, BEAT, 83 }
         }
     },
-    [SOUND] =
+    [SOUND_FORGE] =
     {
         .area = { { "wcma", { 5, 35, 30 }, 24, 68 }, { "wcsp", { 5, 32, 27 }, 24, 89 } },
         .voice =
@@ -203,7 +202,7 @@ static const Forge forges[FORGES] =
             { USED, 10, 62, 2 * BEAT, 4 * BEAT, BEAT, 57 }, { USED, 11, 54, 3 * BEAT, 4 * BEAT, BEAT, 43 }
         }
     },
-    [STONE] =
+    [STONE_FORGE] =
     {
         .area = { { "ucma", { 5, 20 }, 19, 94 }, { "ucsp", { 5, 21 }, 19, 72 } },
         .voice =
@@ -368,22 +367,24 @@ static void add_forge(Work *w, const Forge *forge, const Piece *material, const 
     add_area(w, &forge->area[1], spectral, music, 1, add, ctx);
 }
 
-void uncut_stone_forge_music(const Piece *material, const Piece *spectral, UncutReadFile read, UncutAddFile add, void *ctx)
+const char *uncut_area_forge_music(int forge, const Piece *material, const Piece *spectral, UncutReadFile read, UncutAddFile add, void *ctx)
 {
     Work *w = calloc(1, sizeof(*w));
-    const char *wrong;
+    const char *wrong = NULL;
 
     if (w == NULL)
     {
-        return;
+        return pieces[PUZZLE].name;
     }
 
     if (load_abbey(w, read, ctx, &wrong))
     {
-        add_forge(w, &forges[STONE], material, spectral, add, ctx);
+        add_forge(w, &forges[forge], material, spectral, add, ctx);
     }
 
     free_work(w);
+
+    return wrong;
 }
 
 int uncut_forge_music(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t reportSize)
@@ -411,7 +412,7 @@ int uncut_forge_music(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
     {
         Piece control[2] = { w->area[i][0], w->area[i][1] };
 
-        if (i == SPIRIT)
+        if (i == SPIRIT_FORGE)
         {
             uncut_priestess_music(control, w->priestess, read, ctx);
         }

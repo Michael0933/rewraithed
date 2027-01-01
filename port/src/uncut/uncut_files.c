@@ -16,6 +16,7 @@
 #include "uncut_files.h"
 #include "uncut_forge_music.h"
 #include "uncut_forges.h"
+#include "uncut_glyph_music.h"
 #include "uncut_glyphs.h"
 #include "uncut_kain2.h"
 #include "uncut_lost_music.h"
@@ -362,21 +363,31 @@ static void start_ways(const Way *way, int count)
     }
 }
 
-/* The themes of Turel and Dumah, from the disc and May's disc. A music file in the mods
- * folder comes first. */
-static void start_boss_music(void)
+/* The music from the disc and May's disc. Before forge_music, which has some of the same files without
+ * the bosses' themes and the glyph's piece. A music file in the mods folder comes first. */
+static void start_may_music(void)
 {
+    static const struct
+    {
+        int (*build)(UncutReadFile readMain, UncutReadFile readMay, UncutAddFile add, void *ctx, char *report, size_t reportSize);
+        const char *name;
+    } music[] = { { uncut_boss_music, "the bosses' music" }, { uncut_glyph_music, "the Sound Glyph's music" } };
     char image[600];
     char report[700];
+    int found = proto_disc_locate(PROTO_DISC_MAY, image, sizeof(image), report, sizeof(report));
+    int i;
 
     served_from = "-uncut's music";
 
-    if (proto_disc_locate(PROTO_DISC_MAY, image, sizeof(image), report, sizeof(report)))
+    for (i = 0; i < (int)(sizeof(music) / sizeof(music[0])); i++)
     {
-        uncut_boss_music(port_mod_read_disc, port_mod_read_proto, add, image, report, sizeof(report));
-    }
+        if (found)
+        {
+            music[i].build(port_mod_read_disc, port_mod_read_proto, add, image, report, sizeof(report));
+        }
 
-    printf("[rewraithed] -uncut: the bosses' music: %s\n", report);
+        printf("[rewraithed] -uncut: %s: %s\n", music[i].name, report);
+    }
 }
 
 /* Objects of the disc that get something from the April disc. An object in the mods folder
@@ -549,7 +560,7 @@ void port_uncut_files_last(void)
     if (port_has_flag("-uncut"))
     {
         make_spirit_icon();
-        start_boss_music();
+        start_may_music();
         start(&forge_music);
         start_april_objects();
 

@@ -12,6 +12,7 @@
  *    that both rooms have would show two lights.
  *  - The shaft's opening is square, and the tunnel's corners slant. Two faces close what is
  *    between them.
+ *  - The music from the tomb to the glyph is the tomb's (uncut_glyph_music.c has its glyph part).
  *  - soundg3 and soundg4 have no portals, as in the prototypes up to April. Only a
  *    spirit gets through soundg3's gate, and only a body climbs the wall behind it.
  *    So the glyph needs Shift at Will, from the second Kain fight (uncut_kain2.c).
@@ -23,7 +24,7 @@
 #include "uncut_routes.h"
 #include "uncut_script.h"
 
-enum { TOMPIL3, SOUNDG1, SOUNDG2, SOUNDG3, CATHY52, CATHY51, CATHY53, TOMPIL2, TOMPIL4, SOUNDG4, APRIL_TOMB, DISC_CATHY52, FILES };
+enum { TOMPIL3, SOUNDG1, SOUNDG2, SOUNDG3, CATHY52, CATHY51, CATHY53, TOMPIL2, TOMPIL4, SOUNDG4, APRIL_TOMB, DISC_CATHY52, SOUNDG5, FILES };
 
 #define TOMB_DOORWAY    30      /* as in April */
 #define ROCK_FACES      8
@@ -258,9 +259,6 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
     take_fog(&level[SOUNDG1], &level[TOMPIL3]);
     take_sky(&level[SOUNDG2], &level[SOUNDG3]);
 
-    /* April's file has the outdoor flag: at night the tunnel would be almost black */
-    p32(&level[SOUNDG1], L_UNIT_FLAGS, g32(&level[SOUNDG1], L_UNIT_FLAGS) & ~FLAG_OUTDOORS);
-
     if (!move_mouth(&level[TOMPIL3], &level[SOUNDG1]))
     {
         return "the tunnel's first stretch is not as expected";
@@ -285,6 +283,9 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
     {
         name_objects(&level[i], NULL, 0);
 
+        /* April's soundg1 has the outdoor flag: at night it would be almost black. The other one is for the music, as in tompil4 */
+        p32(&level[i], L_UNIT_FLAGS, (g32(&level[i], L_UNIT_FLAGS) & ~FLAG_OUTDOORS) | FLAG_SUSPENSE);
+
         if (!renumber_intros(&level[i], TUNNEL_ID + i - SOUNDG1))
         {
             return "a room of the tunnel has no start";
@@ -304,16 +305,17 @@ const Route sound_way_route =
     {
         { "tompil3", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
         { "soundg1", NULL, APRIL, NEW_LEVEL | NEW_BLOCK, "pl" },
-        { "soundg2", NULL, APRIL, NEW_LEVEL | NEW_BLOCK, "sn" },
-        { "soundg3", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
+        { "soundg2", NULL, APRIL, NEW_LEVEL | NEW_BLOCK, "pl" },
+        { "soundg3", NULL, NULL, NEW_LEVEL | NEW_BLOCK, "pl" },
         { "cathy52", NULL, APRIL, NEW_LEVEL | NEW_BLOCK, "wc" },
         { "cathy51", NULL, NULL, NEW_BLOCK },
         { "cathy53", NULL, NULL, NEW_BLOCK },
         { "tompil2", NULL, NULL, NEW_BLOCK },
         { "tompil4", NULL, NULL, NEW_BLOCK },
-        { "soundg4", NULL, NULL, NEW_LEVEL },
+        { "soundg4", NULL, NULL, NEW_LEVEL, "pl" },
         { "tompil3", NULL, APRIL, READ_LEVEL | READ_BLOCK | MOVE_PICTURES },
-        { "cathy52", NULL, NULL, READ_LEVEL | READ_BLOCK }
+        { "cathy52", NULL, NULL, READ_LEVEL | READ_BLOCK },
+        { "soundg5", NULL, NULL, NEW_LEVEL, "pl" }
     },
     FILES, change_rooms
 };

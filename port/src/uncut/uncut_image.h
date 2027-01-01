@@ -139,6 +139,7 @@ typedef void (*UncutAddFile)(void *ctx, const char *path, const unsigned char *d
 #define L_LOADED_SIGNAL FIELD(Level, startUnitLoadedSignal) /* signal -4 of the scripts */
 #define L_UNIT_FLAGS    FIELD(Level, unitFlags)         /* under water (1), outdoors, and the music */
 #define FLAG_OUTDOORS   0x2     /* the light of the hour, and the night's music */
+#define FLAG_SUSPENSE   0x4     /* more of the area's music, also with no enemy near */
 #define FLAG_FORGE      0x100   /* the forges' part of the music (ProcessInteractiveMusic) */
 #define FLAG_GLYPH      0x200   /* and the glyph rooms' */
 #define FLAG_BATTLE     0x400   /* and that of a boss's room */

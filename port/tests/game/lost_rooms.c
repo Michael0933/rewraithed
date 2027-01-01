@@ -17,6 +17,7 @@
 #include "uncut_boss_music.h"
 #include "uncut_forge_music.h"
 #include "uncut_forges.h"
+#include "uncut_glyph_music.h"
 #include "uncut_glyphs.h"
 #include "uncut_ids.h"
 #include "uncut_kain2.h"
@@ -51,7 +52,7 @@ enum
 #define DISC_WAYS       "pillars smokestack sound-glyph sunlight-glyph force-glyph sound-forge cathedral reed "
 #define TUREL           "turel priestess "
 #define UNDERCITY       "undercity citadel spirit-forge fire-forge pinnacle last-rush "
-#define PROTO_FILES     "boss-music forge-music cast worshipper icons ramps "
+#define PROTO_FILES     "boss-music glyph-music forge-music cast worshipper icons ramps "
 
 #define NO_FIGHT        2
 #define NO_PINNACLE     3
@@ -468,6 +469,7 @@ static int build_from(int proto, const char *name, UncutReadFile read, UncutRead
     }
 
 PROTO_BUILDER(uncut_boss_music, PROTO_DISC_MAY, "boss-music", THEME_FILE)
+PROTO_BUILDER(uncut_glyph_music, PROTO_DISC_MAY, "glyph-music", THEME_FILE)
 PROTO_BUILDER(uncut_spirit_cast_anim, PROTO_DISC_APRIL, "cast", LAST_FILE)
 PROTO_BUILDER(uncut_monster_clip, PROTO_DISC_APRIL, "morlock", LAST_FILE)
 PROTO_BUILDER(uncut_worshipper_clip, PROTO_DISC_APRIL, "worshipper", LAST_FILE)

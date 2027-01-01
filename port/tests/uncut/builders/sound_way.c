@@ -154,7 +154,8 @@ static void make_rooms(void)
     p32(tomb, offsetof(Level, fogFar), 5000 << 16 | 10000);
     p32(tomb, offsetof(Level, specturalColorR), 0x111213);
     p32(&level[SOUNDG3], offsetof(Level, specturalColorR), 0x212223);
-    p32(&level[SOUNDG1], offsetof(Level, unitFlags), 0x2 | 0x4);     /* April's is outdoors */
+    p32(&level[SOUNDG1], offsetof(Level, unitFlags), 0x2 | 0x20);    /* April's is outdoors */
+    p32(&level[SOUNDG2], offsetof(Level, unitFlags), 0x20);
     add_object_name(&level[SOUNDG1], "healthu");      /* the disc does not have April's objects */
     add_object_name(&level[SOUNDG2], "healthu");
 
@@ -326,8 +327,8 @@ static void test_tunnel(void)
     /* April's other doorways have the right names already */
     CHECK(leads(&level[SOUNDG2], 34, "soundg3,90") && leads(&level[SOUNDG3], SHAFT_DOORWAY, "soundg2,34"));
 
-    scenario = "soundg1 is indoors, so it keeps its light at night";
-    CHECK(g32(&level[SOUNDG1], offsetof(Level, unitFlags)) == 0x4);
+    scenario = "the tunnel is indoors, so it keeps its light at night, and has the music's mood of the tomb";
+    CHECK((g32(&level[SOUNDG1], offsetof(Level, unitFlags)) == (0x4 | 0x20)) && (g32(&level[SOUNDG2], offsetof(Level, unitFlags)) == (0x4 | 0x20)));
 
     scenario = "its rooms have a start with a number of their own, and load no objects";
 
@@ -392,6 +393,28 @@ static void test_portals(void)
     }
 
     CHECK(sound_way_route.file[SOUNDG4].parts == NEW_LEVEL);
+}
+
+static void test_music(void)
+{
+    static const char *const rooms[] = { "soundg1", "soundg2", "soundg3", "soundg4", "soundg5" };
+    int i, k;
+
+    scenario = "the five rooms from the tomb to the glyph have the tomb's music";
+
+    for (i = 0; i < COUNT(rooms); i++)
+    {
+        int named = 0;
+
+        for (k = 0; k < sound_way_route.files; k++)
+        {
+            const RouteFile *file = &sound_way_route.file[k];
+
+            named += (strcmp(file->name, rooms[i]) == 0) && (file->music != NULL) && (strcmp(file->music, "pl") == 0) && ((file->parts & NEW_LEVEL) != 0);
+        }
+
+        CHECK(named == 1);
+    }
 }
 
 static void test_hall(void)
@@ -507,6 +530,7 @@ int main(void)
     test_tunnel();
     test_mouth();
     test_portals();
+    test_music();
     test_hall();
     test_pictures();
     test_refusals();

@@ -7,7 +7,7 @@
  *  - Out of a glyph room: the control track keeps a copy of the room's flag. In the Sound
  *    Glyph's music it goes round without an end while the two are different, and the game
  *    hangs. So the copy changes with the flag.
- *  - Out of the Sound Glyph's room by its shaft: the glyph's theme plays on in the shaft.
+ *  - Out of the Sound Glyph's room by its shaft, without -uncut: the glyph's theme plays on in the shaft.
  *    For that the control track sets the room's flag again by itself. The flag ends with
  *    the shaft, as no other area's music can start before.
  *  - Into a glyph room, a forge or a battle: the "solved" flag of an earlier room ends. The
@@ -18,7 +18,7 @@
  *  - Into a forge, with -uncut: the music remembers one used forge for all of them, and the
  *    Force Glyph's altar has the Abbey's forge. So this comes from the room's script too.
  *  - Into the Sunlight Glyph's room or the Spirit Glyph's, with -uncut: the same, as both have
- *    the Smokestack's music. Into the Fire Glyph's too, for a save.
+ *    the Smokestack's music. Into the Fire Glyph's and the Sound Glyph's too, for a save.
  *  - In the Priestess' hall, with -uncut: her piece from the shutting gate until Raziel can
  *    move in her first wave. Then the area's battle music until she is dead, also when he
  *    looks at no enemy.
@@ -49,6 +49,7 @@
 #include "settings.h"
 #include "uncut_boss_music.h"  /* TUREL_COUNT */
 #include "uncut_forge_music.h" /* FORGE_SOLVED: the area's theme plays in a forge */
+#include "uncut_glyph_music.h" /* TOMB_SOLVED: and the tomb's at the Sound Glyph */
 #include "uncut_priestess.h"
 #include "uncut_priestess_music.h"
 #include "uncut_routes.h"
@@ -116,12 +117,13 @@ static const struct
     { -10922, 8, 4, TUREL_COUNT, { NO_COUNT, 2, 2 } }   /* and his death */
 };
 
-/* With -uncut. Event 1 of each room has its puzzle. */
+/* With -uncut. Event 1 of each room has its puzzle, or that of the room `of`. */
 static const struct
 {
     long unit;
     short variable, from;       /* the script's. The puzzle is solved from this value on */
     int solved;                 /* the music's variable */
+    long of;
 } puzzles[] =
 {
     { 7008, 0, 1, FORGE_SOLVED },       /* huba12, the Fire Forge */
@@ -133,7 +135,9 @@ static const struct
     { 1006, 4, 2, FORGE_SOLVED },       /* out15, the Force Glyph */
     { 1480, 2, 2, GLYPH_SOLVED },       /* fire4, the Fire Glyph */
     { -10920, 3, 1, SMOKESTACK_SOLVED },    /* mrlock8, the Spirit Glyph: he has it */
-    { 9100, 0, 3, SMOKESTACK_SOLVED }       /* sunrm1, the Sunlight Glyph */
+    { 9100, 0, 3, SMOKESTACK_SOLVED },      /* sunrm1, the Sunlight Glyph */
+    { -17475, 0, 3, TOMB_SOLVED },          /* soundg5, the Sound Glyph */
+    { -17476, 0, 3, TOMB_SOLVED, -17475 }   /* soundg4, the hall before it, where the theme starts */
 };
 
 /* a variable of the room's event `number`, or -1 without that event */
@@ -174,7 +178,9 @@ static void count_flags(int variable)
     {
         if ((level->streamUnitID == puzzles[i].unit) && ((puzzles[i].solved == FORGE_SOLVED) == forge))
         {
-            aadSetUserVariable(puzzles[i].solved, script_state(level, 1, puzzles[i].variable) >= puzzles[i].from);
+            int state = (puzzles[i].of != 0) ? port_event_variable(puzzles[i].of, 1, puzzles[i].variable) : script_state(level, 1, puzzles[i].variable);
+
+            aadSetUserVariable(puzzles[i].solved, state >= puzzles[i].from);
         }
     }
 }

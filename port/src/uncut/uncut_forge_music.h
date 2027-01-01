@@ -17,8 +17,11 @@ int uncut_forge_music(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
 
 struct MusicPiece;      /* uncut_music.h */
 
-/* Gives `add` the two files of Dumah's area with the Stone Forge's music. The pieces are
- * their control tracks. Nothing without the Abbey's files, which `read` gives. */
-void uncut_stone_forge_music(const struct MusicPiece *material, const struct MusicPiece *spectral, UncutReadFile read, UncutAddFile add, void *ctx);
+enum { SPIRIT_FORGE, FIRE_FORGE, SUNLIGHT_FORGE, SOUND_FORGE, STONE_FORGE, FORGES };
+
+/* Gives `add` the two files of a forge's area with the forge's music too. The pieces are their
+ * control tracks. Without one of the Abbey's files, which `read` gives, it gives none and returns the
+ * name of that file. Else NULL. */
+const char *uncut_area_forge_music(int forge, const struct MusicPiece *material, const struct MusicPiece *spectral, UncutReadFile read, UncutAddFile add, void *ctx);
 
 #endif

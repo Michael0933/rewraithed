@@ -13,6 +13,7 @@
 #include "uncut_pipe_views.h"
 #include "uncut_forge_music.h"
 #include "uncut_forges.h"
+#include "uncut_glyph_music.h"
 #include "uncut_ids.h"
 #include "uncut_kain2.h"
 #include "uncut_lost_music.h"
@@ -168,6 +169,11 @@ static int boss_music(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
     return uncut_boss_music(read, read_may, add, ctx, report, size);
 }
 
+static int glyph_music(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t size)
+{
+    return uncut_glyph_music(read, read_may, add, ctx, report, size);
+}
+
 static int lost_music(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t size)
 {
     (void)ctx;
@@ -201,6 +207,7 @@ static const struct
     { "the second Kain fight", uncut_kain2, read_disc },
     { "Turel's fight", uncut_turel_scene, read_both },
     { "the themes of Turel and Dumah", boss_music, read_disc },
+    { "the tomb's music at the Sound Glyph", glyph_music, read_disc },
     { "the forges' music", uncut_forge_music, read_disc },
     { "the Priestess' object", uncut_priestess_object, read_both },
     { "the way to the Retreat", NULL, NULL, WAY_RETREAT },

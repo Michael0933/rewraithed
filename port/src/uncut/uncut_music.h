@@ -61,11 +61,15 @@ typedef struct
     int volume;                 /* of the new sequences, or 0 for that of the area's first one */
 } MusicArea;
 
-enum { BATTLE_ROOM = 124, FORGE_ROOM = 126 };       /* MusicArea.room. Or PRIESTESS_MUSIC */
+enum { BATTLE_ROOM = 124, GLYPH_ROOM = 125, FORGE_ROOM = 126 };     /* MusicArea.room. Or PRIESTESS_MUSIC */
 enum { IF_EQUAL = 57, IF_LESS = 59 };               /* MusicArea.test */
 
 /* one more sequence for an area's file */
 typedef struct { const void *data; long size; } NewSequence;
+
+/* Bytes of a piece's track, from the start of an event to the start of another. wait: ticks from the last
+ * event to the command of the loop behind the part */
+typedef struct { int from, to, wait; } TrackPart;
 
 /* A sequence of the file `name`, which is one of the table's. 0 is the control track. Returns 0 for
  * a file of another build, or a damaged one. The caller frees p->file. */
@@ -79,6 +83,10 @@ void add_note(Theme *t, long at, long length, int program, int note, int velocit
 
 /* The theme as a sequence of one track, in `o`. Each of the programs has a channel. `like` gives the tempo. */
 void write_theme(Out *o, Theme *t, const Piece *like, const unsigned char *program, int programs);
+
+/* These parts of the piece's track as a sequence, in `o`. Two parts or more, and the last one
+ * is a loop. Each part starts with an event that has its status, and the piece has one track. */
+NewSequence cut_piece(Out *o, const Piece *p, const TrackPart *part, int parts);
 
 /* the piece has the program `to` where it had `from` */
 void set_program(Piece *p, int from, int to);
