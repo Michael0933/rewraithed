@@ -15,7 +15,8 @@ int port_last_rush_forgets(SavedIntroWithIntro *saved, Intro *intro, int *delete
  * In the Pinnacle another vampire can get the entry. */
 int port_last_rush_returns(MONAPI_Regenerator *regen, unsigned long time);
 
-/* The same function, each frame: those who came back hunt Raziel, and all burn when the organ sounds */
+/* The same function, each frame: those who came back hunt Raziel, and the souls of the dead fly into the Reaver.
+ * All burn when the organ sounds. */
 void port_last_rush_frame(void);
 
 #endif

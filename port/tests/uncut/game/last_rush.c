@@ -6,10 +6,12 @@
 #include "Game/INSTANCE.h"
 #include "Game/LOAD3D.h"
 #include "Game/MONSTER/MONAPI.h"
+#include "Game/OBTABLE.h"
 #include "Game/PHYSICS.h"
 #include "Game/SAVEINFO.h"
 #include "Game/STREAM.h"
 #include "uncut_routes.h"
+#include "uncut_spirit.h"
 #include "../../common/check.h"
 
 #include "../../../src/hasm/hasm_bsp.h"
@@ -36,6 +38,7 @@ static InstanceList instances;
 static InstancePool pool;
 static Instance raziel;
 static ObjectTracker objects[48];
+ObjectAccess objectAccess[32];
 
 int uncut_way_made(UncutWay way) { return (way == WAY_LAST_RUSH) && made; }
 int port_has_flag(const char *name) { return uncut && (strcmp(name, "-uncut") == 0); }
@@ -1014,6 +1017,61 @@ static void check_organ(void)
     CHECK((comes(30000) == 0) && (comes(10) == 0) && (GlobalSave->numRegens == 0));
 }
 
+/* --- the souls --- */
+
+static Instance soul[12];
+static int drawn[COUNT(soul)];
+
+void port_uncut_spirit_draw(Instance *instance)
+{
+    CHECK((instance >= soul) && (instance < soul + COUNT(soul)));
+    drawn[instance - soul]++;
+}
+
+/* Each dead hunter would leave one more soul, until the game has no place for a new object. So the blade gets them */
+static void check_souls(void)
+{
+    enum { OURS = 6, NO_DATA = 10, NO_SOUL = 11 };
+    static const int body[COUNT(soul)] = { SCENE_ID, SCENE_ID + 3, FIRST_ID, FIRST_ID + 24, ZEPHONIM, GUESTS + 7, 3236, SCENE_ID - 1, GUESTS + 8, 0, FIRST_ID, FIRST_ID };
+    static const struct { const char *scenario; const int *story; int made, uncut, taken; } row[] =
+    {
+        { "the souls of the hunt", hunt, 1, 1, 1 }, { "their souls after the organ", quiet, 1, 1, 1 },
+        { "souls in a prototype's areas", hunt, 0, 1, 0 }, { "souls without -uncut", hunt, 1, 0, 0 }
+    };
+    static MonsterVars vars[COUNT(soul)];
+    static Object soul_object;
+    int i, k;
+
+    objectAccess[9].object = &soul_object;
+
+    for (k = 0; k < COUNT(row); k++)
+    {
+        scenario = row[k].scenario;
+        start_peak(row[k].story);
+        memset(drawn, 0, sizeof(drawn));
+        instances.first = NULL;
+
+        for (i = 0; i < COUNT(soul); i++)
+        {
+            vars[i] = (MonsterVars){ .soulID = body[i] };
+            soul[i] = (Instance){ .introUniqueID = 8192 + i, .object = (i == NO_SOUL) ? &vampire : &soul_object, .extraData = (i == NO_DATA) ? NULL : &vars[i],
+                .next = instances.first };
+            instances.first = &soul[i];
+        }
+
+        made = row[k].made;
+        uncut = row[k].uncut;
+        MONAPI_ProcessGenerator();
+
+        for (i = 0; i < COUNT(soul); i++)
+        {
+            CHECK(drawn[i] == (row[k].taken && (i < OURS)));
+        }
+
+        made = uncut = 1;
+    }
+}
+
 int main(void)
 {
     raziel.object = calloc(1, sizeof(Object));
@@ -1034,6 +1092,7 @@ int main(void)
     check_hidden_places();
     check_peak_again();
     check_organ();
+    check_souls();
 
     puts("PASS last rush");
 

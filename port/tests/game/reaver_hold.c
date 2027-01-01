@@ -2,41 +2,9 @@
  * of the release and of July 14, which agree. With -uncut the Reaver follows the April 14, 1999 prototype's, where Raziel never
  * asks for the execution. The amplified one follows the release's. */
 #include "../common/check.h"
-#include "Game/CAMERA.h"
-#include "Game/FX.h"
-#include "Game/GAMELOOP.h"
-#include "Game/INSTANCE.h"
-#include "Game/PHYSICS.h"
-#include "Game/PSX/MAIN.h"
-#include "Game/RAZCNTRL.h"
-#include "Game/REAVER.h"
-#include "Game/SOUND.h"
-#include "Game/STATE.h"
-#include "Game/STREAM.h"
-#include "Game/G2/ANMG2ILF.h"
-#include "Game/RAZIEL/CONTROL.h"
-#include "Game/RAZIEL/HEALTH.h"
-#include "Game/RAZIEL/RAZIEL.h"
-#include "Game/RAZIEL/RAZLIB.h"
-#include "Game/RAZIEL/STEERING.h"
-#include "Game/RAZIEL/SWIM.h"
+#include "../common/raziel_attack.h"
 
 #include <string.h>
-
-/* RAZIEL.c includes ATTACK.c, which uses these of its names. */
-static Player Raziel;
-static RazielData *PlayerData;
-static long *PadData;
-static int PhysicsMode;
-static GameTracker *gameTracker;
-int ControlFlag;
-#ifdef VERSION_RETAIL
-#include "Game/RAZIEL/ATTACK.c"
-#else
-#include "Game/RAZIEL/ATTACK-JLY14.c"
-#endif
-
-GameTracker gameTrackerX;
 
 enum { MATERIAL = 1, SPECTRAL = 2, FORCE = 0x4, WEAPON_REACH = 0x200, GRAB_REACH = 0x100 };
 

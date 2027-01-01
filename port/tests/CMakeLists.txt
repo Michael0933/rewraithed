@@ -122,6 +122,8 @@ if(TARGET rewraithed-jly14)
     game_regression(reaver_hold game/reaver_hold.c "" PARTIAL)     # includes ATTACK.c
     game_regression(reaver_hits game/reaver_hits.c "uncut_glyphs;uncut_imbue;uncut_reaver;uncut_reaver_blast;uncut_spirit;uncut_force;REAVER;MONMSG;MONSTER;MONLIB;MATH3D;STATE;aluka" PARTIAL
         WRAP MonsterMessage MON_PlayAnim MON_PlayAnimFromList MON_AnimPlaying MON_SetUpKnockBack)
+    game_regression(worshipper_knives game/worshipper_knives.c "WORSHIP;HUMAN" PARTIAL)
+    game_regression(second_hit game/second_hit.c "STATE;MATH3D" PARTIAL WRAP G2EmulationSwitchAnimation)
     game_regression(path_camera game/path_camera.c "CAMERA;SPLINE;MATH3D;VM" HASM PARTIAL)
     game_regression(room_change game/room_change.c "load_hooks;GAMELOOP;STRMLOAD" PARTIAL WRAP SDL_GetTicks)
     game_regression(saved_room game/saved_room.c "canyon_doors;uncut_imbue;event_variable;uncut_sacrifice;uncut_saves;INSTANCE;SCRIPT;SPLINE;SAVEINFO;MATH3D" HASM PARTIAL)

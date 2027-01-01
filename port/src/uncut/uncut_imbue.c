@@ -179,7 +179,7 @@ static void touch_souls(Point hand, Point tip)
 
     for (instance = gameTrackerX.instanceList->first; instance != NULL; instance = instance->next)
     {
-        if (instance->object == objectAccess[9].object)
+        if (instance->object == objectAccess[SOUL_OBJECT].object)
         {
             Point soul = minus(POINT(instance->position), hand);
             double part = fmax(0, fmin(1, dot(soul, blade) / dot(blade, blade)));

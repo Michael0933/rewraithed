@@ -642,6 +642,8 @@ Instance *INSTANCE_Find(long id)
     return (id == SOUL_ID) ? &soul : NULL;
 }
 
+static int no_place;                /* the game has no place for the object of its soul */
+
 /* The enemy has the sounds and the model of its object, and the soul `id`, or 0 */
 static void prepare(int id)
 {
@@ -684,7 +686,7 @@ static void live(int from, int until)
             if (mv.mvFlags & 0x1)
             {
                 mv.mvFlags &= ~0x1;
-                mv.soulJuice = (mv.soulID != 0) ? mv.soulJuice : 0;
+                mv.soulJuice = ((mv.soulID != 0) || no_place) ? mv.soulJuice : 0;
                 MON_DeadEntry(&victim);
             }
 
@@ -765,6 +767,57 @@ static void check_tones_end(void)
     ended = 0;
     MON_CleanUp(&victim);
     CHECK((ended == 2) && (mv.effect == NULL) && (mv.effectTimer == 0));
+}
+
+/* --- the return of an enemy --- */
+
+static int returns;
+
+void MONAPI_AddToGenerator(Instance *instance)
+{
+    CHECK(instance == &victim);
+    returns++;
+}
+
+void SAVE_DeleteInstance(Instance *instance)
+{
+    CHECK(instance == &victim);
+}
+
+/* An enemy who comes back gets one entry in the game's list for each death. The list has 9. */
+static void check_one_return(void)
+{
+    static const struct { const char *name; int number; enum weapon weapon; enum before before; int soul, modes; } row[] =
+    {
+        { "stone that shatters", 2, BLADE, PETRIFIED, SOUL_ID, 3 }, { "stone that shatters, with no place for the soul", 2, BLADE, PETRIFIED, 0, 3 },
+        { "a death by Sound", 8, BLADE, FRESH, SOUL_ID, 2 }, { "a death by Sound, with no place for the soul", 8, BLADE, FRESH, 0, 2 },
+        { "a death by Fire, with no place for the soul", 6, BLADE, FRESH, 0, 2 }, { "a death by Spirit, with no place for the soul", 7, BLADE, FRESH, 0, 2 }
+    };
+    const int shards = splinters;
+    int i;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        if (!((row[i].modes >> uncut) & 1))
+        {
+            continue;
+        }
+
+        scenario = row[i].name;
+        abilities = 0;
+        hit(row[i].number, row[i].weapon, VAMPIRE, row[i].before);
+        prepare(row[i].soul);
+        mv.mvFlags = (mv.mvFlags & ~0x1) | 0x1000000;       /* INI_COMES_BACK */
+        mv.regenTime = 20;
+        no_place = (row[i].soul == 0);
+        tone_volume[0] = tone_volume[1] = 120;
+        returns = 0;
+        live(0, 10000);
+        CHECK((victim.flags & 0x20) && (returns == 1));
+    }
+
+    no_place = 0;
+    splinters = shards;
 }
 
 /* --- a death by water, on dry land --- */
@@ -1060,6 +1113,7 @@ int main(void)
     check_blind_swimmer();
     check_plain_sound();
     check_colors();
+    check_one_return();
 
     uncut = 1;
     abilities = 0;
@@ -1095,6 +1149,7 @@ int main(void)
     check_sounds(8, 0, "the sounds of Sound", SOUND_GLYPH, 1, SHATTER, 1000);
     check_sounds(0, 0, "the sounds of a victim of the Sound Glyph", 0, 1, SHATTER, 1000);       /* the glyph has the tones */
     check_tones_end();
+    check_one_return();
     abilities = ABILITY_AMPLIFIED_REAVER;
     check_explosion();
     check_water_death();

@@ -10,6 +10,7 @@
 #define PORT_SPIRIT_COLOR 0x00FF00
 /* Raziel's ability: the bit after those of the seven glyphs */
 #define ABILITY_SPIRIT_GLYPH 0x2000000
+#define SOUL_OBJECT 9            /* objectAccess: a soul */
 
 /* the glyph menu (GLYPH.c) */
 int port_uncut_glyphs(void);
@@ -34,6 +35,9 @@ void port_uncut_spirit_reaver(Instance *instance);
 void port_uncut_spirit_dying(Instance *instance);
 int port_uncut_spirit_soul(Instance *instance);
 void port_uncut_spirit_touch(Instance *soul);
+/* The lit blade draws a free soul in from any distance, and gets no element from it. The soul can be one that has faded
+ * into the spectral realm, or one whose body is gone. */
+void port_uncut_spirit_draw(Instance *soul);
 void port_uncut_spirit_body_cleanup(Instance *instance);
 int port_uncut_spirit_body_collected(Instance *instance);
 

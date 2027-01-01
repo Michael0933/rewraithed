@@ -1511,9 +1511,10 @@ game_fixup(Game/MONSTER/MONSTER.c
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    " || mv->causeOfDeath == MONSTER_CAUSEOFDEATH_STONE)\n"
     REPLACE " || mv->causeOfDeath == MONSTER_CAUSEOFDEATH_STONE || port_uncut_sound_shatters(instance))\n")
+# A body whose soul got no place is gone already (0x20). A second MON_KillMonster would list it two times.
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "    if (mv->causeOfDeath == 6) \n"
-    REPLACE "    if ((mv->causeOfDeath == 6) || port_uncut_sound_shatters(instance))\n")
+    REPLACE "    if (((mv->causeOfDeath == 6) || port_uncut_sound_shatters(instance)) && !(instance->flags & 0x20))\n")
 game_fixup(Game/MONSTER/MONLIB.c
     FIND    "    if (mv->causeOfDeath == MONSTER_CAUSEOFDEATH_STONE)\n"
     REPLACE "    extern int port_uncut_sound_shatters(Instance *instance);\n\n    if ((mv->causeOfDeath == MONSTER_CAUSEOFDEATH_STONE) || port_uncut_sound_shatters(instance))\n")
@@ -2316,7 +2317,7 @@ game_fixup(Game/INSTANCE.c
 game_fixup(Game/MONSTER/MONAPI.c
     FIND    "        if (regen->regenTime < time)\n"
     REPLACE "        extern int port_last_rush_returns(MONAPI_Regenerator *regen, unsigned long time);\n\n        if (port_last_rush_returns(regen, time))\n")
-# Each frame: a vampire who came back hunts Raziel, and all of them burn when the organ sounds.
+# Each frame of the hunt (port_last_rush_frame).
 game_fixup(Game/MONSTER/MONAPI.c
     FIND    "    regen = &GlobalSave->regenEntries[0];\n\n    if ((GlobalSave->flags & 0x1))\n"
     REPLACE "    {\n        extern void port_last_rush_frame(void);\n\n        port_last_rush_frame();\n    }\n\n    regen = &GlobalSave->regenEntries[0];\n\n    if ((GlobalSave->flags & 0x1))\n")
@@ -2501,6 +2502,20 @@ game_fixup(Game/PHYSICS.c
 game_fixup(Game/COLLIDE.c
     FIND    "        SVECTOR *lNormal; \n        Instance *inst1;\n"
     REPLACE "        SVECTOR lNormal;\n        Instance *inst1;\n")
+
+# An adult worshipper comes with two knives (object 11). When only one place for an object
+# was left, he got one knife. HUMAN_WaitForWeapon then let him go on with no state, and
+# MonsterProcess called address 0. Now he waits for two places.
+game_fixup(Game/MONSTER/HUMAN.c
+    FIND    "    Instance *iweapon;\n\n    weapon = (Object *)objectAccess[weaponid].object;\n\n    if (weapon != NULL)\n"
+    REPLACE "    Instance *iweapon;\n    /* the first of a newcomer's two knives */\n    int needed = ((weaponid == 11) && (instance->currentMainState == -1) && (instance->LinkChild == NULL)) ? 2 : 1;\n\n    weapon = (Object *)objectAccess[weaponid].object;\n\n    if ((weapon != NULL) && (gameTrackerX.instancePool->numFreeInstances >= needed))\n")
+
+# A hit turns Raziel to his attacker (steering mode 10). States such as the fall set no
+# steering mode, so mode 10 stays on. A second hit then cleared the new attacker, and
+# ProcessMovement read address 0. Only a change to another mode clears him now, as for mode 7.
+game_fixup(Game/RAZIEL/STEERING.c
+    FIND    "        Raziel.attackedBy = NULL;\n"
+    REPLACE "        if (mode != Raziel.steeringMode)\n        {\n            Raziel.attackedBy = NULL;\n        }\n\n")
 
 # CAMERA_SetMode gave the address of the pointer to a path's nearest point, not the point.
 # So the first turn on a path (modes 2 and 4) had nothing to do with the path. Raziel's

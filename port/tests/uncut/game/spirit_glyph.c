@@ -1337,6 +1337,68 @@ static void check_touched_souls(void)
     CHECK(t->seen.absorbed == 1 && sound_calls == 1 && imbued == 0);
 }
 
+/* The blade draws the souls of the hunt's vampires in (uncut_last_rush.c): from any distance, and with no gift to Raziel or to the blade */
+static void check_drawn_souls(void)
+{
+    enum { TAKEN = 1, NO_BODY = 2, SPECTRAL = 4, EATEN = 8, RETURNS = 16, REMOVED = 32, BLADE_OUT = 64, NO_BLADE = 128, SPIRIT = 256 };
+    static const struct { const char *name; int what; } row[] =
+    {
+        { "a far soul", TAKEN }, { "a far soul whose body is gone", TAKEN | NO_BODY }, { "a soul that has faded", TAKEN | SPECTRAL },
+        { "a soul that has faded, and its body is gone", TAKEN | SPECTRAL | NO_BODY }, { "a far soul that Raziel eats", EATEN },
+        { "a far soul that goes back to its body", RETURNS }, { "a far soul that the game removes", REMOVED }, { "a far soul, and the blade is out", BLADE_OUT },
+        { "a far soul, and no Reaver", NO_BLADE }, { "a far soul, and Raziel is a spirit", SPIRIT }, { "a faded soul, and Raziel is a spirit", SPIRIT | SPECTRAL }
+    };
+    int i;
+
+    for (i = 0; i < (int)(sizeof(row) / sizeof(row[0])); i++)
+    {
+        const int what = row[i].what, taken = (what & TAKEN) != 0;
+        const long state = (what & EATEN) ? MONSTER_STATE_GRABBED : (what & RETURNS) ? MONSTER_STATE_DEAD : MONSTER_STATE_IDLE;
+        int frames;
+
+        reset(row[i].name);
+        Target *t = dead_target(2, 9000, -7000);
+
+        t->body.flags = (what & NO_BODY) ? 0x20 : 0;
+        t->soul.flags = (what & REMOVED) ? 0x20 : 0;
+        t->soul.flags2 |= (what & SPECTRAL) ? 0x8000000 : 0;
+        t->soul.currentMainState = state;
+        blade_on = !(what & BLADE_OUT);
+        player.LinkChild = (what & NO_BLADE) ? NULL : &blade;
+        gameTrackerX.gameData.asmData.MorphType = (what & SPIRIT) != 0;
+        port_uncut_spirit_draw(&t->soul);
+        CHECK(t->soul.currentMainState == (taken ? MONSTER_STATE_GRABBED : state));
+        CHECK(!(t->soul.flags2 & 0x80) == !taken);
+        CHECK(!(t->soul.flags2 & 0x8000000) == (taken || !(what & SPECTRAL)));
+
+        for (frames = 0; taken && (frames < 100) && !(t->soul.flags & 0x20); frames++)
+        {
+            CHECK((t->seen.absorbed == 0) && (sound_calls == 0));
+            port_uncut_spirit_draw(&t->soul);           /* the hunt asks in each frame */
+            frame(33);
+        }
+
+        /* the soul's place for an object is free again, and its body goes away */
+        CHECK(!taken || ((frames > 10) && (frames < 30) && (t->seen.absorbed == 1) && (sound_calls == 1)));
+        CHECK(!taken || (what & NO_BODY) || ((t->vars.soulID == 0) && (t->vars.soulJuice == 0) && (t->seen.mana == 1)));
+        CHECK((imbued == 0) && (Raziel.HitPoints == 100000) && (history_calls == 0) && (shocks == 0) && (t->seen.births == 1));
+    }
+
+    reset("the blade goes out while a far soul flies, and is lit again");
+    Target *t = dead_target(2, 9000, 600);
+    port_uncut_spirit_draw(&t->soul);
+    frame(100);
+    blade_on = 0;
+    frame(33);
+    port_uncut_spirit_draw(&t->soul);
+    CHECK((t->soul.currentMainState == MONSTER_STATE_IDLE) && (t->seen.absorbed == 0));
+    blade_on = 1;
+    port_uncut_spirit_draw(&t->soul);
+    CHECK(t->soul.currentMainState == MONSTER_STATE_GRABBED);
+    frame(1000);
+    CHECK((t->seen.absorbed == 1) && (imbued == 0));
+}
+
 /* February 4, 1999 MON_GeneralDeathEntry (0x8008010C): damage 0x800 loops
  * AGONY with cause of death 5. The victim has no soul and knows Raziel, so
  * the ordinary death would flinch. check_fall_at_loop_point checks the fall. */
@@ -2154,6 +2216,7 @@ int main(void)
     check_interruption();
     check_reaver_souls();
     check_touched_souls();
+    check_drawn_souls();
     check_scripts();
     check_absorption_collision();
     check_death_animation();

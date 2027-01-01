@@ -9,9 +9,10 @@
  * AGONY loop point, as in the February 4, 1999 prototype. A human falls at once, as
  * from the Fire Glyph. When the ring passes a victim, its soul flies to Raziel.
  * The soul of a victim of the Spirit Reaver (uncut_reaver.c) flies into the blade.
- * So does a free soul that the blade touches (uncut_imbue.c). A boss answers the
- * glyph in his own code, and gives no soul. The scripts of the Spirit Glyph's altar
- * and the Spirit Forge use the death and the flight too (port_uncut_spirit_script).
+ * So does a free soul that the blade touches (uncut_imbue.c), and each soul of the
+ * hunt in the Cathedral (uncut_last_rush.c). A boss answers the glyph in his own code,
+ * and gives no soul. The scripts of the Spirit Glyph's altar and the Spirit Forge use
+ * the death and the flight too (port_uncut_spirit_script).
  *
  * Fixups call in from GLYPH.c (the menu and the ring), SENSES.c (the pickup)
  * and RAZIEL.c (the cast). MONMSG.c, MON_GeneralDeath and ALUKA_GeneralDeath (in
@@ -370,16 +371,31 @@ static void release_soul(Instance *instance, unsigned long serial, int elapsed)
     start_flight(soul, serial, elapsed);
 }
 
-/* The Reaver touched a soul. One that Raziel or a Sluagh draws in is not free, nor is one
- * that goes back to its body (SOUL_Reanimate). A soul whose body is gone is not taken,
- * nor is one that only the spectral realm shows (0x8000000). */
+/* A soul that Raziel or a Sluagh draws in is not free, nor is one that goes back to its
+ * body (SOUL_Reanimate). */
+static int is_free(const Instance *soul)
+{
+    return (soul->currentMainState != MONSTER_STATE_GRABBED) && (soul->currentMainState != MONSTER_STATE_DEAD) && !(soul->flags & 0x20);
+}
+
+/* The Reaver touched a soul. A soul whose body is gone is not taken, nor is one that only
+ * the spectral realm shows (0x8000000). */
 void port_uncut_spirit_touch(Instance *soul)
 {
-    if ((soul->currentMainState != MONSTER_STATE_GRABBED) && (soul->currentMainState != MONSTER_STATE_DEAD) &&
-        !(soul->flags & 0x20) && !(soul->flags2 & 0x8000000) && (soul_body(soul) != NULL))
+    if (is_free(soul) && !(soul->flags2 & 0x8000000) && (soul_body(soul) != NULL))
     {
         start_flight(soul, 0, 0);
         ((MonsterVars *)soul->extraData)->auxFlags |= SPIRIT_TOUCHED;
+    }
+}
+
+void port_uncut_spirit_draw(Instance *soul)
+{
+    if (is_free(soul) && (port_uncut_lit_blade() != NULL))
+    {
+        soul->flags2 &= ~0x8000000;
+        MORPH_SetupInstanceFlags(soul);
+        start_flight(soul, 0, 0);
     }
 }
 

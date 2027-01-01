@@ -5,7 +5,9 @@
  *
  *  - Each comes back 20 seconds after his death. This is the game's own return, but he waits
  *    until the camera does not see the place. After 15 seconds he takes the place of another
- *    vampire of the room. A body whose soul is not eaten stays, as everywhere.
+ *    vampire of the room.
+ *  - The lit blade takes the souls of the dead by itself, and Raziel gets no health from them. Without
+ *    this, each death leaves one more soul, until the game has no place for a new object.
  *  - In the Pinnacle (cathy56) four at one time hunt him: at first those of the valve's scene, who die for good.
  *    Zephonim take two of their places. The other two are for a guest clan. When both guests are dead, the next clan
  *    comes. The room does not name the guests' objects: the game loads a clan when its turn comes, and the one before leaves.
@@ -31,6 +33,7 @@
 #include "Game/MATH3D.h"
 #include "Game/INSTANCE.h"
 #include "Game/MONSTER/MONAPI.h"
+#include "Game/OBTABLE.h"
 #include "Game/PHYSICS.h"
 #include "Game/SAVEINFO.h"
 #include "Game/STATE.h"
@@ -38,6 +41,7 @@
 #include "event_variable.h"
 #include "uncut_daylight.h"
 #include "uncut_last_rush.h"
+#include "uncut_spirit.h"
 #include "port_options.h"
 
 #include "../hasm/hasm_bsp.h"
@@ -777,6 +781,14 @@ int port_last_rush_returns(MONAPI_Regenerator *regen, unsigned long time)
 
 /* --- each frame --- */
 
+/* the soul of a vampire of the hunt */
+static int is_our_soul(const Instance *instance)
+{
+    const MonsterVars *mv = (const MonsterVars *)instance->extraData;
+
+    return (instance->object == objectAccess[SOUL_OBJECT].object) && (mv != NULL) && IS_OURS(mv->soulID);
+}
+
 /* The organ kills those who are in memory, as the pipes of cathy38 kill the disc's vampires. */
 void port_last_rush_frame(void)
 {
@@ -800,6 +812,11 @@ void port_last_rush_frame(void)
         if (sounded && !before && IS_OURS(id) && !(INSTANCE_Query(him, queryHitState) & DEAD_OR_DYING))
         {
             INSTANCE_Post(him, BURN, BY_SOUND);
+        }
+
+        if (is_our_soul(him))
+        {
+            port_uncut_spirit_draw(him);
         }
 
         if ((id >= PEAK_ID) && IS_HUNTER(id) && (arrivals & (1 << (id - PEAK_ID))))
