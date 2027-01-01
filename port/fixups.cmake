@@ -1677,6 +1677,11 @@ game_fixup(Game/RAZIEL/RAZIEL.c
     FIND    "            Raziel.returnState = StateHandlerPuppetShow;\n"
     REPLACE "            port_uncut_reaver_in_scene(instance);\n\n            Raziel.returnState = StateHandlerPuppetShow;\n")
 
+# The lock of the hall retreat7 (port/src/uncut/uncut_kain3_lights.c): one of its scenes has a wider lens.
+game_fixup(Game/CAMERA.c
+    FIND    "            CAMERA_SetProjDistance(camera, 320);\n\n            camera->data.Cinematic.posSpline"
+    REPLACE "            {\n                extern int port_kain3_lens(int retail);\n\n                CAMERA_SetProjDistance(camera, port_kain3_lens(320));\n            }\n\n            camera->data.Cinematic.posSpline")
+
 # April's pictures of the Reavers in the pause screen (port_uncut_reaver_hud).
 game_fixup(Game/GLYPH.c
     FIND    "    HUD_Update();\n"

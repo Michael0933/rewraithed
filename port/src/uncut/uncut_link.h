@@ -282,7 +282,7 @@ typedef struct
 /* The quads join the first terrain group. A corner of the list that the room has already
  * is the same corner, so it also moves with it in the spectral realm. A new one gets the
  * light of the corner before it in the list. 1, or 0 for a picture that the room lacks. */
-#define QUAD_CORNERS    40
+#define QUAD_CORNERS    101
 int add_quads(Drm *d, const short (*corner)[3], int corners, const Quad *quad, int quads);
 
 /* the same for the terrain group at place `group` of the list */

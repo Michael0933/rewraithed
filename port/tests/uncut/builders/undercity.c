@@ -2142,6 +2142,9 @@ Level *STREAM_GetLevelWithID(long id)
     return (stream != NULL) ? stream->level : NULL;
 }
 
+/* no wider lens (CAMERA.c) */
+int port_kain3_lens(int retail) { return retail; }
+
 /* the fog's table, which this test does not draw with */
 void LIGHT_CalcDQPTable(Level *level)
 {

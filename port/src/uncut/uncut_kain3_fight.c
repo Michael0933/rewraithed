@@ -11,7 +11,8 @@
  *  - The door is shut in the fight. When Raziel dies and comes back, the room loads again: the door is open, and the fight
  *    starts anew. After Kain's death it is over.
  *
- * Kain comes only after the meeting in the hall. The places are this port's. Called from uncut_kain3.c.
+ * Kain comes only after the meeting in the hall, and when Raziel has the five elements that hurt him: an old save can have the
+ * door open without them. The places are this port's. Called from uncut_kain3.c.
  */
 #define _USE_MATH_DEFINES       /* M_PI, with Visual Studio */
 #include <math.h>
@@ -227,7 +228,7 @@ int kain3_fight(Stage *s, const Kain3Sources *from)
         OBJ(KAIN3_KAIN), ATTR(ATTR_USEFLOORLIGHTING), NUM(0), SET);
     stage_stand(s, KAIN3_KAIN, KAIN3_THRONE);
     KAIN3_STANDS(s, 0);
-    ACTION_IF(s, IS(FIGHT_STATE, FIGHT_NEW), IS(VARIABLE(EVENT_THERE(1), KAIN3_MET), 1));
+    ACTION_IF(s, IS(FIGHT_STATE, FIGHT_NEW), IS(VARIABLE(EVENT_THERE(1), KAIN3_MET), 1), KAIN3_ELEMENTS);
 
     WORDS(s, BECOMES(FIGHT_BUSY, 1), CALL(EVENT_NO(KAIN3_RETURN)));
     ACTION_IF(s, IS(FIGHT_SEEN, 1), RAZIEL_COMES);

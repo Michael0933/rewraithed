@@ -1,8 +1,8 @@
 /*
- * -uncut: the third fight with Kain, in the Retreat. He meets Raziel in the hall (uncut_kain3_hall.c). The arena
- * behind it has a source of each element (uncut_kain3_arena.c), as he feels each one only one time
- * (uncut_kain3_fight.c). A door slams behind Raziel there, and they talk (uncut_kain3_intro.c). Ariel gives her
- * life for the last blow (uncut_kain3_scene.c).
+ * -uncut: the third fight with Kain, in the Retreat. He waits for Raziel in the hall (uncut_kain3_hall.c), whose door
+ * opens with the six elemental Reavers (uncut_kain3_lock.c). The arena behind it has a source of each element
+ * (uncut_kain3_arena.c), as he feels each one only one time (uncut_kain3_fight.c). A door slams behind Raziel there, and
+ * they talk (uncut_kain3_intro.c). Ariel gives her life for the last blow (uncut_kain3_scene.c).
  *
  * This file names the rooms that change, as uncut_lair_retreat.c has made them, and those that give something.
  * When one is missing or not as expected, the Retreat stays as it is without the fight.
@@ -16,7 +16,7 @@
 enum
 {
     RETREAT3, RETREAT5, RETREAT6, RETREAT7,
-    CHRONO1, MOVIE4, MOVIE6, CATHY55, TOMPIL3, CATHY44, ALUKA6, DISC_NIGHTA4, MRLOCK8, SKINNR13, TOWER2,
+    CHRONO1, MOVIE4, CATHY55, TOMPIL3, CATHY44, ALUKA6, DISC_NIGHTA4, MRLOCK8, SKINNR13, TOWER2,
     CATHY3, PILLARS2, PILLARS1, PILHOST, BOSHOST, PRTHSTR, COMBLST, FILES
 };
 
@@ -34,7 +34,7 @@ static const char *change(Drm *level, LinkRoom *room, Bank *sounds)
     Drm *arena = &level[RETREAT3];
     Stage s;
 
-    if (!kain3_hall(&level[RETREAT7], &level[RETREAT6], &level[CHRONO1], &level[MOVIE6]))
+    if (!kain3_hall(&level[RETREAT7], &level[RETREAT6], &level[CHRONO1]))
     {
         return "retreat7, retreat6, or the meeting of the Chronoplast is not as expected";
     }
@@ -57,11 +57,16 @@ static const char *change(Drm *level, LinkRoom *room, Bank *sounds)
     }
 
     stage_open(&s, arena, KAIN3_ARENA_OBJECTS + KAIN3_FIGHT_OBJECTS + KAIN3_INTRO_OBJECTS + KAIN3_SCENE_OBJECTS, KAIN3_PATHS, 100);
-    s.there = hash_unit("retreat7");
+    s.there = hash_unit(KAIN3_HALL);
 
     if (!kain3_arena(&s, &from) || !kain3_fight(&s, &from) || !kain3_intro(&s, &from) || !kain3_scene(&s, &from) || !stage_close(&s))
     {
         return "retreat3 or a room that gives a part of it is not as expected";
+    }
+
+    if (!kain3_lock(&level[RETREAT7], &from, &sounds[RETREAT7]))
+    {
+        return "retreat7, or the sounds of nighta4 or pillars1 are not as expected";
     }
 
     return NULL;
@@ -71,8 +76,8 @@ const Route kain3_route =
 {
     {
         { KAIN3_ARENA, NULL, NULL, NEW_LEVEL | NEW_BLOCK | NEW_SOUNDS }, { "retreat5", NULL, NULL, NEW_BLOCK },      /* retreat5 shows the arena */
-        { "retreat6", NULL, NULL, NEW_LEVEL }, { "retreat7", NULL, NULL, NEW_LEVEL },
-        { "chrono1", NULL, NULL, READ_LEVEL }, { "movie4", NULL, LOST, READ_LEVEL }, { "movie6", NULL, LOST, READ_LEVEL },
+        { "retreat6", NULL, NULL, NEW_LEVEL }, { KAIN3_HALL, NULL, NULL, NEW_LEVEL | READ_SOUNDS | NEW_SOUNDS },
+        { "chrono1", NULL, NULL, READ_LEVEL }, { "movie4", NULL, LOST, READ_LEVEL },
         { "cathy55", NULL, NULL, READ_LEVEL }, { "tompil3", NULL, NULL, READ_LEVEL }, { "cathy44", NULL, NULL, READ_LEVEL },
         { "aluka6", NULL, NULL, READ_LEVEL | READ_SOUNDS }, { "nighta4", NULL, NULL, READ_LEVEL | READ_SOUNDS },
         { "mrlock8", NULL, NULL, READ_LEVEL | READ_BLOCK | MOVE_PICTURES }, { "skinnr13", NULL, NULL, READ_BLOCK }, { "tower2", NULL, NULL, READ_BLOCK },

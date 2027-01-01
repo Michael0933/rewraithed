@@ -12,6 +12,8 @@ void make_kain3_rooms(void);
  *  - "+1": the room has this event already
  *  - "sounds", "sound4900": all sound markers are gone, or one
  *  - "signal": the signal of the load is gone
+ *  - "doorway": the first doorway leads to another room
+ *  - "stone": the first picture of the room is another one
  *  - "side": the pool has a corner less
  *  - "leaf": the door has another shape
  *  - "effect2": place 2 of an object has another effect
@@ -34,6 +36,9 @@ extern long kain3_red_size[KAIN3_REDS];
 unsigned char *kain3_disc_object(int n, long *size);
 
 void free_kain3_rooms(void);
+
+#define CLIMB_DOORWAY   11      /* in retreat6, to the hall */
+#define HALL_FOG    7100        /* where the hall's fog starts. It ends 2000 further */
 
 /* where the test's rooms have what the fight copies */
 enum

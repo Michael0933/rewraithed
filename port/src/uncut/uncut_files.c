@@ -113,6 +113,7 @@ static struct
 {
     { "\\kain2\\area\\retreat\\bin\\retreat3.drm" }, { "\\kain2\\area\\retreat\\bin\\retreat3.crm" }, { "\\kain2\\area\\retreat\\bin\\retreat5.crm" },
     { "\\kain2\\area\\retreat\\bin\\retreat6.drm" }, { "\\kain2\\area\\retreat\\bin\\retreat7.drm" },
+    { "\\kain2\\area\\retreat\\bin\\retreat7.snf" }, { "\\kain2\\area\\retreat\\bin\\retreat7.smf" },
     { "\\kain2\\area\\retreat\\bin\\retreat1.crm" }, { "\\kain2\\area\\treat\\bin\\treat11.drm" }, { "\\kain2\\area\\treat\\bin\\treat11.crm" },
     { "\\kain2\\area\\treat\\bin\\treat12.crm" },
     { "\\kain2\\area\\treat\\bin\\treat14.drm" }, { "\\kain2\\area\\treat\\bin\\treat14.crm" }, { "\\kain2\\area\\cathy\\bin\\cathy55.drm" },
@@ -213,7 +214,7 @@ static unsigned char *read_way(void *ctx, const char *build, const char *path, l
 
     data = (build != NULL) ? NULL : port_mod_read_disc(NULL, path, size);
 
-    /* the Lost Levels' two visions of the Chronoplast are for the third Kain fight only */
+    /* the Lost Levels' vision of Ariel is for the third Kain fight only */
     return (data != NULL) ? data : read_own("movie", "movie", path, size, read_lost_or_edit);
 }
 

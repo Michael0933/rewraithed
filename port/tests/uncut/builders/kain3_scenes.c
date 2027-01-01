@@ -5,7 +5,7 @@
 #include "../common/kain3_rooms.h"
 
 enum { ARENA, HALL, CLIMB, UNIT_COUNT };
-enum { HALL_ACTORS = 5, ARENA_ACTORS = 37, INSTANCES = HALL_ACTORS + ARENA_ACTORS };
+enum { KAIN_ACTORS = 4, LIGHTS = 6, HALL_ACTORS = KAIN_ACTORS + LIGHTS, ARENA_ACTORS = 37, INSTANCES = HALL_ACTORS + ARENA_ACTORS };
 
 #define TRACE_SIZE      65536
 static int added;
@@ -26,7 +26,7 @@ static int build(char *report, size_t size)
 
 /* UniqueIDs of the rooms */
 enum { KAIN = 6900, FIRE, SHARDS = 6908, CRASH = 6914, WRAITH = 6920, KAIN_AT = 6932, RAZIEL_AT = 6952, ARIEL = 7000, SOUL = 7005, BLAST = 7320, SWORD = 7340, DOOR_BLAST, LEAF, HALL_KAIN = 6850,
-       KAIN_SPOT = 6856, HANGS, CLIMB_TOP = 6889, ROOM_MIDDLE = 6925 };
+       KAIN_SPOT = 6855, HANGS, CLIMB_TOP = 6889, ROOM_MIDDLE = 6925, LIGHT = 7800, HALL_MIDDLE = 7814 };
 enum { SLAMS = 7347, LEAF_GROUPS = 18 };                        /* the sounds of the door that slams, and its place in the list of groups */
 enum { NEW, WAITS, FIGHTS, END_SCENE, WON };                    /* the first variable of the fight's event */
 enum { ELEMENTS = 0x2F000, COUNTED = 2, BEATEN = 1 };
@@ -84,7 +84,7 @@ static void load(int met, int state)
 
     for (i = 0; i < HALL_ACTORS; i++)
     {
-        prop[n++] = (Prop){ HALL, HALL_KAIN + i };
+        prop[n++] = (Prop){ HALL, (i < KAIN_ACTORS) ? HALL_KAIN + i : LIGHT + i - KAIN_ACTORS };
     }
 
     for (i = KAIN; i < SOUL + 4; i = (i == CRASH - 1) ? WRAITH : (i == WRAITH + 4) ? ARIEL : i + 1)
@@ -311,61 +311,110 @@ static int check_cameras(int unit, int moves)
 
 /* --- the hall --- */
 
-static const int talk[] = { 412, 195, 345, 215, 424 };
-
 static int door_height(void)
 {
     return levels[HALL]->terrain->BSPTreeArray[1].localOffset.z;
 }
 
-static void test_hall(void)
+/* the two events of the lights, and that of the lock */
+enum { ON_DOOR, FLIES, IN_BOWL };
+enum { SUNLIGHT = 12, ALL_SIX = 0x3F };
+#define LOCK        4
+#define WIDE        2           /* its variable for the lens of the still picture */
+
+static short *light(int i)
 {
-    int k;
+    return &state_of(HALL, 2 + i / 3)[i % 3];
+}
 
-    scenario = "without one of the five elements the hall is empty";
+/* bit i: light i is in its bowl */
+static int bowls(void)
+{
+    int i, lit = 0;
 
-    for (k = 12; k <= 17; k++)
+    for (i = 0; i < LIGHTS; i++)
     {
-        load(0, NEW);
-        abilities = 0x3FFFF & ~(1UL << k);
-        loads(HALL);
-        put(&raziel, HALL, KAIN_SPOT);
-        run(20);
-        put(&raziel, HALL, HANGS);
-        run(20);
-        put(&raziel, CLIMB, CLIMB_TOP);
-        run(20);
-        read_trace();
-
-        if (k != 16)        /* Spirit is not one of them */
-        {
-            CHECK((count("position") == 0) && (count("voice") == 0) && (state_of(HALL, 1)[1] == 0) && (door_height() == 0));
-        }
-        else
-        {
-            CHECK(state_of(HALL, 1)[1] == 1);
-        }
+        CHECK(*light(i) != FLIES);
+        lit |= (*light(i) == IN_BOWL) << i;
     }
+
+    return lit;
+}
+
+/* The scene of the lights, from the look at the door to Raziel's control: these fly, and no others */
+static void check_flight(int flying)
+{
+    char text[64];
+    int i, n = 0, loose, lands, before = -1;
+
+    for (i = 0; i < LIGHTS; i++)
+    {
+        const int goes = (flying >> i) & 1;
+
+        snprintf(text, sizeof(text), "play flament#%d to", 80 + i);
+        CHECK(count(text) == goes);
+        loose = find(text, 0);
+        snprintf(text, sizeof(text), "sound %d 2 start", 7806 + i);
+        CHECK(count(text) == goes);
+        lands = find(text, 0);
+
+        if (!goes)
+        {
+            continue;
+        }
+
+        /* it lands at the end of its path, and they come loose one after the other */
+        snprintf(text, sizeof(text), "flament#%d", 80 + i);
+        CHECK(at[lands] - at[loose] == path_frames(HALL, text));
+        CHECK(at[loose] > before);
+        before = at[loose];
+        n++;
+    }
+
+    CHECK((count("sound 7812 0 start") == n) && (count("sound 7813 1 start") == n));
+}
+
+static void check_fog(int start)
+{
+    CHECK((levels[HALL]->fogNear == start) && (levels[HALL]->fogFar == ((start == HALL_FOG) ? HALL_FOG + 2000 : 20000)));
+}
+
+/* He comes to the middle of the hall, which has loaded, with these elements. The scene plays to its end */
+static void visit(int elements)
+{
+    abilities = (unsigned long)elements << SUNLIGHT;
+    put(&raziel, HALL, KAIN_SPOT);
+    run(900);
+    read_trace();
+}
+
+static void test_meeting(void)
+{
+    static const int laugh[] = { 343 };
+    int k;
 
     scenario = "Kain waits on the crest, and Raziel leaps in from the climb";
     load(0, NEW);
+    abilities = 0;
     loads(HALL);
     run(50);
     read_trace();
     CHECK((find("position Kain#0 5463 2678", 0) >= 0) && (count("voice") == 0) && (count("camera") == 0));
     put(&raziel, CLIMB, CLIMB_TOP);
-    run(2600);
+    run(900);
     read_trace();
-    check_voices(talk, COUNT(talk));
+    check_voices(laugh, COUNT(laugh));
     check_control();
-    CHECK(check_cameras(HALL, 0) >= 15);
+    CHECK(check_cameras(HALL, 0) == 7);
+    /* the hall is the current room before he is in it, so the rooms behind its door load */
+    CHECK((gameTrackerX.SwitchToNewStreamUnit == 1) && (gameTrackerX.moveRazielToStreamID == levels[HALL]->streamUnitID) && (strcmp(gameTrackerX.S_baseAreaName, "retreat7") == 0));
     /* the leap's clips are the two of the Chronoplast's scene */
     CHECK((find("host animation raziel cronhstr#0 42", 0) > find("host animation raziel cronhstr#0 41", 0)) &&
-        (find("host animation raziel cronhstr#0 41", 0) > 0) && (find("host animation raziel cronhstr#0 42", 0) < find("voice 412", 0)));
-    /* he fades, is gone, and then the door lifts */
-    CHECK((find("post Kain#0 1000017 6", 0) > find("voice 424", 0)) && (find("kill Kain#0 1", 0) > find("post Kain#0 1000017 6", 0)));
-    CHECK((door_height() == 700) && (state_of(HALL, 1)[0] == 1));
-    run(500);
+        (find("host animation raziel cronhstr#0 41", 0) > 0) && (find("host animation raziel cronhstr#0 42", 0) < find("voice 343", 0)));
+    /* he laughs, fades and is gone. With no element nothing else happens */
+    CHECK((find("post Kain#0 1000017 6", 0) > find("voice 343", 0)) && (find("kill Kain#0 1", 0) > find("post Kain#0 1000017 6", 0)));
+    check_flight(0);
+    CHECK((bowls() == 0) && (door_height() == 0) && (state_of(HALL, 1)[1] == 1));
 
     for (k = 0; k < 3; k++)                 /* it happens one time, wherever he goes */
     {
@@ -386,24 +435,178 @@ static void test_hall(void)
     read_trace();
     CHECK(lines == 0);
     spectral = 0;
-    run(2600);
-    read_trace();
-    check_voices(talk, COUNT(talk));
+    visit(0);
+    check_voices(laugh, COUNT(laugh));
     check_control();
-    CHECK((count("host animation raziel cronhstr#0") == 0) && (door_height() == 700));
+    CHECK(count("host animation raziel cronhstr#0") == 0);
+}
 
-    scenario = "a save with the door open: they meet, and the door does not lift again";
+static void test_lights(void)
+{
+    /* the bowls that burn, what he has, and how many cameras the scene of the lights has */
+    static const struct { const char *name; int lit, has, shots; } row[] =
+    {
+        { "one light: the camera goes with it", 0, 0x01, 1 }, { "Water alone", 0, 0x02, 1 }, { "Stone alone", 0, 0x04, 1 }, { "Fire alone", 0, 0x08, 1 }, { "Spirit alone", 0, 0x10, 1 },
+        { "Sound alone", 0, 0x20, 1 }, { "two lights: the still picture", 0, 0x09, 2 }, { "five lights", 0, 0x2F, 2 }, { "six lights, and the door", 0, ALL_SIX, 3 },
+        { "one new Reaver", 0x27, 0x2F, 1 }, { "two new ones", 0x07, 0x1F, 2 }, { "the sixth, and the door", 0x2F, ALL_SIX, 2 }
+    };
+    int i, k, later;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        for (later = (row[i].lit != 0); later < 2; later++)
+        {
+            load(later, NEW);
+
+            for (k = 0; k < LIGHTS; k++)
+            {
+                *light(k) = ((row[i].lit >> k) & 1) ? IN_BOWL : ON_DOOR;
+            }
+
+            loads(HALL);
+            scenario = "each light is where it was";
+            read_trace();
+
+            for (k = 0; k < LIGHTS; k++)
+            {
+                char text[64], path[32];
+
+                snprintf(path, sizeof(path), "flament#%d", 80 + k);
+                snprintf(text, sizeof(text), "spline %s frame %d", path, (*light(k) == IN_BOWL) ? path_frames(HALL, path) : 0);
+                CHECK(count(text) == 1);
+            }
+
+            scenario = row[i].name;
+            CHECK(bowls() == row[i].lit);
+            visit(row[i].has);
+            CHECK(count("voice") == !later);
+            check_control();
+            check_flight(row[i].has & ~row[i].lit);
+            CHECK(check_cameras(HALL, 0) == row[i].shots + (later ? 0 : 2));
+            CHECK((bowls() == row[i].has) && ((door_height() == 700) == (row[i].has == ALL_SIX)));
+            CHECK(state_of(HALL, LOCK)[WIDE] == 0);
+            check_fog(HALL_FOG);
+
+            scenario = "with nothing new there is no scene";
+            run(200);
+            read_trace();
+            CHECK(lines == 0);
+        }
+    }
+
+    scenario = "the lens and the fog of the still picture, and only of that one";
+    load(1, NEW);
+    loads(HALL);
+    abilities = 3UL << SUNLIGHT;
+    put(&raziel, HALL, KAIN_SPOT);
+    read_trace();
+
+    for (k = 0; (k < 300) && (state_of(HALL, LOCK)[WIDE] == 0); k++)
+    {
+        check_fog(HALL_FOG);
+        run(1);
+    }
+
+    read_trace();
+    CHECK((k < 300) && (count("camera campath") == 2) && (*light(0) == FLIES) && (*light(1) == FLIES));
+    check_fog(13000);
+
+    scenario = "the hall's fog is back only with the cut to the door, as the lens stays until then";
+    load(1, NEW);
+
+    for (k = 0; k < LIGHTS - 2; k++)
+    {
+        *light(k) = IN_BOWL;
+    }
+
+    loads(HALL);
+    abilities = ALL_SIX << SUNLIGHT;
+    put(&raziel, HALL, KAIN_SPOT);
+
+    for (k = 0; (k < 300) && (levels[HALL]->fogNear == HALL_FOG); k++)
+    {
+        run(1);
+    }
+
+    read_trace();
+
+    for (k = 0; (k < 300) && (levels[HALL]->fogNear != HALL_FOG); k++)
+    {
+        run(1);
+    }
+
+    run(1);
+    read_trace();
+    CHECK((k > 100) && (k < 300) && (count("camera campath") == 1) && (bowls() == ALL_SIX));
+
+    scenario = "nothing starts while he falls, climbs, or is in the other realm";
+    load(1, NEW);
+    loads(HALL);
+    abilities = ALL_SIX << SUNLIGHT;
+    read_trace();
+    put(&raziel, HALL, KAIN_SPOT);
+    raziel.position.z = 700;
+    run(20);
+    raziel.position.z = 0;
+    spectral = 1;
+    run(20);
+    read_trace();
+    CHECK(lines == 0);
+    spectral = 0;
+    run(5);
+    read_trace();
+    CHECK(lines > 0);
+}
+
+static void test_hall_saves(void)
+{
+    int k;
+
+    scenario = "the door is open from before: they meet, all lights are in their bowls, and nothing flies";
     load(0, NEW);
     state_of(HALL, 1)[0] = 1;
     loads(HALL);
-    CHECK(door_height() == 700);
+    CHECK((door_height() == 700) && (bowls() == ALL_SIX));
     read_trace();
-    put(&raziel, HALL, KAIN_SPOT);
-    run(2600);
-    read_trace();
-    check_voices(talk, COUNT(talk));
+    visit(0);
+    CHECK(count("voice 343") == 1);
     check_control();
-    CHECK(door_height() == 700);
+    check_flight(0);
+    CHECK((door_height() == 700) && (count("camera campath") == 2));
+
+    scenario = "a save from the middle of the meeting: the lights fly all the same";
+    load(1, NEW);
+    loads(HALL);
+    read_trace();
+    visit(0x01);
+    check_flight(0x01);
+
+    scenario = "a save from the middle of the flight: it flies again";
+    load(1, NEW);
+    *light(0) = FLIES;
+    *light(1) = IN_BOWL;
+    state_of(HALL, LOCK)[0] = 5;
+    state_of(HALL, LOCK)[WIDE] = 1;
+    loads(HALL);
+    CHECK((bowls() == 0x02) && (state_of(HALL, LOCK)[WIDE] == 0));
+    run(50);
+    read_trace();
+    CHECK((count("camera") == 0) && (count("post raziel") == 0));       /* the old scene does not go on */
+    visit(0x03);
+    check_flight(0x01);
+    CHECK(bowls() == 0x03);
+
+    scenario = "a save from the moment before the door lifts: it lifts";
+    load(1, NEW);
+
+    for (k = 0; k < LIGHTS; k++)
+    {
+        *light(k) = IN_BOWL;
+    }
+
+    loads(HALL);
+    run(100);
+    CHECK((door_height() == 700) && (state_of(HALL, 1)[0] == 1));
 }
 
 /* --- the fight --- */
@@ -473,6 +676,16 @@ static void test_start(void)
     run(100);
     read_trace();
     CHECK((count("position Kain") == 0) && (state_of(ARENA, 2)[0] == NEW));
+
+    scenario = "and nobody while he lacks one of the five elements that hurt Kain";
+
+    for (i = 0; i < LIGHTS; i++)
+    {
+        load_arena(1, NEW);
+        abilities = (unsigned long)(ALL_SIX & ~(1 << i)) << SUNLIGHT;
+        loads(ARENA);
+        CHECK(state_of(ARENA, 2)[0] == ((i == 4) ? WAITS : NEW));       /* Spirit is not one of them */
+    }
 
     scenario = "a fight that he left starts again";
 
@@ -825,7 +1038,9 @@ int main(void)
 {
     make_images();
     CHECK(build(NULL, 0));
-    test_hall();
+    test_meeting();
+    test_lights();
+    test_hall_saves();
     test_start();
     test_opening();
     test_door();

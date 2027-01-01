@@ -346,6 +346,9 @@ static void free_units(void)
     }
 }
 
+/* of the camera (CAMERA.c), for the tests that link it: no wider lens */
+int port_kain3_lens(int retail) { return retail; }
+
 /* --- the game's functions the event code calls --- */
 
 StreamUnit *STREAM_GetStreamUnitWithID(long id)

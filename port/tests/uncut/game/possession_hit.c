@@ -168,6 +168,7 @@ NOTHING(FX_EndFField, Instance *instance)
 NOTHING(G2Anim_SetCallback, G2Anim *anim, long (*callback)(), void *data)
 NOTHING(G2Anim_SetLooping, G2Anim *anim)
 NOTHING(port_cut_content_frame, void)
+NOTHING(port_kain3_lights, void)
 static void no_blood(Instance *instance, evFXHitData *data) { }
 
 /* A monster of this kind, on the ground, at y */

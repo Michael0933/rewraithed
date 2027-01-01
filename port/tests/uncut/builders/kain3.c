@@ -435,6 +435,81 @@ static void test_objects(void)
     CHECK((g16(&arena, ptr(&arena, ptr(&arena, 4) + 8) + 64) == -3000) && (g16(&arena, ptr(&arena, ptr(&arena, 4) + 8) + 66) == 77));
 }
 
+/* The six bowls of the hall */
+static void test_bowls(void)
+{
+    static const short middle[6][2] = { { 3536, -1934 }, { 1726, -124 }, { 1500, 4316 }, { 3310, 6126 }, { 7752, 5899 }, { 9562, 4089 } };
+    Drm hall = { 0 };
+    long v, tree, leaf;
+    int i, k, n, faces = 0;
+
+    CHECK(level_load(&hall, kain3_built[BUILT_HALL], kain3_size[BUILT_HALL]));
+
+    scenario = "no new terrain group: the record of an old save has no room for one";
+    CHECK(g32(&hall, T(&hall) + T_NUMTREES) == 3);       /* the room, the door and the signals */
+
+    scenario = "each bowl stands on the floor in its niche, and looks outward";
+
+    for (i = 0; i < 6; i++)
+    {
+        int low = 9999, high = -9999, wide = 0, corners = 0;
+
+        for (v = 0; v < g32(&hall, T(&hall) + T_NUMVERTICES); v++)
+        {
+            int at[3];
+
+            read_place(&hall, ptr(&hall, T(&hall) + T_VERTICES) + v * VERTEX_SIZE, at);
+
+            if (hypot(at[0] - middle[i][0], at[1] - middle[i][1]) < 300)
+            {
+                low = MIN(low, at[2]);
+                high = MAX(high, at[2]);
+                wide = MAX(wide, (int)hypot(at[0] - middle[i][0], at[1] - middle[i][1]));
+                corners++;
+            }
+        }
+
+        CHECK((low == 0) && (high == 390) && (wide >= 224) && (wide <= 226) && (corners == 100));
+    }
+
+    tree = find_tree(&hall, 0);
+
+    for (leaf = ptr(&hall, tree + TREE_LEAVES) + LEAF_SIZE; leaf < ptr(&hall, tree + TREE_LEAVES_END); leaf += LEAF_SIZE)
+    {
+        for (k = 0; k < g16(&hall, leaf + LEAF_COUNT); k++, faces++)
+        {
+            const long face = ptr(&hall, leaf + LEAF_FACES) + k * FACE_SIZE;
+            int at[3][3], light[6];
+            double normal[3], out = 0;
+
+            CHECK((signed char)hall.body[face + FIELD(TFace, sortPush)] == -3);
+
+            for (n = 0; n < 3; n++)
+            {
+                face_corner(&hall, face, n, at[n]);
+                get_light(&hall, g16(&hall, face + n * 2) & 0xFFFF, light);
+                CHECK((light[0] >= 22) && (light[0] <= 66) && (light[3] + light[4] + light[5] > 0));
+            }
+
+            corners_normal(at, normal);
+
+            for (i = 0; i < 6; i++)
+            {
+                if (hypot(at[0][0] - middle[i][0], at[0][1] - middle[i][1]) < 300)
+                {
+                    out = normal[0] * (at[0][0] - middle[i][0]) + normal[1] * (at[0][1] - middle[i][1]);
+                }
+            }
+
+            /* the foot and the outside. The inside looks up */
+            CHECK((MAX(at[0][2], MAX(at[1][2], at[2][2])) <= 270) ? (out >= -1) || (normal[2] > 0) : (out > 0) || (normal[2] > 0));
+        }
+    }
+
+    CHECK(faces == 6 * 9 * 10 * 2);
+    drm_free(&hall);
+}
+
 /* The copies of four objects. Only their effects differ, and those are the red ones of the disc's particle object */
 static void test_red_copies(void)
 {
@@ -509,15 +584,17 @@ static void test_refusals(void)
 {
     static const struct { const char *unit, *what; } row[] =
     {
-        { "movie4", ".drm" }, { "movie6", ".drm" }, { "chrono1", ".drm" }, { "cathy55", ".drm" }, { "tompil3", ".drm" }, { "cathy44", ".drm" }, { "aluka6", ".drm" },
+        { "movie4", ".drm" }, { "chrono1", ".drm" }, { "cathy55", ".drm" }, { "tompil3", ".drm" }, { "cathy44", ".drm" }, { "aluka6", ".drm" },
         { "aluka6", ".snf" }, { "aluka6", ".smf" }, { "nighta4", ".drm" }, { "nighta4", ".snf" }, { "nighta4", ".smf" }, { "mrlock8", ".drm" }, { "mrlock8", ".crm" },
         { "skinnr13", ".crm" }, { "tower2", ".crm" },
-        { "chrono1", "Kain0" }, { "chrono1", "marker11" }, { "chrono1", "marker12" }, { "chrono1", "campath27" }, { "chrono1", "campath42" }, { "chrono1", "vwraith2" },
-        { "chrono1", "mealthr1" }, { "chrono1", "portal1" }, { "movie6", "marker1" }, { "movie6", "campath1" }, { "movie4", "marker2" }, { "movie4", "campath1" },
+        { "chrono1", "Kain0" }, { "chrono1", "vwraith2" },
+        { "chrono1", "mealthr1" }, { "chrono1", "portal1" }, { "movie4", "marker2" }, { "movie4", "campath1" },
         { "movie4", "campath2" }, { "movie4", "Ariel0" }, { "movie4", "prthstr0" }, { "movie4", "comblst1" }, { "movie4", "-1" }, { "nighta4", "-1" },
         { "cathy55", "walfire1" }, { "tompil3", "boldasc1" }, { "cathy44", "msound0" }, { "aluka6", "expldc1" }, { "mrlock8", "ftain1" },
-        { "chrono1", "-1" }, { "aluka6", "event1" }, { "aluka6", "sounds" }, { "retreat3", "flameb0" }, { "retreat3", "flameb1" }, { "retreat3", "piece0" }, { "retreat3", "piece24" }, { "retreat3", "piece25" }, { "retreat3", "+5" }, { "retreat3", "signal" }, { "retreat3", "lights" }, { "retreat6", "+1" },
-        { "chrono1", "stops27" }, { "movie4", "stops1" }, { "movie4", "stops2" }, { "movie6", "stops1" },
+        { "chrono1", "-1" }, { "aluka6", "event1" }, { "aluka6", "sounds" }, { "retreat3", "flameb0" }, { "retreat3", "flameb1" }, { "retreat3", "piece0" }, { "retreat3", "piece24" }, { "retreat3", "piece25" }, { "retreat3", "+5" }, { "retreat3", "signal" }, { "retreat3", "lights" }, { "retreat6", "+1" }, { "retreat6", "doorway" },
+        { "movie4", "stops1" }, { "movie4", "stops2" },
+        /* the lights of the hall */
+        { "retreat7", "stone" }, { "retreat7", ".snf" }, { "retreat7", ".smf" }, { "nighta4", "sound4335" }, { "nighta4", "sound4371" },
         /* the door */
         { "cathy3", ".drm" }, { "cathy3", ".crm" }, { "cathy3", ".snf" }, { "cathy3", ".smf" }, { "cathy3", "srdoor1" }, { "cathy3", "comcath1" }, { "cathy3", "event1" },
         { "cathy3", "sound1805" }, { "cathy3", "leaf" }, { "pillars2", ".drm" }, { "pillars2", ".snf" }, { "pillars2", ".smf" }, { "pillars2", "sound4900" },
@@ -567,6 +644,7 @@ int main(void)
     test_door();
     test_pictures();
     test_objects();
+    test_bowls();
     test_red_copies();
     test_refusals();
     drm_free(&arena);

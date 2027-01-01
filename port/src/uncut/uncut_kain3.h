@@ -8,9 +8,22 @@
 #include "uncut_kain3_rules.h"  /* KAIN3_ARENA */
 #include "uncut_reaver_door.h"
 
-/* The leap from retreat6 into retreat7, the meeting, and the door: 1, or 0 */
-int kain3_hall(Drm *hall, Drm *climb, Drm *chrono, Drm *vision);
-#define KAIN3_MET       1       /* the variable of event 1 of retreat7 that is 1 after it */
+/* --- the hall, retreat7 --- */
+
+/* Its event 1. The first variable is uncut_retreat_door.c's: 1 when the door is open */
+#define KAIN3_HALL_OPEN VARIABLE(EVENT_NO(1), 0)
+#define KAIN3_MET       1       /* the variable that is 1 after the meeting */
+#define KAIN3_HALL_THEN VARIABLE(EVENT_NO(1), 2)        /* what comes next */
+enum { KAIN3_NOTHING, KAIN3_TALKED, KAIN3_TALK_OVER, KAIN3_DOOR_LIFTS };
+enum { KAIN3_HALL_DOOR = -4, KAIN3_HALL_END = -5 };     /* the scenes that give Raziel back: the door lifts, or nothing more */
+
+/* uncut_kain3_lock.c starts from this: its scene, in which Raziel is held already */
+#define KAIN3_LOCK_PHASE    VARIABLE(EVENT_NO(KAIN3_LOCK_EVENT), 0)
+#define KAIN3_LOCK_COUNTS   1
+
+/* The abilities of the elements are in the order of the pause menu. Kain feels all but Spirit */
+#define KAIN3_SUNLIGHT  12
+#define KAIN3_ELEMENTS  HAS_ABILITY(KAIN3_SUNLIGHT), HAS_ABILITY(13), HAS_ABILITY(14), HAS_ABILITY(15), HAS_ABILITY(17)
 
 /* --- the arena, retreat3 --- */
 
@@ -56,10 +69,16 @@ typedef struct
     Drm *windows, *fountain;
     Drm *souls;                 /* their sounds */
     Drm *cathedral, *pillars2;  /* the door, and the sounds of one that slams */
-    Drm *pillars1;              /* the slam's scene, and the camera and the sounds of a new blade */
+    Drm *pillars1;              /* the slam's scene, the camera and the sounds of a new blade, and that of a light that comes loose */
     const Bank *windowSounds, *soulSounds, *cathedralSounds, *pillars2Sounds, *pillars1Sounds;
     Bank *bank;                 /* the arena's */
 } Kain3Sources;
+
+/* The leap from retreat6 into retreat7, the meeting, and the door: 1, or 0 */
+int kain3_hall(Drm *hall, Drm *climb, Drm *chrono);
+
+/* The lights round the hall's door, and their bowls. `bank` is the hall's. 1, or 0 */
+int kain3_lock(Drm *hall, const Kain3Sources *from, Bank *bank);
 
 /* The pictures of the pool, the door, the water and the light go into the blocks of the rooms that show the arena. The
  * pool of `cave` and the door of `cathedral` have them there. 1, or 0 */

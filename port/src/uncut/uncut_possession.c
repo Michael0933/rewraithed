@@ -34,6 +34,7 @@
  */
 #include "uncut_content.h"
 #include "uncut_force.h"
+#include "uncut_kain3_rules.h"
 #include "uncut_possession.h"
 #include "uncut_priestess.h"
 #include "uncut_reaver.h"
@@ -798,6 +799,7 @@ void port_uncut_frame(GameTracker *gameTracker)
     }
 
     port_cut_content_frame();
+    port_kain3_lights();
 
     if ((mainTrackerX.mainState != 1) || (gameTracker->playerInstance == NULL))
     {

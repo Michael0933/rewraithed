@@ -1384,6 +1384,10 @@ int port_has_flag(const char *name)
     return uncut && (strcmp(name, "-uncut") == 0);
 }
 
+void port_kain3_lights(void)
+{
+}
+
 void port_cut_content_frame(void)
 {
 }

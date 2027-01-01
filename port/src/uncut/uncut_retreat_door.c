@@ -1,8 +1,8 @@
 /*
  * -uncut: the door of retreat7, at the top of its steps, lifts behind its arch. Behind it
  * are ten rooms, up to Kain's throne room. The Lost Levels have it as a part of the walls,
- * so nothing can open it, and no build says what should. It lifts after Kain's words in front of
- * it (uncut_kain3_hall.c). Without the third fight it lifts when Raziel comes near.
+ * so nothing can open it, and no build says what should. It lifts when the six elemental Reavers
+ * have opened its lock (uncut_kain3_lock.c). Without the third fight it lifts when Raziel comes near.
  *
  *  - The door's faces become a terrain group, which a script can lift.
  *  - They get a back. Else he walks through the shut door from treat10, where it does not show.

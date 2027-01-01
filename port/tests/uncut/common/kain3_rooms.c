@@ -16,14 +16,14 @@
 
 enum
 {
-    RETREAT3, RETREAT6, RETREAT7, CHRONO1, MOVIE4, MOVIE6, CATHY55, TOMPIL3, CATHY44, ALUKA6, SOULS, MRLOCK8, CATHY3, PILLARS2, PILLARS1,
+    RETREAT3, RETREAT6, RETREAT7, CHRONO1, MOVIE4, CATHY55, TOMPIL3, CATHY44, ALUKA6, SOULS, MRLOCK8, CATHY3, PILLARS2, PILLARS1,
     PILHOST, BOSHOST, PRTHSTR, COMBLST, UNITS,
     SKINNR13 = UNITS, TOWER2, RETREAT5, FILES       /* only their pictures */
 };
 
 static const char *const unit_name[FILES] =
 {
-    "retreat3", "retreat6", "retreat7", "chrono1", "movie4", "movie6", "cathy55", "tompil3", "cathy44", "aluka6", "nighta4", "mrlock8", "cathy3", "pillars2", "pillars1",
+    "retreat3", "retreat6", "retreat7", "chrono1", "movie4", "cathy55", "tompil3", "cathy44", "aluka6", "nighta4", "mrlock8", "cathy3", "pillars2", "pillars1",
     "pilhost", "boshost", "prthstr", "comblst", "skinnr13", "tower2", "retreat5"
 };
 
@@ -625,34 +625,17 @@ static void make_donors(void)
 {
     static const SmallObject chrono[] =
     {
-        { "Kain", 0, 21, { 0, 0, 0 }, 0 }, { "marker", 11, 22, { -500, -300, 100 }, 0 }, { "marker", 12, 23, { 500, 300, 80 }, 0 }, { "mealthr", 1, 24, { 0, 0, 0 }, 0 },
-        { "portal", 1, 25, { 0, 0, 0 }, 0 }, { "vwraith", 1, 26, { 0, 0, 0 }, 0 }, { "vwraith", 2, 27, { 0, 0, 0 }, 0 }, { "campath", 27, 31, { 1300, 500, 400 }, 1 },
-        { "campath", 28, 32, { 0, 0, 500 }, 1 }, { "campath", 29, 33, { 200, 200, 400 }, 1 }, { "campath", 16, 34, { 480, 300, 450 }, 1 },
-        { "campath", 43, 35, { -900, -500, 420 }, 1 }, { "campath", 42, 36, { 480, 320, 700 }, 1 }, { "cronhstr", 0, 28, { 0, 0, 0 }, 0 }
+        { "Kain", 0, 21, { 0, 0, 0 }, 0 }, { "mealthr", 1, 24, { 0, 0, 0 }, 0 }, { "portal", 1, 25, { 0, 0, 0 }, 0 },
+        { "vwraith", 1, 26, { 0, 0, 0 }, 0 }, { "vwraith", 2, 27, { 0, 0, 0 }, 0 }, { "cronhstr", 0, 28, { 0, 0, 0 }, 0 }
     };
-    static const SmallObject vision[] = { { "marker", 1, 41, { 1000, 2000, 20 }, 0 }, { "campath", 1, 42, { 2200, 1500, 700 }, 1 } };
     static const SmallObject fire[] = { { "walfire", 1, 51, { 0, 0, 0 }, 0 } }, stone[] = { { "boldasc", 1, 52, { 0, 0, 0 }, 0 } };
     static const SmallObject sound[] = { { "msound", 0, 53, { 0, 0, 0 }, 0 } }, glass[] = { { "expldc", 1, 54, { 0, 0, 0 }, 0 } };
     static const short souls[] = { DO, SOUND(0, 3, ATTR_START), END, DONE };
-    Drm *d = &room[MOVIE6];
-    long keys, ev;
-    int i;
+    Drm *d = &room[SOULS];
+    long ev;
 
     make(CHRONO1, chrono, COUNT(chrono), 0);
     make_leap();
-    make(MOVIE6, vision, COUNT(vision), 0);
-    keys = append(d, 4 * 0x20);
-    point_at(d, ptr(d, ptr(d, find_intro(d, "campath", 1) + I_PATH)), keys);
-    p16(d, ptr(d, ptr(d, find_intro(d, "campath", 1) + I_PATH)) + 4, 4);
-
-    for (i = 0; i < 4; i++)                 /* round the two. The last key goes behind the hall's wall */
-    {
-        p16(d, keys + i * 0x20, (i < 3) ? 125 : 0);
-        p16(d, keys + i * 0x20 + 2, 2200 - i * 900);
-        p16(d, keys + i * 0x20 + 4, 1500 + i * 200);
-        p16(d, keys + i * 0x20 + 6, 700 - i * 90);
-    }
-
     make(CATHY55, fire, COUNT(fire), 0);
     make(TOMPIL3, stone, COUNT(stone), 0);
     make(CATHY44, sound, COUNT(sound), 0);
@@ -660,8 +643,7 @@ static void make_donors(void)
     add_markers(ALUKA6, (const short[]){ 4751 }, 1, 21);
     make_break();
     make(SOULS, NULL, 0, 0);
-    add_markers(SOULS, (const short[]){ 61 }, 1, 21);
-    d = &room[SOULS];
+    add_markers(SOULS, (const short[]){ 61, 4335, 4371 }, 3, 21);
     ev = add_event(d, -1);
     event_object(d, ev, EVENT_ID_INSTANCE, 0, g32(d, L_UNIT_ID), 61);
     add_action(d, ev, NULL, 0, souls, COUNT(souls), NULL);
@@ -671,7 +653,7 @@ static void make_donors(void)
     make_pillars();
 }
 
-/* the hall as uncut_retreat_door.c leaves it: its door is group 1, and event 1 lifts it */
+/* the hall as uncut_retreat_door.c leaves it: its door is group 1, event 1 lifts it, and it has sounds. The only piece has the stone */
 static void make_hall(void)
 {
     static const SmallObject hall[] = { { "raziel", 0, 546, { 5000, 2800, 0 }, 0 }, { "marker", 1, 6694, { 7687, -61, 640 }, 0 } };
@@ -682,6 +664,14 @@ static void make_hall(void)
     long ev;
 
     make(RETREAT7, hall, COUNT(hall), 1);
+    picture(d, 0, 112, 63, 288, 250);
+    d->body[ptr(d, T(d) + T_TEXSTART) + 1] = d->body[ptr(d, T(d) + T_TEXSTART) + 5] = 63 + 62;     /* it has a line less than the others */
+    memset(d->body + ptr(d, T(d) + T_MORPHCOLOR) + 2, 0x21, 3 * 2);     /* spectral light, but none at the first corner */
+    p16(d, FIELD(Level, holdFogNear), HALL_FOG);
+    p16(d, FIELD(Level, holdFogFar), HALL_FOG + 2000);
+    p16(d, FIELD(Level, fogNear), HALL_FOG);
+    p16(d, FIELD(Level, fogFar), HALL_FOG + 2000);
+    add_markers(RETREAT7, (const short[]){ 6695 }, 1, 45);
     point_at(d, L_LOADED_SIGNAL, append(d, 12));
     ev = add_event(d, 1);
     event_object(d, ev, EVENT_ID_EVENT, 1, g32(d, L_UNIT_ID), 0);
@@ -689,7 +679,10 @@ static void make_hall(void)
     event_object(d, ev, EVENT_ID_TGROUP, 1, g32(d, L_UNIT_ID), 0);
     add_action(d, ev, is_open, COUNT(is_open), up, COUNT(up), NULL);
     add_action(d, ev, is_near, COUNT(is_near), lifts, COUNT(lifts), NULL);
+    FLAT(AT(1700, 5700, 2000), AT(400, 400, 0), AT(0, 0, 900));
+    piece[0].num = CLIMB_DOORWAY;
     make(RETREAT6, climb, COUNT(climb), 0);
+    CHECK(link_doorway(&room[RETREAT6], CLIMB_DOORWAY, "retreat7", 12));
 }
 
 /* --- the files --- */
@@ -842,6 +835,20 @@ int spoil_kain3_room(const char *unit, const char *what)
         return it != 0;
     }
 
+    if (strcmp(what, "doorway") == 0)                   /* the first one leads to another room */
+    {
+        set_name16(&room[n], ptr(&room[n], T(&room[n]) + T_PORTALS) + 4, "nowhere,0");
+
+        return 1;
+    }
+
+    if (strcmp(what, "stone") == 0)                     /* the first picture is another one */
+    {
+        room[n].body[ptr(&room[n], T(&room[n]) + T_TEXSTART) + 6] ^= 1;
+
+        return 1;
+    }
+
     if (strcmp(what, "sounds") == 0)
     {
         p32(&room[n], L_SOUNDS, 0);
@@ -964,7 +971,7 @@ static unsigned char *read_file(void *ctx, const char *build, const char *path, 
     return file_of(unit, strchr(name, '.') + 1, size);
 }
 
-static Bank arena_bank;
+static Bank arena_bank, hall_bank;
 static unsigned char arena_blocks[2][CRM_SIZE];
 
 /* the files that the game gets */
@@ -974,7 +981,8 @@ static void add_file(void *ctx, const char *path, const unsigned char *data, lon
     {
         { "retreat3.drm", &kain3_built[BUILT_ARENA], &kain3_size[BUILT_ARENA] }, { "retreat6.drm", &kain3_built[BUILT_CLIMB], &kain3_size[BUILT_CLIMB] },
         { "retreat7.drm", &kain3_built[BUILT_HALL], &kain3_size[BUILT_HALL] }, { "retreat3.snf", &arena_bank.snf, &arena_bank.snfSize },
-        { "retreat3.smf", &arena_bank.smf, &arena_bank.smfSize },
+        { "retreat3.smf", &arena_bank.smf, &arena_bank.smfSize }, { "retreat7.snf", &hall_bank.snf, &hall_bank.snfSize },
+        { "retreat7.smf", &hall_bank.smf, &hall_bank.smfSize },
         { "redpil.drm", &kain3_red[0], &kain3_red_size[0] }, { "redbos.drm", &kain3_red[1], &kain3_red_size[1] },
         { "redstr.drm", &kain3_red[2], &kain3_red_size[2] }, { "redblst.drm", &kain3_red[3], &kain3_red_size[3] }
     };
@@ -1018,7 +1026,7 @@ int build_kain3_rooms(void)
 
     kain3_added = kain3_sounds = 0;
     made = uncut_way(WAY_KAIN3, read_file, add_file, room, report, sizeof(report));
-    CHECK(kain3_added == (made ? 12 : 0));
+    CHECK(kain3_added == (made ? 14 : 0));
 
     for (i = 0; made && bank_has(&arena_bank, 0x315 + i); i++)
     {

@@ -304,6 +304,12 @@ static void test_pause(void)
         CHECK(((*(long *)&drawn[i].r2 & 0xFFFFFF) == corner(i, 2)) && ((*(long *)&drawn[i].r3 & 0xFFFFFF) == corner(i, 3)));
     }
 
+    scenario = "before he has the wraith blade there are no pictures, and with the blade they stay";
+    abilities = REAVER_BIT(3);
+    CHECK(frame(PAUSE) == 0);
+    abilities = 0x8;
+    CHECK(frame(PAUSE) == 6);
+
     scenario = "no place in video memory";
     trackers[7].vramBlock = NULL;
     CHECK(frame(PAUSE) == 0);

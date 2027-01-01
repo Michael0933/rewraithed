@@ -29,7 +29,7 @@
 #include "subtitle_files.h"
 
 #define INDEX_NAME      "index.txt"
-#define INDEX_VERSION   23      /* 2: the Undercity's warp gate room, 3: its pads, 6: the Water Forge (-uncut), 7: its unit ID, 8: objects drawing from their unit's textures, 9: the forge's script objects' unit, 10: its music and trigger, 11: aluka14's music part, 12: its trigger's ability bit, 13: Raziel's light there, 14: aluka47's music part, voice 395, 15: the forge's health recharger and portal, 16: in its object list, 17: new intros' UniqueIDs from NEW_UNIQUE_ID, 18: the Sunlight Forge's textures in conecte1's block (-uncut), 19: its light, music, recharger and portal, 20: its voice and condition, the recharger off the step, 21: its scene's camera, 22: the Retreat's warp gate room, the gate rooms' stones and what is next to them, 23: two visions of the Chronoplast (-uncut) */
+#define INDEX_VERSION   23      /* 2: the Undercity's warp gate room, 3: its pads, 6: the Water Forge (-uncut), 7: its unit ID, 8: objects drawing from their unit's textures, 9: the forge's script objects' unit, 10: its music and trigger, 11: aluka14's music part, 12: its trigger's ability bit, 13: Raziel's light there, 14: aluka47's music part, voice 395, 15: the forge's health recharger and portal, 16: in its object list, 17: new intros' UniqueIDs from NEW_UNIQUE_ID, 18: the Sunlight Forge's textures in conecte1's block (-uncut), 19: its light, music, recharger and portal, 20: its voice and condition, the recharger off the step, 21: its scene's camera, 22: the Retreat's warp gate room, the gate rooms' stones and what is next to them, 23: a vision of the Chronoplast (-uncut) */
 
 /* UniqueIDs are the whole game's: a script finds an instance by it in every
  * loaded unit, so an intro this conversion adds takes one no unit uses. The
@@ -90,9 +90,9 @@ static const struct { const char *name; const char *const *files; } groups[] = {
     { "Forges", group_forges },
 };
 
-/* -uncut: Ariel's death and the meeting in the Retreat, two visions that the game shows as films. uncut_kain3.c
- * reads their scripts and cameras from lost\movie. No room leads to them, so they are not converted. */
-static const char *const visions[] = { "movie4", "movie6" };
+/* -uncut: Ariel's death, a vision that the game shows as a film. uncut_kain3.c reads its script and cameras from
+ * lost\movie. No room leads to it, so it is not converted. */
+static const char *const visions[] = { "movie4" };
 
 /* a new unit borrows this unit's bigfile directory (units.txt) */
 #define BORROWED_UNIT "city4"
