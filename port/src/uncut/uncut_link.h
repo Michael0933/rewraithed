@@ -209,7 +209,8 @@ void put_bounds(Drm *d, long leaf, const int box[6]);
  * from the rooms beside it. The part is what is in front of the plane at `at`
  * that looks to `look`, both in `from`. Its faces also go into this room, with
  * their light. The game puts both rooms' faces at the same place, so nobody sees
- * that there are two. `there` is the doorway on the other side. 1, or 0 for no
+ * that there are two. But if only one of the rooms gets dark at night (daylight.c), the faces show
+ * two lights. Then they must leave `from`. `there` is the doorway on the other side. 1, or 0 for no
  * such part. The images must be in the blocks, as move_images does it. Corners that
  * move in the spectral realm (MorphDiffList) would not move here.
  *

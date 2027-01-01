@@ -99,20 +99,6 @@ static int move_portal(Drm *d, Drm *cathedral)
     return hide_object(cathedral, "wportal", 1, GATE_ID);
 }
 
-/* 1, or 0 for no such object */
-static int put_object(Drm *d, const char *name, int num, const short at[3])
-{
-    long it = find_intro(d, name, num);
-    int k;
-
-    for (k = 0; (k < 3) && (it != 0); k++)
-    {
-        p16(d, it + I_PLACE + k * 2, at[k]);
-    }
-
-    return it != 0;
-}
-
 /* Turel's vampires in the room become Dumah's. They keep their UniqueIDs, so a save
  * knows which ones are dead. 1, or 0 for a room without them. */
 static int swap_vampires(Drm *d)

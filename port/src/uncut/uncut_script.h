@@ -259,6 +259,9 @@ void intro_place(Drm *d, long it, short at[3]);
 /* a new intro of `name` at `at` */
 void put_intro(Drm *d, long it, const char *name, int num, long id, const short at[3]);
 
+/* the intro `name` with number `num` goes to `at`: 1, or 0 for no such intro */
+int put_object(Drm *d, const char *name, int num, const short at[3]);
+
 /* The commands in the data of a monster's intro (MON_ProcessIntro). A command has two words, itself and
  * the count of its parameters, which are longs. A 0 ends the list. */
 enum { INI_BEHAVIOUR = 1, INI_TRIGGERED = 2, INI_WANDERS = 4, INI_AGE = 6, INI_HEALTH = 8, INI_COMES_BACK = 9, INI_WALKS = 10, INI_VALID_UNITS = 14 };

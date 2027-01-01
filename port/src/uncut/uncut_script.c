@@ -853,6 +853,19 @@ void put_intro(Drm *d, long it, const char *name, int num, long id, const short 
     }
 }
 
+int put_object(Drm *d, const char *name, int num, const short at[3])
+{
+    long it = find_intro(d, name, num);
+    int k;
+
+    for (k = 0; (k < 3) && (it != 0); k++)
+    {
+        p16(d, it + I_PLACE + k * 2, at[k]);
+    }
+
+    return it != 0;
+}
+
 void put_data(Drm *d, long it, const short *w, int words)
 {
     long data = append(d, words * 2);
