@@ -739,6 +739,27 @@ psycross_fixup(pad/PsyX_pad.cpp
     FIND    "\tif (g_sdlKeyboardState[mapping.kc_start])//START\n\t\tret &= ~0x8;\n\n\treturn ret;"
     REPLACE "\tif (g_sdlKeyboardState[mapping.kc_start])//START\n\t\tret &= ~0x8;\n\n\tret &= PsyX_PortExtraButtons();\n\n\treturn ret;")
 
+# The device that the player uses, for the icons in the hints (PsyX_PortNoteDevice).
+psycross_fixup(pad/PsyX_pad.cpp
+    FIND    "void PsyX_Pad_InternalPadUpdates()\n{"
+    REPLACE "extern \"C\" void PsyX_PortNoteDevice(u_short keys, SDL_GameController* pad);\n\nvoid PsyX_Pad_InternalPadUpdates()\n{")
+
+psycross_fixup(pad/PsyX_pad.cpp
+    FIND    "\tkbInputs = PsyX_Pad_UpdateKeyboardInput();\n"
+    REPLACE "\tkbInputs = PsyX_Pad_UpdateKeyboardInput();\n\tPsyX_PortNoteDevice(kbInputs, g_controllers[0].gc);\n")
+
+# The icons take the place of the disc's in the font's picture (port/src/button_icons.c):
+# port_button_font keeps the disc's after each load, port_button_clut gives the palette.
+game_fixup(Game/FONT.c
+    FIND    "    LoadImage(&myrect, (u_long *)cl);\n    DrawSync(0);\n}\n"
+    REPLACE "    LoadImage(&myrect, (u_long *)cl);\n    DrawSync(0);\n    port_button_font();\n}\n")
+game_fixup(Game/FONT.c
+    FIND    "void FONT_MakeSpecialFogClut(int x, int y)\n"
+    REPLACE "extern void port_button_font(void);\nextern unsigned short port_button_clut(long place);\n\nvoid FONT_MakeSpecialFogClut(int x, int y)\n")
+game_fixup(Game/FONT.c
+    FIND    "    textPoly->clut  = fontTracker.font_clut;\n"
+    REPLACE "    textPoly->clut  = port_button_clut(fpi);\n")
+
 # Keyboard shortcuts (port/src/input_hooks.c): Enter selects in the menus,
 # and Backspace opens the debug menu without pressing Square + Circle.
 game_fixup(Game/GAMEPAD.c
@@ -1430,13 +1451,14 @@ game_fixup(Game/EVENT.c
     FIND    "    for (i = 0; i < 5; i++)\n    {\n        memset(&WaterLevelArray[i], sizeof(WaterLevelProcess), 0);"
     REPLACE "    for (i = 0; i < WATER_MOVES; i++)\n    {\n        memset(&WaterLevelArray[i], 0, sizeof(WaterLevelProcess));")
 
-# -uncut: the hint of the sacrifice is not in the disc's texts (port_uncut_hint_text).
+# -uncut: the hint of the sacrifice is not in the disc's texts (port_uncut_hint_text). In all
+# hints, port_button_text has the buttons of the player's own pad or keyboard (button_icons.c).
 game_fixup(Game/EVENT.c
     FIND    "localstr_get(gHintSystem.stringNumber)"
-    REPLACE "port_uncut_hint_text(localstr_get(gHintSystem.stringNumber))")
+    REPLACE "port_button_text(port_uncut_hint_text(localstr_get(gHintSystem.stringNumber)))")
 game_fixup(Game/EVENT.c
     FIND    "void HINT_ResetHint()\n"
-    REPLACE "extern const char *port_uncut_hint_text(const char *text);\nextern int port_uncut_spirit_script(Instance *instance, long number);\n\nvoid HINT_ResetHint()\n")
+    REPLACE "extern const char *port_button_text(const char *text);\nextern const char *port_uncut_hint_text(const char *text);\nextern int port_uncut_spirit_script(Instance *instance, long number);\n\nvoid HINT_ResetHint()\n")
 
 # -uncut: the forges' scenes speak only at the first forge Raziel imbues a
 # reaver in (port_uncut_forge_voice, uncut_content.c); a skipped voice is -1.

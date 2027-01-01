@@ -16,6 +16,7 @@
 #include "port/software.h"
 #include "port/direct3d.h"
 #include "port_options.h"
+#include "button_icons.h"
 #include "language.h"
 #include "subtitles.h"
 
@@ -215,6 +216,9 @@ static void port_start_logging(void)
     }
 }
 
+/* the bindings of the layout in use, for the icons in the hints (button_icons.c) */
+int port_bound_keys[BIND_COUNT], port_bound_pads[BIND_COUNT];
+
 /* Gives the bindings of the layout in use to PsyCross. modern_controls.c calls
  * it again when the player changes the layout. */
 void port_apply_controls(void)
@@ -235,6 +239,7 @@ void port_apply_controls(void)
     {
         *slots[i] = SDL_GetScancodeFromName(layout->keys[i]);
         g_port_alt_keys[i] = SDL_GetScancodeFromName(layout->keys2[i]);
+        port_bound_keys[i] = (*slots[i] > 0) ? *slots[i] : g_port_alt_keys[i];
     }
 
     for (i = 0; i < MOUSE_COUNT; i++)
@@ -265,7 +270,7 @@ void port_apply_controls(void)
                 button = port_joy_button_names[choice];
             printf("[rewraithed] %s = %s\n", port_bind_names[i], button);
 #endif
-            *gc[i] = PsyX_LookupGameControllerMapping(button, *gc[i]);
+            port_bound_pads[i] = *gc[i] = PsyX_LookupGameControllerMapping(button, *gc[i]);
         }
 
         g_port_joystick = port_settings.joystick;

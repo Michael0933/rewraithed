@@ -73,6 +73,8 @@ const char *const port_joy_button_names[JOY_BUTTON_COUNT] = {
     "leftstick", "rightstick", "back", "start", "dpup", "dpdown", "dpleft", "dpright",
 };
 
+/* the menu shows them too, and its font has no capitals */
+const char *const port_icon_names[ICONS_COUNT] = { "auto", "playstation", "xbox", "switch", "keyboard" };
 const char *const port_mouse_action_names[MOUSE_COUNT] = { "Attack", "Telekinesis", "Aim" };
 const char *const port_mouse_button_names[MOUSE_BUTTON_COUNT] = { "None", "Left", "Middle", "Right", "X1", "X2" };
 
@@ -445,6 +447,16 @@ int port_settings_load(PortSettings *s, const char *path)
         else if (_stricmp(key, "ModernControls") == 0)  s->controls = yes(value) ? CONTROLS_MODERN : CONTROLS_CLASSIC;
         else if (_stricmp(key, "CameraSensitivity") == 0) s->cameraSensitivity = atoi(value);
         else if (_stricmp(key, "InvertCameraX") == 0)   s->invertCameraX = yes(value);
+        else if (_stricmp(key, "ButtonIcons") == 0)
+        {
+            for (i = 0; i < ICONS_COUNT; i++)
+            {
+                if (_stricmp(value, port_icon_names[i]) == 0)
+                {
+                    s->buttonIcons = i;
+                }
+            }
+        }
         else if (_stricmp(key, "Parameters") == 0)      snprintf(s->parameters, sizeof(s->parameters), "%s", value);
     }
 
@@ -572,6 +584,7 @@ int port_settings_save(const PortSettings *s, const char *path)
     fprintf(f, "ModernControls=%s\n", (s->controls == CONTROLS_MODERN) ? "Yes" : "No");
     fprintf(f, "CameraSensitivity=%d\n", s->cameraSensitivity);
     fprintf(f, "InvertCameraX=%s\n", s->invertCameraX ? "Yes" : "No");
+    fprintf(f, "ButtonIcons=%s\n", port_icon_names[s->buttonIcons]);
 
     for (i = 0; i < CONTROLS_COUNT; i++)
     {

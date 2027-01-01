@@ -85,7 +85,9 @@ static const struct { short id, line; char *text[LANGUAGE_COUNT]; } words[] =
     { TEXT_NO_FILES, NONE, { "no files", "aucun fichier", "keine dateien", "nessun file", "sin archivos" } },
     { TEXT_LANGUAGE_NAME, NONE, { "english", "français", "deutsch", "italiano", "español" } },
     { TEXT_ACHIEVEMENTS, NONE, { "achievements", "succès", "erfolge", "obiettivi", "logros" } },
-    { TEXT_SOUND, NONE, { "sound", "son", "ton", "audio", "sonido" } }
+    { TEXT_SOUND, NONE, { "sound", "son", "ton", "audio", "sonido" } },
+    { TEXT_ICONS, NONE, { "button icons", "icônes", "tastensymbole", "icone dei tasti", "iconos" } },
+    { TEXT_KEYBOARD, 84, { "keyboard" } }
 };
 
 static int language, found;
@@ -149,7 +151,7 @@ static const char *button(int id, char sign)
     static const char *const signs = "0123456789abcd";
     static const char *const buttons[] =
     {
-        "^", "<", "|", ">", "}", "[", "{", "]", "\x12", "\x11", "\x12+\x14", "\x13", "select", "\x12/\x14"
+        "^", "<", "|", ">", "}", "[", "{", "]", "\x12", "\x11", "\x12+\x14", "\x13", "\x16", "\x12/\x14"
     };
     const char *at = strchr(signs, sign);
 

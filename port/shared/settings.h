@@ -29,6 +29,9 @@ enum { CONTROLS_CLASSIC, CONTROLS_MODERN, CONTROLS_COUNT };
  * the July 14 prototype (rewraithed-jly14.exe), in the launcher's order */
 enum { GAME_RETAIL, GAME_JULY14 };
 
+/* whose buttons the hints show (port/src/button_icons.c). ICONS_AUTO: of the device that the player used last */
+enum { ICONS_AUTO, ICONS_PLAYSTATION, ICONS_XBOX, ICONS_SWITCH, ICONS_KEYBOARD, ICONS_COUNT };
+
 /* PSX pad buttons, in the order of the keyboard bindings */
 enum
 {
@@ -141,10 +144,12 @@ typedef struct
     int invertAim;
 
     int joystick;           /* the joystick on or off */
+    int buttonIcons;        /* ICONS_* */
 } PortSettings;
 
 extern const char *const port_language_names[LANGUAGE_COUNT];
 extern const char *const port_bind_names[BIND_COUNT];
+extern const char *const port_icon_names[ICONS_COUNT];
 extern const char *const port_mouse_action_names[MOUSE_COUNT];
 extern const char *const port_mouse_button_names[MOUSE_BUTTON_COUNT];
 

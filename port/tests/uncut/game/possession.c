@@ -1305,6 +1305,8 @@ language_t localstr_get_language(void)
     return language_english;
 }
 
+const char *port_button_text(const char *text) { return text; }
+
 void FONT_FontPrintCentered(char *text, long y)
 {
     static char copy[128];

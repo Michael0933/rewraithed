@@ -12,6 +12,7 @@
 #include "Game/PLAYER.h"
 #include "../common/menu_page.h"
 
+#include "language.h"
 #include "modern_controls.h"
 #include "settings.h"
 
@@ -326,6 +327,28 @@ static void test_pad(void)
 
 /* --- the options menu --- */
 
+/* a Remaster in Spanish that has only the word of line 84 */
+int subtitle_files_get(int language) { (void)language; return 1; }
+void port_font_text(char *text) { text[strcspn(text, "\n")] = '\0'; }
+
+FILE *subtitle_file_strings(int language)
+{
+    FILE *f = tmpfile();
+    int i;
+
+    (void)language;
+    CHECK(f != NULL);
+
+    for (i = 0; i < 84; i++)
+    {
+        fputc('\n', f);
+    }
+
+    fputs("teclado\n", f);
+    rewind(f);
+    return f;
+}
+
 static void test_menu(void)
 {
     static PortSettings file;
@@ -342,13 +365,13 @@ static void test_menu(void)
     menu_push(&menu, options_menu);
     SHOWS_LINES("sound, controls, game, done");
     press_line("controls", menu_ctrl_engage);
-    SHOWS_LINES("layout modern, sensitivity 5, invert horizontal off, invert vertical off, done");
+    SHOWS_LINES("layout modern, sensitivity 5, invert horizontal off, invert vertical off, button icons auto, done");
 
     scenario = "each line changes its setting";
     press_line("sensitivity", menu_ctrl_right);
     press_line("invert horizontal", menu_ctrl_left);
     press_line("invert vertical", menu_ctrl_engage);
-    SHOWS_LINES("layout modern, sensitivity 6, invert horizontal on, invert vertical on, done");
+    SHOWS_LINES("layout modern, sensitivity 6, invert horizontal on, invert vertical on, button icons auto, done");
     CHECK(applied == 3);
 
     for (i = 0; i < 12; i++)
@@ -369,7 +392,7 @@ static void test_menu(void)
     readGPBuffer1.dataFormat = 0x73;
     theCamera.extraXRot = 200;
     press_line("layout", menu_ctrl_engage);
-    SHOWS_LINES("layout classic, invert vertical on, done");
+    SHOWS_LINES("layout classic, invert vertical on, button icons auto, done");
     CHECK((readGPBuffer1.dataFormat == 0x41) && (theCamera.extraXRot == 0));
 
     scenario = "the file has the four settings, and the rest as it was";
@@ -378,6 +401,18 @@ static void test_menu(void)
     CHECK((file.controls == CONTROLS_CLASSIC) && (file.cameraSensitivity == 1) && file.invertCameraX && file.invertAim);
     CHECK(!file.vsync && (strcmp(file.layouts[CONTROLS_CLASSIC].keys[BIND_CROSS], "J") == 0));
     CHECK(port_settings.vsync);
+
+    scenario = "the icons go round in both directions, and the file has the choice";
+    press_line("button icons", menu_ctrl_left);
+    SHOWS_LINES("layout classic, invert vertical on, button icons keyboard, done");
+    port_settings_defaults(&file);
+    CHECK(port_settings_load(&file, ini) && (file.buttonIcons == ICONS_KEYBOARD));
+    CHECK(port_language_use(LANGUAGE_SPANISH));
+    SHOWS_LINES("esquema clásico, invert vertical on, iconos teclado, done");
+    CHECK(port_language_use(LANGUAGE_ENGLISH));
+    press_line("button icons", menu_ctrl_right);
+    press_line("button icons", menu_ctrl_engage);
+    SHOWS_LINES("layout classic, invert vertical on, button icons playstation, done");
 
     scenario = "back to the options";
     press_line("done", menu_ctrl_engage);

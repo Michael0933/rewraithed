@@ -6,7 +6,7 @@
  *  - port_game_menu turns the day and night cycle (daylight.c) and the subtitles
  *    (subtitles.c) on and off, and changes the language (language.c).
  *  - options_menu opens the two pages (fixups).
- *  - port_option_set is also for the page of the controls (modern_controls.c).
+ *  - port_option_set and port_option_is_change are also for the page of the controls (modern_controls.c).
  */
 #include "common.h"
 #include "Game/LOCAL/LOCALSTR.h"
@@ -48,7 +48,7 @@ void port_option_set(int *setting, int value)
     }
 }
 
-static int is_change(menu_ctrl_t ctrl)
+int port_option_is_change(menu_ctrl_t ctrl)
 {
     return (ctrl == menu_ctrl_left) || (ctrl == menu_ctrl_right) || (ctrl == menu_ctrl_engage);
 }
@@ -59,7 +59,7 @@ static int do_day_night(void *gt, long param, menu_ctrl_t ctrl)
 
     (void)param;
 
-    if (!is_change(ctrl))
+    if (!port_option_is_change(ctrl))
     {
         return 0;
     }
@@ -83,7 +83,7 @@ static int do_subtitles(void *gt, long param, menu_ctrl_t ctrl)
     (void)gt;
     (void)param;
 
-    if (!is_change(ctrl))
+    if (!port_option_is_change(ctrl))
     {
         return 0;
     }
@@ -101,7 +101,7 @@ static int do_language(void *gt, long param, menu_ctrl_t ctrl)
     (void)gt;
     (void)param;
 
-    if (!is_change(ctrl))
+    if (!port_option_is_change(ctrl))
     {
         return 0;
     }

@@ -820,7 +820,7 @@ static void test_texts(void)
         { LOCALSTR_Hint0, 181, "", "disc 55" },
         { LOCALSTR_Hint1, 182, "@ACT5: uno", "[: uno" },
         { LOCALSTR_Hint10, 191, "@ACTb + @ACT0 @ACT2 @ACT1 @ACT3 y @ACT4: dos", "\x13 + ^ | < > y }: dos" },
-        { LOCALSTR_Hint12, 193, "Pulsa: @ACTC", "pulsa: select" },
+        { LOCALSTR_Hint12, 193, "Pulsa: @ACTC", "pulsa: \x16" },
         { LOCALSTR_Hint31, 212, "@ACT7: tres", "\x12+\x14 + ]: tres" },
         { LOCALSTR_Hint32, 213, "50 % @ACT", "50  " },
         { LOCALSTR_Hint34, 215, "@ACT5: cuatro", "}: cuatro" },
@@ -841,6 +841,8 @@ static void test_texts(void)
         { TEXT_CLASSIC, -1, NULL, "clTsico" },
         { TEXT_LANGUAGE_NAME, -1, NULL, "espaXol" },
         { TEXT_ACHIEVEMENTS, -1, NULL, "logros" },
+        { TEXT_ICONS, -1, NULL, "iconos" },
+        { TEXT_KEYBOARD, 84, "teclas", "teclas" },
         { LOCALSTR_Hint44, 225, THOUSAND, HUNDRED "abcdefghij klmnopqr" },     /* as much as a hint has room for */
     };
     static char bytes[8000];

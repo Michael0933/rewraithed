@@ -1445,6 +1445,63 @@ u_short PsyX_PortExtraButtons(void)
     return ret;
 }
 
+/* --- the device that the player uses ----------------------------------------
+ * For the icons in the hints (port/src/button_icons.c). Called from
+ * PsyX_Pad_InternalPadUpdates with the keyboard's and the mouse's buttons (active low)
+ * and the first pad. Only a press or a clear movement of a stick counts, because a worn
+ * stick is never still. Before the first one, a pad that is there counts as used. */
+#ifdef PORT_ANDROID_TOUCH
+int g_port_pad_type = SDL_CONTROLLER_TYPE_PS3;      /* the hints as they were on the PlayStation */
+#else
+int g_port_pad_type = -1;       /* SDL_GameControllerType, or -1 for the keyboard and the mouse */
+#endif
+
+extern int g_port_joystick;     /* PsyX_pad.cpp (fixup) */
+
+static int pad_pressed(SDL_GameController *pad)
+{
+    int i;
+
+    for (i = 0; i < SDL_CONTROLLER_BUTTON_MAX; i++)
+    {
+        if (SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)i))
+        {
+            return 1;
+        }
+    }
+
+    for (i = 0; i < SDL_CONTROLLER_AXIS_MAX; i++)
+    {
+        if (abs(SDL_GameControllerGetAxis(pad, (SDL_GameControllerAxis)i)) > 16384)
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+void PsyX_PortNoteDevice(u_short keys, SDL_GameController *pad)
+{
+    static int used;
+
+#ifdef PORT_ANDROID_TOUCH
+    keys = 0xFFFF;      /* the buttons on the screen come as keys */
+#else
+    if ((keys != 0xFFFF) || (pad == NULL))
+    {
+        used |= (keys != 0xFFFF);
+        g_port_pad_type = -1;
+    }
+#endif
+
+    if ((pad != NULL) && g_port_joystick && (!used || pad_pressed(pad)))
+    {
+        used = 1;
+        g_port_pad_type = SDL_GameControllerGetType(pad);
+    }
+}
+
 /* --- textures from outside VRAM ---------------------------------------------
  * RGBA textures the game side registers (port/src/dc_models.c: the
  * Dreamcast models' textures), drawn for primitives whose texture page has

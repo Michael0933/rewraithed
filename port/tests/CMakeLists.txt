@@ -142,9 +142,10 @@ if(TARGET rewraithed-jly14)
     game_regression(game_options game/game_options.c "game_options;language;MENU;MENUDEFS" PARTIAL SOURCES ${settings_sources})
     game_regression(modern_controls game/modern_controls.c "game_options;language;modern_controls;input_hooks;gpu_hooks;CAMERA;GAMEPAD;MENU;MENUDEFS;MATH3D" HASM PARTIAL
         SOURCES ${settings_sources} WRAP SDL_GetKeyboardFocus SDL_SetRelativeMouseMode SDL_GetRelativeMouseState)
+    game_regression(button_icons game/button_icons.c "button_icons;button_art;FONT" PARTIAL WRAP SDL_GetKeyFromScancode DrawSync)
     game_regression(control_settings native/control_settings.c "" SOURCES ${settings_sources} PARTIAL
         WRAP SDL_ShowSimpleMessageBox port_settings_path SDL_GetKeyboardState SDL_GetMouseFocus SDL_GetMouseState
-        SDL_GameControllerGetButton SDL_GameControllerGetAxis)
+        SDL_GameControllerGetButton SDL_GameControllerGetAxis SDL_GameControllerGetType)
     game_regression(cutscene_skip game/cutscene_skip.c "cutscene_hooks;GAMEPAD" PARTIAL WRAP SDL_GetTicks)
     game_regression(achievements game/achievements.c "achievements;cutscene_hooks;GAMELOOP;STREAM" RETAIL PARTIAL
         WRAP SDL_GetTicks GAMELOOP_DisplayFrame_psx PreloadAllConnectedUnits STREAM_LoadMainVram)

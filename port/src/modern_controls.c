@@ -208,7 +208,7 @@ static int do_switch(void *gt, long setting, menu_ctrl_t ctrl)
 {
     (void)gt;
 
-    if ((ctrl != menu_ctrl_left) && (ctrl != menu_ctrl_right) && (ctrl != menu_ctrl_engage))
+    if (!port_option_is_change(ctrl))
     {
         return 0;
     }
@@ -240,12 +240,28 @@ static int do_sensitivity(void *gt, long param, menu_ctrl_t ctrl)
     return 1;
 }
 
+/* The next set of icons in the hints (button_icons.c), or the one before. */
+static int do_icons(void *gt, long param, menu_ctrl_t ctrl)
+{
+    (void)gt;
+    (void)param;
+
+    if (!port_option_is_change(ctrl))
+    {
+        return 0;
+    }
+
+    port_option_set(&port_settings.buttonIcons, (port_settings.buttonIcons + ((ctrl == menu_ctrl_left) ? ICONS_COUNT - 1 : 1)) % ICONS_COUNT);
+
+    return 1;
+}
+
 /* The layout is the first line, so it stays in its place when Classic hides the
  * lines of the camera. */
 int port_modern_menu(void *gt, int index)
 {
     menu_t *menu = ((GameTracker *)gt)->menu;
-    int modern = (port_settings.controls == CONTROLS_MODERN);
+    int modern = (port_settings.controls == CONTROLS_MODERN), icons = port_settings.buttonIcons;
 
     MENUFACE_ChangeStateRandomly(index);
 
@@ -261,6 +277,8 @@ int port_modern_menu(void *gt, int index)
 
     menu_item(menu, do_switch, (long)&port_settings.invertAim, "%s %s",
         port_text(TEXT_INVERT_Y), port_text(port_settings.invertAim ? TEXT_ON : TEXT_OFF));
+    menu_item(menu, do_icons, 0, "%s %s", port_text(TEXT_ICONS),
+        (icons == ICONS_KEYBOARD) ? port_text(TEXT_KEYBOARD) : port_icon_names[icons]);
     menu_item(menu, do_pop_menu, 0, localstr_get(LOCALSTR_done));
 
     return (index < 0) ? 1 : index;
