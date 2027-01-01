@@ -1,9 +1,11 @@
 /*
- * The page "game" of the options menu, and how a page of that menu saves a choice.
+ * The pages "sound" and "game" of the options menu, and how a page of that menu saves a choice.
  *
- *  - port_game_menu is the page. It turns the day and night cycle (daylight.c) and
- *    the subtitles (subtitles.c) on and off, and changes the language (language.c).
- *    Called from options_menu (fixup).
+ *  - port_sound_menu is the page of the game's own three volumes. They are part of the
+ *    save, not of the settings file.
+ *  - port_game_menu turns the day and night cycle (daylight.c) and the subtitles
+ *    (subtitles.c) on and off, and changes the language (language.c).
+ *  - options_menu opens the two pages (fixups).
  *  - port_option_set is also for the page of the controls (modern_controls.c).
  */
 #include "common.h"
@@ -23,7 +25,9 @@
 
 #define PAUSE   6       /* gameMode */
 
-int do_pop_menu(void *gt, long param, menu_ctrl_t ctrl);    /* MENUDEFS.c */
+/* MENUDEFS.c */
+int do_pop_menu(void *gt, long param, menu_ctrl_t ctrl);
+void sound_item(void *gt, char *text, sfx_t sfx);
 
 /* Only this setting of the file changes, because the launcher can change the others
  * while the game runs. */
@@ -112,6 +116,21 @@ static int do_language(void *gt, long param, menu_ctrl_t ctrl)
     port_subtitles_start();
 
     return 1;
+}
+
+int port_sound_menu(void *gt, int index)
+{
+    menu_t *menu = ((GameTracker *)gt)->menu;
+
+    MENUFACE_ChangeStateRandomly(index);
+
+    menu_item_flags(menu, NULL, 0, 4, port_text(TEXT_SOUND));
+    sound_item(gt, localstr_get(LOCALSTR_sound), sfx_sound);
+    sound_item(gt, localstr_get(LOCALSTR_music), sfx_music);
+    sound_item(gt, localstr_get(LOCALSTR_voice), sfx_voice);
+    menu_item(menu, do_pop_menu, 0, localstr_get(LOCALSTR_done));
+
+    return (index < 0) ? 1 : index;
 }
 
 int port_game_menu(void *gt, int index)

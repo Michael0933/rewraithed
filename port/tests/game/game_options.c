@@ -1,18 +1,20 @@
 /*
- * The page "game" of the options menu (game_options.c), in the game's own menu, and the
- * settings file that it changes.
+ * The pages "sound" and "game" of the options menu (game_options.c), in the game's own menu,
+ * and the settings file that "game" changes.
  */
 #include "common.h"
 #include "Game/GAMEPAD.h"
 #include "Game/LOCAL/LOCALSTR.h"
 #include "Game/MENU/MENU.h"
 #include "Game/MENU/MENUDEFS.h"
-#include "../common/check.h"
+#include "Game/SOUND.h"
+#include "../common/menu_page.h"
 
 #include "game_options.h"
 #include "settings.h"
 
 #define PAUSE   6       /* gameMode */
+#define LOUDEST 127     /* of gSfxVol, gMusicVol and gVoiceVol */
 
 #include <string.h>
 #include <unistd.h>
@@ -20,7 +22,7 @@
 GameTracker gameTrackerX;
 PortSettings port_settings;
 
-static menu_t menu;
+static int pad;         /* it can vibrate */
 static int uncut, updates, shown, noon;     /* the calls for the light, the cycle at the last one, and the calls for the clock */
 static char ini[] = "/tmp/game_options.XXXXXX";
 static const char *path = ini;
@@ -28,12 +30,28 @@ static const char *path = ini;
 const char *port_ini_path(void) { return path; }
 int *port_daylight_option(void) { return uncut ? &port_settings.uncutDayNight : &port_settings.dayNight; }
 void port_daylight_update(void) { updates++, shown = *port_daylight_option(); }
-char *localstr_get(localstr_t id) { return (id == LOCALSTR_done) ? "done" : "."; }
+void SOUND_SetSfxVolume(int newVolume) { gameTrackerX.sound.gSfxVol = newVolume; }
+void SOUND_SetMusicVolume(int newVolume) { gameTrackerX.sound.gMusicVol = newVolume; }
+void SOUND_SetVoiceVolume(int newVolume) { gameTrackerX.sound.gVoiceVol = newVolume; }
 void port_daylight_restore(void) { noon++; }
 int port_subtitles_found(void) { return 1; }
 void MENUFACE_ChangeStateRandomly(int index) { (void)index; }
-int GAMEPAD_ControllerIsDualShock(void) { return 0; }
+int GAMEPAD_ControllerIsDualShock(void) { return pad; }
+int GAMEPAD_DualShockEnabled(void) { return 1; }
 void GAMEPAD_DisplayControllerStatus(int msgY) { (void)msgY; }
+
+char *localstr_get(localstr_t id)
+{
+    switch (id)
+    {
+    case LOCALSTR_sound: return "sound";
+    case LOCALSTR_music: return "music";
+    case LOCALSTR_voice: return "speech";
+    case LOCALSTR_vibration_on: return "vibration";
+    case LOCALSTR_done: return "done";
+    default: return ".";
+    }
+}
 
 static menu_item_t *line(const char *text)
 {
@@ -101,17 +119,78 @@ static void test_switch(int withUncut)
     CHECK((press(*cycle ? "day/night cycle: on" : "day/night cycle: off", menu_ctrl_up) == 0) && (updates == i));
 }
 
+static void test_sound(void)
+{
+    gSoundData *sound = &gameTrackerX.sound;
+
+    scenario = "the options have a page for the sound, and no slider";
+    sound->gSfxVol = sound->gMusicVol = sound->gVoiceVol = LOUDEST;
+    SHOWS_LINES("sound, controls, game, done");
+    press_line("sound", menu_ctrl_engage);
+    SHOWS_LINES("sound 10, music 10, speech 10, done");
+    CHECK((menu.nmenus == 3) && (line("sound")->fn == NULL));
+    CHECK(menu.stack[2].index == 1);
+
+    scenario = "each slider changes its own volume";
+    press_line("sound", menu_ctrl_left);
+    SHOWS_LINES("sound 9, music 10, speech 10, done");
+    CHECK((sound->gSfxVol < LOUDEST) && (sound->gMusicVol == LOUDEST) && (sound->gVoiceVol == LOUDEST));
+    press_line("sound", menu_ctrl_right);
+    press_line("music", menu_ctrl_left);
+    SHOWS_LINES("sound 10, music 9, speech 10, done");
+    CHECK((sound->gSfxVol == LOUDEST) && (sound->gMusicVol < LOUDEST) && (sound->gVoiceVol == LOUDEST));
+    press_line("music", menu_ctrl_right);
+    press_line("speech", menu_ctrl_left);
+    SHOWS_LINES("sound 10, music 10, speech 9, done");
+    CHECK((sound->gSfxVol == LOUDEST) && (sound->gMusicVol == LOUDEST) && (sound->gVoiceVol < LOUDEST));
+
+    scenario = "the cursor stays on its row";
+    menu.stack[2].index = 3;
+    menu_build(&menu);
+    CHECK(menu.stack[2].index == 3);
+
+    scenario = "back from the sound to the options";
+    press_line("done", menu_ctrl_engage);
+    SHOWS_LINES("sound, controls, game, done");
+}
+
+/* The row of the vibration comes and goes above the cursor. */
+static void test_pad(void)
+{
+    int *cursor = &menu.stack[1].index;
+
+    scenario = "a pad that is plugged in, and out again, leaves the cursor on the controls";
+    *cursor = 2;
+    pad = 1;
+    SHOWS_LINES("sound, vibration, controls, game, done");
+    CHECK(strcmp(menu.items[*cursor].text, "controls") == 0);
+    pad = 0;
+    SHOWS_LINES("sound, controls, game, done");
+    CHECK(strcmp(menu.items[*cursor].text, "controls") == 0);
+
+    scenario = "the cursor on the sound has no row that moves";
+    *cursor = 1;
+    pad = 1;
+    SHOWS_LINES("sound, vibration, controls, game, done");
+    CHECK(*cursor == 1);
+    pad = 0;
+    lines();
+}
+
 int main(void)
 {
     int f = mkstemp(ini);
 
-    scenario = "the page in the options";
     gameTrackerX.gameMode = PAUSE;
     CHECK(f >= 0);
     close(f);
     menu = (menu_t){ .opaque = &gameTrackerX, .nmenus = 1 };
     gameTrackerX.menu = &menu;
     menu_push(&menu, options_menu);
+    test_sound();
+    test_pad();
+
+    scenario = "the page in the options";
     CHECK(press("game", menu_ctrl_engage) != 0);
     CHECK((menu.nmenus == 3) && (line("game")->fn == NULL));
 

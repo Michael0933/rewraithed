@@ -84,7 +84,8 @@ static const struct { short id, line; char *text[LANGUAGE_COUNT]; } words[] =
     { TEXT_OFF, 291, { "off" } },
     { TEXT_NO_FILES, NONE, { "no files", "aucun fichier", "keine dateien", "nessun file", "sin archivos" } },
     { TEXT_LANGUAGE_NAME, NONE, { "english", "français", "deutsch", "italiano", "español" } },
-    { TEXT_ACHIEVEMENTS, NONE, { "achievements", "succès", "erfolge", "obiettivi", "logros" } }
+    { TEXT_ACHIEVEMENTS, NONE, { "achievements", "succès", "erfolge", "obiettivi", "logros" } },
+    { TEXT_SOUND, NONE, { "sound", "son", "ton", "audio", "sonido" } }
 };
 
 static int language, found;

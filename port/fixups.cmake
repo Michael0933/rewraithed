@@ -777,11 +777,20 @@ game_fixup(Game/CAMERA.c
 
 game_fixup(Game/MENU/MENUDEFS.c
     FIND    "    menu_item(((GameTracker *)gt)->menu, do_pop_menu, 0, localstr_get(LOCALSTR_done));\n"
-    REPLACE "    {\n        extern int port_modern_menu(void *gt, int index);\n        extern int port_game_menu(void *gt, int index);\n\n        menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)&port_modern_menu, port_text(TEXT_CONTROLS));\n        menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)&port_game_menu, port_text(TEXT_GAME));\n    }\n\n    menu_item(((GameTracker *)gt)->menu, do_pop_menu, 0, localstr_get(LOCALSTR_done));\n")
+    REPLACE "    {\n        extern int port_modern_menu(void *gt, int index);\n\n        menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)&port_modern_menu, port_text(TEXT_CONTROLS));\n        menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)&port_game_menu, port_text(TEXT_GAME));\n    }\n\n    menu_item(((GameTracker *)gt)->menu, do_pop_menu, 0, localstr_get(LOCALSTR_done));\n")
 
 game_fixup(Game/MENU/MENUDEFS.c
     FIND    "#include \"Game/LOCAL/LOCALSTR.h\"\n"
-    REPLACE "#include \"Game/LOCAL/LOCALSTR.h\"\n#include \"language.h\"\n")
+    REPLACE "#include \"Game/LOCAL/LOCALSTR.h\"\n#include \"game_options.h\"\n#include \"language.h\"\n")
+
+# The three volumes have a page of their own, port_sound_menu (port/src/game_options.c).
+# So the row of the vibration, after which the cursor moves, is row 2 and no longer row 4.
+game_fixup(Game/MENU/MENUDEFS.c
+    FIND    "    sound_item(gt, localstr_get(LOCALSTR_sound), sfx_sound);\n    sound_item(gt, localstr_get(LOCALSTR_music), sfx_music);\n    sound_item(gt, localstr_get(LOCALSTR_voice), sfx_voice);\n"
+    REPLACE "    menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)&port_sound_menu, port_text(TEXT_SOUND));\n")
+game_fixup(Game/MENU/MENUDEFS.c
+    FIND    "(index >= 4))\n    {\n        index = dualShock + 4;"
+    REPLACE "(index >= 2))\n    {\n        index = dualShock + 2;")
 
 # The player's language (port/src/language.c) takes the place of the disc's English.
 game_fixup(Game/LOCAL/LOCALSTR.c
