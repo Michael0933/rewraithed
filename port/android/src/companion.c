@@ -342,6 +342,8 @@ void port_panel_publish(void)
         memset(&state[25], 0, 8 * sizeof(int));
         host_glyph_request();
     }
+    state[PANEL_TIME_OF_DAY] = plane ? (int)gameTrackerX.timeOfDay : -1;
+    state[PANEL_HUMAN_OPINION] = (plane && GlobalSave) ? (int)GlobalSave->humanOpinionOfRaziel : 0;
     port_map_update(unit, state);
     host_player_status(state, room, region ? region : "Nosgoth");
 }

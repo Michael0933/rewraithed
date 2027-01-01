@@ -23,7 +23,9 @@ final class RoomMap extends CompanionPage {
     private final Path arrow = new Path();
     // Packed local x, y, z and type after the live player fields (panel_state.h).
     private static final int PICKUP_COUNT = 41, PICKUPS = 42, MAX_PICKUPS = 32;
-    static final int PLAYER_WORDS = PICKUPS + 4 * MAX_PICKUPS;
+    static final int TIME_OF_DAY = PICKUPS + 4 * MAX_PICKUPS;
+    static final int HUMAN_OPINION = TIME_OF_DAY + 1;
+    static final int PLAYER_WORDS = HUMAN_OPINION + 1;
     private static final String[] PICKUP_NAMES = {
         "Health piece", "Eldritch energy upgrade", "Force Glyph", "Stone Glyph",
         "Sound Glyph", "Water Glyph", "Fire Glyph", "Sunlight Glyph", null, "Spirit Glyph"

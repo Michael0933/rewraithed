@@ -37,16 +37,16 @@ final class ThorPanel extends Presentation {
     static native void selectGlyph(int index);
     private final int[] player = new int[RoomMap.PLAYER_WORDS];
     private RoomMap map;
-    private TextView place;
+    private TextView place, clockView, reputationView;
     private SoulStatus status;
     private final Journey journey;
     private GlyphWheel wheel;
     private Atlas atlas;
-    private LinearLayout game, video;
+    private LinearLayout game, video, worldInfo;
     private LinearLayout logActions;
     private ReaverView reaver;
     private RelicFrame root;
-    private int lastBlade = -2;
+    private int lastBlade = -2, lastTimeOfDay = Integer.MIN_VALUE, lastOpinion = Integer.MIN_VALUE;
     private volatile boolean logVisible;
     private final File folder;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -114,6 +114,24 @@ final class ThorPanel extends Presentation {
         LinearLayout right = new LinearLayout(getContext());
         right.setOrientation(LinearLayout.VERTICAL);
         right.addView(header);
+        worldInfo = new LinearLayout(getContext());
+        worldInfo.setGravity(Gravity.CENTER_VERTICAL);
+        worldInfo.setPadding(inset / 2, 0, inset / 2, inset / 4);
+        clockView = new TextView(getContext());
+        clockView.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        clockView.setTextSize(12);
+        clockView.setTextColor(CompanionPage.GOLD);
+        clockView.setGravity(Gravity.START);
+        clockView.setMaxLines(1);
+        reputationView = new TextView(getContext());
+        reputationView.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        reputationView.setTextSize(12);
+        reputationView.setTextColor(CompanionPage.PAPER);
+        reputationView.setGravity(Gravity.END);
+        reputationView.setMaxLines(1);
+        worldInfo.addView(clockView, new LinearLayout.LayoutParams(0, -2, 1));
+        worldInfo.addView(reputationView, new LinearLayout.LayoutParams(0, -2, 1));
+        right.addView(worldInfo);
         body.addView(right, new LinearLayout.LayoutParams(0, -1, 63));
         root.addView(body, new LinearLayout.LayoutParams(-1, 0, 340));
         root.addView(reaver, new LinearLayout.LayoutParams(-1, 0, 73));
@@ -182,6 +200,7 @@ final class ThorPanel extends Presentation {
         output.setVisibility(logs ? View.VISIBLE : View.GONE);
         video.setVisibility(logs ? View.VISIBLE : View.GONE);
         place.setVisibility(logs ? View.GONE : View.VISIBLE);
+        worldInfo.setVisibility(logs ? View.GONE : View.VISIBLE);
         metrics.setVisibility(logs ? View.VISIBLE : View.GONE);
     }
 
@@ -204,6 +223,7 @@ final class ThorPanel extends Presentation {
             status.update(player);
             wheel.update(player);
             reaver.combat(player);
+            updateWorldInfo();
             if (!logVisible) {
                 if (map.update(player) && atlas.isShown()) atlas.invalidate();
                 atlas.collectibles(player[33], player[34], player[35]);
@@ -211,6 +231,65 @@ final class ThorPanel extends Presentation {
             ui.postDelayed(this, logVisible || player[0] == 0 ? 100 : 33);
         }
     };
+
+    static String formatTimeOfDay(int timeOfDay) {
+        if (timeOfDay < 0) return "";
+        int hour = (timeOfDay / 100) % 24;
+        int minute = Math.abs(timeOfDay % 100) % 60;
+        String phase;
+        String symbol;
+        if (timeOfDay >= 601 && timeOfDay < 700) {
+            phase = "Dawn";
+            symbol = "\u2600";
+        } else if (timeOfDay >= 700 && timeOfDay < 1800) {
+            phase = "Day";
+            symbol = "\u2600";
+        } else if (timeOfDay >= 1800 && timeOfDay < 1900) {
+            phase = "Dusk";
+            symbol = "\u263d";
+        } else {
+            phase = "Night";
+            symbol = "\u263d";
+        }
+        return String.format(Locale.US, "%s %02d:%02d  %s", symbol, hour, minute, phase);
+    }
+
+    static int timeOfDayColor(int timeOfDay) {
+        if (timeOfDay >= 601 && timeOfDay < 1800) return 0xfff0cc7a;
+        if (timeOfDay >= 1800 && timeOfDay < 1900) return 0xffe89c68;
+        return 0xff9ac4e8;
+    }
+
+    static String formatHumanOpinion(int opinion) {
+        if (opinion > 0) return String.format(Locale.US, "Humans: Worship (+%d)", opinion);
+        if (opinion < 0) return String.format(Locale.US, "Humans: Hostile (%d)", opinion);
+        return "Humans: Neutral (0)";
+    }
+
+    static int humanOpinionColor(int opinion) {
+        if (opinion > 0) return CompanionPage.MINT;
+        if (opinion < 0) return 0xffff8a75;
+        return CompanionPage.PAPER;
+    }
+
+    private void updateWorldInfo() {
+        int timeOfDay = player[0] == 0 ? -1 : player[RoomMap.TIME_OF_DAY];
+        if (timeOfDay != lastTimeOfDay) {
+            lastTimeOfDay = timeOfDay;
+            clockView.setText(formatTimeOfDay(timeOfDay));
+            clockView.setTextColor(timeOfDayColor(timeOfDay));
+        }
+        int opinion = player[0] == 0 ? Integer.MIN_VALUE : player[RoomMap.HUMAN_OPINION];
+        if (opinion != lastOpinion) {
+            lastOpinion = opinion;
+            if (opinion == Integer.MIN_VALUE) {
+                reputationView.setText("");
+            } else {
+                reputationView.setText(formatHumanOpinion(opinion));
+                reputationView.setTextColor(humanOpinionColor(opinion));
+            }
+        }
+    }
 
     private void addKey(LinearLayout row, String label, int key) {
         Button button = new Button(getContext());
