@@ -63,10 +63,14 @@ void port_modern_frame(int playing)
     /* PsyCross makes the pad digital again at each key press. */
     readGPBuffer1.dataFormat = PAD_ANALOG;
 
+#ifndef PORT_ANDROID_CONTROLS
     if (playing)
     {
         port_mouse_move(&mouse_x, &mouse_y);
     }
+#else
+    (void)playing;
+#endif
 }
 
 /* -STICK_FULL to STICK_FULL, 0 in the dead zone */

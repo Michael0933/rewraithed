@@ -20,30 +20,36 @@ import java.util.function.Consumer;
 /** Launch options shared by the Thor and single-screen devices. */
 final class ControlMenu extends ScrollView {
     // Same bits as controls.c.
-    private static final int CAMERA = 8, X = 16, Y = 32;
+    private static final int CAMERA = 8, X = 16, Y = 32, MODERN = 64;
     private static final int GOLD = 0xffdabd82, MINT = 0xff8fe3cf, PAPER = 0xfff1e8cb;
     private final SharedPreferences settings;
     private int flags;
-    private boolean uncut;
-    private final TextView retail, extended, play;
+    private boolean uncut, modern;
+    private final TextView retail, extended, play, modernSwitch;
     private final TextView[] switches = new TextView[3];
-    private final PadBindings pad;
+    private PadBindings pad;
 
     static SharedPreferences preferences(Context context) {
         return context.getSharedPreferences("launch", Context.MODE_PRIVATE);
     }
 
-    static int options(Context context) {
-        return preferences(context).getInt("controls", CAMERA) & (CAMERA | X | Y);
+    static boolean isModern(Context context) {
+        return preferences(context).getBoolean("modern", BuildConfig.DUAL_SCREEN);
     }
 
-    static PadBindings bindings(Context context) { return new PadBindings(preferences(context)); }
+    static int options(Context context) {
+        int value = preferences(context).getInt("controls", CAMERA) & (CAMERA | X | Y);
+        return value | (isModern(context) ? MODERN : 0);
+    }
+
+    static PadBindings bindings(Context context) { return new PadBindings(preferences(context), isModern(context)); }
 
     ControlMenu(Context context, Consumer<Boolean> launch) {
         super(context);
         settings = preferences(context);
+        modern = isModern(context);
         pad = bindings(context);
-        flags = options(context);
+        flags = options(context) & (CAMERA | X | Y);
         File files = context.getExternalFilesDir(null);
         boolean ready = files != null && new File(files, "lost/index.txt").isFile()
                 && new File(files, "lost/units.txt").isFile() && new File(files, "proto").isDirectory()
@@ -88,6 +94,12 @@ final class ControlMenu extends ScrollView {
             });
             touchLabel(touch, settings.getBoolean("touch", true));
         }
+        modernSwitch = button(right, "", v -> {
+            modern = !modern;
+            settings.edit().putBoolean("modern", modern).apply();
+            pad = new PadBindings(settings, modern);
+            updateControls();
+        });
         button(right, "Button bindings     \u203a", v -> editBindings()).setTextColor(GOLD);
         for (int i = 0; i < switches.length; ++i) {
             final int option = CAMERA << i;
@@ -121,14 +133,17 @@ final class ControlMenu extends ScrollView {
     }
 
     private void updateControls() {
+        modernSwitch.setText((modern ? "\u25c6   " : "\u25c7   ") + "Modern controls");
+        modernSwitch.setTextColor(modern ? MINT : PAPER);
+        modernSwitch.setContentDescription("Modern controls, " + (modern ? "on" : "off"));
         String[] names = {"Right stick camera", "Invert camera X", "Invert camera Y"};
         for (int i = 0; i < switches.length; ++i) {
-            boolean on = (flags & (CAMERA << i)) != 0;
+            boolean on = (i == 0 && modern) || (flags & (CAMERA << i)) != 0;
             TextView row = switches[i];
             row.setText((on ? "\u25c6   " : "\u25c7   ") + names[i]);
             row.setTextColor(on ? MINT : PAPER);
             row.setContentDescription(names[i] + (on ? ", on" : ", off"));
-            boolean enabled = i == 0 || (flags & CAMERA) != 0;
+            boolean enabled = i == 0 ? !modern : (modern || (flags & CAMERA) != 0);
             row.setEnabled(enabled);
             row.setAlpha(enabled ? 1f : .4f);
         }
@@ -168,15 +183,18 @@ final class ControlMenu extends ScrollView {
         TextView[] values = new TextView[PadBindings.ACTION.length];
         Runnable refresh = () -> {
             for (int i = 0; i < values.length; ++i) {
+                if (values[i] == null) continue;
                 values[i].setText(PadBindings.BUTTON[pad.get(i)]);
                 values[i].setTextColor(pad.get(i) == 0 ? GOLD : MINT);
             }
         };
         // Actions on the left, movement and menus on the right.
-        int[] order = {4,0, 5,1, 6,2, 7,3, 8,12, 10,13, 9,11};
+        int[] order = modern
+                ? new int[]{4,0, 5,1, 6,2, 7,3, 8,12, 10,13, PadBindings.LOOK_RIGHT}
+                : new int[]{4,0, 5,1, 6,2, 7,3, 8,12, 10,13, PadBindings.LOOK_RIGHT, PadBindings.LOOK_LEFT};
         for (int i = 0; i < order.length; i += 2) {
             LinearLayout line = row(body);
-            for (int j = i; j < i + 2; ++j) {
+            for (int j = i; j < Math.min(i + 2, order.length); ++j) {
                 int action = order[j];
                 LinearLayout item = new LinearLayout(getContext());
                 LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
@@ -186,7 +204,7 @@ final class ControlMenu extends ScrollView {
                 item.setPadding(dp(13), 0, dp(13), 0);
                 item.setMinimumHeight(dp(43));
                 styleButton(item, v -> choose(action, refresh));
-                label(item, PadBindings.ACTION[action], 15, PAPER)
+                label(item, PadBindings.actionName(action, modern), 15, PAPER)
                         .setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
                 values[action] = label(item, "", 15, MINT);
                 values[action].setLayoutParams(new LinearLayout.LayoutParams(-2, -2));
@@ -223,7 +241,7 @@ final class ControlMenu extends ScrollView {
             }
         }
         Capture dialog = new Capture(getContext());
-        LinearLayout body = sheet(dialog, PadBindings.ACTION[action]);
+        LinearLayout body = sheet(dialog, PadBindings.actionName(action, modern));
         label(body, "Press a button or tap below. An assigned button swaps with the current one.", 14, PAPER);
         for (int i = 1; i < PadBindings.BUTTON.length; i += 4) {
             LinearLayout line = row(body);

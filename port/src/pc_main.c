@@ -265,7 +265,7 @@ void port_apply_controls(void)
             const char *button = layout->joy[i];
 #ifdef PORT_ANDROID_CONTROLS
             extern int host_controller_binding(int action);
-            int choice = host_controller_binding(i);
+            int choice = host_controller_binding(i + (port_settings.controls == CONTROLS_MODERN ? BIND_COUNT : 0));
             if (choice >= 0 && choice < JOY_BUTTON_COUNT)
                 button = port_joy_button_names[choice];
             printf("[rewraithed] %s = %s\n", port_bind_names[i], button);
@@ -291,14 +291,17 @@ int main(int argc, char **argv)
 
         /* -ini <file> uses another settings file (e.g. for tests) */
         port_settings_defaults(&port_settings);
-#ifdef PORT_ANDROID_CONTROLS
-        /* The Android launcher maps a classic pad and supplies its own camera.
-         * Honour an explicit in-game layout change when loading the INI. */
-        port_settings.controls = CONTROLS_CLASSIC;
-#endif
         port_settings_path(path, sizeof(path));
         ini_path = (port_arg("-ini") != NULL) ? port_arg("-ini") : path;
         port_settings_load(&port_settings, ini_path);
+#ifdef PORT_ANDROID_CONTROLS
+        /* The launcher selects the initial layout, even with an older INI. */
+        extern int host_control_options(void);
+        int opts = host_control_options();
+        port_settings.controls = (opts & 64) ? CONTROLS_MODERN : CONTROLS_CLASSIC;
+        port_settings.invertCameraX = (opts & 16) != 0;
+        port_settings.invertAim = (opts & 32) != 0;
+#endif
     }
 
     /* the launcher's Parameters: options as if typed after the real ones

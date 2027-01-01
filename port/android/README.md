@@ -49,6 +49,14 @@ bring them back. For controller-only play, turn off **Touch controls** in the
 launcher. This setting persists across launches. **Button bindings** remaps
 physical controllers independently of the touch layout.
 
+Rewraithed DS defaults to **Modern controls**. On the Thor, the right stick
+turns and tilts the camera. Hold **RB** to look around with the stick.
+**LB** is free, **LT** crouches and **RT** activates stealth. The Thor keeps
+**B** for jump, **A** for feed, **Y** for attack and **X** for telekinesis.
+
+Turn off **Modern controls** to use Classic and its separate camera buttons.
+Each layout remembers its own bindings. Single-screen Android starts in Classic.
+
 ## Rewraithed DS minimap
 
 On the second screen, a red heart marks a health piece, a blue crystal marks

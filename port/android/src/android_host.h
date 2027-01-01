@@ -20,6 +20,9 @@ int android_gl_attribute(SDL_GLattr attribute, int value);
 int host_control_options(void);
 int host_controller_binding(int action);
 #ifdef PORT_ANDROID_PANEL
+Sint16 android_controller_axis(SDL_GameController *pad, SDL_GameControllerAxis axis);
+#define SDL_GameControllerGetAxis android_controller_axis
+
 /* Count completed swaps for the secondary display. */
 void android_swap_window(SDL_Window *window);
 #define SDL_GL_SwapWindow android_swap_window

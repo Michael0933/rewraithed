@@ -28,6 +28,24 @@ int host_main(int argc, char **argv);
 static std::string folder;     /* of the settings */
 
 #ifdef PORT_ANDROID_PANEL
+// The Thor reports its built-in pad as "Odin Controller". SDL sorts its
+// six Android axes as X, Y, Z, RZ, BRAKE, GAS. Some controller mappings
+// omit the right stick. Read Z/RZ from the same pad if SDL reports zero.
+Sint16 android_controller_axis(SDL_GameController *pad, SDL_GameControllerAxis axis)
+{
+    Sint16 value = SDL_GameControllerGetAxis(pad, axis);
+    if (value || (axis != SDL_CONTROLLER_AXIS_RIGHTX && axis != SDL_CONTROLLER_AXIS_RIGHTY))
+        return value;
+
+    SDL_Joystick *stick = SDL_GameControllerGetJoystick(pad);
+    if (stick && SDL_JoystickNumAxes(stick) == 6) {
+        const char *name = SDL_JoystickName(stick);
+        if (name && std::strcmp(name, "Odin Controller") == 0)
+            return SDL_JoystickGetAxis(stick, axis == SDL_CONTROLLER_AXIS_RIGHTX ? 2 : 3);
+    }
+    return value;
+}
+
 static std::atomic<jlong> frames{0};
 
 static std::mutex playerLock;

@@ -68,7 +68,7 @@ function(inner_targets)
         else()
             set_property(SOURCE "${PORT_DIR}/psycross/psyx_port.cpp" APPEND PROPERTY COMPILE_DEFINITIONS PORT_ANDROID_TOUCH)
         endif()
-        set_source_files_properties("${PORT_DIR}/src/pc_main.c" PROPERTIES COMPILE_DEFINITIONS PORT_ANDROID_CONTROLS)
+        set_source_files_properties("${PORT_DIR}/src/pc_main.c" "${PORT_DIR}/src/modern_controls.c" PROPERTIES COMPILE_DEFINITIONS PORT_ANDROID_CONTROLS)
     endif()
     # Media Foundation and WASAPI, then glad.c, which inside_gl.c replaces
     set_source_files_properties("${PORT_DIR}/src/native/mpeg2_decoder.c" "${PORT_DIR}/src/native/wasapi_exclusive.cpp"
