@@ -682,6 +682,7 @@ int main(void)
     scenario = "start";
     CHECK(mkdtemp(folder) != NULL);
     setenv("HOME", in_folder("home"), 1);
+    setenv("SDL_AUDIODRIVER", "dummy", 1);      /* a CI machine has no sound device */
     make_folders("home");
     write_disc();
     port_cd_set_image(in_folder("disc.bin"));
