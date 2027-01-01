@@ -84,6 +84,14 @@ int same_skeleton(Drm *a, Drm *b)
     return (segments(a) > 0) && (segments(a) == segments(b));
 }
 
+int event_size(Drm *d, long at)
+{
+    /* `bad` for a place outside the file */
+    g32(d, at);
+
+    return ((at == 0) || d->bad || (d->body[at + FIELD(G2AnimFxHeader, type)] == 0xFF)) ? 0 : (d->body[at] & 0xF0) >> 2;
+}
+
 long copy_keylist(Drm *d, Drm *from, int id)
 {
     long list = ptr(from, ANIM_LIST), start = ((id >= 0) && (id < g16(from, NUM_ANIMS))) ? ptr(from, list + id * 4) : 0;

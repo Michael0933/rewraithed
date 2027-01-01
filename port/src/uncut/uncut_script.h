@@ -43,6 +43,9 @@
 #define ANIMATION(o, row, a) \
     OBJ(o), ATTR(ATTR_ANIMATE), ATTR(ATTR_ANIMATION), NUM(row), SET, OBJ(o), ATTR(ATTR_ANIMATE), ATTR(a), END
 #define VARIABLE(o, v)      OBJ(o), ATTR(ATTR_VARIABLE), (v)
+#define ON_PATH(o, a, n)    OBJ(o), ATTR(ATTR_SPLINE), ATTR(a), NUM(n), SET
+/* 1: it goes. 0: it can come again. The sacrifice has numbers of its own (uncut_spirit.h) */
+#define DESTROYS(o, n)      OBJ(o), ATTR(ATTR_DESTROY), NUM(n), SET
 #define VOICE(n)            GAME, ATTR(ATTR_VOICEPLAY), NUM(n), SET
 #define CALL(o)             OBJ(o), ATTR(ATTR_CALL), END
 #define MUSIC_SOLVED        GAME, ATTR(ATTR_SETMUSICMODIFIER), NUM(13), SET      /* the music's flag of a solved puzzle */

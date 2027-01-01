@@ -637,6 +637,12 @@ __attribute((weak)) int STREAM_IsMorphInProgress(void)
     return 0;
 }
 
+/* .DESTROY 0 on an intro whose object is gone */
+__attribute((weak)) void SAVE_SetDeadDeadBit(int uniqueID, long set)
+{
+    note("dead %d %ld", uniqueID, set);
+}
+
 /* .DESTROY 0 */
 __attribute((weak)) void SAVE_UndestroyInstance(Instance *instance)
 {
@@ -705,7 +711,6 @@ UNUSED_VALUE(void *SAVE_GetSavedBlock(long saveType, long extraSize))
 UNUSED_VALUE(SavedBasic *SAVE_GetSavedEvent(long areaID, long eventNumber))
 #endif
 UNUSED_VALUE(SavedBasic *SAVE_GetSavedNextEvent(long areaID, SavedBasic *curSave))
-UNUSED(void SAVE_SetDeadDeadBit(int uniqueID, long set))
 UNUSED_VALUE(intptr_t SetMonsterAlarmData(Instance *sender, Position *position, int type))
 UNUSED_VALUE(intptr_t SetObjectData(int x, int y, int PathNumber, Instance *Force, int node))
 UNUSED_VALUE(MultiSignal *SIGNAL_FindSignal(Level *level, long id))

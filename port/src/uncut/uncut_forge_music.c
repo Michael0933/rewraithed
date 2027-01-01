@@ -14,6 +14,9 @@
  * uncut_boss_music.c gets its music from here. uncut_forge_music makes the two files too, for a
  * player without May's disc. With it, the game takes the first ones, those of the bosses.
  *
+ * The Spirit Forge is in the Human Citadel's area, and the Undercity has the same music. So the
+ * Priestess' piece (uncut_priestess_music.c) comes into those two files first.
+ *
  * Called from uncut_files.c at start-up.
  */
 #include <stdio.h>
@@ -23,6 +26,7 @@
 
 #include "uncut_forge_music.h"
 #include "uncut_music.h"
+#include "uncut_priestess_music.h"
 
 /* The puzzle's part starts again a quarter of a beat before a bar, where a low chord starts */
 #define PUZZLE_END  (40 * BEAT)
@@ -224,6 +228,7 @@ typedef struct
     Notes notes[PIECES];
     Theme theme;
     Out sequence[2], file;      /* sequence: PUZZLE and USED */
+    Out priestess[2];
 } Work;
 
 /* 0 for a file that is missing or not as expected, with its name in `wrong` */
@@ -404,7 +409,14 @@ int uncut_forge_music(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
 
     for (i = 0; (i < FORGES) && (wrong == NULL); i++)
     {
-        add_forge(w, &forges[i], &w->area[i][0], &w->area[i][1], add, ctx);
+        Piece control[2] = { w->area[i][0], w->area[i][1] };
+
+        if (i == SPIRIT)
+        {
+            uncut_priestess_music(control, w->priestess, read, ctx);
+        }
+
+        add_forge(w, &forges[i], &control[0], &control[1], add, ctx);
     }
 
     snprintf(report, reportSize, (wrong == NULL) ? "a piece for each forge" : "none for the forges: %s is missing or not as expected", wrong);

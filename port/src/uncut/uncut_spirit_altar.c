@@ -37,8 +37,6 @@ enum { CAMERAS = 7520, CIRCLING = CAMERAS + 8, STAND, HOST, REFILL, BURST, SOUND
 #define TAKING_SOUNDS   4512    /* and its sound marker */
 #define TURN            1536    /* from sunrm1 to this room, of 4096: away from the pillars */
 
-#define ASKS(o, n)      OBJ(o), ATTR(ATTR_DESTROY), NUM(n), SET     /* uncut_spirit.h */
-#define ON_PATH(o, a, n)    OBJ(o), ATTR(ATTR_SPLINE), ATTR(a), NUM(n), SET
 
 #define DRAWN_OVER      352     /* the glyph is drawn so far over its place */
 
@@ -134,12 +132,12 @@ static void add_sacrifice(Altar *a)
     WORDS(s, PLAYER, ATTR(ATTR_STOPCONTROL), END, GAME, ATTR(ATTR_STOPALLMONSTERCONTROL), END);
     stage_stand(s, a->skinner, a->spot);
     altar_shot(a, wide_eye, wide_target);
-    WORDS(s, GAME, ATTR(ATTR_SCREENWIPE), 11, -15, END, SHOW(a->light), ASKS(a->skinner, SPIRIT_PRAYS), TIMER(75));
+    WORDS(s, GAME, ATTR(ATTR_SCREENWIPE), 11, -15, END, SHOW(a->light), DESTROYS(a->skinner, SPIRIT_PRAYS), TIMER(75));
     altar_shot(a, near_eye, near_target);
-    WORDS(s, TIMER(35), ASKS(a->skinner, SPIRIT_DEATH), TIMER(115));
+    WORDS(s, TIMER(35), DESTROYS(a->skinner, SPIRIT_DEATH), TIMER(115));
     altar_shot(a, soul_eye, soul_target);
-    WORDS(s, SHOW(a->soul), ASKS(a->soul, SPIRIT_WAITS), ON_PATH(a->soul, ATTR_FRAME, 0), ON_PATH(a->soul, ATTR_START, 1), TIMER(100));
-    WORDS(s, ASKS(a->soul, SPIRIT_RINGS), TIMER(12), EFFECT(BURST, 27), TIMER(14), SHOW(a->glyph), TIMER(4), GONE(a->soul), TIMER(10),
+    WORDS(s, SHOW(a->soul), DESTROYS(a->soul, SPIRIT_WAITS), ON_PATH(a->soul, ATTR_FRAME, 0), ON_PATH(a->soul, ATTR_START, 1), TIMER(100));
+    WORDS(s, DESTROYS(a->soul, SPIRIT_RINGS), TIMER(12), EFFECT(BURST, 27), TIMER(14), SHOW(a->glyph), TIMER(4), GONE(a->soul), TIMER(10),
           GONE(a->light), TIMER(60));
     WORDS(s, CAMERA(ATTR_RESTOREMODE), END, PLAYER, ATTR(ATTR_STARTCONTROL), END, GAME, ATTR(ATTR_STARTALLMONSTERCONTROL), END,
           GAME, ATTR(ATTR_SCREENWIPE), 11, 15, END, BECOMES(GLYPH_THERE, 1));

@@ -1,17 +1,18 @@
 /*
- * -uncut: helpers for a builder that writes a long scene. A list of keys becomes
- * the paths of a camera, and a Stage collects the words of each step until the scene is
- * complete. The game's script code runs it (EVENT.c), and SPLINE.c reads the paths.
+ * -uncut: helpers for a builder that writes a long scene. A list of keys becomes the paths of a camera, and a Stage
+ * collects the words of each step until the scene is complete. The game's script code runs it (EVENT.c), and SPLINE.c
+ * reads the paths.
  *
- * Called from these scenes:
+ * Called from the builders of these scenes:
  *
- *  - the third Kain fight (uncut_kain3_*.c), and the Reaver's door (uncut_reaver_door.c, uncut_retreat_seal.c)
- *  - the Pinnacle (uncut_pinnacle_pipes.c, uncut_pinnacle_scene.c, uncut_pipe_views.c) and its bridge
- *    (uncut_pinnacle_view.c)
- *  - the sounding pipes (uncut_cathedral_pipes.c), the reed (uncut_cathedral_reed.c)
- *  - the Spirit Glyph's altar (uncut_spirit_altar.c)
- *  - the Elder God's lines after the last bosses (uncut_story_lines.c)
- *  - undrct25's door (uncut_under_priestess.c)
+ *  - The third Kain fight (uncut_kain3_*.c), and the Reaver's door (uncut_reaver_door.c, uncut_retreat_seal.c).
+ *  - The Pinnacle (uncut_pinnacle_pipes.c, uncut_pinnacle_scene.c, uncut_pipe_views.c) and its bridge
+ *    (uncut_pinnacle_view.c).
+ *  - The sounding pipes (uncut_cathedral_pipes.c), and the reed (uncut_cathedral_reed.c).
+ *  - The Spirit Glyph's altar (uncut_spirit_altar.c).
+ *  - The Elder God's lines after the last bosses (uncut_story_lines.c).
+ *  - The door of undrct25 (uncut_under_priestess.c).
+ *  - The Priestess' fight and its scenes (uncut_priestess_scene.c, uncut_priestess_story.c).
  */
 #define _USE_MATH_DEFINES       /* M_PI, with Visual Studio */
 #include <math.h>
@@ -375,6 +376,25 @@ static void does(Stage *s, int who, const short *w, int n)
         const short w_[] = { __VA_ARGS__ }; \
         does(s, who, w_, COUNT(w_)); \
     } while (0)
+
+void stage_until(Stage *s, int *now, int at)
+{
+    if (at > *now)
+    {
+        WAIT(s, at - *now);
+        *now = at;
+    }
+}
+
+void stage_fog(Stage *s, int near_z, int far_z)
+{
+    WORDS(s, OBJ(THIS_ROOM), ATTR(ATTR_FOGNEAR), NUM(near_z), SET, OBJ(THIS_ROOM), ATTR(ATTR_FOGFAR), NUM(far_z), SET);
+}
+
+void stage_fog_back(Stage *s)
+{
+    stage_fog(s, g16(s->d, FIELD(Level, holdFogNear)), g16(s->d, FIELD(Level, holdFogFar)));
+}
 
 void stage_follow(Stage *s, int eye, int who)
 {

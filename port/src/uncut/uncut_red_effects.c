@@ -6,7 +6,7 @@
  * Called from uncut_kain3.c, whose route serves the copies under new names.
  */
 #include "uncut_red_effects.h"
-#include "uncut_spirit_cast.h"     /* ANIM_LIST, KEYLIST_FX */
+#include "uncut_spirit_cast.h"     /* ANIM_LIST, event_size */
 
 /* the kinds of an effect (FX_StartInstanceEffect) */
 enum { NOTHING, SPARKS = 5, GLOW = 7, BOLT = 14, RING = 15, FLASH = 16 };
@@ -40,7 +40,6 @@ static const struct { const Swap *swap; int swaps; } table[] =
 
 #define NO_START_FX     0x100   /* Object.oflags2: the game starts none of the effects when the object comes into the room (INSTANCE_InitEffects) */
 #define FX_EFFECT       1       /* G2AnimFxHeader.type */
-#define FX_SIZE         0xF0    /* its size, times 4 */
 
 /* The effect at `at` gets its row's numbers. `seen` has a bit for each row that the list used */
 static void swap_effect(Drm *d, long at, RedCopy copy, unsigned *seen)
@@ -68,7 +67,7 @@ static void swap_effect(Drm *d, long at, RedCopy copy, unsigned *seen)
 int red_copy(Drm *d, RedCopy copy)
 {
     long list = ptr(d, FIELD(Object, effectList)), clips = ptr(d, ANIM_LIST), at;
-    int effects = g16(d, FIELD(Object, numberOfEffects)), count = g16(d, NUM_ANIMS), i;
+    int effects = g16(d, FIELD(Object, numberOfEffects)), count = g16(d, NUM_ANIMS), size, i;
     unsigned all = 0, seen = 0;
 
     for (i = 0; (list != 0) && (i < effects) && !d->bad; i++)
@@ -80,15 +79,8 @@ int red_copy(Drm *d, RedCopy copy)
     {
         seen = 0;
 
-        for (at = ptr(d, ptr(d, clips + i * 4) + KEYLIST_FX); at != 0; at += (d->body[at] & FX_SIZE) >> 2)
+        for (at = ptr(d, ptr(d, clips + i * 4) + KEYLIST_FX); (size = event_size(d, at)) != 0; at += size)
         {
-            g32(d, at);
-
-            if (d->bad || ((signed char)d->body[at + FIELD(G2AnimFxHeader, type)] == -1) || !(d->body[at] & FX_SIZE))
-            {
-                break;
-            }
-
             if (d->body[at + FIELD(G2AnimFxHeader, type)] == FX_EFFECT)
             {
                 swap_effect(d, at + SIZE(G2AnimFxHeader), copy, &seen);

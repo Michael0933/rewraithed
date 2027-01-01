@@ -61,51 +61,23 @@ static const PathKey shot[SHOTS * 2][3] =
     { { WAIT_TICKS, { 11228, -8837, 8241 } }, { RISE_TICKS, { 11232, -8838, 8332 } }, { 0, { 11907, -8853, 10518 } } }
 };
 
-/* As on the disc, the path starts and ends at rest */
-static void soften(Drm *d, int num)
-{
-    long spline = intro_path(d, "campath", num), first = ptr(d, spline), last = first + (g16(d, spline + SPLINE_COUNT) - 1) * KEY_SIZE;
-    int a;
-
-    for (a = 0; a < 3; a++)
-    {
-        p32(d, first + KEY_OUT + a * 4, 0);
-        p32(d, last + KEY_IN + a * 4, 0);
-    }
-}
-
-static void soft_shot(Stage *s, int i)
-{
-    stage_shot(s, shot[i * 2], shot[i * 2 + 1]);
-    soften(s->d, s->num - 2);
-    soften(s->d, s->num - 1);
-}
-
-/* The cut hides that he goes back and still walks, as in pillars9 */
-#define WALKS_ON(from, to)      PLAYER, ATTR(ATTR_SETPOSITION), OBJ(from), ATTR(ATTR_POSITION), SET, WALKS_TO(to)
-
-static void script_fog(Stage *s, int near_z, int far_z)
-{
-    WORDS(s, OBJ(THIS_ROOM), ATTR(ATTR_FOGNEAR), NUM(near_z), SET, OBJ(THIS_ROOM), ATTR(ATTR_FOGFAR), NUM(far_z), SET);
-}
-
 static void add_scene_words(Stage *s)
 {
     WORDS(s, BECOMES(SEEN, 1), HOLDS_RAZIEL, TIMER(1));
     stage_stand(s, STAGE_RAZIEL, SHOT_1);
-    soft_shot(s, 0);
+    stage_shot(s, shot[0], shot[1]);
     WORDS(s, WALKS_TO(AHEAD), TIMER(LOOK_TICKS), LOOKS_AT(UP), TIMER(WALK_TICKS - LOOK_TICKS));
 
     WORDS(s, WALKS_ON(SHOT_2, AHEAD));
-    soft_shot(s, 1);
+    stage_shot(s, shot[2], shot[3]);
     WORDS(s, LOOKS_AT(UP), TIMER(FACE_TICKS));
 
     WORDS(s, WALKS_ON(SHOT_3, GOAL));
-    script_fog(s, FAR_FOG);
-    soft_shot(s, 2);
+    stage_fog(s, FAR_FOG);
+    stage_shot(s, shot[4], shot[5]);
     WORDS(s, LOOKS_AT(TOP), TIMER(WAIT_TICKS + RISE_TICKS + HOLD_TICKS));
 
-    script_fog(s, g16(s->d, FIELD(Level, holdFogNear)), g16(s->d, FIELD(Level, holdFogFar)));
+    stage_fog_back(s);
     WORDS(s, CAMERA_GOES_BACK, CAMERA(ATTR_ROTATION), NUM(BEHIND_HIM), SET, RAZIEL_GOES_ON);
 }
 
@@ -168,6 +140,7 @@ int pinnacle_view(Drm *bridge, Drm *courtyard, Bank *sounds, const Bank *courtya
     }
 
     stage_open(&s, bridge, COUNT(marker) + SHOTS * 2, CAMERAS, FIRST_NUMBER);
+    s.soft = 1;
 
     for (i = 0; i < COUNT(marker); i++)
     {

@@ -1969,6 +1969,15 @@ static void test_pictures(void)
     }
 }
 
+extern void PsyX_CDFS_Init(const char *imageFileName, int track, int sectorSize);
+void port_cd_set_image(const char *path);
+
+/* spu.c's: it plays the voices */
+void port_xa_set_image(const char *path)
+{
+    (void)path;
+}
+
 int main(void)
 {
     static const char *const folder[DISCS] =
@@ -1993,6 +2002,11 @@ int main(void)
             skip(folder[i]);
         }
     }
+
+    /* the voices, as pc_main.c opens them. `image` is the last one, the player's disc */
+    PsyX_CDFS_Init(image, 0, 0);
+    CdInit();
+    port_cd_set_image(image);
 
     if ((file = whole_file("", "/index.txt", &size)) == NULL)
     {

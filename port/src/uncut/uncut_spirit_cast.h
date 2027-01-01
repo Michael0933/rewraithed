@@ -39,6 +39,10 @@ int same_skeleton(Drm *a, Drm *b);
  * events stay behind. KEYLIST_FX has their place in `from`, or 0. */
 long copy_keylist(Drm *d, Drm *from, int id);
 
+/* The size of the event at `at` in a clip's list of events (G2AnimFxHeader), or 0 at the end of the list. `d` gets
+ * `bad` for a place outside the file. */
+int event_size(Drm *d, long at);
+
 /* the keylist at `keylist` joins the object's list: its ID */
 int list_keylist(Drm *d, long keylist);
 

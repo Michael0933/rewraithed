@@ -30,6 +30,7 @@ extern MusicLoadInfo musicInfo;
 
 void RAZIEL_StartNewGame();
 void ProcessInteractiveMusic(Instance *instance);
+void port_music_set(int variable, int value);
 
 static int uncut;
 
@@ -39,7 +40,7 @@ int port_has_flag(const char *name) { return uncut && (strcmp(name, "-uncut") ==
 static int way = 1, valve;
 
 int uncut_way_made(UncutWay asked) { CHECK(asked == WAY_PINNACLE); return way; }
-int port_event_variable(long unit, int event, int variable) { CHECK((unit == -4743) && (event == 4) && (variable == 0)); return valve; }
+int __wrap_port_event_variable(long unit, int event, int variable) { CHECK((unit == -4743) && (event == 4) && (variable == 0)); return valve; }
 
 /* the music's variables */
 enum { MOOD = 0, PLAY_ON = 3, BEATS = 8, FADE = 11, SKINNER_COUNT = 105, UNDERWORLD_DONE = 110, SMOKESTACK_DONE, GLYPH_DONE = 114, FORGE_DONE = 116, SOLVED = 120, GLYPH_SEEN = 122, IN_BATTLE = 124, IN_GLYPH, IN_FORGE, END_NOW };
@@ -1200,6 +1201,62 @@ static void test_pinnacle(void)
     uncut = 0;
 }
 
+/* undrct17: event 3 has the entrance, and event 4 the fight (its step, and the waves so far) */
+static void test_priestess(void)
+{
+    enum { HALL = -29835, PIECE = 102 };
+    static const struct { const char *name; int uncut, entrance, step, wave, mood, piece, plays; } row[] =
+    {
+        { "he comes into the hall", 1, 0, 0, 0, 0, 0, 0 }, { "the gate shuts", 1, 1, 0, 0, 0, 1, 0 }, { "the talk", 1, 1, 2, 0, 3, 1, 3 },
+        { "he sees her first servant", 1, 1, 4, 0, 4, 1, 4 }, { "he can move", 1, 1, 10, 1, 0, 0, 4 }, { "nobody sees him", 1, 1, 5, 1, 3, 0, 4 },
+        { "her last run", 1, 1, 8, 3, 0, 0, 4 }, { "the blow", 1, 1, 11, 3, 0, 0, 0 }, { "she is dead", 1, 1, 9, 3, 3, 0, 3 }, { "without -uncut", 0, 1, 5, 1, 3, 0, 3 }
+    };
+    static Event events[2];
+    static struct { long count; Event *event[2]; } list = { 2, { &events[0], &events[1] } };
+    int i;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        scenario = row[i].name;
+        start();
+        uncut = row[i].uncut;
+        level.streamUnitID = raziel.currentStreamUnitID = HALL;
+        level.PuzzleInstances = (EventPointers *)&list;
+        events[0] = (Event){ .eventNumber = 3, .eventVariables = { row[i].entrance } };
+        events[1] = (Event){ .eventNumber = 4, .eventVariables = { row[i].step, row[i].wave } };
+        enter("aa", 0);
+        frames(1);
+        port_music_set(MOOD, row[i].mood);
+        CHECK((aadMem->userVariables[PIECE] == row[i].piece) && (aadMem->userVariables[MOOD] == row[i].plays));
+    }
+
+    scenario = "the battle music ends with her, and the mood that the game wants comes back";
+    start();
+    uncut = 1;
+    level.streamUnitID = raziel.currentStreamUnitID = HALL;
+    level.PuzzleInstances = (EventPointers *)&list;
+    events[1] = (Event){ .eventNumber = 4, .eventVariables = { 5, 1 } };
+    enter("aa", 0x8);         /* danger: the game sends it one time */
+    frames(2);
+    CHECK(aadMem->userVariables[MOOD] == 4);
+    events[1].eventVariables[0] = 11;
+    frames(1);
+    CHECK(aadMem->userVariables[MOOD] == 3);
+    port_music_set(MOOD, 0);
+    CHECK(aadMem->userVariables[MOOD] == 0);
+
+    scenario = "he goes out of the hall, as after a death";
+    events[1].eventVariables[0] = 5;
+    frames(1);
+    CHECK(aadMem->userVariables[MOOD] == 4);
+    level.streamUnitID = raziel.currentStreamUnitID = 77;
+    frames(1);
+    port_music_set(MOOD, 3);
+    CHECK((aadMem->userVariables[MOOD] == 3) && (aadMem->userVariables[PIECE] == 0));
+
+    uncut = 0;
+}
+
 int main(void)
 {
     static const struct itimerval limit = { .it_value.tv_sec = 5 };     /* of the processor's time */
@@ -1218,6 +1275,7 @@ int main(void)
     test_battle();
     test_forge();
     test_pinnacle();
+    test_priestess();
 
     return 0;
 }

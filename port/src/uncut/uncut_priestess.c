@@ -1,26 +1,23 @@
 /*
- * -uncut: the Priestess' fight in the Lost Levels' Undercity (undrct17).
+ * -uncut: the Priestess' fight in the Lost Levels' Undercity (undrct17). The room's script leads her with orders, and
+ * waits for her answers (uncut_priestess_scene.c).
  *
- * She stands on her balcony, and the room's script leads her (uncut_priestess_scene.c).
- * She points, and the script opens the cells of a wave. She sends a bolt to each
- * enemy of the wave. Her servants have double health and blows. While one of them lives
- * she is in a trance behind a barrier. When all are dead, the script lets the barrier fall,
- * and she holds her head until a hit of any weapon hurts her. No other blow does. She
- * vanishes as Kain does, appears on a gallery beside the hall, and points again. After the
- * third hit she runs to the door of that gallery, knocks, and gives up when Raziel is near.
+ * She points, and the script opens the cells of a wave. She sends a bolt to each enemy of the wave: her servants have
+ * double health and blows. While one of them lives she is in a trance behind a barrier. When all are dead, the script
+ * lets the barrier fall, and one hit of any weapon hurts her. Then she vanishes as Kain does, and appears on a
+ * gallery beside the hall. After the third hit she runs to the door of that gallery and beats on it. There the scene
+ * of her end starts (uncut_priestess_story.c). Her voice is in uncut_priestess_voice.c.
  *
- * The retail game has no code for her object, priests. Her steps, the orders and most of
- * the answers are those of the February 16, 1999 prototype's module. There her cast has no
- * bolt. The bolts, the barrier, the stun, the three hits and the teleport are this port's
- * choice. So is the order of the clips at the door, where each starts in the pose that
- * ends the one before it.
+ * The retail game has no code for her object, priests. Her steps, the orders and most of the answers are those of the
+ * February 16, 1999 prototype's module. This port adds the bolts, the barrier, the stun, the three hits, the teleport
+ * and the order of the clips at the door.
  *
- * Called from MonsterTranslateAnim (MONAPI.c) and MON_DamageEffect (MONSTER.c)
- * (fixups), and from uncut_possession.c.
+ * Called from MonsterTranslateAnim (MONAPI.c) and MON_DamageEffect (MONSTER.c) (fixups), and from uncut_possession.c.
  */
 #include "uncut_force.h"
 #include "uncut_possession.h"
 #include "uncut_priestess.h"
+#include "uncut_priestess_voice.h"
 #include "uncut_reaver.h"
 #include "Game/FX.h"
 #include "Game/INSTANCE.h"
@@ -47,7 +44,9 @@ extern GameTracker gameTrackerX;
 
 #define PRIESTESS_TYPE      0x12008     /* MonsterAttributes.whatAmI */
 #define CLIPS               17
-#define CLIP_STUN           14          /* no list of her object has it. She looks backwards in it. */
+#define CLIP_TURNS          12          /* she turns to the one who stands behind her. She ends with her back to where she looked. */
+#define CLIP_TURNED         13          /* and these two start so */
+#define CLIP_STUN           14          /* no list of her object has it */
 
 /* mvFlags */
 #define SCRIPTED            0x4
@@ -79,6 +78,7 @@ enum
 enum
 {
     STANDS,
+    IS_HIT,
     VANISHES,
     IS_AWAY,
     APPEARS,
@@ -93,7 +93,7 @@ enum
     ENDS_RUN,
     KNOCKS,
     LOOKS_BACK,
-    GAVE_UP
+    PLEADS
 };
 
 /* MonsterAttributes.tunData of her object */
@@ -102,7 +102,7 @@ typedef struct
     short doors[2];                     /* plan markers of the prototype, which no room has */
     short runEnds;                      /* this near to the door */
     short stepBack;
-    short givesUp;                      /* when Raziel is this near */
+    short givesUp;                      /* when Raziel is this near. Here a scene decides */
     short signalFrame;
     short castFrame;
 } PriestessTune;
@@ -115,7 +115,7 @@ typedef struct
     short way;                          /* the place that she runs to */
     long stepTime;                      /* the next bolt, or the end of this step */
     long blowTime;                      /* the next blow that one hears */
-    unsigned long hum;                  /* the handle of its sound */
+    PriestessVoice voice;
 } PriestessVars;
 
 /* A wave has three. The rest is for monsters that the script does not know. */
@@ -136,7 +136,11 @@ static struct
 #define BOLT_FLIGHT         (30 * 4096) /* in GameTracker.timeMult */
 #define BOLT_GAP            130         /* ms from one bolt to the next */
 
+#define SIGN_FRAME          13          /* her arm goes up */
+
 #define HITS                3
+#define HIT_MS              TICKS(15)   /* from a hit until she vanishes, as Kain */
+#define PLEASE_MS           TICKS(44)   /* from "No!" to "Please!", as in the disc's voice */
 #define RUN_MS              3000        /* the longest part of the way takes 1700 */
 #define WAY_NEAR            300         /* a corner of the way */
 
@@ -147,12 +151,10 @@ static struct
 #define BLOW_COLOR          0xA0A0FF
 #define GLOW_MS             300
 #define CLANG_SFX           21          /* the bosses' sound of a blow without damage. Raziel's bank has it. */
-#define HUM_PITCH           -200
-#define HUM_VOLUME          50
-#define FAR                 32000       /* the distance at which Kain's sounds are silent */
+#define BOLT_SFX            11          /* as Raziel's force shot. His bank has it too. */
 
-/* Raziel's modes on a floor: he stands, walks, sneaks, runs, turns, fights or picks something up.
- * The others are jumps, walls, throws, grabs, hits that he takes and his look around. */
+/* Raziel's modes on a floor: he stands, walks, sneaks, runs, turns, fights or picks something up. The others are
+ * jumps, walls, throws, grabs, hits that he takes and his look around. */
 #define ON_FLOOR            0x3204A07
 
 /* --- helpers --- */
@@ -172,7 +174,7 @@ static int near(Position *a, Position *b, int distance)
     return MATH3D_LengthXY(a->x - b->x, a->y - b->y) < distance;
 }
 
-/* a place of a ledge (PRIESTESS_PLACE): 1, or 0 for one that the room does not have */
+/* a place of a gallery (PRIESTESS_PLACE): 1, or 0 for one that the room does not have */
 static int place_of(Instance *instance, int ledge, int place, Position *at)
 {
     return PLANAPI_FindNodePositionInUnit(STREAM_GetStreamUnitWithID(instance->currentStreamUnitID), at, PRIESTESS_PLACE(ledge, place), 5);
@@ -221,7 +223,8 @@ static void choose_servants(Instance *instance)
         MonsterAttributes *attributes = (MonsterAttributes *)i->data;
 
         if ((i != instance) && (i != gameTrackerX.playerInstance) && (i->currentStreamUnitID == instance->currentStreamUnitID) &&
-            (attributes != NULL) && (attributes->magicnum == MAGIC_MONSTER) && (attributes->whatAmI & 0xA) && (find_monster(i->introUniqueID) == i))
+            (attributes != NULL) && (attributes->magicnum == MAGIC_MONSTER) && (attributes->whatAmI & 0xA) &&
+            (find_monster(i->introUniqueID) == i))
         {
             servant[count].id = i->introUniqueID;
             servant[count++].state = SERVANT_CHOSEN;
@@ -258,8 +261,8 @@ static void free_the_dead(void)
 
 /* --- her bolts --- */
 
-/* A bolt has no matrices in its first frame, and nothing has them in the other
- * realm. ExecuteGravitate reads those of both without a check. */
+/* A bolt has no matrices in its first frame, and nothing has them in the other realm. ExecuteGravitate reads those of
+ * both without a check. */
 static void bolt_process(Instance *bolt, GameTracker *gameTracker)
 {
     PhysObData *Data = (PhysObData *)bolt->extraData;
@@ -298,8 +301,8 @@ static void bolt_process(Instance *bolt, GameTracker *gameTracker)
         servant[i].state = SERVANT_FLIES;
     }
 
-    /* The game counts its steps in frames, as long as the first one. A frame of a skipped
-     * scene (cutscene_hooks.c) is much shorter. The last step removes the bolt. */
+    /* The game counts its steps in frames, as long as the first one. A frame of a skipped scene (cutscene_hooks.c) is
+     * much shorter. The last step removes the bolt. */
     servant[i].flight += gameTrackerX.timeMult;
     arrived = servant[i].flight >= BOLT_FLIGHT;
     Data->Step = arrived ? Data->Steps - 1 : (short)(((servant[i].flight >> 8) * (Data->Steps - 1)) / (BOLT_FLIGHT >> 8));
@@ -340,6 +343,7 @@ static void send_bolt(Instance *instance)
         bolt->flags2 |= STAYS_AWAKE;
         servant[i].bolt = bolt->introUniqueID;
         servant[i].state = SERVANT_WAITS;
+        SOUND_Play3dSound(&instance->position, BOLT_SFX, 0, (i == 0) ? 120 : 80, HEARD_FAR);
     }
 }
 
@@ -356,38 +360,18 @@ static void barrier(Instance *instance, int up)
 
         if (up)
         {
+            priestess_hum_rises(instance, &vars->voice);
             FX_StartFField(instance, 0x122, &middle, 0x80, 0x20, 0x40, BARRIER_COLOR);
         }
         else
         {
             FX_EndFField(instance);
+            priestess_voice(instance, &vars->voice, 0);     /* the hum ends before her cry starts */
         }
     }
 }
 
-/* as Kain's own barrier (KAIN_Combat). One hears nothing of it in the other realm. */
-static void hum(Instance *instance)
-{
-    PriestessVars *vars = vars_of(instance);
-    int sounds = vars->barrier && (gameTrackerX.gameData.asmData.MorphType == 0);
-
-    /* the sound thread starts it later, and a skipped scene has many frames before that */
-    if (!SndIsPlayingOrRequested(vars->hum))
-    {
-        vars->hum = sounds ? SOUND_Play3dSound(&instance->position, PRIESTESS_HUM_SFX, HUM_PITCH, HUM_VOLUME, FAR) : 0;
-    }
-    else if (sounds)
-    {
-        SOUND_Update3dSound(&instance->position, vars->hum, HUM_PITCH, HUM_VOLUME, FAR);
-    }
-    else
-    {
-        SndEndLoop(vars->hum);
-    }
-}
-
-/* A blow without damage, as with the retail bosses (KAIN_DamageEffect). One blow can send
- * more than one message. */
+/* A blow without damage, as with the retail bosses (KAIN_DamageEffect). One blow can send more than one message. */
 static void shrug_off(Instance *instance)
 {
     PriestessVars *vars = vars_of(instance);
@@ -396,7 +380,7 @@ static void shrug_off(Instance *instance)
     if (MON_GetTime(instance) >= vars->blowTime)
     {
         vars->blowTime = MON_GetTime(instance) + GLOW_MS;
-        SOUND_Play3dSound(&instance->position, CLANG_SFX, 650, 80, 15500);
+        SOUND_Play3dSound(&instance->position, CLANG_SFX, 650, 80, HEARD_NEAR);
 
         if (vars->barrier)
         {
@@ -445,9 +429,17 @@ static void jump(Instance *instance)
 
 /* --- what the script and Raziel do to her --- */
 
-/* Her body has a half turn in CLIP_STUN, so she turns against it. The pose that the new clip
- * starts from (G2AnimSection_InterpToKeylistAtTime) turns too, or she would whirl round. Her
- * hips have the turn. */
+/* the clip that plays shows her with her back to where she looks */
+static int body_is_turned(Instance *instance)
+{
+    const G2AnimSection *section = &instance->anim.section[0];
+
+    return (section->keylistID == CLIP_TURNED) || (section->keylistID == CLIP_STUN) ||
+        ((section->keylistID == CLIP_TURNS) && (section->elapsedTime > 0));
+}
+
+/* Such a clip has a half turn, so she turns against it. The pose that the new clip starts from
+ * (G2AnimSection_InterpToKeylistAtTime) turns too, or she would whirl round. Her hips have the turn. */
 static void turn_round(Instance *instance)
 {
     G2AnimInterpInfo *blend = instance->anim.section[0].interpInfo;
@@ -477,13 +469,13 @@ static void set_step(Instance *instance, int step)
     /* mode 1 plays the clip one time, 2 repeats it, and 0 leaves the clip that plays */
     static const struct { char anim, mode; } clips[] =
     {
-        [VANISHES] = { ANIM_SNAP_OUT, 1 }, [SIGNALS] = { ANIM_SIGNAL, 1 }, [GATHERS] = { ANIM_GATHER, 1 }, [CASTS] = { ANIM_CAST, 1 },
+        [IS_HIT] = { ANIM_SNAP_OUT, 1 }, [SIGNALS] = { ANIM_SIGNAL, 1 }, [GATHERS] = { ANIM_GATHER, 1 }, [CASTS] = { ANIM_CAST, 1 },
         [IN_TRANCE] = { ANIM_TRANCE, 2 }, [RUNS_AWAY] = { ANIM_RUN, 2 }, [ENDS_RUN] = { ANIM_END_RUN, 1 },
-        [KNOCKS] = { ANIM_KNOCK, 2 }, [LOOKS_BACK] = { ANIM_LOOK_BACK, 1 }, [GAVE_UP] = { ANIM_HANDS_UP, 2 }
+        [KNOCKS] = { ANIM_KNOCK, 2 }, [LOOKS_BACK] = { ANIM_LOOK_BACK, 1 }, [PLEADS] = { ANIM_HANDS_UP, 2 }
     };
     MonsterAttributes *attributes = (MonsterAttributes *)instance->data;
     PriestessVars *vars = vars_of(instance);
-    int turns = (vars->step == STUNNED) != (step == STUNNED);
+    int turned = body_is_turned(instance);
 
     vars->step = step;
 
@@ -498,9 +490,12 @@ static void set_step(Instance *instance, int step)
 
     switch (step)
     {
+    case IS_HIT:
+        vars->stepTime = MON_GetTime(instance) + HIT_MS;
+        break;
     case VANISHES:
         MON_StartSpecialFade(instance, 4096, FADE);
-        SOUND_Play3dSound(&instance->position, PRIESTESS_VANISH_SFX, 0, 90, FAR);
+        SOUND_Play3dSound(&instance->position, PRIESTESS_VANISH_SFX, 0, 90, HEARD_FAR);
         vars->stepTime = MON_GetTime(instance) + 33 + FADE_MS;
         break;
     case IS_AWAY:
@@ -509,7 +504,7 @@ static void set_step(Instance *instance, int step)
     case APPEARS:
         jump(instance);
         MON_StartSpecialFade(instance, 0, FADE);
-        SOUND_Play3dSound(&instance->position, PRIESTESS_APPEAR_SFX, 0, 90, FAR);
+        SOUND_Play3dSound(&instance->position, PRIESTESS_APPEAR_SFX, 0, 90, HEARD_FAR);
         vars->stepTime = MON_GetTime(instance) + 33 + FADE_MS;
         break;
     case IN_TRANCE:
@@ -518,13 +513,25 @@ static void set_step(Instance *instance, int step)
     case STUNNED:
         MON_PlayAnimID(instance, CLIP_STUN, 2);
         barrier(instance, 0);
+        priestess_cry(instance, &vars->voice, PRIESTESS_CRY_ALONE, 0);
+        break;
+    case TURNS_TO_RUN:
+        priestess_cry(instance, &vars->voice, PRIESTESS_CRY_RUNS, TICKS(1));        /* after that of the hit */
         break;
     case RUNS_AWAY:
         vars->stepTime = MON_GetTime(instance) + RUN_MS;
         break;
+    case KNOCKS:
+        ((MonsterVars *)instance->extraData)->auxFlags |= PRIESTESS_AT_DOOR;
+        priestess_cry(instance, &vars->voice, PRIESTESS_CRY_KNOCKS, 0);
+        break;
+    case LOOKS_BACK:
+        priestess_cry(instance, &vars->voice, PRIESTESS_CRY_NO, 0);
+        priestess_cry(instance, &vars->voice, PRIESTESS_CRY_PLEASE, PLEASE_MS);
+        break;
     }
 
-    if (turns)
+    if (body_is_turned(instance) != turned)
     {
         turn_round(instance);
     }
@@ -562,14 +569,14 @@ static void hurt(Instance *instance)
         return;
     }
 
-    vars->blowTime = MON_GetTime(instance) + 2 * FADE_MS;       /* until she is away */
+    vars->blowTime = MON_GetTime(instance) + HIT_MS + 2 * FADE_MS;      /* until she is away */
     mv->auxFlags |= PRIESTESS_HURT;
     mv->hitPoints -= mv->maxHitPoints / HITS;
-    SOUND_Play3dSound(&instance->position, PRIESTESS_HURT_SFX, 0, 100, 15500);
+    priestess_cry(instance, &vars->voice, PRIESTESS_CRY_HURT, 0);
 
     if (mv->hitPoints > 0)
     {
-        set_step(instance, VANISHES);
+        set_step(instance, IS_HIT);
     }
     else
     {
@@ -578,13 +585,12 @@ static void hurt(Instance *instance)
     }
 }
 
-/* She takes the hits, and what a script sends. Nothing else moves her: she would
- * fall off the balcony, and the script would wait for her. So no throw, no
- * grab and no force has an effect. */
+/* She takes the hits, and what a script sends. Nothing else moves her: she would fall off the balcony, and the script
+ * would wait for her. So no throw, no grab and no force has an effect. */
 static void read_messages(Instance *instance)
 {
     MonsterVars *mv = (MonsterVars *)instance->extraData;
-    int stunned = vars_of(instance)->step == STUNNED;       /* the blow comes before its effect */
+    const int step = vars_of(instance)->step, bleeds = (step == STUNNED) || (step == IS_HIT);      /* the blow comes before its effect */
     Message *message;
 
     while ((message = DeMessageQueue(&mv->messageQueue)) != NULL)
@@ -618,7 +624,7 @@ static void read_messages(Instance *instance)
             hurt(instance);
             break;
         case 0x400000:
-            if (stunned)
+            if (bleeds)
             {
                 MON_DefaultMessageHandler(instance, message);
             }
@@ -637,16 +643,32 @@ static void read_messages(Instance *instance)
         case 0x40010:
         case 0x40016:
         case 0x40017:
-        case 0x8000008:
             MON_DefaultMessageHandler(instance, message);
             break;
+        case 0x8000008:
+        {
+            int turned = body_is_turned(instance);
+
+            MON_DefaultMessageHandler(instance, message);
+
+            if (body_is_turned(instance) != turned)
+            {
+                turn_round(instance);
+            }
+
+            break;
+        }
         }
     }
 }
 
 static void PRIESTS_Message(Instance *instance, unsigned long message, unsigned long data)
 {
-    static const short steps[] = { [PRIESTESS_SIGNAL] = SIGNALS, [PRIESTESS_CAST] = GATHERS, [PRIESTESS_WAKE] = STUNNED, [PRIESTESS_FLEE] = TURNS_TO_RUN };
+    static const short steps[] =
+    {
+        [PRIESTESS_SIGNAL] = SIGNALS, [PRIESTESS_CAST] = GATHERS, [PRIESTESS_WAKE] = STUNNED,
+        [PRIESTESS_FLEE] = TURNS_TO_RUN, [PRIESTESS_PLEAD] = LOOKS_BACK
+    };
     PriestessVars *vars = vars_of(instance);
 
     /* The glyphs, and Raziel who circles her. On a walk she would read them (MON_Wander). */
@@ -669,8 +691,10 @@ static void PRIESTS_Message(Instance *instance, unsigned long message, unsigned 
         return;
     }
 
-    /* An order in her teleport would leave her half seen, and one in the escape would break it */
-    if ((data > PRIESTESS_FLEE) || (steps[data] == 0) || ((vars->step >= VANISHES) && (vars->step <= APPEARS)) || (vars->step >= TURNS_TO_RUN) || is_dead(instance))
+    /* An order in her teleport would leave her half seen, and one in the escape would break it. Only at the door she pleads. */
+    if ((data >= sizeof(steps) / sizeof(steps[0])) || (steps[data] == 0) || is_dead(instance) ||
+        ((vars->step >= IS_HIT) && (vars->step <= APPEARS)) ||
+        ((vars->step == KNOCKS) != (data == PRIESTESS_PLEAD)) || ((vars->step >= TURNS_TO_RUN) && (vars->step != KNOCKS)))
     {
         return;
     }
@@ -684,8 +708,8 @@ static void PRIESTS_Message(Instance *instance, unsigned long message, unsigned 
     set_step(instance, steps[data]);
 }
 
-/* A script's stop would drop him from a jump or a wall, and break off a throw. In a fall he
- * keeps the mode that he had before, but no floor. */
+/* A script's stop would drop him from a jump or a wall, and break off a throw. In a fall he keeps the mode that he
+ * had before, but no floor. */
 static int raziel_can_stop(void)
 {
     Instance *raziel = gameTrackerX.playerInstance;
@@ -717,13 +741,13 @@ static uintptr_t PRIESTS_Query(Instance *instance, unsigned long query)
 
 /* --- her states --- */
 
-/* MON_DeadEntry lets a save keep a body. The fight starts again when the room loads, and a
- * wave of bodies would be over at once. */
+/* MON_DeadEntry lets a save keep a body. The fight starts again when the room loads, and a wave of bodies would be
+ * over at once. */
 static void forget_the_bodies(void)
 {
     long id;
 
-    for (id = PRIESTESS_PRISONERS; id < PRIESTESS_GUARD; id++)
+    for (id = PRIESTESS_PRISONERS; id < PRIESTESS_WORSHIPPER; id++)
     {
         Instance *prisoner = INSTANCE_Find(id);
 
@@ -739,7 +763,7 @@ static void PRIESTS_Process(Instance *instance, GameTracker *gameTracker)
     MonsterProcess(instance, gameTracker);
 
     forget_the_bodies();
-    hum(instance);
+    priestess_voice(instance, &vars_of(instance)->voice, vars_of(instance)->barrier);
 }
 
 static void PRIESTS_Init(Instance *instance)
@@ -765,7 +789,6 @@ static void PRIESTS_Init(Instance *instance)
 static void PRIESTS_CleanUp(Instance *instance)
 {
     barrier(instance, 0);
-    hum(instance);
 
     MEMPACK_Free((char *)vars_of(instance));
 
@@ -784,7 +807,6 @@ static void PRIESTS_Idle(Instance *instance)
     MonsterVars *mv = (MonsterVars *)instance->extraData;
     PriestessVars *vars = vars_of(instance);
     PriestessTune *tune = tune_of(instance);
-    Position *raziel = &gameTrackerX.playerInstance->position;
     int ended = (instance->flags2 & CLIP_ENDED) != 0;
     int over = MON_GetTime(instance) >= vars->stepTime;
     Position goal;
@@ -793,6 +815,13 @@ static void PRIESTS_Idle(Instance *instance)
 
     switch (vars->step)
     {
+    case IS_HIT:
+        if (over)
+        {
+            set_step(instance, VANISHES);
+        }
+
+        break;
     case VANISHES:
         if (over)
         {
@@ -817,6 +846,11 @@ static void PRIESTS_Idle(Instance *instance)
 
         break;
     case SIGNALS:
+        if (G2EmulationInstanceQueryPassedFrame(instance, 0, SIGN_FRAME) != 0)
+        {
+            SOUND_Play3dSound(&instance->position, PRIESTESS_SIGN_SFX, 0, 116, HEARD_NEAR);
+        }
+
         /* then she holds the pose */
         if (ended || (G2EmulationInstanceQueryPassedFrame(instance, 0, tune->signalFrame) != 0))
         {
@@ -904,18 +938,10 @@ static void PRIESTS_Idle(Instance *instance)
         }
 
         break;
-    case KNOCKS:
-        if (near(raziel, &instance->position, tune->givesUp) && (abs(raziel->z - instance->position.z) < tune->givesUp))
-        {
-            set_step(instance, LOOKS_BACK);
-        }
-
-        break;
     case LOOKS_BACK:
         if (ended)
         {
-            mv->auxFlags |= PRIESTESS_GAVE_UP;
-            set_step(instance, GAVE_UP);
+            set_step(instance, PLEADS);
         }
 
         break;
@@ -956,7 +982,7 @@ static void PRIESTS_GeneralDeathEntry(Instance *instance)
     mv->chance = 100;
 
     barrier(instance, 0);
-    SOUND_Play3dSound(&instance->position, PRIESTESS_DEATH_SFX, 0, 100, 15500);
+    priestess_cry(instance, &vars_of(instance)->voice, PRIESTESS_CRY_DIES, 0);
     MON_GeneralDeathEntry(instance);
 }
 
@@ -985,7 +1011,8 @@ void port_uncut_priestess_bind(Object *object)
 {
     MonsterAttributes *attributes = (MonsterAttributes *)object->data;
 
-    if ((attributes == NULL) || (attributes->whatAmI != PRIESTESS_TYPE) || (attributes->tunData == NULL) || (object->numAnims < CLIPS) || (object->relocModule != NULL) || (!port_has_flag("-uncut")))
+    if ((attributes == NULL) || (attributes->whatAmI != PRIESTESS_TYPE) || (attributes->tunData == NULL) ||
+        (object->numAnims < CLIPS) || (object->relocModule != NULL) || !port_has_flag("-uncut"))
     {
         return;
     }

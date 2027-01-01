@@ -934,10 +934,15 @@ static void test_shot(void)
     ledge = 1000;
     shoot(1);
     CHECK(until_possessed(AIM) == 300);
-    scenario = "one sees the guard of undrct17 behind his bars";
-    monster.introUniqueID = PRIESTESS_GUARD;
-    shoot(1);
-    CHECK(until_possessed(AIM) < 300);
+
+    for (i = 0; i < PRIESTESS_WORSHIPPERS; i++)
+    {
+        stand("one sees the worshippers of undrct17 behind their bars", 6, ENABLED);
+        ledge = 1000;
+        monster.introUniqueID = PRIESTESS_WORSHIPPER + i;
+        shoot(1);
+        CHECK(until_possessed(AIM) < 300);
+    }
 
     stand("he sees over a ledge", 6, ENABLED);
     ledge = 250;
@@ -1243,12 +1248,111 @@ static void test_sacrifice(void)
     place = (Level){ 0 };
 }
 
+static language_t language = language_english;
+static int spirit;
+
+int port_uncut_in_material(void)
+{
+    return !spirit;
+}
+
+/* The Priestess' hall: `altar` is its gate's event. The hint is there from her death until his first possession in it. */
+static void test_possession_hint(void)
+{
+    static const struct { const char *name; long unit; int gate, possessed, shows; } row[] =
+    {
+        { "she lives", PRIESTESS_HALL, 0, 0, 0 }, { "she is dead", PRIESTESS_HALL, 1, 0, 1 }, { "he has possessed one there", PRIESTESS_HALL, 1, 1, 0 },
+        { "one door is open", PRIESTESS_HALL, 2, 0, 0 }, { "another room", 77, 1, 0, 0 }
+    };
+    static const struct { language_t language; const char *text; } words[] =
+    {
+        { language_english, "\x12+\x14 + { to possess" }, { language_french, "\x12+\x14 + { pour prendre possession" }, { language_german, "\x12+\x14 + { um besitz zu ergreifen" },
+        { language_italian, "\x12+\x14 + { per possedere" }, { language_spanish, "\x12+\x14 + { para poseer" }
+    };
+    int i;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        start_place(row[i].name, row[i].unit, "wrshp", 5);
+        raziel.currentStreamUnitID = row[i].unit;
+        altar.eventVariables[0] = row[i].gate;
+        altar.eventVariables[PRIESTESS_POSSESSED] = row[i].possessed;
+        list.first = &raziel;           /* he possesses nobody */
+        port_uncut_possession_hint(0);
+        CHECK((HINT_GetCurrentHint() != -1) == row[i].shows);
+    }
+
+    start_place("she is dead", PRIESTESS_HALL, "wrshp", 5);
+    raziel.currentStreamUnitID = PRIESTESS_HALL;
+    altar.eventVariables[0] = 1;
+    port_uncut_possession_hint(0);
+
+    for (i = 0; i < COUNT(words); i++)
+    {
+        language = words[i].language;
+        CHECK(strcmp(port_uncut_hint_text("the disc's"), words[i].text) == 0);
+    }
+
+    language = language_english;
+    scenario = "he possesses one";
+    port_uncut_possession_hint(1);
+    CHECK((altar.eventVariables[PRIESTESS_POSSESSED] == 1) && (altar.eventVariables[0] == 1));
+
+    for (i = 0; i < 40; i++)
+    {
+        EVENT_ProcessHints();
+        port_uncut_possession_hint(0);
+    }
+
+    CHECK(HINT_GetCurrentHint() == -1);
+
+    start_place("he is a spirit", PRIESTESS_HALL, "wrshp", 5);
+    raziel.currentStreamUnitID = PRIESTESS_HALL;
+    altar.eventVariables[0] = spirit = 1;
+    port_uncut_possession_hint(0);
+    CHECK(HINT_GetCurrentHint() == -1);
+    spirit = 0;
+    port_uncut_possession_hint(0);
+    CHECK(HINT_GetCurrentHint() != -1);
+
+    start_place("he goes out of the hall", PRIESTESS_HALL, "wrshp", 5);
+    raziel.currentStreamUnitID = PRIESTESS_HALL;
+    altar.eventVariables[0] = 1;
+    port_uncut_possession_hint(0);
+    raziel.currentStreamUnitID = 77;
+
+    for (i = 0; i < 40; i++)
+    {
+        port_uncut_possession_hint(0);
+        EVENT_ProcessHints();
+    }
+
+    CHECK((HINT_GetCurrentHint() == -1) && (altar.eventVariables[PRIESTESS_POSSESSED] == 0));
+
+    start_place("another hint stays", PRIESTESS_HALL, "wrshp", 5);
+    raziel.currentStreamUnitID = PRIESTESS_HALL;
+    altar.eventVariables[0] = 1;
+    HINT_StartHint(12);
+    port_uncut_possession_hint(0);
+    CHECK(HINT_GetCurrentHint() == 12);
+
+    start_place("the player has no hints", PRIESTESS_HALL, "wrshp", 5);
+    raziel.currentStreamUnitID = PRIESTESS_HALL;
+    altar.eventVariables[0] = 1;
+    save.flags = 1;
+    port_uncut_possession_hint(0);
+    CHECK(HINT_GetCurrentHint() == -1);
+
+    place = (Level){ 0 };
+}
+
 int main(void)
 {
     test_directions();
     test_scene_camera();
     test_cutscene();
     test_sacrifice();
+    test_possession_hint();
     test_deaths();
     test_aim();
     test_ability();
@@ -1302,7 +1406,7 @@ char *localstr_get(localstr_t id)
 
 language_t localstr_get_language(void)
 {
-    return language_english;
+    return language;
 }
 
 const char *port_button_text(const char *text) { return text; }

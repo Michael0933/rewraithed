@@ -447,13 +447,6 @@ static int blow_scene(Stage *s, Drm *vision, int light)
 #define POWER_COMES     204     /* 9 after the last soul */
 #define BLADE_COMES     249
 
-/* The scene waits until tick `t` */
-static void until(Stage *s, int *now, int t)
-{
-    WAIT(s, t - *now);
-    *now = t;
-}
-
 /* The burst: comblst's effect 21 again and again, with its rings 20 */
 static void kain_bursts(Stage *s)
 {
@@ -464,9 +457,9 @@ static void kain_bursts(Stage *s)
     stage_clip(s, STAGE_RAZIEL, CLIPS_BLOW, 0, 12, ATTR_PLAY);
     WORDS(s, CALL(EVENT_NO(KAIN3_ROAR)));
     show(s, &blow_low);
-    until(s, &now, 18);
+    stage_until(s, &now, 18);
     show(s, &blow_high);
-    until(s, &now, BLADE_IN);
+    stage_until(s, &now, BLADE_IN);
     WORDS(s, SOUNDS_START(0), SOUNDS_START(2), SHAKES(40, 20), STARTS(BLAST_SOUNDS, 0), STARTS(BLAST_SOUNDS, 1), SHOW(BLAST), EFFECT(BLAST, 21),
         EFFECT(BLAST, 24), EFFECT(BLAST, 20));
     stage_clip(s, KAIN, KAIN, 17, 3, ATTR_PLAY);
@@ -476,25 +469,25 @@ static void kain_bursts(Stage *s)
         WORDS(s, OBJ(SOUL + i), ATTR(ATTR_SPLINE), ATTR(ATTR_FRAME), NUM(0), SET, EFFECT(SOUL + i, (i == 0) ? 2 : 4), EFFECT(SOUL + i, (i == 0) ? 3 : 5));
     }
 
-    until(s, &now, BLADE_IN + 3);
+    stage_until(s, &now, BLADE_IN + 3);
     WORDS(s, EFFECT(BLAST, 21));
-    until(s, &now, BLADE_IN + 6);
+    stage_until(s, &now, BLADE_IN + 6);
     show(s, &blow_falls);
     WORDS(s, EFFECT(BLAST, 21), EFFECT(BLAST, 23), STARTS(ROAR_SOUNDS, 1));
-    until(s, &now, BLADE_IN + 9);
+    stage_until(s, &now, BLADE_IN + 9);
     WORDS(s, EFFECT(BLAST, 21));
-    until(s, &now, GONE_AT);
+    stage_until(s, &now, GONE_AT);
     WORDS(s, GONE(KAIN), EFFECT(BLAST, 21), EFFECT(BLAST, 20));     /* inside the fire. His own fade has the sound of his teleport */
-    until(s, &now, GONE_AT + 3);
+    stage_until(s, &now, GONE_AT + 3);
     WORDS(s, EFFECT(BLAST, 4), EFFECT(BLAST, 21));                  /* the screen gets white */
-    until(s, &now, CUT_AT - 4);
+    stage_until(s, &now, CUT_AT - 4);
 
     for (i = 0; i < SOULS; i++)
     {
         WORDS(s, SHOW(SOUL + i));
     }
 
-    until(s, &now, CUT_AT);
+    stage_until(s, &now, CUT_AT);
 }
 
 /* The cut is behind the white. He holds out the blade, and each soul gets there when it is there */
@@ -510,14 +503,14 @@ static void souls_fly(Stage *s)
     WORDS(s, SOUNDS_START(3), SOUNDS_START(1), GONE(BLAST), EFFECT(BLAST_RING, 3), SHAKES(70, 20));
     stage_clip(s, STAGE_RAZIEL, CLIPS_SOULS, 0, 0, ATTR_PLAY);
     show(s, &souls_circle);
-    until(s, &now, ROAR_ENDS);
+    stage_until(s, &now, ROAR_ENDS);
     WORDS(s, SOUND(ROAR_SOUNDS, 1, ATTR_STOP), END);
-    until(s, &now, BESIDE_HIM);
+    stage_until(s, &now, BESIDE_HIM);
     show_circle(s, &souls_come);
 
     for (i = SOULS - 1; i >= 0; i--)
     {
-        until(s, &now, flight[i].arrives);
+        stage_until(s, &now, flight[i].arrives);
         WORDS(s, EFFECT(BURST, 19), EFFECT(BURST, 18), STARTS(BLADE_SOUNDS, i), SOUNDS_START((i == 0) ? 2 : 0), SHAKES((i == 0) ? 16 : 6, 20));
 
         if (i == 0)
@@ -525,16 +518,16 @@ static void souls_fly(Stage *s)
             WORDS(s, EFFECT(BURST, 6));        /* a red flash */
         }
 
-        until(s, &now, flight[i].arrives + STAYS);
+        stage_until(s, &now, flight[i].arrives + STAYS);
         WORDS(s, GONE(SOUL + i));
     }
 
-    until(s, &now, POWER_COMES);
+    stage_until(s, &now, POWER_COMES);
     WORDS(s, SOUND(SOUNDS, 1, ATTR_STOP), END);
     BLADE_DOES(s, 12, 15, ATTR_PLAYLOOP);
-    until(s, &now, POWER_COMES + 10);
+    stage_until(s, &now, POWER_COMES + 10);
     show_circle(s, &power_runs);
-    until(s, &now, BLADE_COMES);
+    stage_until(s, &now, BLADE_COMES);
 }
 
 /* `springs`: the camera of the Pillars for the new blade, from above and before him */

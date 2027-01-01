@@ -1,31 +1,38 @@
 /*
  * What a script of the game remembers: a variable of an event.
  *
- * Called from achievement_list.c, music_change.c and uncut/uncut_last_rush.c.
+ * Called from achievement_list.c, music_change.c, uncut/uncut_last_rush.c and uncut/uncut_sacrifice.c.
  */
 #include "common.h"
 #include "event_variable.h"
 #include "Game/SAVEINFO.h"
 #include "Game/STREAM.h"
 
-int port_event_variable(long unit, int event, int variable)
+Event *port_find_event(const Level *level, int number)
 {
-    Level *level = STREAM_GetLevelWithID(unit);
-    SavedBasic *saved;
+    const EventPointers *events = (level != NULL) ? level->PuzzleInstances : NULL;
     int i;
 
-    /* The room in memory is newer than its record in the save */
-    if ((level != NULL) && (level->PuzzleInstances != NULL))
+    for (i = 0; (events != NULL) && (i < events->numPuzzles); i++)
     {
-        for (i = 0; i < level->PuzzleInstances->numPuzzles; i++)
+        if (events->eventInstances[i]->eventNumber == number)
         {
-            Event *here = level->PuzzleInstances->eventInstances[i];
-
-            if (here->eventNumber == event)
-            {
-                return here->eventVariables[variable];
-            }
+            return events->eventInstances[i];
         }
+    }
+
+    return NULL;
+}
+
+int port_event_variable(long unit, int event, int variable)
+{
+    const Event *here = port_find_event(STREAM_GetLevelWithID(unit), event);
+    SavedBasic *saved;
+
+    /* The room in memory is newer than its record in the save */
+    if (here != NULL)
+    {
+        return here->eventVariables[variable];
     }
 
     saved = SAVE_GetSavedEvent(unit, event);

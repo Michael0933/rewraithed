@@ -152,11 +152,9 @@ static void read_raw_sector(int lba)
     port_mod_patch_sector(lba, cd_sector + 24);
 }
 
-/* The 2048 data bytes of a disc sector, read directly (for port/src/mod_files.c). */
-int port_cd_read_data(int lba, unsigned char *out)
+/* A whole sector of the disc, read directly (for port/src/uncut/uncut_voice_sound.c). */
+int port_cd_read_raw(int lba, unsigned char *raw)
 {
-    unsigned char raw[RAW_SECTOR_SIZE];
-
     if ((cd_image == NULL) || (lba < 0) || (lba >= cd_image_sectors))
     {
         return 0;
@@ -164,7 +162,15 @@ int port_cd_read_data(int lba, unsigned char *out)
 
     _fseeki64(cd_image, (long long)lba * RAW_SECTOR_SIZE, SEEK_SET);
 
-    if (fread(raw, 1, RAW_SECTOR_SIZE, cd_image) != RAW_SECTOR_SIZE)
+    return fread(raw, 1, RAW_SECTOR_SIZE, cd_image) == RAW_SECTOR_SIZE;
+}
+
+/* The 2048 data bytes of a disc sector, read directly (for port/src/mod_files.c). */
+int port_cd_read_data(int lba, unsigned char *out)
+{
+    unsigned char raw[RAW_SECTOR_SIZE];
+
+    if (!port_cd_read_raw(lba, raw))
     {
         return 0;
     }

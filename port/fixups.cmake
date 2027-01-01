@@ -1451,7 +1451,7 @@ game_fixup(Game/EVENT.c
     FIND    "    for (i = 0; i < 5; i++)\n    {\n        memset(&WaterLevelArray[i], sizeof(WaterLevelProcess), 0);"
     REPLACE "    for (i = 0; i < WATER_MOVES; i++)\n    {\n        memset(&WaterLevelArray[i], 0, sizeof(WaterLevelProcess));")
 
-# -uncut: the hint of the sacrifice is not in the disc's texts (port_uncut_hint_text). In all
+# -uncut: the hints of the sacrifice and of possession are not in the disc's texts (port_uncut_hint_text). In all
 # hints, port_button_text has the buttons of the player's own pad or keyboard (button_icons.c).
 game_fixup(Game/EVENT.c
     FIND    "localstr_get(gHintSystem.stringNumber)"

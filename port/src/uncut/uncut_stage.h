@@ -120,11 +120,18 @@ void stage_pieces(Stage *s, Drm *disc, int number, int action, const Part *part,
 #define SAY(s, n)       WORDS(s, VOICE(n))
 #define SAID(s)         WORDS(s, GAME, ATTR(ATTR_WAITFORVOICEDONE), END)
 
+/* The scene waits until its tick `at`. `now` is the tick where the words are */
+void stage_until(Stage *s, int *now, int at);
+
 /* the picture is cut to the set-up, or to a new one of the two paths */
 void stage_cut(Stage *s, Setup c);
 void stage_shot(Stage *s, const PathKey *eye, const PathKey *target);
 
-/* the same for a camera that looks at an actor */
+/* The fog of the room, for a shot that is longer than it, and the room's own again */
+void stage_fog(Stage *s, int near_z, int far_z);
+void stage_fog_back(Stage *s);
+
+/* a cut to a camera that looks at an actor */
 void stage_follow(Stage *s, int eye, int who);
 
 /* The actor plays a clip of the object `host`, or his own for 0. `how` is ATTR_PLAY or ATTR_PLAYLOOP */
@@ -137,6 +144,8 @@ void stage_stand(Stage *s, int who, int marker);
 
 #define LOOKS_AHEAD     PLAYER, ATTR(ATTR_STOPLOOKAT), NUM(1), SET
 #define WALKS_TO(o)     PLAYER, ATTR(ATTR_MOVETOPOS), OBJ(o), ATTR(ATTR_POSITION), SET
+/* He is put at `from` and walks from there. After a cut one does not see that he goes back, as in pillars9 */
+#define WALKS_ON(from, to)  PLAYER, ATTR(ATTR_SETPOSITION), OBJ(from), ATTR(ATTR_POSITION), SET, WALKS_TO(to)
 #define LOOKS_AT(o)     PLAYER, ATTR(ATTR_LOOKAT), OBJ(o), ATTR(ATTR_POSITION), SET
 
 /* The camera goes back to him, and he goes on. A scene can turn the camera between the two */

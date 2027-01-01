@@ -19,6 +19,9 @@
  *    Force Glyph's altar has the Abbey's forge. So this comes from the room's script too.
  *  - Into the Sunlight Glyph's room or the Spirit Glyph's, with -uncut: the same, as both have
  *    the Smokestack's music. Into the Fire Glyph's too, for a save.
+ *  - In the Priestess' hall, with -uncut: her piece from the shutting gate until Raziel can
+ *    move in her first wave. Then the area's battle music until she is dead, also when he
+ *    looks at no enemy.
  *  - On the way to the Cathedral's Pinnacle and in it, with -uncut: no music until the valve in its niche starts the
  *    pipes. The way is its bridge and the room before that.
  *  - Into a third area while the transition plays: the music of Raziel's area loads, up to
@@ -46,6 +49,8 @@
 #include "settings.h"
 #include "uncut_boss_music.h"  /* TUREL_COUNT */
 #include "uncut_forge_music.h" /* FORGE_SOLVED: the area's theme plays in a forge */
+#include "uncut_priestess.h"
+#include "uncut_priestess_music.h"
 #include "uncut_routes.h"
 
 #include <stdio.h>
@@ -62,6 +67,7 @@ void ExitCriticalSection(void);
 /* the music's variables */
 enum
 {
+    MOOD = 0,
     PLAY_ON = 3,                /* a room where the theme of the glyph room next to it plays on */
     BEATS = 8,                  /* of the theme that plays, or of the transition */
     FADE = 11,                  /* the volume of the combat's theme after the combat */
@@ -73,6 +79,8 @@ enum
     GLYPH_ROOM = 125,
     FORGE_ROOM = 126
 };
+
+#define COMBAT      4       /* a mood (SOUND_SetMusicModifier) */
 
 #define BAR         4       /* beats. Music ends only at the end of a bar */
 #define LEAST_BEATS 32      /* of a theme, and of the transition, before the end */
@@ -131,18 +139,9 @@ static const struct
 /* a variable of the room's event `number`, or -1 without that event */
 static int script_state(const Level *level, int number, int variable)
 {
-    const EventPointers *events = level->PuzzleInstances;
-    int i;
+    const Event *event = port_find_event(level, number);
 
-    for (i = 0; (events != NULL) && (i < events->numPuzzles); i++)
-    {
-        if (events->eventInstances[i]->eventNumber == number)
-        {
-            return (unsigned short)events->eventInstances[i]->eventVariables[variable];
-        }
-    }
-
-    return -1;
+    return (event != NULL) ? (unsigned short)event->eventVariables[variable] : -1;
 }
 
 static void count_flags(int variable)
@@ -180,6 +179,9 @@ static void count_flags(int variable)
     }
 }
 
+static int mood;            /* as the game wants it */
+static int battle;          /* 1: the Priestess' battle music plays on in each mood */
+
 void port_music_set(int variable, int value)
 {
     Player *raziel = port_ra_raziel();      /* the game sets his copy of GLYPH_ROOM before PLAY_ON */
@@ -187,7 +189,8 @@ void port_music_set(int variable, int value)
     /* the sequencer runs on another thread. Between two of these changes it could still hang */
     EnterCriticalSection();
 
-    aadSetUserVariable(variable, value);
+    mood = (variable == MOOD) ? value : mood;
+    aadSetUserVariable(variable, ((variable == MOOD) && battle) ? COMBAT : value);
 
     if ((value == 0) && ((variable == GLYPH_ROOM) || ((variable == PLAY_ON) && !(raziel->soundModifier & (1 << SOUND_MODIFIER_GLYPH_ROOM)))))
     {
@@ -286,12 +289,58 @@ static void hide_music(void)
     }
 }
 
+enum { NOT_HERS, HER_PIECE, HER_BATTLE };
+
+/* What plays for the Priestess. It comes from the script of her hall (uncut_priestess_scene.c), as for the bosses. */
+static int priestess_plays(void)
+{
+    const Instance *raziel = gameTrackerX.playerInstance;
+    const Level *level;
+    int step;
+
+    if (!port_has_flag("-uncut") || (raziel == NULL) || (raziel->currentStreamUnitID != PRIESTESS_HALL))
+    {
+        return NOT_HERS;
+    }
+
+    level = STREAM_GetLevelWithID(PRIESTESS_HALL);
+    step = script_state(level, PRIESTESS_FIGHT_EVENT, 0);
+
+    if ((step < 0) || (step == PRIESTESS_DIES) || (step == PRIESTESS_DEFEATED))
+    {
+        return NOT_HERS;
+    }
+
+    if (script_state(level, PRIESTESS_FIGHT_EVENT, PRIESTESS_WAVE) > 0)
+    {
+        return HER_BATTLE;
+    }
+
+    return (script_state(level, PRIESTESS_ENTRANCE_EVENT, 0) == 1) ? HER_PIECE : NOT_HERS;
+}
+
+static void priestess_music(void)
+{
+    const int plays = priestess_plays(), was = battle;
+
+    battle = (plays == HER_BATTLE);
+
+    if ((plays != NOT_HERS) || was || (aadMem->userVariables[PRIESTESS_MUSIC] != 0))
+    {
+        EnterCriticalSection();
+        aadSetUserVariable(PRIESTESS_MUSIC, plays == HER_PIECE);
+        aadSetUserVariable(MOOD, battle ? COMBAT : mood);
+        ExitCriticalSection();
+    }
+}
+
 /* Each frame, as a theme of the old area can start while the change waits, and sets the
- * count to 0. The control tracks look only at the count's bar and its least value. The Pinnacle hides its music
- * without QuickMusic too. */
+ * count to 0. The control tracks look only at the count's bar and its least value. The Pinnacle and
+ * the Priestess do not need QuickMusic. */
 void port_music_quick(void)
 {
     hide_music();
+    priestess_music();
 
     if (!port_settings.quickMusic)
     {

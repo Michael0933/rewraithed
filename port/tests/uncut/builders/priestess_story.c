@@ -1,9 +1,9 @@
-/* uncut_priestess_story.c: the talk with the Priestess, her end at each gallery, and the
- * reward. The test makes a small undrct17 with the objects that the scenes name, and a
+/* uncut_priestess_story.c: the talk with the Priestess, her end at each gallery, the reward, and the
+ * cameras of the fight. The test makes a small undrct17 with the objects that the scenes name, and a
  * small nighta4 (common/dumah_scene.h). The built room goes through the game's
  * loader, and its scenes run in EVENT.c. The stubs write what they do into a trace. */
-#include "uncut_priestess.h"
-#include "uncut_routes.h"
+#include "uncut_priestess_rooms.h"
+#define TRACE_SIZE 16384
 #include "../common/dumah_scene.h"
 
 enum { ROOM_INDEX, UNIT_COUNT, DUMAH_INDEX = UNIT_COUNT, IMAGE_COUNT };
@@ -13,9 +13,6 @@ static Image images[IMAGE_COUNT];
 static SoundFile dumah_sounds[2];           /* the .snf and the .smf */
 static int added;
 
-/* the room's new intros: those of all, then those of each gallery (the enums of the builder) */
-enum { HOST_ID = PRIESTESS_GUARD + 2, BLAST_ID, SOUND_ID, HER_SPOT_ID, HER_HEAD_ID, TALK_ID, SIDE_ID = TALK_ID + 16, SIDE_INTROS = 27 };
-enum { HER_PLACE, RAZIEL_PLACE, BLOW_PLACE, EDGE, SOUL, FLASH, END_CAMERA, ORBIT_CAMERA = END_CAMERA + 16, DASH_CAMERA, PAN_CAMERA, FRONT_CAMERA };
 enum { SOUTH, NORTH, SIDES };
 
 static void make_images(void)
@@ -26,7 +23,8 @@ static void make_images(void)
     level(im, "undrct17", 1);
     intro(im, "priests", 1, PRIESTESS_ID, -4400, 3300, 3100);
     intro(im, "marker", 1, RAZIEL_ID, 400, 3300, 10);
-    intro(im, "wrshp", 5, PRIESTESS_GUARD, 3350, 650, 3200);
+    intro(im, "wrshp", 5, WORSHIPPER_1, 3350, 650, 3200);
+    intro(im, "wrshp", 6, WORSHIPPER_2, 3300, 1150, 3200);
     scene(im, 1, NULL, 0, nothing, COUNT(nothing));
     scene(im, PRIESTESS_FIGHT_EVENT, NULL, 0, nothing, COUNT(nothing));
     finish(im);
@@ -41,6 +39,7 @@ static void make_images(void)
 static unsigned char *built;
 static long built_size;
 static Bank built_bank;
+static PriestessShots shots;
 
 static int build(char *report, size_t size)
 {
@@ -63,7 +62,14 @@ static int build(char *report, size_t size)
         free(file);
     }
 
-    ok = ok && priestess_story(&d[ROOM_INDEX], &d[DUMAH_INDEX], &built_bank, &dumah_bank);
+    if (ok)
+    {
+        Stage s;
+
+        stage_open(&s, &d[ROOM_INDEX], STORY_OBJECTS, CAMERA_ID, FIRST_NUMBER);
+        ok = priestess_story(&s, &shots, &d[DUMAH_INDEX], &built_bank, &dumah_bank) && stage_close(&s);
+    }
+
     built = ok ? drm_save(&d[ROOM_INDEX], &built_size) : NULL;
     added = (built != NULL);
 
@@ -84,7 +90,7 @@ enum { INSTANCES = 7 };
 /* the builder's header has these names too, for files */
 #define find_intro  find_game_intro
 #define find_event  find_game_event
-/* the guard comes here, so its stub is not that of all scenes */
+/* a worshipper comes here, so its stub is not that of all scenes */
 #define INSTANCE_IntroduceInstance  no_intro
 #include "../common/event_game.h"
 #undef INSTANCE_IntroduceInstance
@@ -108,7 +114,7 @@ static void build_and_start(const char *name)
     static const Prop prop[INSTANCES] =
     {
         { ROOM_INDEX, PRIESTESS_ID }, { ROOM_INDEX, HOST_ID }, { ROOM_INDEX, BLAST_ID },
-        { ROOM_INDEX, SIDE_ID + SOUL }, { ROOM_INDEX, SIDE_ID + FLASH }, { ROOM_INDEX, SIDE_ID + SIDE_INTROS + SOUL }, { ROOM_INDEX, SIDE_ID + SIDE_INTROS + FLASH }
+        { ROOM_INDEX, GALLERY_ID + SOUL }, { ROOM_INDEX, GALLERY_ID + FLASH }, { ROOM_INDEX, GALLERY_ID + GALLERY_OBJECTS + SOUL }, { ROOM_INDEX, GALLERY_ID + GALLERY_OBJECTS + FLASH }
     };
     char report[8];
 
@@ -127,15 +133,42 @@ static void play(int event, int frames)
 
 /* --- the scenarios --- */
 
+static int step(void)
+{
+    return find_event(ROOM_INDEX, PRIESTESS_FIGHT_EVENT)->eventVariables[0];
+}
+
+/* a camera path, by its number */
+static Intro *path(int number)
+{
+    int i;
+
+    for (i = 0; i < levels[ROOM_INDEX]->numIntros; i++)
+    {
+        Intro *in = &levels[ROOM_INDEX]->introList[i];
+
+        if ((strcmp(in->name, "campath") == 0) && (in->intronum == number))
+        {
+            return in;
+        }
+    }
+
+    CHECK(!"no such path");
+    return NULL;
+}
+
 static void check_talk(void)
 {
     static const short zero[3] = { 0, 0, 0 };
 
     build_and_start("the talk");
-    play(PRIESTESS_TALK_EVENT, 700);
-    CHECK(find_event(ROOM_INDEX, PRIESTESS_FIGHT_EVENT)->eventVariables[0] == 0);
-    run(200);
-    CHECK(find_event(ROOM_INDEX, PRIESTESS_FIGHT_EVENT)->eventVariables[0] == PRIESTESS_CALLED);
+    levels[ROOM_INDEX]->fogFar = 0;
+    play(PRIESTESS_TALK_EVENT, 520);
+    CHECK((step() == 0) && (levels[ROOM_INDEX]->fogFar == 12200));      /* only in the shot of the hall */
+    run(100);
+    CHECK(levels[ROOM_INDEX]->fogFar == levels[ROOM_INDEX]->holdFogFar);
+    run(280);
+    CHECK(step() == PRIESTESS_CALLED);
     expect("post raziel 4000e 1\n"
            "post raziel 40014 0\n"
            "wait 1\n"
@@ -144,60 +177,67 @@ static void check_talk(void)
            "post priests#1 4000e 1\n"
            "position priests#1 -2917 3396 3200\n"
            "rotation priests#1 0 0 1024\n"
+           "animation priests#1 0 frames 0 mode 2\n"
            "post raziel 4000f\n"
-           "camera campath#25 campath#33\n"
+           "camera campath#44 campath#45\n"
            "wait 20\n"
            "voice 314\n"
-           "wait 46\n"
-           "camera campath#26 campath#34\n"
+           "wait 49\n"
            "animation priests#1 6 frames 0 mode 1\n"
-           "wait 64\n"
-           "camera campath#27 campath#35\n"
+           "camera campath#46 campath#47\n"
+           "wait 66\n"
            "animation priests#1 2 frames 0 mode 1\n"
+           "camera campath#48 campath#49\n"
            "wait 26\n"
            "animation priests#1 3 frames 0 mode 1\n"
            "wait 80\n"
-           "camera campath#28 campath#36\n"
            "animation priests#1 0 frames 0 mode 2\n"
+           "camera campath#50 campath#51\n"
            "wait 8\n"
            "voice 227\n"
-           "wait 119\n"
-           "camera campath#29 campath#37\n"
-           "wait 6\n"
+           "wait 121\n"
+           "camera campath#52 campath#53\n"
+           "wait 8\n"
            "voice 297\n"
-           "wait 37\n"
+           "wait 35\n"
            "animation priests#1 6 frames 0 mode 1\n"
-           "wait 56\n"
-           "camera campath#30 campath#38\n"
-           "wait 100\n"
-           "camera campath#31 campath#39\n"
+           "wait 71\n"
+           "camera campath#54 campath#55\n"
+           "wait 70\n"
+           "animation priests#1 0 frames 0 mode 2\n"
+           "wait 30\n"
+           "camera campath#56 campath#57\n"
            "wait 6\n"
            "voice 259\n"
-           "wait 151\n"
-           "camera campath#32 campath#40\n"
+           "wait 153\n"
            "post priests#1 4000e 0\n"
            "post priests#1 1000017 1\n"      /* she signals */
-           "wait 38\n"
+           "camera campath#58 campath#59\n"
+           "wait 50\n"
            "post raziel 40010 0\n");         /* the next scene gives him back */
-    check_point(find_intro(ROOM_INDEX, TALK_ID), 0, zero, 1000, 3640, 120);             /* the first camera, and the last target */
-    check_point(find_intro(ROOM_INDEX, TALK_ID + 15), 1, zero, -2917, 3396, 3650);
+    check_point(path(44), 0, zero, 1450, 3100, 120);        /* the first camera, and the last target */
+    check_point(path(44), 68, zero, 1300, 3130, 135);
+    check_point(path(59), 50, zero, -2960, 3370, 3580);
 }
 
-/* where the scene is at each door, and the numbers of its cameras */
+/* where the scene is at each door, and the first numbers of its objects */
 static const struct
 {
     const char *name;
     int event;
-    short her[3], raziel[3], blow[3], edge[3];
+    short her[3], far[3], feet[3], near[3], close[3], blow[3], edge[3];
     int doorRotation, hallRotation;
-    int soul;                   /* the number of its intro. The others follow. */
+    int camera, soul;
 } end[SIDES] =
 {
-    { "her end in the south", PRIESTESS_SOUTH_EVENT, { 1600, -940, 3200 }, { 890, -940, 3200 }, { 1030, -940, 3200 }, { 850, 60, 3200 }, 1024, 2048, 45 },
-    { "her end in the north", PRIESTESS_NORTH_EVENT, { 4850, 2330, 3200 }, { 4850, 3040, 3200 }, { 4850, 2900, 3200 }, { 850, 6740, 3200 }, 0, 0, 72 }
+    { "her end in the south", PRIESTESS_SOUTH_EVENT, { 1600, -940, 3200 }, { -940, -940, 3200 }, { 100, -940, 3200 }, { 750, -940, 3200 },
+      { 920, -940, 3200 }, { 1030, -940, 3200 }, { 850, 60, 3200 }, 1024, 2048, 60, 20 },
+    { "her end in the north", PRIESTESS_NORTH_EVENT, { 4850, 2330, 3200 }, { 4850, 4870, 3200 }, { 4850, 3830, 3200 }, { 4850, 3180, 3200 },
+      { 4850, 3010, 3200 }, { 4850, 2900, 3200 }, { 850, 6740, 3200 }, 0, 0, 87, 21 }
 };
 
 static char expected[4096];
+static int camera;              /* the next one of the gallery */
 
 static void line(const char *format, ...)
 {
@@ -210,9 +250,21 @@ static void line(const char *format, ...)
     CHECK(used < sizeof(expected));
 }
 
-static void put_line(const char *who, const short at[3], int rotation)
+static void stands(const char *who, const short at[3], int rotation)
 {
     line("position %s %d %d %d\nrotation %s 0 0 %d\n", who, at[0], at[1], at[2], who, rotation);
+}
+
+static void walks(const short to[3])
+{
+    line("walk raziel %d %d %d\n", to[0], to[1], to[2]);
+}
+
+/* a cut to the next set-up, and the ticks after it */
+static void cut(int ticks)
+{
+    line("camera campath#%d campath#%d\nwait %d\n", camera, camera + 1, ticks);
+    camera += 2;
 }
 
 static void check_ends(void)
@@ -221,94 +273,102 @@ static void check_ends(void)
 
     for (k = 0; k < SIDES; k++)
     {
-        const int soul = end[k].soul, flash = soul + 1, camera = soul + 2, target = camera + 8, reward = target + 8;
+        const int soul = end[k].soul;
 
         build_and_start(end[k].name);
-        play(end[k].event, 700);
-        CHECK(find_event(ROOM_INDEX, PRIESTESS_FIGHT_EVENT)->eventVariables[0] == 0);
-        run(1300);
-        CHECK(find_event(ROOM_INDEX, PRIESTESS_FIGHT_EVENT)->eventVariables[0] == PRIESTESS_DEFEATED);
+        play(end[k].event, 930);
+        CHECK(step() == 0);
+        run(20);
+        CHECK(step() == PRIESTESS_DIES);                    /* the battle music ends with the blow (music_change.c) */
+        run(850);
+        CHECK(step() == PRIESTESS_DEFEATED);
         CHECK(find_event(ROOM_INDEX, 1)->eventVariables[0] == 1);           /* the switches work */
         CHECK(find_event(ROOM_INDEX, 1)->eventVariables[PRIESTESS_DOOR_EXISTS] == 1);       /* a save without it is from before undrct25's door */
         CHECK((props[3 + 2 * k].flags & 0x800) && (gameTrackerX.wipeTime == 15));
 
+        camera = end[k].camera;
         expected[0] = 0;
         line("post raziel 4000e 1\npost raziel 40014 0\nwait 1\n");
-        put_line("raziel", end[k].raziel, end[k].doorRotation);
+        stands("raziel", end[k].far, end[k].doorRotation);
         line("post priests#1 4000e 1\n");
-        put_line("priests#1", end[k].her, end[k].doorRotation);
-        line("animation priests#1 11 frames 0 mode 2\ncamera campath#%d campath#%d\nwait 15\nvoice 331\nwait 67\n", camera, target);
-        line("camera campath#%d campath#%d\nanimation priests#1 12 frames 0 mode 1\nwait 96\n", camera + 1, target + 1);
-        line("camera campath#%d campath#%d\nanimation priests#1 13 frames 0 mode 2\nwait 82\n", camera + 2, target + 2);
-        line("camera campath#%d campath#%d\nwait 8\nvoice 335\nwait 101\n", camera + 3, target + 3);
-        line("camera campath#%d campath#%d\nwait 68\n", camera + 2, target + 2);
-        line("camera campath#%d campath#%d\nanimation priests#1 14 frames 0 mode 1\nwait 86\n", camera + 3, target + 3);
-        line("camera campath#%d campath#%d\nanimation priests#1 13 frames 0 mode 2\nwait 4\nvoice 176\nwait 85\n", camera + 4, target + 4);
-        line("camera campath#%d campath#%d\n", camera + 5, target + 5);
-        put_line("raziel", end[k].blow, end[k].doorRotation);
-        /* the death from a hit, with the blow */
-        line("animation raziel 90 frames 0 mode 1\nwait 1\npost priests#1 40017 6\nwait 24\nanimation raziel 0 frames 10 mode 2\nwait 3\n");
-        line("camera campath#%d campath#%d\nwait 50\ncamera campath#%d campath#%d\n", camera + 6, target + 6, camera + 7, target + 7);
-        line("shock 1 8192 3 16384\neffect comblst#21 5 shown\nwait 1\neffect walsoul#%d 6 shown\nspline walsoul#%d frame 0\n", soul, soul);
-        line("sound %d 2 start\nsound %d 3 start\nplay walsoul#%d to 204\nwait 60\n", SOUND_ID, SOUND_ID, soul);
-        put_line("raziel", end[k].edge, end[k].hallRotation);
-        line("focus walsoul#%d\ncamera campath#%d -\nwait 2\nsound %d 1 pitch 6 7\nwait 104\n", soul, reward, SOUND_ID);
-        line("effect comblst#21 7 shown\nwait 4\neffect comblst#21 8 shown\nhost animation raziel boshost#20 7 frame 0 mode 1\nplay walsoul#%d to 254\n", soul);
-        line("wait 3\nfocus raziel\ncamera campath#%d campath#%d\nwait 16\neffect comblst#%d 2 shown\nwait 29\n", reward + 1, reward + 4, flash);
-        line("voice 434\nwait 101\ncamera campath#%d campath#%d\nwait 199\ncamera campath#%d campath#%d\n", reward + 2, reward + 4, reward + 3, reward + 4);
-        line("wait 8\nanimation raziel 8 frames 0 mode 2\nwait 110\npost raziel 40015 128\ncomes %d\ncamera restore\npost raziel 4000e 0\n", PRIESTESS_GUARD);
+        stands("priests#1", end[k].her, end[k].doorRotation);
+        cut(94);                                            /* she knocks */
+        walks(end[k].feet);
+        line("wait 6\n");
+        cut(60);
+        line("post priests#1 1000017 7\n");                 /* she pleads */
+        cut(85);
+        line("animation priests#1 11 frames 0 mode 2\n");
+        cut(8);
+        walks(end[k].near);
+        line("wait 77\n");
+        walks(end[k].close);
+        cut(8);
+        line("voice 331\nwait 55\nanimation priests#1 12 frames 0 mode 1\nwait 50\nanimation priests#1 13 frames 0 mode 2\nwait 53\n");
+        cut(86);
+        line("animation priests#1 0 frames 0 mode 2\n");
+        cut(8);
+        line("voice 335\nwait 5\nanimation priests#1 6 frames 0 mode 1\nwait 72\nanimation priests#1 0 frames 0 mode 2\nwait 24\nanimation priests#1 14 frames 0 mode 2\n");
+        cut(64);
+        cut(82);
+        cut(4);
+        line("voice 176\nwait 89\n");
+        stands("raziel", end[k].blow, end[k].doorRotation);
+        line("animation raziel 90 frames 0 mode 1\n");
+        cut(7);
+        line("post priests#1 40017 6\nwait 18\nanimation raziel 0 frames 10 mode 2\nwait 52\n");      /* the death from a hit */
+        line("shock 1 8192 3 16384\neffect comblst#20 5 shown\nwait 1\neffect walsoul#%d 6 shown\nspline walsoul#%d frame 0\n", soul, soul);
+        line("sound %d 2 start\nsound %d 3 start\nplay walsoul#%d to 204\nwait 20\n", REWARD_SOUND_ID, REWARD_SOUND_ID, soul);
+        walks(end[k].edge);
+        line("wait 68\n");
+        stands("raziel", end[k].edge, end[k].hallRotation);
+        line("focus walsoul#%d\ncamera campath#%d -\nwait 2\nsound %d 1 pitch 6 7\nwait 76\n", soul, camera, REWARD_SOUND_ID);
+        line("effect comblst#20 7 shown\nwait 4\neffect comblst#20 8 shown\nhost animation raziel boshost#20 7 frame 0 mode 1\nplay walsoul#%d to 254\n", soul);
+        line("wait 3\nfocus raziel\ncamera campath#%d campath#%d\nwait 16\neffect comblst#%d 2 shown\nwait 29\n", camera + 1, camera + 4, soul + 1);
+        line("voice 434\nwait 101\ncamera campath#%d campath#%d\nwait 199\ncamera campath#%d campath#%d\n", camera + 2, camera + 4, camera + 3, camera + 4);
+        line("wait 8\nanimation raziel 8 frames 0 mode 2\nwait 110\npost raziel 40015 128\n");
+        /* a save has them as gone, since the entrance */
+        line("dead %d 0\ndead %d 0\ncomes %d\ncomes %d\ncamera restore\npost raziel 4000e 0\n", WORSHIPPER_1, WORSHIPPER_2, WORSHIPPER_1, WORSHIPPER_2);
         expect(expected);
     }
-
-    scenario = "both ends have the same statements";
-    CHECK(find_event(ROOM_INDEX, end[SOUTH].event)->actionList[0]->sizeOfPcodeStream == find_event(ROOM_INDEX, end[NORTH].event)->actionList[0]->sizeOfPcodeStream);
-    CHECK(memcmp(find_event(ROOM_INDEX, end[SOUTH].event)->actionList[0]->data, find_event(ROOM_INDEX, end[NORTH].event)->actionList[0]->data,
-                 (size_t)find_event(ROOM_INDEX, end[NORTH].event)->actionList[0]->sizeOfPcodeStream * 2) == 0);
 }
 
-/* The places at the two doors. South: the wide cameras are on her other side. */
+/* The places at the two doors. One gallery is the mirror of the other: the camera is on the outer side in both. Only the
+ * second camera is always on his left. */
 static void check_places(void)
 {
     static const short zero[3] = { 0, 0, 0 };
-    static const struct { int side, intro, frame; short at[3]; } point[] =
+    static const struct { int side, camera, frame; short at[3]; } point[] =
     {
-        { SOUTH, END_CAMERA, 0, { 230, -1353, 3650 } }, { NORTH, END_CAMERA, 0, { 4437, 3700, 3650 } },
-        { SOUTH, END_CAMERA + 5, 0, { 1230, -2027, 3720 } }, { NORTH, END_CAMERA + 5, 0, { 5937, 2700, 3720 } },
-        { SOUTH, END_CAMERA + 8 + 5, 0, { 1250, -937, 3480 } }, { NORTH, END_CAMERA + 8 + 5, 0, { 4847, 2680, 3480 } },
-        { SOUTH, ORBIT_CAMERA, 0, { -322, 5996, 3700 } }, { NORTH, ORBIT_CAMERA, 0, { 1286, 796, 3700 } },
-        { SOUTH, DASH_CAMERA, 150, { 1000, 1260, 3560 } }, { NORTH, DASH_CAMERA, 150, { 700, 5540, 3560 } },
-        { SOUTH, PAN_CAMERA, 200, { 850, 1360, 3560 } }, { NORTH, FRONT_CAMERA, 0, { 1010, 5540, 3750 } },
+        { SOUTH, 0, 0, { 840, -2090, 3680 } }, { NORTH, 0, 0, { 6000, 3090, 3680 } },
+        { SOUTH, 2, 0, { -1130, -610, 3285 } }, { NORTH, 2, 0, { 5180, 5060, 3285 } },
+        { SOUTH, 2, 60, { -360, -610, 3285 } }, { NORTH, 2, 60, { 5180, 4290, 3285 } },
+        { SOUTH, 20, 0, { 750, -2140, 3840 } }, { NORTH, 20, 0, { 6050, 3180, 3840 } },
+        /* the blow's camera looks after her soul: to a place of each gallery */
+        { SOUTH, 21, 165, { 900, -40, 4180 } }, { NORTH, 21, 165, { 3950, 2760, 4180 } },
+        /* the reward's */
+        { SOUTH, 22, 0, { -322, 5996, 3700 } }, { NORTH, 22, 0, { 1286, 796, 3700 } },
+        { SOUTH, 23, 150, { 1000, 1260, 3560 } }, { NORTH, 23, 150, { 700, 5540, 3560 } },
+        { SOUTH, 24, 200, { 850, 1360, 3560 } }, { NORTH, 25, 0, { 1010, 5540, 3750 } }
+    };
+    static const struct { int side, frame; short at[3]; } soul[] =
+    {
         /* out of her body, round the hall from her side of it, and to Raziel's chest */
-        { SOUTH, SOUL, 0, { 1600, -940, 3350 } }, { SOUTH, SOUL, 50, { 482, 1996, 4100 } }, { SOUTH, SOUL, 254, { 850, 60, 3539 } },
-        { NORTH, SOUL, 0, { 4850, 2330, 3350 } }, { NORTH, SOUL, 50, { 1882, 3396, 4100 } }, { NORTH, SOUL, 254, { 850, 6740, 3539 } }
+        { SOUTH, 0, { 1600, -940, 3350 } }, { SOUTH, 50, { 482, 1996, 4100 } }, { SOUTH, 254, { 850, 60, 3539 } },
+        { NORTH, 0, { 4850, 2330, 3350 } }, { NORTH, 50, { 1882, 3396, 4100 } }, { NORTH, 254, { 850, 6740, 3539 } }
     };
     int i;
 
     build_and_start("the places at the two doors");
-    CHECK(levels[ROOM_INDEX]->numIntros == images[ROOM_INDEX].introCount + SIDE_ID + SIDES * SIDE_INTROS - HOST_ID - 1 + 2 * PRIESTESS_SHOTS);      /* the sound marker is not an intro */
 
     for (i = 0; i < COUNT(point); i++)
     {
-        check_point(find_intro(ROOM_INDEX, SIDE_ID + point[i].side * SIDE_INTROS + point[i].intro), point[i].frame, zero, point[i].at[0], point[i].at[1], point[i].at[2]);
+        check_point(path(end[point[i].side].camera + point[i].camera), point[i].frame, zero, point[i].at[0], point[i].at[1], point[i].at[2]);
     }
 
-    /* The cameras of the fight. Each looks at one of the six cells, from in front, or at her. */
-    for (i = 0; i < PRIESTESS_SHOTS; i++)
+    for (i = 0; i < COUNT(soul); i++)
     {
-        static const short seen[PRIESTESS_SHOTS][2] = { { 500, -100 }, { 3000, 900 }, { 3000, 5900 }, { 500, 6900 }, { -2000, 5900 }, { -2000, 900 }, { -2917, 3396 }, { 850, 0 }, { 850, 6800 }, { -2917, 3396 }, { -2917, 3396 }, { -2000, 900 }, { -2000, 900 } };
-        SVector from, to;
-        SplineDef def = { 0 };
-        int x, y;
-
-        CHECK(SplineGetData(find_intro(ROOM_INDEX, PRIESTESS_CAMERAS + i)->multiSpline->positional, &def, &from) != 0);
-        def = (SplineDef){ 0 };
-        CHECK(SplineGetData(find_intro(ROOM_INDEX, PRIESTESS_CAMERAS + PRIESTESS_SHOTS + i)->multiSpline->positional, &def, &to) != 0);
-        x = seen[i][0] - from.x;
-        y = seen[i][1] - from.y;
-        CHECK((abs(to.x - seen[i][0]) < 600) && (abs(to.y - seen[i][1]) < 600) && (x * x + y * y < 4600 * 4600));
-        CHECK(((i < 6) || (i >= PRIESTESS_SPELL_STRIKES)) == (from.z < 2000));
-        /* the hall's middle is behind it, or near */
-        CHECK((x * (seen[i][0] - 500) + y * (seen[i][1] - 3400)) > 0);
+        check_point(find_intro(ROOM_INDEX, GALLERY_ID + soul[i].side * GALLERY_OBJECTS + SOUL), soul[i].frame, zero, soul[i].at[0], soul[i].at[1], soul[i].at[2]);
     }
 
     for (i = 0; i < levels[ROOM_INDEX]->numIntros; i++)
@@ -320,8 +380,32 @@ static void check_places(void)
         CHECK((strcmp(in->name, "walsoul") != 0) || (in->flags & 0x80));
     }
 
-    CHECK((levels[ROOM_INDEX]->NumberOfSFXMarkers == 1) && (levels[ROOM_INDEX]->SFXMarkerList[0].uniqueID == SOUND_ID));
+    CHECK((levels[ROOM_INDEX]->NumberOfSFXMarkers == 1) && (levels[ROOM_INDEX]->SFXMarkerList[0].uniqueID == REWARD_SOUND_ID));
     CHECK(bank_has(&built_bank, DUMAH_SFX) && bank_has(&built_bank, SHARED_SFX));
+}
+
+/* The cameras of the fight, as the scenes of the waves cut to them: the gates and her stun, south and north */
+static void check_fight_shots(void)
+{
+    static const short zero[3] = { 0, 0, 0 };
+    int side;
+
+    build_and_start("the cameras of the fight");
+    check_point(find_intro(ROOM_INDEX, shots.gate.target), 0, zero, -2002, 924, 420);
+    check_point(find_intro(ROOM_INDEX, shots.gathers.target), 52, zero, -2917, 3396, 3590);
+    check_point(find_intro(ROOM_INDEX, shots.casts.target), 53, zero, -1840, 3110, 2060);
+    check_point(find_intro(ROOM_INDEX, shots.servant.target), 0, zero, -625, 2306, 400);
+    check_point(find_intro(ROOM_INDEX, shots.barrier.target), 0, zero, -2917, 3396, 3470);
+    check_point(find_intro(ROOM_INDEX, shots.balconyStun.target), 0, zero, -2917, 3396, 3470);
+
+    for (side = SOUTH; side < SIDES; side++)
+    {
+        /* the second wave from the hall's middle, the third from its other end */
+        check_point(find_intro(ROOM_INDEX, shots.wide[0][side].target), 0, zero, 450, (side == SOUTH) ? 600 : 6127, 350);
+        check_point(find_intro(ROOM_INDEX, shots.wide[1][side].eye), 0, zero, 500, (side == SOUTH) ? 6350 : 377, 1000);
+        check_point(find_intro(ROOM_INDEX, shots.wide[1][side].target), 0, zero, 498, (side == SOUTH) ? 900 : 5827, 450);
+        check_point(find_intro(ROOM_INDEX, shots.stun[side].target), 0, zero, 850, (side == SOUTH) ? 0 : 6800, 3470);
+    }
 }
 
 /* --- refusals --- */
@@ -344,6 +428,7 @@ int main(void)
     check_talk();
     check_ends();
     check_places();
+    check_fight_shots();
 
     for (i = 0; i < COUNT(refusals); i++)
     {

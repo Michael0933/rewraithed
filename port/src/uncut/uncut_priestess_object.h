@@ -1,6 +1,4 @@
-/*
- * -uncut: a walk and a sound bank for the Priestess' object (uncut_priestess_object.c).
- */
+/* -uncut: a walk and a sound bank for the Priestess' object (uncut_priestess_object.c). */
 #ifndef REWRAITHED_UNCUT_PRIESTESS_OBJECT_H
 #define REWRAITHED_UNCUT_PRIESTESS_OBJECT_H
 
@@ -13,9 +11,8 @@
 #define UNCUT_PRIESTS_SMF "\\kain2\\sfx\\object\\priests\\priests.smf"
 #define UNCUT_HUMAN_DRM "\\kain2\\object\\human\\human.drm"
 
-/* The Lost Levels' priests.drm with the walk of the disc's human.drm goes to `add`, and
- * a bank with sounds of Kain and a villager. Returns 1, or 0 for files that are not as
- * expected. `report` tells which. */
+/* The Lost Levels' priests.drm with a walk and steps goes to `add`, and so does a bank of sounds for it. Returns 1.
+ * For a file that is missing or not as expected it returns 0 and adds nothing, and `report` names it. */
 int uncut_priestess_object(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t reportSize);
 
 #endif

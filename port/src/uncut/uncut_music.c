@@ -2,11 +2,11 @@
  * -uncut: pieces of music move from one music file of the discs to another.
  *
  * An area's file gets one or two more sequences. Its control track gets a part that
- * starts and stops them in a boss's room or a forge. A file can get both. The area's own
- * sequences and samples stay.
+ * starts and stops them in a boss's room, a forge or the Priestess' hall. A file can get more
+ * than one such part. The area's own sequences and samples stay.
  *
- * Called from uncut_boss_music.c and uncut_forge_music.c. SOUND_ProcessMusicLoad (SOUND.c)
- * loads the files, and AADSQCMD.c runs the control track.
+ * Called from uncut_boss_music.c, uncut_forge_music.c and uncut_priestess_music.c.
+ * SOUND_ProcessMusicLoad (SOUND.c) loads the files, and AADSQCMD.c runs the control track.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -140,8 +140,13 @@ void read_notes(Notes *notes, const Piece *p, long end)
     for (i = 0; i < p->sequence->numTracks; i++)
     {
         struct { unsigned char *at; int left; } loop[2];     /* left: turns. 0 never gets to 0 again */
-        int depth = 0, volume = 127, first = notes->count;
+        int volume[16], depth = 0, first = notes->count;        /* volume: a track can have more than one channel */
         Track t;
+
+        for (k = 0; k < COUNT(volume); k++)
+        {
+            volume[k] = 127;
+        }
 
         open_track(&t, p, i);
 
@@ -167,11 +172,11 @@ void read_notes(Notes *notes, const Piece *p, long end)
             }
             else if ((kind == 0xB) && (t.data[0] == VOLUME))
             {
-                volume = t.data[1];
+                volume[channel] = t.data[1];
             }
             else if ((kind == 0x9) && (t.data[1] != 0))
             {
-                notes->note[notes->count++] = (Note){ t.tick, end - t.tick, channel, t.data[0], (t.data[1] + 1) * (volume + 1) };
+                notes->note[notes->count++] = (Note){ t.tick, end - t.tick, channel, t.data[0], (t.data[1] + 1) * (volume[channel] + 1) };
             }
             else if (kind == 0x9)
             {

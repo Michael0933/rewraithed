@@ -141,10 +141,9 @@ void citadel_objects(Drm *d);
  * undrct5's takes the block of undrct8, and undrct12's the one behind the bars (uncut_undercity_rooms.c). 1, or 0. */
 int undercity_scripts(Drm *level);
 
-/* The Priestess' fight in undrct17 (uncut_priestess_scene.c), and its three scenes
+/* The Priestess' fight in undrct17 (uncut_priestess_scene.c), and its scenes
  * (uncut_priestess_story.c). undrct17 gets a bank of sounds. 1, or 0. */
 int priestess_fight(Drm *level, Bank *sounds);
-int priestess_story(Drm *d, Drm *dumah, Bank *bank, const Bank *dumahBank);
 
 /* The three gates fill the main chamber 640 higher, and undrct4 is full with the third
  * water. The water falls when undrct5's gate shuts. The surface has no double tiles, no hole

@@ -3,8 +3,8 @@
  * for. huba4 is one too, and it gives the doors' sounds. The built room goes through the game's
  * loader, and its scripts run in EVENT.c. She is a stub that writes down her
  * orders and gives the answers that the test wants (game/priestess.c has her). The three
- * scenes are stubs too (priestess_story.c). */
-#include "uncut_priestess.h"
+ * scenes and the cameras of the fight are stubs too (priestess_story.c). */
+#include "uncut_priestess_rooms.h"
 #include "uncut_routes.h"
 #include "../../common/check.h"
 #include "../common/small_room.h"
@@ -22,8 +22,10 @@ void EVENT_Init(void);
 void EVENT_DoProcess(void);
 void EVENT_ProcessEvents(EventPointers *eventPointers, Level *level);
 void EVENT_AddStreamToInstanceList(StreamUnit *stream);
+void EVENT_AddInstanceToInstanceList(Instance *instance);
+void EVENT_RemoveInstanceFromInstanceList(Instance *instance);
 
-enum { HER_ID = 300, GATE_ID = 310, MARKER_ID = 320, PATH_ID = 330, GATE_GROUP = 9, GATE_SHUT = 50, CELLS_SHOWN = 6, WAVE_COUNT = 3, FOES = 11, DOOR_SOUND = PRIESTESS_GUARD + 1, MOVES_SFX = 701, STOPS_SFX, VILLAGER_TURN = -1500, RONIN_TURN = 1500 };
+enum { HER_ID = 300, GATE_ID = 310, MARKER_ID = 320, PATH_ID = 330, LEVER_ID = 340, GATE_GROUP = 9, GATE_SHUT = 50, CELLS_SHOWN = 6, WAVE_COUNT = 3, FOES = 11, PEOPLE = FOES + PRIESTESS_WORSHIPPERS, MOVES_SFX = 701, STOPS_SFX };
 
 static const SmallObject object[] =
 {
@@ -31,7 +33,8 @@ static const SmallObject object[] =
     { "campath", 1, PATH_ID, { 0, 0, 0 }, 1 }, { "campath", 2, PATH_ID + 1, { 0, 0, 0 }, 1 },
     { "hunter", 1, 302, { 600, 7300, 5 }, 0 }, { "vlgra", 1, 303, { 3300, 600, 6 }, 0 }, { "ronin", 1, 304, { -2300, 700, 7 }, 0 },
     { "spldum", 10, GATE_ID, { 0, 0, 0 }, 1 }, { "spldum", 1, 311, { 0, 0, 0 }, 1 }, { "spldum", 2, 312, { 0, 0, 0 }, 1 }, { "spldum", 3, 313, { 0, 0, 0 }, 1 },
-    { "spldum", 4, 314, { 0, 0, 0 }, 1 }, { "spldum", 5, 315, { 0, 0, 0 }, 1 }, { "spldum", 6, 316, { 0, 0, 0 }, 1 }, { "spldum", 8, 317, { 0, 0, 0 }, 1 }, { "spldum", 9, 318, { 0, 0, 0 }, 1 }
+    { "spldum", 4, 314, { 0, 0, 0 }, 1 }, { "spldum", 5, 315, { 0, 0, 0 }, 1 }, { "spldum", 6, 316, { 0, 0, 0 }, 1 }, { "spldum", 8, 317, { 0, 0, 0 }, 1 }, { "spldum", 9, 318, { 0, 0, 0 }, 1 },
+    { "plswtch", 1, LEVER_ID, { 2440, -160, 3200 }, 0 }, { "plswtch", 2, LEVER_ID + 1, { 4079, 1479, 3200 }, 0 }
 };
 
 enum { DOORS_AT = 8 };                  /* the first spldum of `object` */
@@ -52,7 +55,7 @@ static const short entrance[] =
     DO, PLAYER, ATTR(ATTR_STOPCONTROL), END, MARK, TIMER(30), TIMER(120), TIMER(1), CAMERA(ATTR_RESTOREMODE), END, GAME, ATTR(ATTR_SCREENWIPE), 7, 9, END,
     PLAYER, ATTR(ATTR_STARTCONTROL), END, DONE
 };
-enum { GATE_TICKS = 70, ENTRANCE = GATE_TICKS + 30 + 200 };
+enum { GATE_TICKS = 70, ENTRANCE = GATE_TICKS + 30 + 200, WORSHIPPER_TICKS = 66 + 4 * 58 };        /* WORSHIPPER_TICKS: only the first time */
 /* an upper door: the switch of the disc's room is a variable here, and it stays pulled */
 enum { NORTH_DOOR = CELLS_SHOWN + 1, SOUTH_DOOR, ALL_DOORS };      /* after the gate and the cells, in `frame` */
 #define PULLED_AT(gate)     { IF, VARIABLE(S_EVENT, 1), NUM(1), AND, VARIABLE(S_GROUP, 0), NUM(gate), AND, ENDIF }
@@ -103,11 +106,17 @@ static void make_donor(int scene)
 }
 
 static int called_story;
+static PriestessShots shots;
 
 /* the talk and the two ends: each tells that it was called, and what the real one leaves behind */
-int priestess_story(Drm *d, Drm *dumah, Bank *bank, const Bank *dumahBank)
+int priestess_story(Stage *s, PriestessShots *to, Drm *dumah, Bank *bank, const Bank *dumahBank)
 {
     static const struct { int event, step, gate; } scene[] = { { PRIESTESS_TALK_EVENT, PRIESTESS_CALLED, 0 }, { PRIESTESS_SOUTH_EVENT, PRIESTESS_DEFEATED, 1 }, { PRIESTESS_NORTH_EVENT, PRIESTESS_DEFEATED, 1 } };
+    static const PathKey still[] = STILL(0, 0, 0);
+    static const short zero[3] = { 0, 0, 0 };
+    enum { SETUPS = sizeof(PriestessShots) / sizeof(Setup) };
+    Setup *setup = (Setup *)to;
+    Drm *d = s->d;
     long unit = g32(d, L_UNIT_ID);
     int i;
 
@@ -115,16 +124,17 @@ int priestess_story(Drm *d, Drm *dumah, Bank *bank, const Bank *dumahBank)
     CHECK(bank_has(bank, MOVES_SFX) && bank_has(bank, STOPS_SFX));
     called_story++;
 
-    /* the cameras of the fight and their targets */
-    grow_intros(d, 2 * PRIESTESS_SHOTS);
-
-    for (i = 0; i < 2 * PRIESTESS_SHOTS; i++)
+    for (i = 0; i < SETUPS; i++)
     {
-        static const PathKey still[] = STILL(0, 0, 0);
-        static const short zero[3] = { 0, 0, 0 };
-
-        put_path(d, find_intro(d, "", 0), "campath", 100 + i, PRIESTESS_CAMERAS + i, zero, still, COUNT(still));
+        setup[i] = stage_setup(s, still, still);
     }
+
+    for (i = 2 * SETUPS; i < STORY_OBJECTS; i++)
+    {
+        stage_put(s, 9000 + i, "marker", 200 + i, zero, 0);
+    }
+
+    shots = *to;
 
     for (i = 0; i < COUNT(scene); i++)
     {
@@ -161,9 +171,6 @@ static void make_room(int without, const char *gone)
     banks[UNDRCT17] = (Bank){ NULL, NULL, 0, 0 };
     make_donor(-1);
     small_room(&room, &plan);
-    /* they look at the middle */
-    p16(&room, find_intro(&room, "vlgra", 1) + 0x1C, VILLAGER_TURN);
-    p16(&room, find_intro(&room, "ronin", 1) + 0x1C, RONIN_TURN);
 
     for (i = 0; i < COUNT(names); i++)
     {
@@ -212,11 +219,13 @@ static void make_room(int without, const char *gone)
 
 static Level *level;
 static MultiSignal loaded, crossed;
-static Instance raziel, her, doors[ALL_DOORS];
+static Instance raziel, her, doors[ALL_DOORS], lever[2], people[PEOPLE];
+static int dead[PEOPLE], on[2];           /* a save has it as gone, and a lever is on */
+static int place[3];                     /* the last SetPositionData */
 static InstanceList list;
 static Object nothing;
 static int answers, spectral, abilities, frame[ALL_DOORS], herLife, moves, stops;
-static int held, foesHeld, herTime, shot[8], shotCount;        /* a scene has Raziel, or his enemies, and the cameras that it showed */
+static int held, foesHeld, herTime, shot[16], shotCount;       /* a scene has Raziel, or his enemies, and the cameras that it showed */
 static int orders[32], orderCount, orderTime[32], ticks, called[32], calledCount, calledTime[32], stopTime;
 
 uintptr_t INSTANCE_Query(Instance *instance, int query)
@@ -224,6 +233,11 @@ uintptr_t INSTANCE_Query(Instance *instance, int query)
     if (query == queryPlane)
     {
         return spectral ? 2 : 1;
+    }
+
+    if ((query == queryPhysicalStatus) && ((instance == &lever[0]) || (instance == &lever[1])))
+    {
+        return on[instance - lever];
     }
 
     return ((instance == &her) && (query == querySpecialInfo)) ? answers : 0;
@@ -237,13 +251,36 @@ int port_uncut_spirit_script(Instance *instance, long number)
     return 0;
 }
 
+intptr_t SetPositionData(int x, int y, int z)
+{
+    place[0] = x;
+    place[1] = y;
+    place[2] = z;
+    return 0;
+}
+
+static int is_person(const Instance *instance) { return (instance >= people) && (instance < people + PEOPLE); }
+
 void INSTANCE_Post(Instance *instance, int message, intptr_t data)
 {
+    if ((message == 0x4000A) && (instance != &her))
+    {
+        instance->position = (Position){ place[0], place[1], place[2] };
+        return;
+    }
+
+    if ((instance == &lever[0]) || (instance == &lever[1]))
+    {
+        CHECK(message == 0x800020);
+        on[instance - lever] ^= 1;
+        return;
+    }
+
     if (instance != &her)
     {
-        CHECK(instance == &raziel);
-        abilities |= (message == 0x40015) ? data : 0;
-        held = (message == 0x4000E) ? data : held;
+        CHECK((instance == &raziel) || is_person(instance));
+        abilities |= ((instance == &raziel) && (message == 0x40015)) ? data : 0;
+        held = ((instance == &raziel) && (message == 0x4000E)) ? data : held;
         return;
     }
 
@@ -291,25 +328,59 @@ void CAMERA_SetMode(Camera *camera, long mode)
     const int id = path_id(camera->Spline00);
 
     CHECK((mode == 5) && held && (shotCount < COUNT(shot)));
-    CHECK(path_id(camera->Spline01) == id + ((id == PATH_ID) ? 1 : PRIESTESS_SHOTS));
+    CHECK(path_id(camera->Spline01) == id + 1);
     shot[shotCount++] = id;
 }
 
 void ScriptKillInstance(Instance *instance, int effect)
 {
-    CHECK((instance == &her) && (effect == 1));
-    herLife = -1;
+    Instance **at;
+
+    CHECK(effect == 1);
+
+    if (instance == &her)
+    {
+        herLife = -1;
+        return;
+    }
+
+    CHECK(is_person(instance));
+
+    for (at = (Instance **)&list.first; *at != instance; at = &(*at)->next)
+    {
+    }
+
+    *at = instance->next;
+    EVENT_RemoveInstanceFromInstanceList(instance);
+    instance->intro->instance = NULL;
+    dead[instance - people] = 1;
 }
+
+void SAVE_SetDeadDeadBit(int uniqueID, long set)
+{
+    CHECK((uniqueID >= PRIESTESS_PRISONERS) && (uniqueID < PRIESTESS_PRISONERS + PEOPLE) && !set);
+    dead[uniqueID - PRIESTESS_PRISONERS] = 0;
+}
+
+static Instance *put_instance(Instance *instance, long id);
 
 Instance *INSTANCE_IntroduceInstance(Intro *intro, short streamUnitID)
 {
-    static Instance made;
+    const int i = intro->UniqueID - PRIESTESS_PRISONERS;
 
-    CHECK((streamUnitID == level->streamUnitID) && (intro->flags & 0x8));
+    CHECK((streamUnitID == level->streamUnitID) && (intro->flags & 0x8) && (intro->instance == NULL) && (i >= 0) && (i < PEOPLE));
+
+    if (dead[i])
+    {
+        return NULL;
+    }
+
     calledTime[calledCount] = ticks;
     called[calledCount++] = intro->UniqueID;
 
-    return &made;
+    EVENT_AddInstanceToInstanceList(put_instance(&people[i], intro->UniqueID));
+
+    return &people[i];
 }
 
 MultiSpline *SCRIPT_GetMultiSpline(Instance *instance, unsigned long *isParent, unsigned long *isClass)
@@ -341,7 +412,7 @@ void SOUND_StartInstanceSound(SoundInstance *soundInst)
     SFXMkr *marker = &level->SFXMarkerList[level->NumberOfSFXMarkers - 1];
     long number = soundInst - marker->sfxTbl;
 
-    CHECK((marker->uniqueID == DOOR_SOUND) && ((number == 1) || (number == 3)));
+    CHECK((marker->uniqueID == DOOR_SOUND_ID) && ((number == 1) || (number == 3)));
     moves += (number == 3);
     stops += (number == 1);
     stopTime = (number == 1) ? ticks : stopTime;
@@ -438,8 +509,9 @@ static int is_gone(int door)
     return (level->terrain->BSPTreeArray[group].flags & 0x3) == 0x3;
 }
 
-/* The room loads with these variables in the save: those of the gate, the entrance and the fight. */
-static void load_room(int gate, int seen, int fight, int wave)
+/* The room loads with these variables in the save: those of the gate, the entrance and the fight. `told`: he was in the talk,
+ * and saw her spell. */
+static void load_room(int gate, int seen, int fight, int wave, int told)
 {
     StreamUnit *unit = &StreamTracker.StreamList[0];
     long size, i;
@@ -462,6 +534,7 @@ static void load_room(int gate, int seen, int fight, int wave)
     state_of(3)[0] = seen;
     state_of(4)[0] = fight;
     state_of(4)[1] = wave;
+    state_of(4)[3] = state_of(4)[4] = (short)told;
 
     for (i = 0; i < level->numIntros; i++)
     {
@@ -471,6 +544,17 @@ static void load_room(int gate, int seen, int fight, int wave)
     list.first = NULL;
     raziel = (Instance){ .object = &nothing, .currentStreamUnitID = level->streamUnitID, .position = { 4000, 100, 0 } };
     put_instance(&her, PRIESTESS_ID);
+
+    for (i = 0; i < PEOPLE; i++)
+    {
+        dead[i] = (i >= FOES) && told;          /* the two worshippers, since the entrance */
+    }
+
+    for (i = 0; i < COUNT(lever); i++)
+    {
+        put_instance(&lever[i], LEVER_ID + i);
+        on[i] = told;                           /* not as the script wants it */
+    }
 
     for (i = 0; i < COUNT(doors); i++)
     {
@@ -504,14 +588,14 @@ static void test_prisoners(void)
         { PRIESTESS_NORTH, 850, 6800, 3200 }, { PRIESTESS_NORTH + 1, 900, 7700, 3200 }, { PRIESTESS_NORTH + 2, 3400, 6900, 3200 },
         { PRIESTESS_NORTH + 3, 4850, 4900, 3200 }, { PRIESTESS_NORTH + 4, 4850, 1690, 3200 }
     };
-    int seen[COUNT(objects)] = { 0 }, there[FOES + 1] = { 0 }, vampires = 0, i, j, k;
+    int seen[COUNT(objects)] = { 0 }, there[PEOPLE] = { 0 }, vampires = 0, i, j, k;
     const char *name;
 
     scenario = "the prisoners";
     make_room(0, NULL);
     called_story = 0;
     CHECK(priestess_fight(rooms, banks) && !room.bad && (called_story == 1));
-    load_room(0, 0, 0, 0);
+    load_room(0, 0, 0, 0, 0);
 
     for (i = 0; i < level->numIntros; i++)
     {
@@ -522,9 +606,9 @@ static void test_prisoners(void)
             const long *command = (const long *)intro->data;
             int never = 0, hunts = 0, id = intro->UniqueID - PRIESTESS_PRISONERS;
 
-            CHECK((id >= 0) && (id <= FOES) && (command != NULL));
+            CHECK((id >= 0) && (id < PEOPLE) && (command != NULL));
             there[id]++;
-            CHECK((strcmp(intro->name, "wrshp") == 0) || ((strcmp(intro->name, "ronin") == 0) && (id != FOES)));
+            CHECK((strcmp(intro->name, "wrshp") == 0) || ((strcmp(intro->name, "ronin") == 0) && (id < FOES)));
             vampires += (strcmp(intro->name, "ronin") == 0);
 
             /* INICommand: a command and the count of its numbers, then the numbers */
@@ -535,7 +619,7 @@ static void test_prisoners(void)
             }
 
             CHECK(never && hunts);
-            CHECK((id != 0) || ((intro->position.x == -2300) && (intro->position.y == 700) && (intro->position.z == 7) && (intro->rotation.z == RONIN_TURN)));     /* the room's own */
+            CHECK((id != 0) || ((intro->position.x == -2300) && (intro->position.y == 700) && (intro->position.z == 7)));     /* the room's own */
             /* it looks at the middle, (500, 3400) */
             CHECK((rsin(intro->rotation.z) * (500 - intro->position.x) - rcos(intro->rotation.z) * (3400 - intro->position.y)) > 0);
 
@@ -549,7 +633,7 @@ static void test_prisoners(void)
         CHECK((strcmp(intro->name, "hunter") != 0) && (strcmp(intro->name, "vlgra") != 0));
     }
 
-    for (i = 0; i <= FOES; i++)
+    for (i = 0; i < PEOPLE; i++)
     {
         CHECK(there[i] == 1);
     }
@@ -582,57 +666,68 @@ static void test_prisoners(void)
     }
 }
 
+/* where an upper door is: it can be open and hidden, or shut with its lever off */
+static int is_open(int door)
+{
+    CHECK(is_gone(door) == (on[door == NORTH_DOOR] == 1));
+
+    return is_gone(door);
+}
+
 static void test_gate(void)
 {
-    int gate;
+    static const struct { int x, y, z, starts; } at[] =
+    {
+        /* the marker is at (500, 100), and the gate in the east */
+        { 3300, 2900, 0, 1 }, { 3300, -2700, 0, 1 }, { -2300, 2900, 600, 1 }, { -2300, -2700, 600, 1 }, { 3330, 100, 0, 0 }, { 500, 100, 660, 0 }, { 500, 100, 3200, 0 }
+    };
+    int gate, i;
 
-    scenario = "he can go out until he is in the middle";
-    load_room(0, 0, 0, 0);
-    enter(4000, 100, 0);
-    run(300);
-    CHECK(!gate_is_shut() && (moves == 0) && !held && (shotCount == 0));
+    scenario = "the entrance starts everywhere in the hall, and nowhere else";
+
+    for (i = 0; i < COUNT(at); i++)
+    {
+        load_room(0, 0, 0, 0, 0);
+        enter(4000, 100, 0);
+        run(300);
+        CHECK(!gate_is_shut() && (moves == 0) && !held && (shotCount == 0) && is_open(SOUTH_DOOR) && is_open(NORTH_DOOR));
+        raziel.position = (Position){ at[i].x, at[i].y, at[i].z };
+        run(5);
+        CHECK((gate_is_shut() == at[i].starts) && (held == at[i].starts) && (state_of(3)[0] == at[i].starts));
+    }
 
     scenario = "nothing shuts in the other realm";
+    load_room(0, 0, 0, 0, 0);
     spectral = 1;
     raziel.position = (Position){ 500, 100, 0 };
     run(300);
-    CHECK(!gate_is_shut() && (moves == 0) && !held && (state_of(3)[0] == 0));
+    CHECK(!gate_is_shut() && (moves == 0) && !held && (state_of(3)[0] == 0) && (calledCount == 0));
 
-    scenario = "the gate shuts, and then her entrance goes on";
+    scenario = "the gate shuts at once when he is back, and he walks in";
     spectral = 0;
     run(30);
     CHECK(gate_is_shut() && (state_of(1)[0] == 0) && (moves == 1) && (stops == 0) && held && (shotCount == 1) && (shot[0] == PATH_ID));
+    CHECK((raziel.position.x == 3300) && (raziel.position.y == 3410));
     run(30);
     CHECK((moves == 1) && (stops == 1) && (state_of(4)[0] == 0));
 
-    scenario = "she is dead";
-    load_room(1, 1, PRIESTESS_DEFEATED, 3);
-    CHECK((herLife == -1) && !gate_is_shut());
-    enter(4000, 100, 0);
-    CHECK(!gate_is_shut() && (state_of(4)[0] == PRIESTESS_DEFEATED));
-    raziel.position = (Position){ 500, 100, 0 };
-    run(400);
-    CHECK((orderCount == 0) && (calledCount == 1) && (called[0] == PRIESTESS_GUARD));
+    scenario = "the two worshippers shut the upper doors, and go away";
+    CHECK((calledCount == 2) && (called[0] == WORSHIPPER_1) && (called[1] == WORSHIPPER_2));
+    run(GATE_TICKS - 60 + 66 + 5);
+    CHECK((shotCount == 3) && is_open(SOUTH_DOOR) && is_open(NORTH_DOOR));
+    run(58);
+    CHECK((shotCount == 4) && (on[0] == 0) && (on[1] == 1) && is_gone(SOUTH_DOOR));       /* he pulls, and the door is still open */
+    run(58);
+    CHECK((shotCount == 5) && (on[1] == 0) && !is_gone(SOUTH_DOOR) && is_gone(NORTH_DOOR) && (moves == 2));
+    run(58);
+    CHECK((shotCount == 6) && !is_gone(NORTH_DOOR) && (moves == 3) && (stops == 2) && !dead[FOES]);
+    run(60);
+    CHECK((stops == 3) && dead[FOES] && dead[FOES + 1] && (frame[NORTH_DOOR] == 0) && (frame[SOUTH_DOOR] == 0) && held && (state_of(4)[0] == 0));
 
-    scenario = "a save from before the fight, in which the switches worked";
-
-    for (gate = 1; gate <= 3; gate++)
-    {
-        load_room(gate, 1, 0, 0);
-        CHECK((herLife == 1) && (calledCount == 0) && !gate_is_shut() && (state_of(1)[0] == 0) && (state_of(3)[0] == 0));
-    }
-
-    scenario = "the guard is there until both doors are open";
-
-    for (gate = 0; gate <= 3; gate++)
-    {
-        load_room(gate, gate != 0, gate != 0 ? PRIESTESS_DEFEATED : 0, 0);
-        CHECK(calledCount == ((gate == 1) || (gate == 2)));
-    }
-
-    scenario = "he comes back to a fight that he left";
-    load_room(0, 1, 4, 2);
+    scenario = "after a death the doors are shut already, and he stands still";
+    load_room(0, 1, 4, 2, 1);
     CHECK(!gate_is_shut() && (herLife == 1) && (state_of(3)[0] == 0) && (state_of(4)[0] == 0) && (state_of(4)[1] == 0) && (state_of(4)[2] == 0));
+    CHECK(!is_open(SOUTH_DOOR) && !is_open(NORTH_DOOR));
 
     for (gate = 1; gate <= CELLS_SHOWN; gate++)
     {
@@ -640,8 +735,34 @@ static void test_gate(void)
     }
 
     raziel.position = (Position){ 500, 100, 0 };
-    run(2);
-    CHECK(gate_is_shut());
+    run(ENTRANCE - 5);
+    CHECK(gate_is_shut() && (calledCount == 0) && (moves == 1) && (shotCount == 1) && (raziel.position.x == 500));
+
+    scenario = "she is dead";
+    load_room(1, 1, PRIESTESS_DEFEATED, 3, 1);
+    CHECK((herLife == -1) && !gate_is_shut() && !is_gone(SOUTH_DOOR) && !is_gone(NORTH_DOOR) && (on[0] == 1) && (on[1] == 1));
+    enter(4000, 100, 0);
+    CHECK(!gate_is_shut() && (state_of(4)[0] == PRIESTESS_DEFEATED));
+    raziel.position = (Position){ 500, 100, 0 };
+    run(400);
+    CHECK((orderCount == 0) && (calledCount == 2) && (called[0] == WORSHIPPER_1) && (called[1] == WORSHIPPER_2));
+
+    scenario = "a save from before the fight, in which the switches worked";
+
+    for (gate = 1; gate <= 3; gate++)
+    {
+        load_room(gate, 1, 0, 0, 0);
+        CHECK((herLife == 1) && (calledCount == 0) && !gate_is_shut() && (state_of(1)[0] == 0) && (state_of(3)[0] == 0));
+        CHECK(is_open(SOUTH_DOOR) && is_open(NORTH_DOOR));
+    }
+
+    scenario = "the worshippers are there until both doors are open";
+
+    for (gate = 0; gate <= 3; gate++)
+    {
+        load_room(gate, gate != 0, gate != 0 ? PRIESTESS_DEFEATED : 0, 0, gate != 0);
+        CHECK(calledCount == (((gate == 1) || (gate == 2)) ? 2 : 0));
+    }
 }
 
 /* She answers after some frames, as in the game. */
@@ -667,7 +788,7 @@ static int open_cells(void)
 #define CELL(n)     (1 << ((n) - 1))
 
 /* a short scene of one or more shots, from now to its end: it has these, and gives all back */
-static void short_scene(const int *shots, int count, int longest)
+static void short_scene(const Setup *const *shows, int count, int longest)
 {
     int i;
 
@@ -684,35 +805,35 @@ static void short_scene(const int *shots, int count, int longest)
 
     for (i = 0; i < count; i++)
     {
-        CHECK(shot[i] == PRIESTESS_CAMERAS + shots[i]);
+        CHECK(shot[i] == shows[i]->eye);
     }
 }
 
 /* The waves with her first gallery in the south or in the north. `told`: the talk was already, and he saw her spell. */
 static void fight(int north, int told)
 {
-    static const int spell[] = { 5, PRIESTESS_SPELL_GATHERS, PRIESTESS_SPELL_CASTS, PRIESTESS_SPELL_STRIKES, PRIESTESS_SPELL_SERVANT, PRIESTESS_STUN_BALCONY };
+    static const Setup *const spell[] = { &shots.gate, &shots.gathers, &shots.casts, &shots.servant, &shots.barrier };
     static const int cells[2][WAVE_COUNT] = { { CELL(6), CELL(1), CELL(3) | CELL(4) | CELL(5) }, { CELL(6), CELL(4), CELL(6) | CELL(1) | CELL(2) } };
-    static const int shots[2][WAVE_COUNT][3] = { { { 5 }, { 0 }, { 2, 3, 4 } }, { { 5 }, { 3 }, { 5, 0, 1 } } };        /* a cell's camera has its number less 1 */
     static const int foes[WAVE_COUNT] = { 1, 2, 3 };
+    const int worshippers = told ? 0 : 2;
     int side = 0, wave, i, from, moved, order = 1;
 
-    load_room(0, 0, 0, 0);
-    state_of(4)[3] = state_of(4)[4] = (short)told;
+    load_room(0, 0, 0, 0, told);
     herTime = 0;
     raziel.position = (Position){ 500, 100, 0 };
-    run(1 + ENTRANCE - 3);
+    run(1 + ENTRANCE - 3 + (told ? 0 : WORSHIPPER_TICKS));
     CHECK((orderCount == 0) && (state_of(PRIESTESS_TALK_EVENT)[1] == 0) && held);       /* longer than her walk */
 
     run(10);
     CHECK((orderCount == 1) && (orders[0] == PRIESTESS_SIGNAL) && (state_of(4)[0] == 2) && held);        /* the camera shows her while she points */
     run(50);
     CHECK((state_of(PRIESTESS_TALK_EVENT)[1] == !told) && (state_of(4)[3] == 1) && (state_of(4)[0] == 4));
-    CHECK(held);                                /* until the first cell is open */
+    CHECK(held);                                /* until the first wave is out */
 
     for (wave = 0; wave < WAVE_COUNT; wave++)
     {
-        const int at = (wave == 0) ? 0 : ((wave == 1) ? north : !north), stun = 6 + ((wave == 0) ? 0 : 1 + at);
+        const int at = (wave == 0) ? 0 : ((wave == 1) ? north : !north);
+        const Setup *stun = (wave == 0) ? &shots.balconyStun : &shots.stun[at], *gate = (wave == 0) ? &shots.gate : &shots.wide[wave - 1][at];
 
         run(200);
         CHECK((orderCount == order) && (open_cells() == 0) && (held == (wave == 0)));       /* the script waits for her */
@@ -725,10 +846,8 @@ static void fight(int north, int told)
         answer(PRIESTESS_SIGNALLED, 5);
         CHECK((held == (wave == 0)) && (calledCount == from));              /* nor in the other realm */
         spectral = 0;
-        run(5);
-        CHECK(held && (open_cells() == 0));                                 /* he sees them shut first */
-        run(8);
-        CHECK((calledCount == from + foes[wave]) && (moves == moved + 1) && foesHeld);
+        run(10);
+        CHECK(held && (calledCount == from + foes[wave]) && (moves == moved + 1) && foesHeld);
         CHECK(open_cells() == cells[north][wave]);
 
         for (i = from; i < calledCount; i++)
@@ -741,7 +860,7 @@ static void fight(int north, int told)
 
             for (k = 0; k < CELLS_SHOWN; k++)
             {
-                near |= (cells[north][wave] & (1 << k)) && (abs(in->position.x - cell[k][0]) < 700) && (abs(in->position.y - cell[k][1]) < 800);
+                near |= (cells[north][wave] & (1 << k)) && (abs(in->position.x - cell[k][0]) < 700) && (abs(in->position.y - cell[k][1]) < 900);
             }
 
             CHECK(near);
@@ -751,21 +870,21 @@ static void fight(int north, int told)
 
         if ((wave == 0) && !told)
         {
-            short_scene(spell, COUNT(spell), 260);
+            short_scene(spell, COUNT(spell), 420);
             /* the bolt arrives 82 ticks after the order. Then he sees her servant, and then her trance starts. */
             CHECK((herTime - orderTime[order] > 82 + 20) && (ticks - herTime > 30));
             herTime = 0;
         }
         else
         {
-            short_scene(shots[north][wave], (wave == 2) ? 3 : 1, 100);
+            short_scene(&gate, 1, 140);
         }
 
         CHECK((herTime == 0) && (state_of(4)[4] == 1));
-        CHECK((orderCount == order + 1) && (orders[order] == PRIESTESS_CAST) && (orderTime[order] - calledTime[from] >= 60));
-        CHECK((stops == moves) && (open_cells() == cells[north][wave]));
+        CHECK((orderCount == order + 1) && (orders[order] == PRIESTESS_CAST) && (orderTime[order] - calledTime[from] >= 120));
+        CHECK((stops == moves) && (moves == moved + 2) && (open_cells() == 0));         /* the cells are shut behind them */
         run(500);
-        CHECK((orderCount == order + 1) && (open_cells() == cells[north][wave]) && !held);  /* as long as he needs */
+        CHECK((orderCount == order + 1) && !held);                          /* as long as he needs */
         CHECK(gate_is_shut() && (herLife == 1));
 
         shotCount = 0;
@@ -783,27 +902,20 @@ static void fight(int north, int told)
 
         if (wave < WAVE_COUNT - 1)
         {
-            /* a spear from the hall: the doors stay open, because he can be in a cell */
             answer(PRIESTESS_HURT, 1);
             run(100);
-            CHECK((orderCount == order) && (open_cells() == cells[north][wave]));
-            raziel.position.z = 3200;
-            run(2);
-            CHECK(open_cells() == 0);
-            run(70);
-            CHECK(stops == moves);
-            raziel.position.z = 0;
+            CHECK((orderCount == order) && (state_of(4)[0] == 4));      /* she goes by herself */
             answers &= ~(PRIESTESS_SOUTH | PRIESTESS_NORTH);
         }
     }
 
     scenario = "her end";
     answer(PRIESTESS_HURT, 1);
-    CHECK((orders[orderCount - 1] == PRIESTESS_FLEE) && (orderCount == order + 1) && (calledCount == 6));
+    CHECK((orders[orderCount - 1] == PRIESTESS_FLEE) && (orderCount == order + 1) && (calledCount == 6 + worshippers));
     run(500);
     CHECK((herLife == 1) && (state_of(1)[0] == 0));     /* the switches need 1 */
     spectral = 1;                                       /* she would not hear it there */
-    answer(PRIESTESS_GAVE_UP, 1);
+    answer(PRIESTESS_AT_DOOR, 1);
     run(100);
     CHECK((state_of(PRIESTESS_SOUTH_EVENT)[1] == 0) && (state_of(PRIESTESS_NORTH_EVENT)[1] == 0));
     spectral = 0;
@@ -811,7 +923,7 @@ static void fight(int north, int told)
     CHECK((state_of(PRIESTESS_SOUTH_EVENT)[1] == (side == PRIESTESS_SOUTH)) && (state_of(PRIESTESS_NORTH_EVENT)[1] == (side == PRIESTESS_NORTH)));
     CHECK((state_of(4)[0] == PRIESTESS_DEFEATED) && (state_of(1)[0] == 1));
     run(500);
-    CHECK((orderCount == order + 1) && (calledCount == 6) && (herLife == 1));      /* the rest is the scene's */
+    CHECK((orderCount == order + 1) && (calledCount == 6 + worshippers) && (herLife == 1));      /* the rest is the scene's */
 }
 
 static void test_fight(void)
@@ -822,7 +934,7 @@ static void test_fight(void)
     fight(1, 1);
 
     scenario = "his health ends in the talk: he can go on, and the first wave waits for him";
-    load_room(0, 0, 0, 0);
+    load_room(0, 0, 0, 0, 1);
     raziel.position = (Position){ 500, 100, 0 };
     run(200);
     spectral = 1;
@@ -842,16 +954,6 @@ static void test_fight(void)
     spectral = 0;
     run(3);
     CHECK(!foesHeld && (orderCount == 2) && (orders[1] == PRIESTESS_CAST) && (state_of(4)[0] == 5));
-
-    scenario = "he comes in from the other realm";
-    load_room(0, 0, 0, 0);
-    spectral = 1;
-    raziel.position = (Position){ 500, 100, 0 };
-    run(500);
-    CHECK((state_of(3)[0] == 0) && (state_of(4)[0] == 0) && (state_of(4)[3] == 0));
-    spectral = 0;
-    run(ENTRANCE + 70);
-    CHECK(state_of(PRIESTESS_TALK_EVENT)[1] == 1);
 }
 
 /* Each switch opens its own door, in any order, also after a save. A save from before that has the south one first. */
@@ -870,7 +972,7 @@ static void test_switches(void)
         const int door = (first == 6) ? SOUTH_DOOR : NORTH_DOOR, other = NORTH_DOOR + SOUTH_DOOR - door;
 
         scenario = row[i].name;
-        load_room(1, 1, PRIESTESS_DEFEATED, 3);
+        load_room(1, 1, PRIESTESS_DEFEATED, 3, 1);
         run(100);
         CHECK((moves == 0) && (frame[door] == 0) && (frame[other] == 0));
         state_of(first)[1] = 1;
@@ -884,8 +986,8 @@ static void test_switches(void)
         if (row[i].reload)
         {
             own = state_of(first)[0];
-            load_room(2, 1, PRIESTESS_DEFEATED, 3);
-            CHECK(calledCount == 1);        /* the guard, for the other one */
+            load_room(2, 1, PRIESTESS_DEFEATED, 3, 1);
+            CHECK(calledCount == 2);        /* the worshippers, for the other one */
             state_of(first)[0] = own;
             state_of(first)[1] = 1;
             run(100);
@@ -899,7 +1001,7 @@ static void test_switches(void)
     }
 
     scenario = "an older save after the south switch";
-    load_room(2, 1, PRIESTESS_DEFEATED, 3);
+    load_room(2, 1, PRIESTESS_DEFEATED, 3, 1);
     state_of(6)[1] = 1;
     run(100);
     CHECK((moves == 0) && (state_of(1)[0] == 2));
@@ -911,7 +1013,7 @@ static void test_switches(void)
 
     for (i = 0; i <= 3; i += 3)
     {
-        load_room(i, 1, (i == 0) ? 0 : PRIESTESS_DEFEATED, 3);
+        load_room(i, 1, (i == 0) ? 0 : PRIESTESS_DEFEATED, 3, 1);
         state_of(6)[1] = state_of(7)[1] = 1;
         run(100);
         CHECK((moves == 0) && (state_of(1)[0] == i));
@@ -923,7 +1025,7 @@ static void test_refusals(void)
     static const struct { const char *name; int without; const char *gone; } rows[] =
     {
         { "no Priestess", 0, "priests1" }, { "no gate", 0, "spldum10" }, { "no door of the last cell", 0, "spldum6" },
-        { "no camera for the gate", 0, "campath1" }, { "no target for it", 0, "campath2" },
+        { "no camera for the gate", 0, "campath1" }, { "no target for it", 0, "campath2" }, { "no lever", 0, "plswtch1" },
         { "no ronin", 0, "ronin1" }, { "no villager", 0, "vlgra1" }, { "no hunter", 0, "hunter1" }, { "a list without the hunter", 0, "hunter" },
         { "another entrance", 3, NULL }, { "another upper door", 6, NULL }
     };

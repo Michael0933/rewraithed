@@ -1,50 +1,33 @@
 /*
- * -uncut: the Priestess' fight in the Undercity's last hall (undrct17). It
- * writes into a copy of the Lost Levels' room:
+ * -uncut: the Priestess' fight in the Undercity's last hall (undrct17). The gate shuts behind Raziel, and two
+ * worshippers shut the upper doors. She lets three waves of enemies out of the cells, and one hit hurts her after
+ * each wave. She goes to a gallery beside the hall for the next one, and flees to its door after the last.
  *
- *  - Six cells stand round the hall. In the Lost Levels three of them have a prisoner,
- *    and no script opens a cell. Here three waves come from them. They are vampires and
- *    worshippers, because a villager has no attacks and a hunter can be a friend.
- *  - The script leads her as February 16's room does. It gives an order, waits for her
- *    answer, and keeps the next step in a variable (uncut_priestess.h has both lists).
- *  - After the first two hits she appears on the gallery south or north of the hall. The
- *    next wave comes from the cells on that side. She gets the places for this, and for
- *    her way to the door of the gallery at the end.
- *  - Raziel sees each cell that opens, and how she holds her head when the wave is dead. The
- *    game holds him for these short scenes, so they wait until he is on a floor.
- *  - The first time, he also sees how she possesses the enemy of the first wave.
- *  - The gate shuts behind Raziel when he is in the middle of the hall, as the first part of
- *    her entrance. In the Lost Levels it does so at the door, and one time only. A fight that
- *    he leaves starts again.
- *  - The switches of the two upper doors work after her defeat, each for its own door. They are behind bars, and
- *    the gate is shut. So a worshipper stands there for Raziel to possess, until both
- *    doors are open.
- *  - The last shot of her entrance stays until she is at the edge of her balcony. The
- *    talk follows one time (uncut_priestess_story.c).
- *  - The doors sound as retail's huba4, which has the same ones.
+ * It writes the script, the enemies and the markers into a copy of the Lost Levels' room. EVENT.c runs the script.
+ * The script gives her orders and waits for her answers (uncut_priestess.h), as in February 16's room. What she does
+ * is in uncut_priestess.c. The talk, her end and the cameras are in uncut_priestess_story.c.
  *
  * Called from uncut_undercity.c.
  */
+#include <stdlib.h>
 #include <string.h>
 
-#include "uncut_priestess.h"
+#include "uncut_priestess_rooms.h"
 #include "uncut_routes.h"
-#include "uncut_script.h"
 
-#define GATE            10      /* spldum: the gate, and 1 to 6 are the doors of the cells */
+#define GATE_NUMBER     10      /* spldum: the gate, and 1 to 6 are the doors of the cells */
 #define CELLS           6
-#define PRISONERS       12              /* the last one is the guard */
+#define PRISONERS       (PRIESTESS_WORSHIPPER - PRIESTESS_PRISONERS + PRIESTESS_WORSHIPPERS)
 #define WAVES           3
 #define DOOR_OPEN       60      /* frames of a cell's door, and of an upper one */
 #define GATE_SHUT       50
+#define GATE_SHOT       70
 #define GATE_GROUP      9       /* the terrain that stops him at the shut gate */
 #define ENTRANCE_TICKS  200     /* she needs 145 to the edge. The Lost Levels have 120 */
 #define SIGNAL_TICKS    38      /* the shot in which she points */
-#define CUT_TICKS       25      /* from one cell to the next, while all doors move */
 
 /* the room's events */
 #define DOORS_OPEN      3
-#define ENTRANCE_EVENT  3
 #define SOUTH_DOOR      6       /* an upper door and its switch */
 #define NORTH_DOOR      7
 
@@ -63,22 +46,24 @@ enum
     DEFEATED = PRIESTESS_DEFEATED,
     COMES_OUT                   /* the scene is over, and the wave is not free yet. Between WAITS_SIGNAL and WAITS_WAVE. */
 };
-/* its others */
-#define WAVE            1       /* the waves so far */
-#define DOORS           2       /* 1: cells are open */
-#define TOLD            3       /* 1: the talk was. A fight that starts again keeps it, and the next one. */
-#define SEEN            4       /* 1: he saw her spell */
+/* its others. 2 told older saves that cells are open */
+#define WAVE            VARIABLE(FIGHT, PRIESTESS_WAVE)      /* the waves so far */
+#define TOLD            3
+#define WAS_TOLD        VARIABLE(FIGHT, TOLD)   /* 1: the talk was. A fight that starts again keeps it, and the next one. */
+#define SEEN            VARIABLE(FIGHT, 4)      /* 1: he saw her spell */
 
 #define NOT_YET             0x8     /* Intro.flags: it waits for a script */
 #define PLAN_MARKER         0x1000  /* the kind that PLANAPI_FindNodePositionInUnit finds as 5 */
 #define PRIESTESS_PLACES    5       /* most plan markers of a gallery */
-#define DOOR_SOUND_ID       (PRIESTESS_PRISONERS + PRISONERS)   /* UniqueID. uncut_priestess_story.c has the next ones. */
 
 typedef struct
 {
     const char *name;
-    short num, wave, side, cell, old;               /* `side`: as in add_wave. `old`: it stands where this one does in the Lost Levels, or 0 */
-    short at[3], turn;
+    short num, wave;
+    short side;                                     /* as in add_wave */
+    short cell;
+    short old;                                      /* it stands where this one does in the Lost Levels, or 0 */
+    short at[3], to[2];                             /* its way out */
 } Prisoner;
 
 #define SOUTH           PRIESTESS_SOUTH
@@ -87,29 +72,45 @@ typedef struct
 /* The Lost Levels' prisoners, from 1 */
 enum { OLD_RONIN = 1, OLD_VILLAGER, OLD_HUNTER };
 
-/* The waves, and the guard in the closed corner. Each looks at the middle of the hall. */
+/* The waves, and the two worshippers at the levers. Those stand where only the bars are between them and the balcony,
+ * and between them and the north gallery. A villager has no attacks and a hunter can be a friend, so no wave has
+ * one. */
 static const Prisoner prisoner[PRISONERS] =
 {
-    { "ronin", 1, 0, PRIESTESS_SIGNALLED, 6, OLD_RONIN },
-    { "ronin", 2, 1, SOUTH, 1, 0, { 300, -725, -2 }, 2048 },
-    { "wrshp", 1, 1, SOUTH, 1, 0, { 700, -725, -2 }, 2048 },
-    { "ronin", 3, 1, NORTH, 4, 0, { 700, 7452, -2 }, 0 },
-    { "wrshp", 2, 1, NORTH, 4, 0, { 300, 7452, -2 }, 0 },
-    { "ronin", 4, 2, SOUTH, 6, OLD_RONIN },
-    { "wrshp", 3, 2, SOUTH, 1, 0, { 500, -725, -2 }, 2048 },
-    { "ronin", 5, 2, SOUTH, 2, OLD_VILLAGER },
-    { "ronin", 6, 2, NORTH, 3, 0, { 3410, 6281, -2 }, -512 },
-    { "wrshp", 4, 2, NORTH, 4, OLD_HUNTER },
-    { "ronin", 7, 2, NORTH, 5, 0, { -2342, 6236, -2 }, 512 },
-    { "wrshp", 5, WAVES, 0, 0, 0, { 3350, 650, 3200 }, -1538 }
+    { "ronin", 1, 0, PRIESTESS_SIGNALLED, 6, OLD_RONIN, .to = { -751, 2180 } },
+    { "ronin", 2, 1, SOUTH, 1, 0, { 600, -450, -2 }, { 498, -125 } },
+    { "wrshp", 1, 1, SOUTH, 1, 0, { 400, -950, -2 }, { 498, -125 } },
+    { "ronin", 3, 1, NORTH, 4, 0, { 600, 7177, -2 }, { 498, 6852 } },
+    { "wrshp", 2, 1, NORTH, 4, 0, { 400, 7677, -2 }, { 498, 6852 } },
+    { "ronin", 4, 2, SOUTH, 6, OLD_RONIN, .to = { -1342, 1589 } },
+    { "wrshp", 3, 2, SOUTH, 1, 0, { 498, -725, -2 }, { 498, 500 } },
+    { "ronin", 5, 2, SOUTH, 2, OLD_VILLAGER, .to = { 2385, 1544 } },
+    { "ronin", 6, 2, NORTH, 3, 0, { 3385, 6183, -2 }, { 2385, 5183 } },
+    { "wrshp", 4, 2, NORTH, 4, OLD_HUNTER, .to = { 498, 6227 } },
+    { "ronin", 7, 2, NORTH, 5, 0, { -2342, 6138, -2 }, { -1342, 5138 } },
+    { "wrshp", 5, WAVES, 0, 0, 0, { 2750, 625, 3200 }, { 482, 3396 } },
+    { "wrshp", 6, WAVES, 0, 0, 0, { 3294, 1169, 3200 }, { 482, 3396 } }
 };
 
-/* INICommand, for a monster: an adult that hunts Raziel. With 9 no save keeps it, and
- * its death is not for ever. */
-static const short prisoner_data[] = { 6, 1, 1, 0, 2, 1, 11, 0, 9, 0, 0, 0 };
+/* INICommand, for a monster: an adult that hunts Raziel. With 9 no save keeps it, and its death is not for ever. */
+static const short prisoner_data[] = { INI_AGE, 1, 1, 0, INI_TRIGGERED, 1, 11, 0, INI_COMES_BACK, 0, 0, 0 };
 
-/* Where she appears, then her way. She stops 640 before the last place, in front of the
- * gallery's door. A column stands in the middle of each opening to the hall, so she is beside it. */
+/* the rows of a monster's clips: how it waits in the cell, runs out and stands before the fight. `ticks` of the run */
+typedef struct { short waits, runs, stands, ticks; } Rows;
+static const Rows vampire = { 25, 1, 26, 48 }, worshipper = { 39, 9, 39, 40 };
+
+#define ROARS               33      /* the vampire's */
+#define WORSHIPPER_WALKS    7       /* the worshipper's, 12 a tick */
+#define WORSHIPPER_WAITS    39
+#define PULLS_LEVER         10      /* a clip that uncut_monster_clip.c gives him */
+
+static const Rows *rows_of(const Prisoner *p)
+{
+    return (strcmp(p->name, "ronin") == 0) ? &vampire : &worshipper;
+}
+
+/* Where she appears, then her way. She stops 640 before the last place, in front of the gallery's door. A column
+ * stands in the middle of each opening to the hall, so she is beside it. */
 static const struct { short side, at[PRIESTESS_PLACES][3]; } ledge[] =
 {
     { SOUTH, { { 850, 0, 3200 }, { 900, -800, 3200 }, { 2240, -940, 3200 } } },
@@ -118,247 +119,234 @@ static const struct { short side, at[PRIESTESS_PLACES][3]; } ledge[] =
 
 static const short middle[3] = { 500, 3400, 1600 };     /* of the hall, for the sound of all doors */
 
-/* the objects of the fight's event, in this order */
-enum
-{
-    LOADS, GATE_STATE, ENTRANCE_STATE, FIGHT, PRIESTESS, GATE_DOOR, DOOR_SOUND, TALK, SOUTH_END, NORTH_END,
-    FIRST_CELL, FIRST_PRISONER = FIRST_CELL + CELLS, THE_GUARD = FIRST_PRISONER + PRISONERS - 1, FIRST_CAMERA, OBJECTS = FIRST_CAMERA + 2 * PRIESTESS_SHOTS
-};
+/* --- words --- */
 
-#define STEP_IS(s)      VARIABLE(FIGHT, 0), NUM(s), AND
-#define STEP(s)         VARIABLE(FIGHT, 0), NUM(s), SET
-#define ORDER(n)        OBJ(PRIESTESS), ATTR(ATTR_SETPIECE), NUM(n), SET
-#define ANSWERS(n)      OBJ(PRIESTESS), ATTR(ATTR_SPECIALINFO), NUM(n), BITS, END
-#define BITS            32
-#define GUARD_COMES     OBJ(THE_GUARD), ATTR(ATTR_INTRO), NUM(1), SET
-#define OPEN_GATE       OBJ(GATE_DOOR), ATTR(ATTR_SPLINE), ATTR(ATTR_KEYFRAME), NUM(0), SET
-#define SHUT_NOW(k)     OBJ(FIRST_CELL + (k)), ATTR(ATTR_SPLINE), ATTR(ATTR_KEYFRAME), NUM(0), SET
-#define SHUT(k)         OBJ(FIRST_CELL + (k)), ATTR(ATTR_SPLINE), ATTR(ATTR_PLAYTO), NUM(0), SET
+#define STEP_IS(n)      IS(VARIABLE(FIGHT, 0), n)
+#define STEP(n)         BECOMES(VARIABLE(FIGHT, 0), n)
+#define ANSWERED(n)     SPECIAL(PRIESTESS_ID, n)
 #define DOOR_MOVES(o)   SOUND(o, 3, ATTR_START), END
 #define DOOR_STOPS(o)   SOUND(o, 1, ATTR_START), END
+#define SWITCH(o, a)    OBJ(o), ATTR(a), NUM(1), SET
+#define ALL_WAIT        GAME, ATTR(ATTR_STOPALLMONSTERCONTROL), END
 
-#define SHOT(n)         CAMERA_PATH(FIRST_CAMERA + (n)), CAMERA_TARGET(FIRST_CAMERA + PRIESTESS_SHOTS + (n)), CAMERA_START
 /* The end of a short scene: he goes on from where he stands (HOLDS_RAZIEL) */
 #define GO_ON \
     CAMERA(ATTR_RESTOREMODE), END, GAME, ATTR(ATTR_SCREENWIPE), 11, 15, END, PLAYER, ATTR(ATTR_STARTCONTROL), END
 
-/* A save from before the fight can have the switches unlocked. He gets Possession only from
- * the fight, so it starts there too. */
-static const short if_old_save[] =
+/* --- the waves --- */
+
+/* one of a wave that comes to `side` (add_wave) */
+static int is_in(const Prisoner *p, int wave, int side)
 {
-    IF, OBJ(LOADS), ATTR(ATTR_CROSSED), END, VARIABLE(GATE_STATE, 0), NUM(1), AT_LEAST, END, VARIABLE(FIGHT, 0), NUM(DEFEATED), LESS, ENDIF
-};
-static const short old_save[] = { DO, VARIABLE(GATE_STATE, 0), NUM(0), SET, DONE };
-
-static const short if_fight_loads[] = { LOADED_WITH(LOADS, GATE_STATE, 0, AND) };
-static const short fight_loads[] =
-{
-    DO, STEP(BEFORE), VARIABLE(FIGHT, WAVE), NUM(0), SET, VARIABLE(FIGHT, DOORS), NUM(0), SET, VARIABLE(ENTRANCE_STATE, 0), NUM(0), SET, OPEN_GATE,
-    SHUT_NOW(0), SHUT_NOW(1), SHUT_NOW(2), SHUT_NOW(3), SHUT_NOW(4), SHUT_NOW(5), DONE
-};
-
-static const short if_won_loads[] = { IF, OBJ(LOADS), ATTR(ATTR_CROSSED), END, VARIABLE(GATE_STATE, 0), NUM(1), AT_LEAST, END, ENDIF };
-static const short won_loads[] = { DO, OPEN_GATE, OBJ(PRIESTESS), ATTR(ATTR_DESTROY), NUM(1), SET, DONE };
-
-static const short if_guard_loads[] =
-{
-    IF, OBJ(LOADS), ATTR(ATTR_CROSSED), END, VARIABLE(GATE_STATE, 0), NUM(1), AT_LEAST, END, VARIABLE(GATE_STATE, 0), NUM(DOORS_OPEN), LESS, ENDIF
-};
-static const short guard_loads[] = { DO, GUARD_COMES, DONE };
-
-/* the entrance is over: the talk, or only its end, in which she signals */
-static const short if_talk[] = { IF, STEP_IS(ENTERED), VARIABLE(FIGHT, TOLD), NUM(0), AND, ENDIF };
-static const short talk[] = { DO, STEP(TALKS), VARIABLE(FIGHT, TOLD), NUM(1), SET, CALL(TALK), DONE };
-
-static const short if_no_talk[] = { IF, STEP_IS(ENTERED), VARIABLE(FIGHT, TOLD), NUM(1), AND, ENDIF };
-static const short no_talk[] = { DO, STEP(TALKS), ORDER(PRIESTESS_SIGNAL), TIMER(SIGNAL_TICKS), STEP(CALLED), DONE };
-
-/* The first wave's scene follows at once, and gives him back. But his health can end in the talk. */
-static const short if_called[] = { IF, STEP_IS(CALLED), IN_MATERIAL, ENDIF };
-static const short called[] = { DO, STEP(WAITS_SIGNAL), DONE };
-static const short if_called_spectral[] = { IF, STEP_IS(CALLED), GAME, ATTR(ATTR_SPECTRAL), END, ENDIF };
-static const short called_spectral[] = { DO, STEP(WAITS_SIGNAL), GO_ON, DONE };
-
-/* A monster hears nothing in the other realm, and his health can end in the scene before this */
-static const short if_comes_out[] = { IF, STEP_IS(COMES_OUT), IN_MATERIAL, ENDIF };
-static const short comes_out[] = { DO, GAME, ATTR(ATTR_STARTALLMONSTERCONTROL), END, STEP(WAITS_WAVE), DONE };
-
-/* The wave is dead: her barrier falls in the picture, at each of her places. The order clears her
- * answers, and only then the next step looks at them. */
-#define IF_ALONE(...)   { IF, STEP_IS(WAITS_WAVE), IN_MATERIAL, ANSWERS(PRIESTESS_ALONE), __VA_ARGS__, ENDIF }
-#define WAKES(n)        { DO, HOLDS_RAZIEL, SHOT(n), TIMER(15), ORDER(PRIESTESS_WAKE), TIMER(45), GO_ON, STEP(WAITS_HIT), DONE }
-static const short if_alone[] = IF_ALONE(VARIABLE(FIGHT, WAVE), NUM(1), AND);
-static const short if_alone_south[] = IF_ALONE(ANSWERS(SOUTH));
-static const short if_alone_north[] = IF_ALONE(ANSWERS(NORTH));
-static const short wakes[] = WAKES(PRIESTESS_STUN_BALCONY);
-static const short wakes_south[] = WAKES(PRIESTESS_STUN_SOUTH);
-static const short wakes_north[] = WAKES(PRIESTESS_STUN_NORTH);
-
-/* she goes to the next gallery and signals there without an order */
-static const short if_hit[] = { IF, STEP_IS(WAITS_HIT), ANSWERS(PRIESTESS_HURT), VARIABLE(FIGHT, WAVE), NUM(WAVES), LESS, ENDIF };
-static const short hit[] = { DO, STEP(WAITS_SIGNAL), DONE };
-
-/* the cells of the dead wave shut when Raziel is up here, and so in none of them */
-static const short if_shuts[] =
-{
-    IF, STEP_IS(WAITS_SIGNAL), VARIABLE(FIGHT, DOORS), NUM(1), AND,
-    OBJ(PRIESTESS), ATTR(ATTR_POSITION), ATTR(ATTR_BOX), 9000, 9000, 1000, PLAYER, ATTR(ATTR_POSITION), AND, ENDIF
-};
-static const short shuts[] =
-{
-    DO, VARIABLE(FIGHT, DOORS), NUM(0), SET, DOOR_MOVES(DOOR_SOUND), SHUT(0), SHUT(1), SHUT(2), SHUT(3), SHUT(4), SHUT(5),
-    TIMER(DOOR_OPEN), DOOR_STOPS(DOOR_SOUND), DONE
-};
-
-static const short if_last_hit[] = { IF, STEP_IS(WAITS_HIT), ANSWERS(PRIESTESS_HURT), VARIABLE(FIGHT, WAVE), NUM(WAVES), AND, ENDIF };
-static const short last_hit[] = { DO, ORDER(PRIESTESS_FLEE), STEP(FLEES), DONE };
-
-static const short if_south_end[] = { IF, STEP_IS(FLEES), IN_MATERIAL, ANSWERS(PRIESTESS_GAVE_UP), ANSWERS(SOUTH), ENDIF };
-static const short south_end[] = { DO, STEP(ENDS), CALL(SOUTH_END), DONE };
-static const short if_north_end[] = { IF, STEP_IS(FLEES), IN_MATERIAL, ANSWERS(PRIESTESS_GAVE_UP), ANSWERS(NORTH), ENDIF };
-static const short north_end[] = { DO, STEP(ENDS), CALL(NORTH_END), DONE };
-
-static int join(short *w, int n, const short *more, int count)
-{
-    memcpy(w + n, more, (size_t)count * sizeof(*w));
-
-    return n + count;
+    return (p->wave == wave) && (p->side == side);
 }
 
-/* She casts, and goes on by herself. The first time the camera shows it. The clips and the bolt take
- * 82 ticks, and she waits with the trance until the scene gives her back. */
-static const short casts[] = { GO_ON, ORDER(PRIESTESS_CAST) };
-static const short shows_spell[] =
+/* The doors of the wave's cells open, and shut when all are out */
+static void move_cells(Stage *s, int wave, int side, int frame)
 {
-    ORDER(PRIESTESS_CAST), SHOT(PRIESTESS_SPELL_GATHERS), TIMER(37), SHOT(PRIESTESS_SPELL_CASTS), TIMER(30),
-    SHOT(PRIESTESS_SPELL_STRIKES), TIMER(27), SHOT(PRIESTESS_SPELL_SERVANT), TIMER(29),
-    SHOT(PRIESTESS_STUN_BALCONY), OBJ(PRIESTESS), ATTR(ATTR_STARTCONTROL), END, TIMER(46), GO_ON, VARIABLE(FIGHT, SEEN), NUM(1), SET
-};
+    int i;
 
-/* At her signal the wave comes into its cells and waits, and the doors open. The camera shows each
- * cell. Then she casts, and the wave comes out. `side` is one of her answers: a gallery, or the signal
- * itself for a wave that is the same on both. `seen`: the variable, which only the first wave finds 0. */
-static void add_wave(Drm *d, long ev, int wave, int side, int seen, const int *index)
-{
-    const short condition[] =
-    {
-        IF, STEP_IS(WAITS_SIGNAL), IN_MATERIAL, ANSWERS(PRIESTESS_SIGNALLED), VARIABLE(FIGHT, WAVE), NUM(wave), AND, VARIABLE(FIGHT, SEEN), NUM(seen), AND, ANSWERS(side), ENDIF
-    };
-    short w[(CELLS + 2) * 80];
-    int cell[CELLS], cells = 0, n = 0, i;
+    WORDS(s, DOOR_MOVES(DOOR_SOUND_ID));
 
     for (i = 0; i < PRISONERS; i++)
     {
-        const int at = prisoner[i].cell - 1;
-        const short first[] = { DO, HOLDS_RAZIEL, SHOT(at) }, comes[] = { OBJ(FIRST_PRISONER + i), ATTR(ATTR_INTRO), NUM(1), SET };
-
-        if ((prisoner[i].wave == wave) && (prisoner[i].side == side))
+        /* two in one cell: one time */
+        if (is_in(&prisoner[i], wave, side) && ((i == 0) || (prisoner[i - 1].cell != prisoner[i].cell)))
         {
-            n = (cells == 0) ? join(w, n, first, COUNT(first)) : n;
-            n = join(w, n, comes, COUNT(comes));
+            WORDS(s, ON_PATH((int)object_id(s->d, "spldum", prisoner[i].cell), ATTR_PLAYTO, frame));
+        }
+    }
+}
 
-            if ((cells == 0) || (cell[cells - 1] != at))
+/* The wave runs out of its cells, and the doors shut behind it. `side` is as in add_wave. */
+static void run_out(Stage *s, int wave, int side, Setup camera)
+{
+    const int first = wave == 0, starts = first ? 38 : 36, shuts = first ? 66 : 64, ends = first ? 128 : 124;
+    int now = 0, tick, i;
+
+    stage_cut(s, camera);
+    move_cells(s, wave, side, DOOR_OPEN);
+
+    for (tick = 1; tick <= ends; tick++)
+    {
+        for (i = 0; i < PRISONERS; i++)
+        {
+            const Prisoner *p = &prisoner[i];
+            const Rows *row = rows_of(p);
+            const int second = (i > 0) && (prisoner[i - 1].cell == p->cell);        /* it stands behind the other one */
+            const int runs = starts + (second ? 8 : 0), stands = runs + row->ticks + (second ? 10 : 0);
+
+            if (is_in(p, wave, side) && ((tick == runs) || (tick == stands)))
             {
-                cell[cells++] = at;
+                stage_until(s, &now, tick);
+                WORDS(s, REPEATS(PRIESTESS_PRISONERS + i, (tick == runs) ? row->runs : row->stands));
             }
         }
-    }
 
-    {
-        static const short waits[] = { GAME, ATTR(ATTR_STOPALLMONSTERCONTROL), END, TIMER(10), DOOR_MOVES(DOOR_SOUND) };
-        const short rest[] =
+        if ((tick == DOOR_OPEN) || (tick == shuts + DOOR_OPEN))
         {
-            TIMER(DOOR_OPEN - CUT_TICKS * (cells - 1)), DOOR_STOPS(DOOR_SOUND), TIMER(5 + 10 * (cells - 1))
-        };
-        const short ends[] = { VARIABLE(FIGHT, DOORS), NUM(1), SET, VARIABLE(FIGHT, WAVE), NUM(wave + 1), SET, STEP(COMES_OUT), DONE };
-
-        n = join(w, n, waits, COUNT(waits));
-
-        for (i = 0; i < cells; i++)
-        {
-            const short opens[] = { OBJ(FIRST_CELL + cell[i]), ATTR(ATTR_SPLINE), ATTR(ATTR_PLAYTO), NUM(DOOR_OPEN), SET };
-
-            n = join(w, n, opens, COUNT(opens));
+            stage_until(s, &now, tick);
+            WORDS(s, DOOR_STOPS(DOOR_SOUND_ID));
         }
 
-        for (i = 1; i < cells; i++)
+        if (tick == shuts)
         {
-            const short cut[] = { TIMER(CUT_TICKS), SHOT(cell[i]) };
-
-            n = join(w, n, cut, COUNT(cut));
+            stage_until(s, &now, tick);
+            move_cells(s, wave, side, 0);
         }
-
-        n = join(w, n, rest, COUNT(rest));
-        n = seen ? join(w, n, casts, COUNT(casts)) : join(w, n, shows_spell, COUNT(shows_spell));
-        n = join(w, n, ends, COUNT(ends));
     }
 
-    add_action(d, ev, condition, COUNT(condition), w, n, index);
+    stage_until(s, &now, ends);
 }
 
-/* 1, or 0 for a room without one of the objects */
-static int add_fight(Drm *d)
+/* Her first spell. She casts by herself, and waits with the trance until the scene gives her back. */
+static void show_spell(Stage *s, const PriestessShots *shots)
 {
-    long unit = g32(d, L_UNIT_ID), ev = add_event(d, PRIESTESS_FIGHT_EVENT);
-    int index[OBJECTS], i;
+    stage_cut(s, shots->gathers);
+    WORDS(s, TIMER(14), ORDER(PRIESTESS_CAST), TIMER(38));
+    stage_cut(s, shots->casts);
+    WORDS(s, TIMER(53));
+    stage_cut(s, shots->servant);
+    WORDS(s, TIMER(4), PLAYS(PRIESTESS_PRISONERS, ROARS), TIMER(40), REPEATS(PRIESTESS_PRISONERS, vampire.stands),
+        TIMER(16), FREES(PRIESTESS_ID));
+    stage_cut(s, shots->barrier);
+    WORDS(s, TIMER(60), GO_ON, BECOMES(SEEN, 1));
+}
 
-    index[LOADS] = event_object(d, ev, EVENT_ID_SIGNAL, -4, unit, 0);
-    index[GATE_STATE] = event_object(d, ev, EVENT_ID_EVENT, PRIESTESS_GATE_EVENT, unit, 0);
-    index[ENTRANCE_STATE] = event_object(d, ev, EVENT_ID_EVENT, ENTRANCE_EVENT, unit, 0);
-    index[FIGHT] = event_object(d, ev, EVENT_ID_EVENT, PRIESTESS_FIGHT_EVENT, unit, 0);
-    index[PRIESTESS] = event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, PRIESTESS_ID);
-    index[GATE_DOOR] = room_object(d, ev, "spldum", GATE);
-    index[DOOR_SOUND] = event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, DOOR_SOUND_ID);
-    index[TALK] = event_object(d, ev, EVENT_ID_EVENT, PRIESTESS_TALK_EVENT, unit, 0);
-    index[SOUTH_END] = event_object(d, ev, EVENT_ID_EVENT, PRIESTESS_SOUTH_EVENT, unit, 0);
-    index[NORTH_END] = event_object(d, ev, EVENT_ID_EVENT, PRIESTESS_NORTH_EVENT, unit, 0);
+/* At her signal the wave comes into its cells, and the short scene starts. Then she casts, and the wave is free.
+ * `side` is one of her answers: a gallery, or the signal itself for a wave that is the same on both. `seen`: the
+ * variable, which only the first wave finds 0. */
+static void add_wave(Stage *s, const PriestessShots *shots, int wave, int side, int seen)
+{
+    int i;
 
-    for (i = 0; i < CELLS; i++)
-    {
-        index[FIRST_CELL + i] = room_object(d, ev, "spldum", i + 1);
-    }
+    WORDS(s, HOLDS_RAZIEL);
 
     for (i = 0; i < PRISONERS; i++)
     {
-        index[FIRST_PRISONER + i] = event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, PRIESTESS_PRISONERS + i);
+        if (is_in(&prisoner[i], wave, side))
+        {
+            WORDS(s, COMES(PRIESTESS_PRISONERS + i));
+        }
     }
 
-    for (i = 0; i < 2 * PRIESTESS_SHOTS; i++)
+    WORDS(s, TIMER(2), ALL_WAIT);       /* they are there, and hear the script */
+
+    for (i = 0; i < PRISONERS; i++)
     {
-        index[FIRST_CAMERA + i] = event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, PRIESTESS_CAMERAS + i);
+        if (is_in(&prisoner[i], wave, side))
+        {
+            WORDS(s, REPEATS(PRIESTESS_PRISONERS + i, rows_of(&prisoner[i])->waits));
+        }
     }
 
-#define ADD(condition, action)  add_action(d, ev, condition, COUNT(condition), action, COUNT(action), index)
-    /* in the same frame, the next three see what the first one set */
-    ADD(if_old_save, old_save);
-    ADD(if_fight_loads, fight_loads);
-    ADD(if_won_loads, won_loads);
-    ADD(if_guard_loads, guard_loads);
-    ADD(if_talk, talk);
-    ADD(if_no_talk, no_talk);
-    ADD(if_called, called);
-    ADD(if_called_spectral, called_spectral);
-    add_wave(d, ev, 0, PRIESTESS_SIGNALLED, 0, index);
-    add_wave(d, ev, 0, PRIESTESS_SIGNALLED, 1, index);
+    run_out(s, wave, side, (wave == 0) ? shots->gate : shots->wide[wave - 1][side == NORTH]);
+
+    if (seen)
+    {
+        WORDS(s, GO_ON, ORDER(PRIESTESS_CAST));
+    }
+    else
+    {
+        show_spell(s, shots);
+    }
+
+    WORDS(s, BECOMES(WAVE, wave + 1), STEP(COMES_OUT));
+    ACTION_IF(s, STEP_IS(WAITS_SIGNAL), IN_MATERIAL, ANSWERED(PRIESTESS_SIGNALLED), IS(WAVE, wave), IS(SEEN, seen), ANSWERED(side));
+}
+
+/* The wave is dead: her barrier falls in the picture. The order clears her answers, and only then the next step looks at them. */
+static void wake_her(Stage *s, Setup camera)
+{
+    WORDS(s, HOLDS_RAZIEL);
+    stage_cut(s, camera);
+    WORDS(s, TIMER(15), ORDER(PRIESTESS_WAKE), TIMER(45), GO_ON, STEP(WAITS_HIT));
+}
+
+/* --- the fight --- */
+
+static void add_fight(Stage *s, const PriestessShots *shots)
+{
+    static const struct { int side, event; } end[] = { { SOUTH, PRIESTESS_SOUTH_EVENT }, { NORTH, PRIESTESS_NORTH_EVENT } };
+    const int gate = (int)object_id(s->d, "spldum", GATE_NUMBER);
+    const int lever[2] = { (int)object_id(s->d, "plswtch", 1), (int)object_id(s->d, "plswtch", 2) };
+    int i;
+
+    stage_event(s, PRIESTESS_FIGHT_EVENT);
+
+    /* A save from before the fight can have the switches unlocked. He gets Possession only from the fight, so it
+     * starts there too. In the same frame the next ones see it. */
+    WORDS(s, BECOMES(VARIABLE(GATE, 0), 0));
+    ACTION_IF(s, ROOM_LOADED, VARIABLE(GATE, 0), NUM(1), AT_LEAST, END, IS_LESS(VARIABLE(FIGHT, 0), DEFEATED));
+
+    WORDS(s, STEP(BEFORE), BECOMES(WAVE, 0), BECOMES(VARIABLE(EVENT_NO(PRIESTESS_ENTRANCE_EVENT), 0), 0), ON_PATH(gate, ATTR_KEYFRAME, 0));
+
+    for (i = 1; i <= CELLS; i++)
+    {
+        WORDS(s, ON_PATH((int)object_id(s->d, "spldum", i), ATTR_KEYFRAME, 0));
+    }
+
+    ACTION_IF(s, ROOM_LOADED, IS(VARIABLE(GATE, 0), 0));
+
+    /* the upper doors: open until the worshippers have shut them, and the levers with them */
+    WORDS(s, GONE(GROUP_NO(PRIESTESS_SOUTH_GROUP)), GONE(GROUP_NO(PRIESTESS_NORTH_GROUP)));
+    WORDS(s, SWITCH(lever[0], ATTR_SWITCHON), SWITCH(lever[1], ATTR_SWITCHON));
+    ACTION_IF(s, ROOM_LOADED, IS(VARIABLE(GATE, 0), 0), IS(WAS_TOLD, 0));
+    WORDS(s, SHOW(GROUP_NO(PRIESTESS_SOUTH_GROUP)), SHOW(GROUP_NO(PRIESTESS_NORTH_GROUP)));
+    WORDS(s, SWITCH(lever[0], ATTR_SWITCHOFF), SWITCH(lever[1], ATTR_SWITCHOFF));
+    ACTION_IF(s, ROOM_LOADED, IS(VARIABLE(GATE, 0), 0), IS(WAS_TOLD, 1));
+
+    WORDS(s, ON_PATH(gate, ATTR_KEYFRAME, 0), DESTROYS(PRIESTESS_ID, 1));
+    ACTION_IF(s, ROOM_LOADED, VARIABLE(GATE, 0), NUM(1), AT_LEAST, END);
+    WORDS(s, WORSHIPPERS_COME);
+    ACTION_IF(s, ROOM_LOADED, VARIABLE(GATE, 0), NUM(1), AT_LEAST, END, IS_LESS(VARIABLE(GATE, 0), DOORS_OPEN));
+
+    /* the entrance is over: the talk, or only its end, in which she signals */
+    WORDS(s, STEP(TALKS), BECOMES(WAS_TOLD, 1), CALL(EVENT_NO(PRIESTESS_TALK_EVENT)));
+    ACTION_IF(s, STEP_IS(ENTERED), IS(WAS_TOLD, 0));
+    WORDS(s, STEP(TALKS), ORDER(PRIESTESS_SIGNAL), TIMER(SIGNAL_TICKS), STEP(CALLED));
+    ACTION_IF(s, STEP_IS(ENTERED), IS(WAS_TOLD, 1));
+
+    /* The first wave's scene follows at once, and gives him back. But his health can end in the talk. */
+    WORDS(s, STEP(WAITS_SIGNAL));
+    ACTION_IF(s, STEP_IS(CALLED), IN_MATERIAL);
+    WORDS(s, STEP(WAITS_SIGNAL), GO_ON);
+    ACTION_IF(s, STEP_IS(CALLED), GAME, ATTR(ATTR_SPECTRAL), END);
+
+    add_wave(s, shots, 0, PRIESTESS_SIGNALLED, 0);
+    add_wave(s, shots, 0, PRIESTESS_SIGNALLED, 1);
 
     for (i = 1; i < WAVES; i++)
     {
-        add_wave(d, ev, i, SOUTH, 1, index);
-        add_wave(d, ev, i, NORTH, 1, index);
+        add_wave(s, shots, i, SOUTH, 1);
+        add_wave(s, shots, i, NORTH, 1);
     }
 
-    ADD(if_comes_out, comes_out);
-    ADD(if_alone, wakes);
-    ADD(if_alone_south, wakes_south);
-    ADD(if_alone_north, wakes_north);
-    ADD(if_hit, hit);
-    ADD(if_shuts, shuts);
-    ADD(if_last_hit, last_hit);
-    ADD(if_south_end, south_end);
-    ADD(if_north_end, north_end);
-#undef ADD
+    /* A monster hears nothing in the other realm, and his health can end in the scene before this */
+    WORDS(s, GAME, ATTR(ATTR_STARTALLMONSTERCONTROL), END, STEP(WAITS_WAVE));
+    ACTION_IF(s, STEP_IS(COMES_OUT), IN_MATERIAL);
 
-    return !d->bad;
+    wake_her(s, shots->balconyStun);
+    ACTION_IF(s, STEP_IS(WAITS_WAVE), IN_MATERIAL, ANSWERED(PRIESTESS_ALONE), IS(WAVE, 1));
+
+    for (i = 0; i < COUNT(end); i++)
+    {
+        wake_her(s, shots->stun[i]);
+        ACTION_IF(s, STEP_IS(WAITS_WAVE), IN_MATERIAL, ANSWERED(PRIESTESS_ALONE), ANSWERED(end[i].side));
+    }
+
+    /* she goes to the next gallery and signals there without an order */
+    WORDS(s, STEP(WAITS_SIGNAL));
+    ACTION_IF(s, STEP_IS(WAITS_HIT), ANSWERED(PRIESTESS_HURT), IS_LESS(WAVE, WAVES));
+    WORDS(s, ORDER(PRIESTESS_FLEE), STEP(FLEES));
+    ACTION_IF(s, STEP_IS(WAITS_HIT), ANSWERED(PRIESTESS_HURT), IS(WAVE, WAVES));
+
+    /* she is at the door */
+    for (i = 0; i < COUNT(end); i++)
+    {
+        WORDS(s, STEP(ENDS), CALL(EVENT_NO(end[i].event)));
+        ACTION_IF(s, STEP_IS(FLEES), IN_MATERIAL, ANSWERED(PRIESTESS_AT_DOOR), ANSWERED(end[i].side));
+    }
 }
 
 static short door_sound(Drm *d, long ev)
@@ -367,9 +355,9 @@ static short door_sound(Drm *d, long ev)
 }
 
 /* An upper door sounds, and opens by its own switch alone. In the Lost Levels the north one waits for the south one.
- * The gate's event counts the open doors. Each door's event has a variable that tells if its door is one of them.
- * An older save has only the count, and then the first one is the south door.
- * An open door is hidden, or its edge would show under the stone. The save keeps that (SAVE_UpdateLevelWithSave). */
+ * The gate's event counts the open doors. Each door's event has a variable that tells if its door is one of them. An
+ * older save has only the count, and then the first one is the south door. An open door is hidden, or its edge would
+ * show under the stone. The save keeps that (SAVE_UpdateLevelWithSave). */
 static int fit_upper_door(Drm *d, int number)
 {
     const int south = number == SOUTH_DOOR, count = south ? 2 : DOORS_OPEN;
@@ -397,42 +385,202 @@ static int fit_upper_door(Drm *d, int number)
     return (ev != 0) && edit_script(d, ev, E_CONDITIONS, 0, &shut, 1) && edit_script(d, ev, E_ACTIONS, 0, &moves, 1);
 }
 
-/* The gate shuts as the first part of her entrance, and no more when he comes in (event 1). The
- * entrance stays longer, and the fight's event goes on from its end. She is not in the spectral
- * realm, so it waits for him to leave it. */
-static int fit_entrance(Drm *d)
-{
-    static const short starts[] = { IF }, material[] = { IF, IN_MATERIAL };
-    static const Edit waits = { starts, COUNT(starts), NULL, 0, material, COUNT(material) };
-    static const short seen[] = { 1, ANY, ATTR(ATTR_VARIABLE), 0, NUM(1), SET }, last[] = { TIMER(120) }, longer[] = { TIMER(ENTRANCE_TICKS) };
-    static const short restore[] = { CAMERA(ATTR_RESTOREMODE) }, done[] = { DONE };
-    long unit = g32(d, L_UNIT_ID), ev = find_event(d, ENTRANCE_EVENT), old = find_event(d, PRIESTESS_GATE_EVENT);
-    const short state = (short)event_object(d, old, EVENT_ID_EVENT, PRIESTESS_GATE_EVENT, unit, 0);
-    const short never[] = { IF, VARIABLE(state, 0), NUM(-1), AND, ENDIF };
-    const short self = (short)event_object(d, ev, EVENT_ID_EVENT, ENTRANCE_EVENT, unit, 0), fight = (short)event_object(d, ev, EVENT_ID_EVENT, PRIESTESS_FIGHT_EVENT, unit, 0);
-    const short group = (short)event_object(d, ev, EVENT_ID_TGROUP, GATE_GROUP, unit, 0), sound = door_sound(d, ev);
-    const short camera = room_object(d, ev, "campath", 1), target = room_object(d, ev, "campath", 2), gate = room_object(d, ev, "spldum", GATE);
-    const short shuts[] =
-    {
-        VARIABLE(self, 0), NUM(1), SET, OBJ(group), ATTR(ATTR_UNHIDE), END, GAME, ATTR(ATTR_SCREENWIPE), 11, -15, END,
-        CAMERA_PATH(camera), CAMERA_TARGET(target), CAMERA_START, OBJ(gate), ATTR(ATTR_SPLINE), ATTR(ATTR_PLAYTO), NUM(GATE_SHUT), SET,
-        DOOR_MOVES(sound), TIMER(GATE_SHUT), DOOR_STOPS(sound), TIMER(70 - GATE_SHUT)
-    };
-    const short entered[] = { VARIABLE(fight, 0), NUM(ENTERED), SET };
-    const Edit edit[] =
-    {
-        { seen, COUNT(seen), NULL, 0, shuts, COUNT(shuts) }, { last, COUNT(last), NULL, 0, longer, COUNT(longer) },
-        { restore, COUNT(restore), done, COUNT(done), entered, COUNT(entered) }
-    };
+/* --- the entrance --- */
 
-    if ((ev == 0) || (old == 0))
+/* The corner behind the bars. Its two halves are mirrors, and so are the places in it. */
+static void mirror(short to[3], const short at[3])
+{
+    to[0] = (short)(3919 - at[1]);
+    to[1] = (short)(3919 - at[0]);
+    to[2] = at[2];
+}
+
+/* The markers of the two worshippers. The first four are south, and the next ones are their mirrors */
+enum { STARTS, COMES_TO, STANDS_AT, LEVER, PLACES, GATE_IN = 2 * PLACES, ENTRANCE_MARKERS };
+static const short worshipper_place[PLACES][3] = { { 3119, 518, 3200 }, { 2565, -352, 3200 }, { 2502, -262, 3200 }, { 2353, -49, 3200 } };
+static const short gate_in[3] = { 3300, 3410, -1 }, hall_middle[3] = { 482, 3396, 0 };
+
+/* The camera goes to the side. In the north half the game draws nothing for a camera east of about 4,750. */
+static const PathKey two_worshippers[2][2] =
+{
+    { { 66, { 4750, -1150, 3850 } }, { 0, { 5050, -750, 3850 } } }, { { 66, { 3000, 900, 3440 } }, { 0, { 3000, 900, 3440 } } }
+};
+/* of the south half */
+static const PathKey pulls[2][2] =
+{
+    { { 58, { 2400, -950, 3540 } }, { 0, { 2260, -890, 3540 } } }, { { 58, { 2440, -160, 3550 } }, { 0, { 2440, -160, 3550 } } }
+};
+static const PathKey falls[2][2] =
+{
+    { { 58, { 3850, -770, 3760 } }, { 0, { 3600, -760, 3690 } } }, { { 58, { 2050, -676, 3620 } }, { 0, { 2030, -690, 3590 } } }
+};
+
+static void half_cut(Stage *s, const PathKey shot[2][2], int north)
+{
+    PathKey key[2][2];
+    int i;
+
+    memcpy(key, shot, sizeof(key));
+
+    for (i = 0; north && (i < 4); i++)
+    {
+        mirror(key[i / 2][i % 2].at, shot[i / 2][i % 2].at);
+    }
+
+    stage_shot(s, key[0], key[1]);
+}
+
+/* An open door is hidden, and its mover is at the start. The mover moves the group by its own way, so it goes up first. */
+static void drop_door(Stage *s, int number, int group)
+{
+    const int mover = (int)object_id(s->d, "spldum", number);
+
+    WORDS(s, ON_PATH(mover, ATTR_KEYFRAME, DOOR_OPEN), SHOW(GROUP_NO(group)), ON_PATH(mover, ATTR_PLAYTO, 0), DOOR_MOVES(DOOR_SOUND_ID));
+}
+
+/* the two worshippers shut the upper doors */
+static void add_worshippers(Stage *s)
+{
+    const int south = WORSHIPPER_PLACE_ID, north = WORSHIPPER_PLACE_ID + PLACES;
+    const int lever[2] = { (int)object_id(s->d, "plswtch", 1), (int)object_id(s->d, "plswtch", 2) };
+    int i;
+
+    for (i = 0; i < 2; i++)
+    {
+        WORDS(s, HOLDS(WORSHIPPER_1 + i));
+        stage_stand(s, WORSHIPPER_1 + i, south + i * PLACES + STARTS);
+        WORDS(s, REPEATS(WORSHIPPER_1 + i, WORSHIPPER_WALKS));
+    }
+
+    half_cut(s, two_worshippers, 0);
+    WORDS(s, TIMER(66));
+
+    /* the cut hides that he comes to the lever from behind */
+    stage_stand(s, WORSHIPPER_1, south + COMES_TO);
+    stage_stand(s, WORSHIPPER_2, north + STANDS_AT);
+    WORDS(s, REPEATS(WORSHIPPER_1, WORSHIPPER_WALKS), REPEATS(WORSHIPPER_2, WORSHIPPER_WAITS));
+    half_cut(s, pulls, 0);
+    WORDS(s, TIMER(9), REPEATS(WORSHIPPER_1, WORSHIPPER_WAITS), TIMER(7), SWITCH(lever[0], ATTR_SWITCHOFF),
+        PLAYS(WORSHIPPER_1, PULLS_LEVER), TIMER(22), REPEATS(WORSHIPPER_1, WORSHIPPER_WAITS), TIMER(20));
+
+    half_cut(s, pulls, 1);
+    WORDS(s, TIMER(12), SWITCH(lever[1], ATTR_SWITCHOFF), PLAYS(WORSHIPPER_2, PULLS_LEVER), TIMER(22),
+        REPEATS(WORSHIPPER_2, WORSHIPPER_WAITS), TIMER(9));
+
+    /* a door starts before its shot, or the first second would show no door */
+    drop_door(s, 9, PRIESTESS_SOUTH_GROUP);
+    WORDS(s, TIMER(15));
+    half_cut(s, falls, 0);
+    WORDS(s, TIMER(45), DOOR_STOPS(DOOR_SOUND_ID), TIMER(3));
+    drop_door(s, 8, PRIESTESS_NORTH_GROUP);
+    WORDS(s, TIMER(10));
+    half_cut(s, falls, 1);
+    WORDS(s, TIMER(50), DOOR_STOPS(DOOR_SOUND_ID), TIMER(8), DESTROYS(WORSHIPPER_1, 1), DESTROYS(WORSHIPPER_2, 1));
+}
+
+/* the event's own action stays, and does not start any more */
+static void never(Stage *s, int event)
+{
+    static const short condition[] = { IF, IS(VARIABLE(GATE, 0), -1), ENDIF };
+
+    stage_event(s, event);
+    stage_when(s, 0, condition, COUNT(condition));
+}
+
+/* the words `from` to `to` of a script of the event that the stage has */
+static void old_words(Stage *s, const short *w, int from, int to)
+{
+    if ((from < 0) || (to < from) || (s->n + to - from > STAGE_WORDS))
+    {
+        s->d->bad = 1;
+        return;
+    }
+
+    memcpy(s->w + s->n, w + from, (size_t)(to - from) * sizeof(*w));
+    s->n += to - from;
+}
+
+/* The gate shuts as the first part of her entrance, and no more when he comes in (event 1). The entrance stays
+ * longer, and the fight's event goes on from its end. She is not in the spectral realm, so it waits for him to leave
+ * it. It starts everywhere in the hall, or he could go round the middle, climb to her balcony and glide to an open
+ * door. The first time he walks in while the gate shuts, and the two worshippers follow. 1, or 0. */
+static int fit_entrance(Stage *s)
+{
+    enum { HALF_HALL = 2813, HALL_HEIGHT = 640 };       /* from its middle to 400 before the gate, and under her balcony */
+    static const short last[] = { TIMER(120) };
+    static const short seen[] = { 1, ANY, ATTR(ATTR_VARIABLE), 0, NUM(1), SET }, restore[] = { CAMERA(ATTR_RESTOREMODE) };
+    const int gate = (int)object_id(s->d, "spldum", GATE_NUMBER), first = (int)object_id(s->d, "marker", 1);
+    const int entrance = EVENT_NO(PRIESTESS_ENTRANCE_EVENT);
+    const Setup camera = { (int)object_id(s->d, "campath", 1), (int)object_id(s->d, "campath", 2) };
+    short place[ENTRANCE_MARKERS][3];
+    int told, i, n = 0, from, to, end;
+    long ev = find_event(s->d, PRIESTESS_ENTRANCE_EVENT);
+    short *w;
+
+    if ((ev == 0) || (find_event(s->d, PRIESTESS_GATE_EVENT) == 0) ||
+        ((w = script_words(s->d, ptr(s->d, ptr(s->d, ev + E_ACTIONS)), &n)) == NULL))
     {
         return 0;
     }
 
-    set_script(d, old, E_CONDITIONS, 0, never, COUNT(never));
+    for (i = 0; i < PLACES; i++)
+    {
+        memcpy(place[i], worshipper_place[i], sizeof(place[i]));
+        mirror(place[PLACES + i], worshipper_place[i]);
+    }
 
-    return edit_script(d, ev, E_CONDITIONS, 0, &waits, 1) && edit_script(d, ev, E_ACTIONS, 0, edit, COUNT(edit));
+    for (i = 0; i < 2 * PLACES; i++)
+    {
+        /* each looks at the lever, and the one who starts there at his place beside it */
+        const int looks_at = i - i % PLACES + ((i % PLACES == STARTS) ? STANDS_AT : LEVER);
+
+        stage_put(s, WORSHIPPER_PLACE_ID + i, "marker", ENTRANCE_NUMBER + i, place[i], stage_turn(place[i], place[looks_at]));
+    }
+
+    stage_put(s, WORSHIPPER_PLACE_ID + GATE_IN, "marker", ENTRANCE_NUMBER + GATE_IN, gate_in, stage_turn(gate_in, hall_middle));
+
+    never(s, PRIESTESS_GATE_EVENT);
+    never(s, PRIESTESS_ENTRANCE_EVENT);       /* its words are in the two actions below */
+    from = find_statement(w, n, 0, seen, COUNT(seen));
+    to = find_statement(w, n, 0, last, COUNT(last));
+    end = find_statement(w, n, 0, restore, COUNT(restore));
+
+    if ((from < 0) || (to < from) || (end < to))
+    {
+        free(w);
+        return 0;
+    }
+
+    for (told = 1; told >= 0; told--)
+    {
+        old_words(s, w, 2, from);       /* he stands still */
+        WORDS(s, BECOMES(VARIABLE(entrance, 0), 1), SHOW(GROUP_NO(GATE_GROUP)), GAME, ATTR(ATTR_SCREENWIPE), 11, -15, END);
+
+        if (!told)
+        {
+            WORDS(s, WORSHIPPERS_COME, WALKS_ON(WORSHIPPER_PLACE_ID + GATE_IN, first));
+        }
+
+        stage_cut(s, camera);
+        WORDS(s, ON_PATH(gate, ATTR_PLAYTO, GATE_SHUT), DOOR_MOVES(DOOR_SOUND_ID), TIMER(GATE_SHUT),
+            DOOR_STOPS(DOOR_SOUND_ID), TIMER(GATE_SHOT - GATE_SHUT));
+
+        if (!told)
+        {
+            add_worshippers(s);
+        }
+
+        old_words(s, w, statement_end(w, n, from), to);
+        WORDS(s, TIMER(ENTRANCE_TICKS));
+        old_words(s, w, statement_end(w, n, to), end);
+        WORDS(s, STEP(ENTERED));
+
+        ACTION_IF(s, IN_MATERIAL, IS(VARIABLE(entrance, 0), 0), IS(WAS_TOLD, told), RAZIEL_IN(first, HALF_HALL, HALF_HALL, HALL_HEIGHT));
+    }
+
+    free(w);
+
+    return !s->d->bad;
 }
 
 /* An object of the list leaves for one of the fight: 1, or 0 for a list without it */
@@ -452,8 +600,8 @@ static int change_name(Drm *d, const char *from, const char *to)
     return 0;
 }
 
-/* The Lost Levels' three prisoners become those of the fight, and nine more come. They
- * are in their cells only after the script calls them. */
+/* The Lost Levels' three prisoners become those of the fight, and the others come. They are in their cells only after
+ * the script calls them. */
 static int add_prisoners(Drm *d)
 {
     /* in the order of OLD_RONIN and the next ones */
@@ -461,10 +609,9 @@ static int add_prisoners(Drm *d)
     {
         { "ronin", "fthrow", "stick" }, { "vlgra", "vlgra", "wrshp" }, { "hunter", "hunter", "knife" }
     };
-    const int more = PRISONERS - COUNT(old);
-    struct { short at[3], turn; } place[COUNT(old)];
+    short place[COUNT(old)][3];
     long it;
-    int i, k;
+    int i;
 
     for (i = 0; i < COUNT(old); i++)
     {
@@ -473,16 +620,16 @@ static int add_prisoners(Drm *d)
             return 0;
         }
 
-        intro_place(d, it, place[i].at);
-        place[i].turn = (short)g16(d, it + I_TURN);
+        intro_place(d, it, place[i]);
         set_name16(d, it, "");
     }
 
-    grow_intros(d, more);
+    grow_intros(d, PRISONERS - COUNT(old));
 
     for (i = 0; (i < PRISONERS) && !d->bad; i++)
     {
         const Prisoner *p = &prisoner[i];
+        const short *at = (p->old != 0) ? place[p->old - 1] : p->at, to[3] = { p->to[0], p->to[1], 0 };
 
         /* the free ones: those without a name */
         it = find_intro(d, "", (i < COUNT(old)) ? 1 : 0);
@@ -492,8 +639,8 @@ static int add_prisoners(Drm *d)
             return 0;
         }
 
-        put_intro(d, it, p->name, p->num, PRIESTESS_PRISONERS + i, (p->old != 0) ? place[p->old - 1].at : p->at);
-        p16(d, it + I_TURN, (p->old != 0) ? place[p->old - 1].turn : p->turn);
+        put_intro(d, it, p->name, p->num, PRIESTESS_PRISONERS + i, at);
+        p16(d, it + I_TURN, stage_turn(at, to));
         p32(d, it + I_FLAGS, NOT_YET);
         put_data(d, it, prisoner_data, COUNT(prisoner_data));
     }
@@ -503,8 +650,11 @@ static int add_prisoners(Drm *d)
 
 int priestess_fight(Drm *level, Bank *sounds)
 {
+    enum { ENTRANCE_OBJECTS = ENTRANCE_MARKERS + 2 * 5 };       /* the markers, and the cameras of the two worshippers */
     Drm *d = &level[UNDRCT17];
     long priestess = find_intro(d, "priests", 1);
+    PriestessShots shots;
+    Stage s;
     int i, k;
 
     if ((priestess == 0) || !renumber_intro(d, g32(d, priestess + I_ID), PRIESTESS_ID) || !add_prisoners(d))
@@ -521,9 +671,20 @@ int priestess_fight(Drm *level, Bank *sounds)
     }
 
     /* the scene of huba4 in which its door moves has the statement that reward_marker looks for */
-    return bank_seed(&sounds[UNDRCT17], &sounds[HUBA4]) &&
-           add_sounds(d, DOOR_SOUND_ID, middle, &level[HUBA4], reward_marker(&level[HUBA4]), &sounds[UNDRCT17], &sounds[HUBA4]) &&
-           add_fight(d) && fit_entrance(d) &&
-           fit_upper_door(d, SOUTH_DOOR) && fit_upper_door(d, NORTH_DOOR) &&
-           priestess_story(d, &level[NIGHTA4], &sounds[UNDRCT17], &sounds[NIGHTA4]) && !d->bad;
+    if (!bank_seed(&sounds[UNDRCT17], &sounds[HUBA4]) ||
+        !add_sounds(d, DOOR_SOUND_ID, middle, &level[HUBA4], reward_marker(&level[HUBA4]), &sounds[UNDRCT17], &sounds[HUBA4]))
+    {
+        return 0;
+    }
+
+    stage_open(&s, d, STORY_OBJECTS + ENTRANCE_OBJECTS, CAMERA_ID, FIRST_NUMBER);
+
+    if (!priestess_story(&s, &shots, &level[NIGHTA4], &sounds[UNDRCT17], &sounds[NIGHTA4]))
+    {
+        return 0;
+    }
+
+    add_fight(&s, &shots);
+
+    return fit_entrance(&s) && fit_upper_door(d, SOUTH_DOOR) && fit_upper_door(d, NORTH_DOOR) && stage_close(&s);
 }

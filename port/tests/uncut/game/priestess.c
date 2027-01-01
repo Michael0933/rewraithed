@@ -28,9 +28,10 @@
 /* the fixture's tuning: no two values are the same */
 enum
 {
-    RUN_ENDS = 700, GIVES_UP = 450, SIGNAL_FRAME = 7, CAST_FRAME = 9,
+    RUN_ENDS = 700, SIGNAL_FRAME = 7, CAST_FRAME = 9,
     CLIP = 20, IDLE_CLIP = 5, FIRST_AUX = 20, RUN_SPEED = 60, HEALTH = 30, THIRD = HEALTH * 256 / 3,
-    UNIT = 7, OTHER_UNIT = 8, FLEE_TURN = 200, WALL = 7300, FADE = 30
+    UNIT = 7, OTHER_UNIT = 8, FLEE_TURN = 200, WALL = 7300, FADE = 30, IS_HIT = 15,
+    TELEPORT = IS_HIT + 3 * FADE + 7        /* from the hit to her signal on the next ledge */
 };
 
 /* The two galleries: where she appears, and her way. The last place is behind the door. */
@@ -41,9 +42,9 @@ static const struct { int ledge, places; short at[4][3]; } gallery[] =
 };
 
 /* clips of the auxiliary list: 20 and its place in the list */
-enum { HANDS_UP = FIRST_AUX, END_RUN, KNOCK, LOOK_BACK, RUN = FIRST_AUX + 6, SNAP_OUT = FIRST_AUX + 8, SIGNAL, GATHER, CAST, TRANCE, STUN = 14 };
+enum { HANDS_UP = FIRST_AUX, END_RUN, KNOCK, LOOK_BACK, RUN = FIRST_AUX + 6, SNAP_OUT = FIRST_AUX + 8, SIGNAL, GATHER, CAST, TRANCE, TURNS = 12, TURNED, STUN };
 
-enum { CONTROL = 0x4000E, ORDER = 0x1000017, HIT = 0x1000000, BOOST = 0x100001A, HIT_EFFECT = 0x400000, CLANG = 21 };
+enum { CONTROL = 0x4000E, ORDER = 0x1000017, HIT = 0x1000000, BOOST = 0x100001A, HIT_EFFECT = 0x400000, CLANG = 21, BOLT = 11 };
 enum { BOOSTED = 0x20000000, WRAITH = 0x10000000 };
 #define RED     0x2828FF        /* blue, green, red */
 #define BLUE    0xFF2828
@@ -77,9 +78,13 @@ static int noPlaces;                        /* the room has no plan markers for 
 static int sounds[600];                     /* how often each sfx started */
 static int humWait;
 static unsigned long hums, humRequest;      /* the handle of the hum that plays, or 0. The sound thread starts it some frames after the request. */
+static int humPitch, humVolume;
+static unsigned long cries;                 /* the handle of the last cry */
+static int cryEnds;
 
 int port_has_flag(const char *name) { return uncut && (strcmp(name, "-uncut") == 0); }
 int port_hud_ticks(void) { return 1; }
+int port_uncut_in_material(void) { return gameTrackerX.gameData.asmData.MorphType == 0; }
 
 char *MEMPACK_Malloc(unsigned long size, unsigned char type)
 {
@@ -122,7 +127,7 @@ int PLANAPI_FindNodePositionInUnit(StreamUnit *in, Position *pos, int id, int ty
 
 unsigned long SOUND_Play3dSound(Position *position, int sfxToneID, int pitch, int maxVolume, int minVolDist)
 {
-    (void)position; (void)pitch;
+    (void)position;
     CHECK((sfxToneID < COUNT(sounds)) && (maxVolume > 0) && (minVolDist >= maxVolume));
     sounds[sfxToneID]++;
 
@@ -131,16 +136,52 @@ unsigned long SOUND_Play3dSound(Position *position, int sfxToneID, int pitch, in
         CHECK((hums == 0) && (humRequest == 0));
         humRequest = 77;
         humWait = 0;
+        humPitch = pitch;
+        humVolume = maxVolume;
         return humRequest;
+    }
+
+    if (sfxToneID >= PRIESTESS_CRY_HURT)
+    {
+        CHECK((milliseconds >= cryEnds) && (hums == 0) && (humRequest == 0));       /* one at a time, and not over the hum */
+        cryEnds = milliseconds + 14 * 33;                                           /* the shortest one has 14 ticks */
+        return ++cries;
     }
 
     return 1;
 }
 
 int SndIsPlaying(unsigned long handle) { return (handle != 0) && (handle == hums); }
-int SndIsPlayingOrRequested(unsigned long handle) { return (handle != 0) && ((handle == hums) || (handle == humRequest)); }
-unsigned long SOUND_Update3dSound(Position *position, unsigned long handle, int pitch, int maxVolume, int minVolDist) { CHECK(position == &her.position); return handle; }
-void SndEndLoop(unsigned long handle) { CHECK((handle == hums) || (handle == humRequest)); hums = humRequest = 0; }
+int SndIsPlayingOrRequested(unsigned long handle) { return (handle != 0) && ((handle == hums) || (handle == humRequest) || ((handle == cries) && (milliseconds < cryEnds))); }
+
+unsigned long SOUND_Update3dSound(Position *position, unsigned long handle, int pitch, int maxVolume, int minVolDist)
+{
+    (void)minVolDist;
+    CHECK(position == &her.position);
+
+    if (handle == cries)
+    {
+        return handle;
+    }
+
+    CHECK((handle == hums) || (handle == humRequest));
+    humPitch = pitch;
+    humVolume = maxVolume;
+
+    return handle;
+}
+
+void SndEndLoop(unsigned long handle)
+{
+    if (handle == cries)
+    {
+        cryEnds = 0;
+        return;
+    }
+
+    CHECK((handle == hums) || (handle == humRequest));
+    hums = humRequest = 0;
+}
 
 uintptr_t INSTANCE_Query(Instance *instance, int query)
 {
@@ -294,6 +335,8 @@ void __wrap_G2EmulationInstanceSwitchAnimationAlpha(Instance *instance, int sect
         clip = anim;
         clipMode = mode;
         clipFrame = 0;
+        instance->anim.section[0].keylistID = anim;
+        instance->anim.section[0].elapsedTime = 0;
     }
 }
 
@@ -307,6 +350,7 @@ int __wrap_G2EmulationInstanceQueryPassedFrame(Instance *instance, int section, 
 void __wrap_G2EmulationInstancePlayAnimation(Instance *instance)
 {
     CHECK(instance == &her);
+    instance->anim.section[0].elapsedTime += 100;
 
     if ((++clipFrame >= CLIP) && (clipMode == 1))
     {
@@ -371,7 +415,7 @@ static void setup(const char *name)
     static MonsterAnim rows[FIRST_AUX + 13];
     static MonsterIdle idle = { .anim = IDLE_CLIP };
     static MonsterSubAttributes *subs[1] = { &sub };
-    static short tune[] = { 2, 1, RUN_ENDS, 90, GIVES_UP, SIGNAL_FRAME, CAST_FRAME };
+    static short tune[] = { 2, 1, RUN_ENDS, 90, 450, SIGNAL_FRAME, CAST_FRAME };
     static Model model = { .numSegments = 2 };
     static Model *models[1] = { &model };
     int i;
@@ -380,7 +424,8 @@ static void setup(const char *name)
     uncut = 1;
     clip = clipFrame = clipMode = 0;
     boltCount = noMatrices = field = glows = sparks = blood = dots = push = blockedAt = lateFrames = noPlaces = 0;
-    hums = humRequest = 0;
+    hums = humRequest = cryEnds = 0;
+    cries = 1000;
     memset(sounds, 0, sizeof(sounds));
     memset(foeVars, 0, sizeof(foeVars));
     milliseconds = 100000;
@@ -564,7 +609,7 @@ static void teleport(const char *name)
 {
     awake(name);
     hit(256);
-    frames(3 * FADE + 6);
+    frames(TELEPORT);
     CHECK((ledge() != 0) && (clip == SIGNAL));
 }
 
@@ -606,7 +651,7 @@ static void test_orders(void)
     frame();
     CHECK(answers() == PRIESTESS_SIGNALLED);
     frames(100);
-    CHECK((clip == SIGNAL) && (hums == 0));             /* she holds the pose, and there is no barrier yet */
+    CHECK((clip == SIGNAL) && (hums == 0) && (sounds[PRIESTESS_SIGN_SFX] == 1));         /* she holds the pose, and there is no barrier yet */
     order(PRIESTESS_CAST);
     CHECK(answers() == 0);
 
@@ -626,7 +671,8 @@ static void test_spell(void)
     {
         trance("one bolt and one boost for each foe", count);
         frames(3);
-        CHECK((boltCount == count) && (boosted() == count) && field && (hums != 0));
+        CHECK((boltCount == count) && (boosted() == count) && field && (hums != 0) && (sounds[BOLT] == count));
+        CHECK((humPitch < -400) && (humVolume < 36));
 
         for (i = 0; i < count; i++)
         {
@@ -641,7 +687,10 @@ static void test_spell(void)
             frames(3);
         }
 
+        frames(30);
+        CHECK((humPitch == -200) && (humVolume == 50));         /* it rises for a second */
         wake();
+        CHECK(sounds[PRIESTESS_CRY_ALONE] == 1);
     }
 
     trance("nobody is there", 0);
@@ -798,13 +847,13 @@ static void test_hits(void)
         CHECK((vars.hitPoints == HEALTH * 256) && !(answers() & PRIESTESS_HURT) && (sparks == i + 1) && (blood == 0) && (glows == field));
     }
 
-    CHECK((sounds[CLANG] > 3) && (sounds[PRIESTESS_HURT_SFX] == 0));
+    CHECK((sounds[CLANG] > 3) && (sounds[PRIESTESS_CRY_HURT] == 0));
 
     awake("the hit bleeds, and one hears no clang with it");
     blow(256);
     blow(256);
-    CHECK((blood == 1) && (sparks == 0) && (sounds[CLANG] == 0) && looks_at_home() && (clip == SNAP_OUT));
-    frames(FADE + 5);
+    CHECK((blood == 2) && (sparks == 0) && (sounds[CLANG] == 0) && looks_at_home() && (clip == SNAP_OUT));
+    frames(IS_HIT + FADE + 5);
 
     for (i = 0; i < 10; i++)
     {
@@ -820,14 +869,16 @@ static void test_hits(void)
         INSTANCE_Post(&her, message, ((message == HIT) || (message == 0x100001F) || (message == 0x1000021)) ? SetMonsterHitData(&raziel, NULL, blows[i].data, 300, 8) : blows[i].data);
         frame();
         CHECK((vars.hitPoints == (blows[i].hurts ? 2 : 3) * THIRD) && (((answers() & PRIESTESS_HURT) != 0) == blows[i].hurts));
-        CHECK((sounds[PRIESTESS_HURT_SFX] == blows[i].hurts) && (sounds[PRIESTESS_VANISH_SFX] == blows[i].hurts) && (sounds[CLANG] == 0) && (clip == (blows[i].hurts ? SNAP_OUT : STUN)) && looks_at_home());
+        CHECK((sounds[PRIESTESS_CRY_HURT] == blows[i].hurts) && (sounds[PRIESTESS_VANISH_SFX] == 0) && (sounds[CLANG] == 0) && (clip == (blows[i].hurts ? SNAP_OUT : STUN)) && looks_at_home());
         CHECK((her.currentMainState == MONSTER_STATE_IDLE) && (her.position.x == 0) && (her.position.z == 3000) && (her.petrifyValue == 0));
+        frames(IS_HIT + 1);
+        CHECK(sounds[PRIESTESS_VANISH_SFX] == blows[i].hurts);
     }
 
     awake("one hit for each wave");
     hit(256);
     hit(256);
-    CHECK((vars.hitPoints == 2 * THIRD) && (sounds[PRIESTESS_HURT_SFX] == 1));
+    CHECK((vars.hitPoints == 2 * THIRD) && (sounds[PRIESTESS_CRY_HURT] == 1));
 
     for (i = 1; i >= 0; i--)
     {
@@ -876,6 +927,8 @@ static void test_teleport(void)
         awake(places[i].name);
         raziel.position = (Position){ .x = places[i].x, .y = places[i].y, .z = 3000 };
         hit(256);
+        CHECK((her.fadeValue == 0) && (clip == SNAP_OUT));      /* one sees the hit first */
+        frames(IS_HIT + 1);
         CHECK((her.fadeValue > 0) && (her.fadeValue < 1000) && (ledge() == 0));
         frames(FADE);
         CHECK((her.fadeValue == 4096) && (her.position.x == 0));
@@ -900,7 +953,7 @@ static void test_teleport(void)
             vars.hitPoints = 3 * THIRD;
             raziel.position = (Position){ .x = 3000, .y = (from == PRIESTESS_SOUTH) ? 4000 : -4000, .z = 3000 };
             hit(256);
-            frames(3 * FADE + 6);
+            frames(TELEPORT);
             CHECK((ledge() != from) && (ledge() != 0));
         }
     }
@@ -909,7 +962,7 @@ static void test_teleport(void)
     awake("an order in the fade");
     hit(256);
 
-    for (i = 0; i < 3 * FADE; i++)
+    for (i = 0; i < IS_HIT + 3 * FADE; i++)
     {
         order((i & 1) ? PRIESTESS_CAST : PRIESTESS_FLEE);
         frame();
@@ -921,7 +974,7 @@ static void test_teleport(void)
     awake("a room without the places: she stays, and the fight goes on");
     noPlaces = 1;
     hit(256);
-    frames(3 * FADE + 6 + 2 * CLIP);
+    frames(TELEPORT + 2 * CLIP);
     CHECK((her.position.x == 0) && (her.fadeValue == 0) && (answers() & PRIESTESS_SIGNALLED));
 
     trance("he goes to the other realm", 1);
@@ -946,7 +999,7 @@ static void flee(const char *name, int where)
     awake(name);
     raziel.position = (Position){ .x = 0, .y = (where == PRIESTESS_SOUTH) ? 300 : -300, .z = 3000 };
     hit(256);
-    frames(3 * FADE + 6 + 2 * CLIP);
+    frames(TELEPORT + 2 * CLIP);
     CHECK(ledge() == where);
     next_wave(1);
     vars.hitPoints = THIRD;
@@ -971,6 +1024,7 @@ static void test_escape(void)
 
         for (i = 0; clip != END_RUN; i++)
         {
+            order((i & 1) ? PRIESTESS_PLEAD : PRIESTESS_SIGNAL);        /* the first only at the door, and nothing stops her */
             frame();
             CHECK((clip != RUN) || (clipMode == 2));
             CHECK(i < 400);
@@ -985,8 +1039,8 @@ static void test_escape(void)
         CHECK(MATH3D_LengthXY(her.position.x - behind.x, her.position.y - behind.y) < ((k == 0) ? 8000 - WALL + 200 : RUN_ENDS));
         frames(CLIP + 1);
         CHECK((clip == KNOCK) && (abs((short)((her.rotation.z - MATH3D_AngleFromPosToPos(&her.position, &behind)) << 4)) < 64));       /* she looks at the door */
-        frames(300);
-        CHECK(clip == KNOCK);
+        CHECK((answers() == PRIESTESS_AT_DOOR) && (ledge() == gallery[k].ledge));
+        CHECK((sounds[PRIESTESS_CRY_RUNS] == 1) && (sounds[PRIESTESS_CRY_KNOCKS] == 1) && (sounds[PRIESTESS_CRY_KNOCKS_AGAIN] == 0));
 
         for (i = PRIESTESS_SIGNAL; i <= PRIESTESS_FLEE; i++)
         {
@@ -995,22 +1049,22 @@ static void test_escape(void)
             CHECK((clip == KNOCK) && (vars.hitPoints == 1));
         }
 
-        raziel.position = her.position;
-        raziel.position.z = 0;              /* he is under her */
-        frames(3 * CLIP);
-        CHECK((clip == KNOCK) && !(answers() & PRIESTESS_GAVE_UP));
-        raziel.position.z = her.position.z;
-        frames(2);
-        CHECK((clip == LOOK_BACK) && !(answers() & PRIESTESS_GAVE_UP));
+        frames(300);
+        CHECK((clip == KNOCK) && (sounds[PRIESTESS_CRY_KNOCKS] == 2) && (sounds[PRIESTESS_CRY_KNOCKS_AGAIN] > 0));
+
+        order(PRIESTESS_PLEAD);
+        frame();
+        CHECK((clip == LOOK_BACK) && (sounds[PRIESTESS_CRY_NO] == 1) && (sounds[PRIESTESS_CRY_PLEASE] == 0));
         frames(CLIP);
-        CHECK((clip == HANDS_UP) && (answers() & PRIESTESS_GAVE_UP) && (ledge() == gallery[k].ledge));
-        frames(200);
         CHECK(clip == HANDS_UP);
+        order(PRIESTESS_PLEAD);
+        frames(200);
+        CHECK((clip == HANDS_UP) && (sounds[PRIESTESS_CRY_NO] == 1) && (sounds[PRIESTESS_CRY_PLEASE] == 1));
 
         vars.soulJuice = 5000;
         INSTANCE_Post(&her, 0x40017, 6);
         frames(2);
-        CHECK((her.currentMainState == MONSTER_STATE_GENERALDEATH) && (her.position.z == 3000) && (sounds[PRIESTESS_DEATH_SFX] == 1));
+        CHECK((her.currentMainState == MONSTER_STATE_GENERALDEATH) && (her.position.z == 3000) && (sounds[PRIESTESS_CRY_DIES] == 1));
         CHECK((vars.soulJuice == 0) && (vars.chance >= 25));        /* no soul and no mana of the game's own */
     }
 
@@ -1021,7 +1075,7 @@ static void test_escape(void)
     CHECK((clip == KNOCK) && (her.position.x == 0));
 }
 
-/* something in her way: she knocks all the same, and gives up when he is near */
+/* something in her way: she knocks all the same */
 static void test_way_blocked(void)
 {
     static const struct { const char *name; int push, blockedAt; } ways[] =
@@ -1037,9 +1091,7 @@ static void test_way_blocked(void)
         blockedAt = ways[i].blockedAt;
         frames(320);
         CHECK((clip == KNOCK) && ((blockedAt != 0) || (abs(her.position.y - gallery[0].at[2][1]) < 200)));
-        raziel.position = her.position;
-        frames(4 * CLIP);
-        CHECK(answers() & PRIESTESS_GAVE_UP);
+        CHECK(answers() == PRIESTESS_AT_DOOR);
     }
 }
 
@@ -1095,10 +1147,7 @@ static void test_breaks(void)
 
         break_in(i, 320);
 
-        CHECK((clip == KNOCK));
-        raziel.position = her.position;
-        frames(4 * CLIP);
-        CHECK(answers() & PRIESTESS_GAVE_UP);
+        CHECK((clip == KNOCK) && (answers() == PRIESTESS_AT_DOOR));
     }
 
     setup("a slow computer never shows the frame of her signal");
@@ -1144,10 +1193,51 @@ static void test_cues(void)
     razielMode = 1;
     CHECK(answers() == PRIESTESS_ALONE);
 
+    flee("she is at the door while he is in the air", PRIESTESS_SOUTH);
+    razielMode = 0x10;
+    frames(320);
+    CHECK((answers() == 0) && (clip == KNOCK));
+    razielMode = 1;
+    CHECK(answers() == PRIESTESS_AT_DOOR);
+
+    scenario = "he is in the other realm, and hears no cry";
+    gameTrackerX.gameData.asmData.MorphType = 1;
+    i = sounds[PRIESTESS_CRY_KNOCKS] + sounds[PRIESTESS_CRY_KNOCKS_AGAIN];
+    frames(400);
+    CHECK(i == sounds[PRIESTESS_CRY_KNOCKS] + sounds[PRIESTESS_CRY_KNOCKS_AGAIN]);
+    gameTrackerX.gameData.asmData.MorphType = 0;
+    frames(400);
+    CHECK(i < sounds[PRIESTESS_CRY_KNOCKS] + sounds[PRIESTESS_CRY_KNOCKS_AGAIN]);
+
     awake("he hits her from the air");
     razielMode = 0x10;
     hit(256);
     CHECK(answers() == PRIESTESS_HURT);
+}
+
+/* A scene plays her clips. In three of them her body has a half turn, in the first one of these from its second frame on.
+ * What one sees goes on from clip to clip: `half` is her own turn then. */
+static void test_clips(void)
+{
+    static const struct { const char *name; int clip, half; } plays[] =
+    {
+        { "she stands", IDLE_CLIP, 0 }, { "she turns round to him", TURNS, 0 }, { "she faces him", TURNED, 0 }, { "she holds her head", STUN, 0 },
+        { "she stands, and faces him still", IDLE_CLIP, 1 }, { "the next clip has the turn", TURNED, 0 }, { "she stands again", IDLE_CLIP, 1 }
+    };
+    int i;
+
+    setup("a scene has her");
+    home = her.rotation.z;
+    INSTANCE_Post(&her, CONTROL, 1);
+
+    for (i = 0; i < COUNT(plays); i++)
+    {
+        scenario = plays[i].name;
+        INSTANCE_Post(&her, 0x8000008, SetAnimationInstanceSwitchData(&her, plays[i].clip, 0, 0, 2));
+        frame();
+        CHECK((clip == plays[i].clip) && ((her.rotation.z & 4095) == (plays[i].half ? (home ^ 2048) : home)));
+        frames(5);
+    }
 }
 
 static void dots_of(Instance *foe)
@@ -1191,6 +1281,7 @@ int main(void)
     test_way_blocked();
     test_breaks();
     test_cues();
+    test_clips();
     test_dots();
     free(vars.extraVars);
 

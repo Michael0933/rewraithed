@@ -10,10 +10,16 @@
  *
  * The dead enemies of a place come back with the room until it was used.
  *
+ * In the Priestess' hall (undrct17) another hint tells how to possess an enemy, from her death until he does it
+ * there for the first time. The two worshippers at the levers are the way out.
+ *
  * Called from uncut_possession.c, and from EVENT_ProcessHints (EVENT.c) and INSTANCE_Introduced
  * (INSTANCE.c) (fixups).
  */
 #include "uncut_sacrifice.h"
+#include "event_variable.h"
+#include "uncut_priestess.h"
+#include "uncut_reaver.h"
 #include "Game/EVENT.h"
 #include "Game/LOCAL/LOCALSTR.h"
 #include "Game/MATH3D.h"
@@ -23,7 +29,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define HINT        100     /* the disc has 0 to 53 */
+extern GameTracker gameTrackerX;
+
+enum { SACRIFICE = 100, POSSESS };     /* hints. The disc has 0 to 53 */
 #define NEAR_XY     320     /* the cylinder of February's script */
 #define NEAR_Z      640
 
@@ -61,20 +69,15 @@ static int at_marker(const Level *level, const Instance *monster)
 /* event 1 of the room, when it is a place for this enemy that was not used yet, or NULL */
 static Event *open_place(long unit, const char *enemy)
 {
-    Level *level = STREAM_GetLevelWithID(unit);
-    EventPointers *events = (level != NULL) ? level->PuzzleInstances : NULL;
-    int i, k;
+    int i;
 
-    for (i = 0; (events != NULL) && (i < (int)(sizeof(places) / sizeof(places[0]))); i++)
+    for (i = 0; i < (int)(sizeof(places) / sizeof(places[0])); i++)
     {
-        for (k = 0; (unit == places[i].unit) && (strcmp(enemy, places[i].enemy) == 0) && (k < events->numPuzzles); k++)
-        {
-            Event *event = events->eventInstances[k];
+        Event *event = ((unit == places[i].unit) && (strcmp(enemy, places[i].enemy) == 0)) ? port_find_event(STREAM_GetLevelWithID(unit), 1) : NULL;
 
-            if ((event->eventNumber == 1) && (event->eventVariables[PLACE_DONE] == 0) && (find_marker(level) != NULL))
-            {
-                return event;
-            }
+        if ((event != NULL) && (event->eventVariables[PLACE_DONE] == 0) && (find_marker(STREAM_GetLevelWithID(unit)) != NULL))
+        {
+            return event;
         }
     }
 
@@ -98,9 +101,9 @@ int port_uncut_sacrifice(Instance *monster, int pressed)
 
     if ((place != NULL) && !pressed)
     {
-        if (HINT_GetCurrentHint() != HINT)
+        if (HINT_GetCurrentHint() != SACRIFICE)
         {
-            HINT_StartHint(HINT);
+            HINT_StartHint(SACRIFICE);
         }
 
         return 0;
@@ -108,7 +111,7 @@ int port_uncut_sacrifice(Instance *monster, int pressed)
 
     /* A hint that still comes in cannot leave (HINT_StopHint), and a cutscene brings back the hint
      * that it finds. So ours is gone at once when Raziel is in his body again. */
-    if (HINT_GetCurrentHint() == HINT)
+    if (HINT_GetCurrentHint() == SACRIFICE)
     {
         if ((monster == NULL) || (place != NULL))
         {
@@ -128,14 +131,56 @@ int port_uncut_sacrifice(Instance *monster, int pressed)
     return place != NULL;
 }
 
+void port_uncut_possession_hint(int possesses)
+{
+    const int here = gameTrackerX.playerInstance->currentStreamUnitID == PRIESTESS_HALL;
+    Event *hall = here ? port_find_event(STREAM_GetLevelWithID(PRIESTESS_HALL), PRIESTESS_GATE_EVENT) : NULL;
+    long now = HINT_GetCurrentHint();
+
+    if ((hall != NULL) && possesses)
+    {
+        hall->eventVariables[PRIESTESS_POSSESSED] = 1;
+    }
+
+    /* 1: she is dead, and no upper door is open. A spirit cannot possess the two */
+    if ((hall != NULL) && port_uncut_in_material() && (hall->eventVariables[0] == 1) &&
+        (hall->eventVariables[PRIESTESS_POSSESSED] == 0))
+    {
+        if (now == -1)
+        {
+            HINT_StartHint(POSSESS);
+        }
+    }
+    else if (now == POSSESS)
+    {
+        HINT_StopHint();
+    }
+}
+
 const char *port_uncut_hint_text(const char *text)
 {
-    /* the font has the Square button at the code of [ */
+    /* The font has Square at the code of [, Circle at {, L2 at 0x12 and R2 at 0x14. port_button_text (button_icons.c) puts
+     * the player's own buttons there. */
     static const char *const sacrifice[language_num_states] =
     {
         [language_english] = "[ to sacrifice", [language_french] = "[ pour sacrifier", [language_german] = "[ zum opfern",
         [language_italian] = "[ per sacrificare", [language_spanish] = "[ para sacrificar"
     };
+#define AIM_AND_THROW   "\x12+\x14 + { "
+    static const char *const possess[language_num_states] =
+    {
+        [language_english] = AIM_AND_THROW "to possess", [language_french] = AIM_AND_THROW "pour prendre possession",
+        [language_german] = AIM_AND_THROW "um besitz zu ergreifen", [language_italian] = AIM_AND_THROW "per possedere",
+        [language_spanish] = AIM_AND_THROW "para poseer"
+    };
 
-    return (HINT_GetCurrentHint() == HINT) ? sacrifice[localstr_get_language()] : text;
+    switch (HINT_GetCurrentHint())
+    {
+    case SACRIFICE:
+        return sacrifice[localstr_get_language()];
+    case POSSESS:
+        return possess[localstr_get_language()];
+    }
+
+    return text;
 }

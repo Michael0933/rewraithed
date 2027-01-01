@@ -61,7 +61,7 @@ typedef struct
     int volume;                 /* of the new sequences, or 0 for that of the area's first one */
 } MusicArea;
 
-enum { BATTLE_ROOM = 124, FORGE_ROOM = 126 };       /* MusicArea.room */
+enum { BATTLE_ROOM = 124, FORGE_ROOM = 126 };       /* MusicArea.room. Or PRIESTESS_MUSIC */
 enum { IF_EQUAL = 57, IF_LESS = 59 };               /* MusicArea.test */
 
 /* one more sequence for an area's file */

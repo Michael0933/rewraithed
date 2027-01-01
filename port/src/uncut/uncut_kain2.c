@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "uncut_dumah_reward.h"
 #include "uncut_kain2.h"
 #include "uncut_routes.h"
 #include "uncut_script.h"
@@ -37,11 +38,6 @@ enum
     SOUL_ID = 6468, FLASH_ID, STAND_ID, BLAST_ID, HOST_ID, CAMERA_ID, SOUND_ID = CAMERA_ID + 6,
     SPOT_ID, SPOT_CAMERA_ID
 };
-
-/* nighta4 has its flash prop 54 over Raziel's marker and the last key of its
- * souls 339 over it */
-#define FLASH_HEIGHT    54
-#define SOUL_HEIGHT     339
 
 #define VOICE_SHIFT     430     /* ELDMSC01 */
 #define VOICE_CITADEL   397     /* ELDMSC04 */
@@ -120,8 +116,6 @@ static int retarget_call(Drm *d, long ev, int from, int to)
 /* Places are from marker#101. Event -4 plays Raziel's run there, so he stops
  * in the time portal's alcove: STAND, where the scene puts him. */
 #define STAND           546, -1380
-#define ORBIT_END       204     /* the frame of the last circle key */
-#define DASH_END        254
 
 /* The shape of nighta4's walsoul#1 (15 keys, 250 frames): out of the portal,
  * two circles over the room's shaft, then 50 frames to Raziel. */
@@ -132,7 +126,7 @@ static const PathKey soul_path[] =
     { 14, { 4735, -34, 1535 } }, { 14, { 4440, -1402, 1580 } }, { 14, { 3107, -1831, 1625 } },
     { 14, { 2069, -890, 1670 } }, { 14, { 2365, 478, 1715 } }, { 14, { 3698, 906, 1760 } },
     { 14, { 4735, -34, 1805 } }, { 14, { 4440, -1402, 1850 } }, { 50, { 3107, -1831, 1895 } },
-    { 0, { STAND, SOUL_HEIGHT } }
+    { 0, { STAND, DUMAH_SOUL_HEIGHT } }
 };
 
 /* The cameras, made for this room in the proportions of nighta4's. The
@@ -156,15 +150,7 @@ enum
     DOOR_A, DOOR_B, DOOR_GROUP, BRIEFING, ARIEL, REWARD_OBJECTS
 };
 
-/* the objects of nighta4's scene. It has four souls, and the last one's part
- * is the soul here. */
-static const Part dumah_parts[] =
-{
-    { EVENT_ID_INSTANCE, "walsoul", 4, SOUL, 0 }, { EVENT_ID_INSTANCE, "comblst", 1, BLAST, 0 },
-    { EVENT_ID_INSTANCE, "comblst", 2, FLASH, 0 }, { EVENT_ID_INSTANCE, "boshost", 0, HOST, 0 },
-    { EVENT_ID_INSTANCE, "campath", 36, ORBIT_CAMERA, 0 }, { EVENT_ID_INSTANCE, "campath", 38, DASH_CAMERA, 0 },
-    { EVENT_ID_INSTANCE, NULL, 0, SOUNDS, 0 }
-};
+static const Part dumah_parts[] = { DUMAH_PARTS(SOUL, BLAST, FLASH, HOST, ORBIT_CAMERA, DASH_CAMERA, SOUNDS) };
 
 /* the time portal's terrain group is a wall that the level does not draw */
 static const short reward_portal[] =
@@ -178,14 +164,14 @@ static const short reward_portal[] =
 static const short reward_circles[] =
 {
     OBJ(SOUL), ATTR(ATTR_SPLINE), ATTR(ATTR_FRAME), NUM(0), SET,
-    OBJ(SOUL), ATTR(ATTR_SPLINE), ATTR(ATTR_PLAYTO), NUM(ORBIT_END), SET
+    OBJ(SOUL), ATTR(ATTR_SPLINE), ATTR(ATTR_PLAYTO), NUM(SOUL_CIRCLES_FRAME), SET
 };
 
 /* Raziel turns to the circles */
 static const short reward_turn[] = { TIMER(40), PLAYER, ATTR(ATTR_SETROTATION), OBJ(STAND_MARKER), ATTR(ATTR_ROTATION), SET };
 static const short reward_watch[] = { CAMERA(ATTR_SETFOCUS), OBJ(SOUL), SET };
-static const short reward_wait[] = { TIMER(ORBIT_END - 80) };
-static const short reward_dash[] = { OBJ(SOUL), ATTR(ATTR_SPLINE), ATTR(ATTR_PLAYTO), NUM(DASH_END), SET };
+static const short reward_wait[] = { TIMER(SOUL_CIRCLES_FRAME - 80) };
+static const short reward_dash[] = { OBJ(SOUL), ATTR(ATTR_SPLINE), ATTR(ATTR_PLAYTO), NUM(SOUL_WAY_FRAMES), SET };
 static const short reward_raziel[] = { CAMERA(ATTR_SETFOCUS), PLAYER, SET };
 
 /* the Elder God, and the last two shots of Raziel */
@@ -227,19 +213,15 @@ static const short reward_door[] =
 /* the reward scene, with the blocks of nighta4's event -1 */
 static const Piece reward[] =
 {
-    /* a soul leaves */
-    { OWN(reward_portal), 145, ATTR_PAD_SHOCK, 149, ATTR_STARTEFFECT },
-    { OWN(reward_circles), 151, ATTR_SOUND, 152, ATTR_SOUND },
-    /* the wide shot of the circles */
-    { OWN(reward_turn), 182, ATTR_SMOOTH, 183, ATTR_SPLINE0 },
-    { OWN(reward_watch), 185, ATTR_MODE, 188, ATTR_SOUND },
-    /* the dash, and Raziel opens his arms */
-    { OWN(reward_wait), 190, ATTR_STARTEFFECT, 195, ATTR_STARTEFFECT },
-    { OWN(reward_dash), 200, ATTR_HOSTINSTANCE, 206, ATTR_SPLINE0 },
-    { OWN(reward_raziel), 208, ATTR_MODE, 214, ATTR_TIMER },
-    /* the soul arrives, the flash, and Raziel takes the power */
-    { NO_OWN, 218, ATTR_HIDE, 239, ATTR_TIMER },
-    { OWN(reward_voice), 243, ATTR_ANIMATION, 252, ATTR_PLAYLOOP },
+    { OWN(reward_portal), DUMAH_SOUL_LEAVES },
+    { OWN(reward_circles), DUMAH_SOUL_SOUNDS },
+    { OWN(reward_turn), DUMAH_WIDE_SHOT },
+    { OWN(reward_watch), DUMAH_CIRCLES },
+    { OWN(reward_wait), DUMAH_CIRCLES_END },
+    { OWN(reward_dash), DUMAH_OPENS_ARMS },
+    { OWN(reward_raziel), DUMAH_DASH },
+    { NO_OWN, DUMAH_TAKES_POWER },
+    { OWN(reward_voice), DUMAH_STANDS },
     { OWN(reward_door), 0, 0, 0, 0 }
 };
 
@@ -286,7 +268,7 @@ static int kain2_fight(Drm *d, Drm *door, Drm *dumah, Bank *bank, const Bank *du
         { DOOR_CAMERA, 214, 1, door_camera, COUNT(door_camera) }, { DOOR_TARGET, 215, 1, door_target, COUNT(door_target) }
     };
     static const int prop[] = { SOUL, FLASH, STAND_MARKER, BLAST, HOST };  /* SOUL_ID to HOST_ID */
-    static const short stand[3] = { STAND, 0 }, flash[3] = { STAND, FLASH_HEIGHT }, blast[3] = { 3402, -462, 1650 };
+    static const short stand[3] = { STAND, 0 }, flash[3] = { STAND, DUMAH_FLASH_HEIGHT }, blast[3] = { 3402, -462, 1650 };
     long unit = hash_unit(FIGHT_UNIT), doorUnit = hash_unit(DOOR_UNIT), ev, intros, count, it, id;
     long portalCamera = intro_id(d, "campath", 17), portalTarget = intro_id(d, "campath", 35);
     long raziel = find_intro(d, "marker", 101), entrance = find_intro(d, "marker", 1), doorEvent = find_event(door, 1);

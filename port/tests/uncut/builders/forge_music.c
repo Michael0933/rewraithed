@@ -1,8 +1,11 @@
 /* uncut_forge_music.c: the forges' piece goes from the Abbey's music files into those
  * that the forges' rooms name. The files here are the test's own, with invented notes. The game's
  * sequencer (AADLIB.c) plays the result. A beat of the piece is half a second, one of the
- * area's music a quarter. */
+ * area's music a quarter. The Priestess' piece is in the City's files too (uncut_priestess_music.c). */
+#include <math.h>
+
 #include "uncut_forge_music.h"
+#include "uncut_priestess_music.h"
 
 /* a music has a file for each realm */
 enum { ALMA, ALSP, CTMA, CTSP, KNMA, KNSP, PLMA, PLSP, WCMA, WCSP, UCMA, UCSP, FILES, MAY = -1 };
@@ -10,8 +13,8 @@ enum { ALMA, ALSP, CTMA, CTSP, KNMA, KNSP, PLMA, PLSP, WCMA, WCSP, UCMA, UCSP, F
 #include "../common/music_file.h"
 
 enum { FORGE_USED = 116, DUMAH_COUNT = 104 };   /* variables of the music */
-enum { PUZZLE = 4, USED = 5, SPECTRAL = 6 };    /* alma's sequences, and alsp's 5 */
-enum { AREA_PLAYS, PUZZLE_PLAYS, USED_PLAYS };
+enum { PUZZLE = 4, USED = 5, SPECTRAL = 6, HER_MATERIAL, HER_SPECTRAL };       /* alma's sequences, alsp's 5, plma's 3 and plsp's 4 */
+enum { AREA_PLAYS, PUZZLE_PLAYS, USED_PLAYS, HER_PIECE };
 
 static const MusicShape shape[FILES] =
 {
@@ -67,7 +70,18 @@ static const struct { int sequence; long at, length; int channel, key, velocity;
     { SPECTRAL, 5 * BEAT, BEAT, 8, 64, 100 },
     { SPECTRAL, 6 * BEAT, BEAT, 15, 60, 100 },
     { SPECTRAL, 31 * BEAT / 4, BEAT, 0, 29, 100 },          /* the early chord that the loop starts with */
-    { SPECTRAL, 9 * BEAT, BEAT, 4, 71, 100 }
+    { SPECTRAL, 9 * BEAT, BEAT, 4, 71, 100 },
+    { HER_MATERIAL, 0, BEAT, 0, 38, 100 },
+    { HER_MATERIAL, 2 * BEAT, BEAT, 3, 27, 100 },           /* two lines have it */
+    { HER_MATERIAL, 3 * BEAT, BEAT, 9, 89, 100 },
+    { HER_MATERIAL, 4 * BEAT, BEAT, 5, 60, 100 },           /* in no line */
+    { HER_MATERIAL, 20 * BEAT, BEAT, 0, 39, 100 },
+    { HER_MATERIAL, 170 * BEAT, 20 * BEAT, 4, 62, 100 },    /* longer than the piece */
+    { HER_SPECTRAL, 1 * BEAT, BEAT, 14, 26, 100 },
+    { HER_SPECTRAL, 5 * BEAT - BEAT / 4, BEAT, 10, 56, 100 },     /* before the beat */
+    { HER_SPECTRAL, 6 * BEAT, BEAT, 6, 50, 100 },
+    { HER_SPECTRAL, 7 * BEAT, BEAT, 14, 53, 100 },
+    { HER_SPECTRAL, 176 * BEAT - 50, BEAT, 12, 64, 100 }    /* late, it would be after the end */
 };
 
 /* the programs of the spectral piece's channels */
@@ -88,7 +102,8 @@ static int count_written(int sequence)
 /* the piece that a sequence of the Abbey's files has, or 0 */
 static int piece_of(int file, int sequence)
 {
-    return ((file == ALMA) && ((sequence == PUZZLE) || (sequence == USED))) ? sequence : ((file == ALSP) && (sequence == 5)) ? SPECTRAL : 0;
+    return ((file == ALMA) && ((sequence == PUZZLE) || (sequence == USED))) ? sequence : ((file == ALSP) && (sequence == 5)) ? SPECTRAL :
+        ((file == PLMA) && (sequence == 3)) ? HER_MATERIAL : ((file == PLSP) && (sequence == 4)) ? HER_SPECTRAL : 0;
 }
 
 static AadSequenceHdr sequence_of(int file, int i)
@@ -133,11 +148,12 @@ static int build(void)
 static int now_plays(int file)
 {
     AadSequenceSlot **slot = aadMem->sequenceSlots;
-    int first = slot[1]->sequenceNumberAssigned, part = (first < shape[file].sequences) ? AREA_PLAYS : first - shape[file].sequences + PUZZLE_PLAYS;
+    const int first = slot[1]->sequenceNumberAssigned, own = shape[file].sequences, hers = (file == CTMA) || (file == CTSP);        /* hers comes first */
+    const int part = (first < own) ? AREA_PLAYS : (hers && (first == own)) ? HER_PIECE : first - own - hers + PUZZLE_PLAYS;
 
     CHECK((slot[0]->status & 1) && (slot[1]->status & 1));
     CHECK((part != AREA_PLAYS) ? !((slot[2]->status | slot[3]->status) & 1) : (slot[2]->status & slot[3]->status & 1));
-    CHECK(((part != AREA_PLAYS) && (file != CTMA) && (file != KNMA) && (file != KNSP)) ? (slot[1]->slotVolume != AREA_VOLUME) : (slot[1]->slotVolume == AREA_VOLUME));
+    CHECK(((part != AREA_PLAYS) && ((file != CTMA) || (part == HER_PIECE)) && (file != KNMA) && (file != KNSP)) ? (slot[1]->slotVolume != AREA_VOLUME) : (slot[1]->slotVolume == AREA_VOLUME));
 
     return part;
 }
@@ -211,7 +227,7 @@ static void test_rooms(void)
 }
 
 /* in quarters of a beat. Velocity 0: any */
-typedef struct { int at, program, key, velocity; } Expected;
+typedef struct { double at; int program, key, velocity; } Expected;
 
 /* the programs of the port's own strokes in the City's file */
 static int is_stroke(const Played *p) { return (p->file == CTMA) && ((p->program == 12) || (p->program == 15)); }
@@ -231,7 +247,7 @@ static void check_notes(int file, long begin, const Expected *expected, int coun
     {
         for (k = 0, n = 0; k < playedCount; k++)
         {
-            n += (labs(played[k].update - begin - expected[i].at * UPDATES / 4) <= 2) && (played[k].program == expected[i].program) && (played[k].key == expected[i].key) &&
+            n += (fabs(played[k].update - begin - expected[i].at * UPDATES / 4) <= 2) && (played[k].program == expected[i].program) && (played[k].key == expected[i].key) &&
                 ((expected[i].velocity == 0) || (played[k].velocity == expected[i].velocity)) && (played[k].file == file);
         }
 
@@ -386,6 +402,66 @@ static void test_areas(void)
     check_part("the Stone Forge, spectral", UCSP, stone_spectral, COUNT(stone_spectral), 19);
 }
 
+/* The Priestess' piece: the game sets the variable (music_change.c), and no enemy and no forge changes the music then */
+static void test_priestess(void)
+{
+    static const struct { int variable, value, plays; } step[] =
+    {
+        { PRIESTESS_MUSIC, 1, HER_PIECE }, { MOOD, 3, HER_PIECE }, { MOOD, 4, HER_PIECE }, { PRIESTESS_MUSIC, 0, AREA_PLAYS }, { PRIESTESS_MUSIC, 1, HER_PIECE }, { MOOD, 0, HER_PIECE },
+        { PRIESTESS_MUSIC, 0, AREA_PLAYS }, { FORGE_ROOM, 1, PUZZLE_PLAYS }
+    };
+    static const Expected material[] =
+    {
+        /* the start, with the port's own note, and what the spectral piece gives */
+        { 0, 2, 50, 40 }, { 0, 1, 41, 78 }, { 32, 1, 41, 78 }, { 4, 2, 38 }, { 8, 10, 53 }, { 9, 14, 28 }, { 12, 10, 43 }, { 24, 16, 50 }, { 28, 2, 65 }, { 80, 2, 51 }, { 680, 17, 62 },
+        /* and from beat 16 again */
+        { 720, 2, 51 }
+    };
+    static const Expected spectral[] =
+    {
+        { 4, 51, 26 }, { 19, 26, 56 }, { 24, 9, 60 }, { 28, 1, 53 }, { 703.6, 24, 64 },
+        /* it starts again at once */
+        { 708, 51, 26 }, { 723, 26, 56 }, { 728, 9, 60 }, { 732, 1, 53 }
+    };
+    int file, i;
+
+    new_files();
+    scenario = "her piece plays until the fight starts";
+    CHECK(build());
+
+    for (file = CTMA; file <= CTSP; file++)
+    {
+        start(file);
+        beats(9);
+
+        for (i = 0; i < COUNT(step); i++)
+        {
+            playedCount = 0;
+            aadMem->userVariables[step[i].variable] = step[i].value;
+            beats(9);
+            CHECK(now_plays(file) == step[i].plays);
+        }
+    }
+
+    for (file = CTMA; file <= CTSP; file++)
+    {
+        long begin;
+
+        scenario = (file == CTMA) ? "the notes of her piece" : "and spectral";
+        start(file);
+        beats(1);
+        aadMem->userVariables[PRIESTESS_MUSIC] = 1;
+        begin = wait_for(file, HER_PIECE);
+        beats(175);
+        CHECK((file == CTSP) || (count_held(17) == 1));
+        beats(3);
+        CHECK(count_held(17) == 0);         /* it ends with the piece */
+        beats(6);
+        check_notes(file, begin, (file == CTMA) ? material : spectral, (file == CTMA) ? COUNT(material) : COUNT(spectral));
+        CHECK((file == CTSP) || (count_strokes(begin + 5 * UPDATES - 4, begin + 5 * UPDATES) == 1));       /* 99 ticks later than on the disc */
+    }
+}
+
 /* a file is missing, has one more word, or has one other bit */
 static void test_refusals(void)
 {
@@ -414,6 +490,7 @@ int main(void)
     test_rooms();
     test_notes();
     test_areas();
+    test_priestess();
     test_refusals();
 
     return 0;

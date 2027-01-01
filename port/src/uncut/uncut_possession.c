@@ -335,8 +335,8 @@ static long distance_to(Instance *instance)
     return MATH3D_LengthXYZ(instance->position.x - body->x, instance->position.y - body->y, instance->position.z - body->z);
 }
 
-/* No wall between the bodies: the bolt does not stop at one. The bars before the guard of
- * undrct17 count as a wall, but one sees him. */
+/* No wall between the bodies: the bolt does not stop at one. The bars before the two worshippers at the levers
+ * of undrct17 count as a wall, but one sees them. */
 static int in_sight(Instance *instance)
 {
     Instance *raziel = gameTrackerX.playerInstance;
@@ -346,7 +346,8 @@ static int in_sight(Instance *instance)
     from.z += HEAD;
     to.z += HEAD;
 
-    return (instance->introUniqueID == PRIESTESS_GUARD) || !port_uncut_turel_line(STREAM_GetLevelWithID(raziel->currentStreamUnitID), &from, &to, 1);
+    return ((instance->introUniqueID >= PRIESTESS_WORSHIPPER) && (instance->introUniqueID < PRIESTESS_WORSHIPPER + PRIESTESS_WORSHIPPERS)) ||
+        !port_uncut_turel_line(STREAM_GetLevelWithID(raziel->currentStreamUnitID), &from, &to, 1);
 }
 
 /* The monster or human nearest the middle of the view, within range. A free soul is
@@ -835,6 +836,8 @@ void port_uncut_frame(GameTracker *gameTracker)
         release();
         return;
     }
+
+    port_uncut_possession_hint(possessed != 0);
 
     if (possessed == 0)
     {
