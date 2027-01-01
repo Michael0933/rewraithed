@@ -2,8 +2,9 @@
  * QoLs window: Yes/No options that change the game's own behaviour for
  * convenience. Each one is read by the game (port/src/qol.c,
  * port/src/music_change.c for the music, port/src/daylight.c for day and night,
- * and port/src/subtitles.c). The last row is the language of the game's texts
- * (port/src/language.c).
+ * and port/src/subtitles.c). Two rows are lists: the language of the game's
+ * texts (port/src/language.c) and the buttons in its hints
+ * (port/src/button_icons.c).
  */
 #include <stddef.h>
 #include <string.h>
@@ -52,17 +53,34 @@ static const struct
       L"the movies, have none. Also in the game: Options, Game.", offsetof(PortSettings, subtitles) },
 };
 
-#define QOLS_ROWS       ((int)(sizeof(options) / sizeof(options[0])))
-#define QOLS_LINES      (QOLS_ROWS + 1)     /* and the language */
-#define QOLS_ROW_HEIGHT 32
-
-static const wchar_t language_tip[] =
-    L"The language of the game's subtitles, menus and hints. The voices and the movies stay in English. "
-    L"The texts come from your Soul Reaver 1 & 2 Remastered: without that game in Steam's libraries, "
-    L"there is only English. Also in the game: Options, Game.";
-
 /* two for each row, Yes and then No */
-enum { ID_ROWS = 500, ID_LANGUAGE = 550, ID_OK = 560, ID_CANCEL };
+enum { ID_ROWS = 500, ID_LANGUAGE = 550, ID_ICONS, ID_OK = 560, ID_CANCEL };
+
+/* the rows with a list, below the options */
+static const struct
+{
+    const wchar_t *label;
+    const wchar_t *tip;
+    int id;
+} lists[] =
+{
+    { L"Language of the game's texts",
+      L"The language of the game's subtitles, menus and hints. The voices and the movies stay in English. "
+      L"The texts come from your Soul Reaver 1 & 2 Remastered: without that game in Steam's libraries, "
+      L"there is only English. Also in the game: Options, Game.", ID_LANGUAGE },
+    { L"Button icons in the hints",
+      L"The buttons that the game's hints show. Automatic: those of the pad or keyboard that you used last. "
+      L"The other choices always show that set, with your own bindings. Also in the game: Options, Controls.",
+      ID_ICONS },
+};
+
+/* in the order of ICONS_* */
+static const wchar_t *const icon_names[ICONS_COUNT] = { L"Automatic", L"PlayStation", L"Xbox", L"Switch", L"Keyboard" };
+
+#define QOLS_ROWS       ((int)(sizeof(options) / sizeof(options[0])))
+#define QOLS_LISTS      ((int)(sizeof(lists) / sizeof(lists[0])))
+#define QOLS_LINES      (QOLS_ROWS + QOLS_LISTS)
+#define QOLS_ROW_HEIGHT 32
 
 typedef struct
 {
@@ -122,6 +140,10 @@ static LRESULT CALLBACK qols_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         {
             qs->work.language = qs->language = qs->languages[SendMessageW((HWND)lp, CB_GETCURSEL, 0, 0)];
             show_all();
+        }
+        else if ((id == ID_ICONS) && (HIWORD(wp) == CBN_SELCHANGE))
+        {
+            qs->work.buttonIcons = (int)SendMessageW((HWND)lp, CB_GETCURSEL, 0, 0);
         }
         else if (id == ID_OK)
         {
@@ -265,13 +287,26 @@ int qols_dialog(HWND owner, PortSettings *s, int uncut, HFONT font, int dpi)
         state.checks[row][1] = targets[2];
     }
 
-    c = CHILD(L"STATIC", L"Language of the game's texts", SS_CENTERIMAGE | SS_NOTIFY, 24, 28 + QOLS_ROWS * QOLS_ROW_HEIGHT, 300, 24, 0);
-    FONT(c);
-    add_tip(tip, hwnd, c, language_tip);
-    c = CHILD(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 328, 28 + QOLS_ROWS * QOLS_ROW_HEIGHT, 116, 200, ID_LANGUAGE);
-    FONT(c);
-    add_tip(tip, hwnd, c, language_tip);
-    fill_languages(c);
+    for (row = 0; row < QOLS_LISTS; row++)
+    {
+        int y = 28 + (QOLS_ROWS + row) * QOLS_ROW_HEIGHT;
+
+        c = CHILD(L"STATIC", lists[row].label, SS_CENTERIMAGE | SS_NOTIFY, 24, y, 300, 24, 0);
+        FONT(c);
+        add_tip(tip, hwnd, c, lists[row].tip);
+        c = CHILD(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 328, y, 116, 200, lists[row].id);
+        FONT(c);
+        add_tip(tip, hwnd, c, lists[row].tip);
+    }
+
+    fill_languages(GetDlgItem(hwnd, ID_LANGUAGE));
+
+    for (row = 0; row < ICONS_COUNT; row++)
+    {
+        SendDlgItemMessageW(hwnd, ID_ICONS, CB_ADDSTRING, 0, (LPARAM)icon_names[row]);
+    }
+
+    SendDlgItemMessageW(hwnd, ID_ICONS, CB_SETCURSEL, state.work.buttonIcons, 0);
     show_all();
 
     c = CHILD(L"BUTTON", L"OK", WS_TABSTOP | BS_DEFPUSHBUTTON, 276, 142 - (3 - QOLS_LINES) * QOLS_ROW_HEIGHT, 84, 30, ID_OK);
@@ -321,6 +356,7 @@ int qols_dialog(HWND owner, PortSettings *s, int uncut, HFONT font, int dpi)
         }
 
         s->language = state.work.language;
+        s->buttonIcons = state.work.buttonIcons;
 
         return 1;
     }

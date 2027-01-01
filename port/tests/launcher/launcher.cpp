@@ -82,6 +82,35 @@ static QAbstractButton *option(QWidget *in, const char *label, const char *answe
     return nullptr;
 }
 
+/* the first control to the right of a label, where the window shows both */
+template <class T> static T *beside(QWidget *in, const char *label)
+{
+    T *found = nullptr;
+    for (auto *l : in->findChildren<QLabel *>())
+    {
+        for (auto *c : in->findChildren<T *>())
+        {
+            const bool row = l->isVisible() && l->text() == label && c->isVisible() && c->y() == l->y();
+            if (row && c->x() > l->x() && (!found || c->x() < found->x()))
+            {
+                found = c;
+            }
+        }
+    }
+    return found;
+}
+
+/* a choice in a list, as the player makes it */
+static void pick(QComboBox *box, int index)
+{
+    check(box != nullptr, "a list to choose from");
+    if (box)
+    {
+        box->setCurrentIndex(index);
+        emit box->activated(index);
+    }
+}
+
 static bool press(QAbstractButton *b, const char *what)
 {
     check(b != nullptr, what);
@@ -111,6 +140,7 @@ static void drive()
         check(saved("FireReaverLight=No"), "FireReaverLight=No saved");
         check(saved("QuickMusic=No"), "QuickMusic=No saved");
         check(saved("UncutDayNightCycle=No") && saved("DayNightCycle=No"), "the cycle of -uncut is off, and retail's was");
+        check(saved("ButtonIcons=playstation"), "ButtonIcons=playstation saved");
         check(saved("NoPuzzleRespawn=Yes"), "the other options stay");
         step = 2;
         press(button(main, "Play"), "Play button"); /* -uncut with July 14: a message, and no game */
@@ -128,6 +158,7 @@ static void drive()
         press(option(qols, "Enable Reaver dynamic lighting", "No"), "Reaver lighting No");
         press(option(qols, "Faster music change between areas", "No"), "Faster music change No");
         press(option(qols, "Day/Night Cycle", "No"), "Day/Night Cycle No");
+        pick(beside<QComboBox>(qols, "Button icons in the hints"), ICONS_PLAYSTATION);
         press(button(qols, "OK"), "QoLs OK");
     }
 }
@@ -234,9 +265,7 @@ static QString notes(QWidget *w) { return w->findChild<QPlainTextEdit *>()->toPl
 
 static void choose(QWidget *w, int kind)
 {
-    auto *box = w->findChild<QComboBox *>();
-    box->setCurrentIndex(kind);
-    emit box->activated(kind);
+    pick(w->findChild<QComboBox *>(), kind);
 }
 
 static void key(QWidget *w, int code, Qt::Key name)
@@ -393,24 +422,6 @@ static void states()
                           shows("Stable 99.0 is out" OFFER)});
 }
 
-/* the first control to the right of a label, where the window shows both */
-template <class T> static T *beside(QWidget *in, const char *label)
-{
-    T *found = nullptr;
-    for (auto *l : in->findChildren<QLabel *>())
-    {
-        for (auto *c : in->findChildren<T *>())
-        {
-            const bool row = l->isVisible() && l->text() == label && c->isVisible() && c->y() == l->y();
-            if (row && c->x() > l->x() && (!found || c->x() < found->x()))
-            {
-                found = c;
-            }
-        }
-    }
-    return found;
-}
-
 template <class T> static int shown(QWidget *in)
 {
     int n = 0;
@@ -453,6 +464,50 @@ static void dayNight()
     }
 }
 
+/* a list of the QoLs window: what it has and shows. `choose` -1: the player does not touch it */
+static void qolsList(const char *label, const char *name, const QStringList &list, const char *shown, int choose, const char *close = "OK")
+{
+    play(name, [] { qols_dialog(owner, &settings, 0, nullptr, 96); },
+         in("QoLs", {[=](QWidget *w)
+                     {
+                         auto *box = beside<QComboBox>(w, label);
+                         QStringList items;
+                         for (int i = 0; box && i < box->count(); i++) items << box->itemText(i);
+                         check(items == list && box && box->currentText() == shown && box->isEnabled() == (list.size() > 1), name);
+                         if (choose >= 0) pick(box, choose);
+                         return press(button(w, close), close);
+                     }}), false);
+}
+
+/* the buttons that the game's hints show */
+static void buttonIcons()
+{
+    const QStringList all = {"Automatic", "PlayStation", "Xbox", "Switch", "Keyboard"};
+    static const char *const inFile[] = {"auto", "playstation", "xbox", "switch", "keyboard"};
+    const auto icons = [&](const char *name, int shown, int choose, const char *close)
+    {
+        qolsList("Button icons in the hints", name, all, qPrintable(all[shown]), choose, close);
+    };
+    port_settings_defaults(&settings);
+    settings.language = LANGUAGE_GERMAN;
+    icons("the default is Automatic", ICONS_AUTO, -1, "OK");
+    check(settings.buttonIcons == ICONS_AUTO, "OK without a choice keeps Automatic");
+    for (int i = 0; i < all.size(); i++)
+    {
+        const QByteArray line = QByteArray("ButtonIcons=") + inFile[i];
+        const int next = (i + 1) % all.size();
+        write(iniPath(), "[Controls]\n" + line + "\n");
+        port_settings_load(&settings, QFile::encodeName(iniPath()).constData());
+        icons("the set of the file", i, next, "Cancel");
+        icons("Cancel keeps the set", i, -1, "OK");
+        icons("OK without a choice keeps the set", i, next, "OK");
+        icons("OK keeps the choice", next, i, "OK");
+        port_settings_save(&settings, QFile::encodeName(iniPath()).constData());
+        check(saved(line), "the choice is in the file");
+    }
+    check(settings.language == LANGUAGE_GERMAN, "the language stays");
+}
+
 /* Without the Remaster's texts, the row of the subtitles is No and takes no click. The player's choice stays. */
 static void subtitles()
 {
@@ -485,19 +540,9 @@ static void subtitles()
     window("the player's No stays", true, false, "Yes", true);
     check(settings.subtitles, "the player's Yes");
 
-    /* the list of languages. `choose` -1: he does not touch it */
     const auto languages = [](const char *name, const QStringList &list, const char *shown, int choose)
     {
-        play(name, [] { qols_dialog(owner, &settings, 0, nullptr, 96); },
-             in("QoLs", {[=](QWidget *w)
-                         {
-                             QComboBox *box = w->findChild<QComboBox *>();
-                             QStringList items;
-                             for (int i = 0; box && i < box->count(); i++) items << box->itemText(i);
-                             check(items == list && box->currentText() == shown && box->isEnabled() == (list.size() > 1), "the languages");
-                             if (box && choose >= 0) { box->setCurrentIndex(choose); emit box->activated(choose); }
-                             return press(button(w, "OK"), "OK");
-                         }}), false);
+        qolsList("Language of the game's texts", name, list, shown, choose);
     };
     const QStringList all = {"English", "French", "German", "Italian", "Spanish"};
     languages("Steam's file does not tell a language", all, "English", -1);
@@ -596,11 +641,7 @@ static void controls()
              auto *box = beside<QComboBox>(w, "Look Around");
              check(!beside<QComboBox>(w, "Look Left") && shown<QComboBox>(w) == 13, "Modern has one row to look");
              check(box && box->currentText() == "RT / R2", "with one button");
-             if (box)
-             {
-                 box->setCurrentIndex(5);
-                 emit box->activated(5);
-             }
+             pick(box, 5);
              return true;
          },
          choose("Classic"),
@@ -1854,6 +1895,7 @@ int main(int argc, char **argv)
     file.remove();
     dayNight();
     subtitles();
+    buttonIcons();
     controls();     /* last, as startLauncher lets the windows read the keys */
     return failures != 0;
 }
