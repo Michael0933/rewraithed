@@ -1,5 +1,7 @@
 package org.rewraithed;
 
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.hardware.display.DisplayManager;
 import android.view.Display;
 import android.view.View;
@@ -21,6 +23,26 @@ import static org.robolectric.Shadows.shadowOf;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
 public class DisplayTest {
+    @Test public void onlyAcquiredPowersAreDrawn() {
+        Atlas atlas = new Atlas(RuntimeEnvironment.getApplication(), new Journey(),
+                null, null, null, null, null, null);
+        java.util.List<String> labels = new java.util.ArrayList<>();
+        Canvas canvas = new Canvas() {
+            @Override public void drawText(String text, float x, float y, Paint paint) {
+                labels.add(text);
+            }
+        };
+        atlas.drawAbilities(canvas, 0x40 | (1 << 15) | (1 << 25));
+        assertEquals(java.util.List.of("None yet"), labels);
+        labels.clear();
+        atlas.drawAbilities(canvas, 0x2 | 0x80 | 0x200);
+        assertEquals(java.util.List.of("Climb", "Possession", "Reaver+"), labels);
+        labels.clear();
+        atlas.drawAbilities(canvas, -1);
+        assertEquals(java.util.List.of("Phase", "Climb", "Force", "Reaver", "Swim", "Constrict",
+                "Possession", "Force+", "Reaver+"), labels);
+    }
+
     @Test public void timeAndReputationAreOptInAndSurvivePanelRecreation() {
         int id = ShadowDisplayManager.addDisplay("w1240dp-h1080dp");
         try {

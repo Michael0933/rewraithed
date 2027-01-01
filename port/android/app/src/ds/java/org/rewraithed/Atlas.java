@@ -8,7 +8,9 @@ import android.graphics.Paint;
 
 /** The live map and the collection share the right side of the Thor. */
 final class Atlas extends CompanionPage {
-    private static final String[] POWERS = {"Phase", "Climb", "Force", "Reaver", "Swim", "Constrict"};
+    // Indexed by the bit in Raziel.Abilities. Bit 6 is unused.
+    private static final String[] POWERS = {"Phase", "Climb", "Force", "Reaver", "Swim", "Constrict",
+            null, "Possession", "Force+", "Reaver+"};
     private final Journey journey;
     private static final int HEIGHT = 545;
     private final RoomMap map;
@@ -131,16 +133,27 @@ final class Atlas extends CompanionPage {
         c.translate(0, 165);
         line(c, 244, 182, 244, 331, LINE);
         text(c, "Abilities", 370, 187, 18, GOLD, TITLE);
-        for (int i = 0; i < POWERS.length; ++i) {
-            int x = 287 + (i % 3) * 83, y = 224 + (i / 3) * 72;
-            boolean unlocked = (journey.abilities & (1 << i)) != 0;
-            icons.draw(c, i, x, y, unlocked);
-            text(c, POWERS[i], x, y + 32, 15, unlocked ? MINT : MUTED, TITLE);
-        }
+        drawAbilities(c, journey.abilities);
         text(c, "Unlocked Reavers", 120, 187, 18, GOLD, TITLE);
         reaver.drawUnlocked(c, journey.abilities);
         c.restore();
         text(c, "Tap to return", 250, 530, 16, GOLD, TITLE);
+    }
+
+    void drawAbilities(Canvas c, int abilities) {
+        int remaining = abilities & Journey.POWER_MASK;
+        int count = Integer.bitCount(remaining);
+        if (count == 0) text(c, "None yet", 370, 262, 15, MUTED, TITLE);
+        boolean compact = count > 6;
+        for (int slot = 0; remaining != 0; ++slot, remaining &= remaining - 1) {
+            int bit = Integer.numberOfTrailingZeros(remaining);
+            int row = slot / 3;
+            int columns = Math.min(3, count - row * 3);
+            float x = 370 + (slot % 3 - (columns - 1) / 2f) * 83;
+            float y = compact ? 208 + row * 48 : 224 + row * 72;
+            icons.draw(c, bit, x, y, compact ? .78f : 1f);
+            text(c, POWERS[bit], x, y + (compact ? 25 : 32), 14, MINT, TITLE);
+        }
     }
 
     private void divider(Canvas c, float y) {

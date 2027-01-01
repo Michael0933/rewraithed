@@ -4,9 +4,9 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 
-/** Six original engraved marks in the order of the low six Raziel ability bits. */
+/** Engraved marks indexed by the corresponding Raziel ability bit. */
 final class AbilityIcons {
-    private final Path[] marks = new Path[6];
+    private final Path[] marks = new Path[10];
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     AbilityIcons() {
@@ -68,21 +68,38 @@ final class AbilityIcons {
             double a = i * .18, r = 10 - i * .119;
             coil.lineTo((float)(r * Math.cos(a)), (float)(r * Math.sin(a)));
         }
+
+        Path eye = marks[7];
+        eye.moveTo(-10, 0);
+        eye.quadTo(0, -13, 10, 0);
+        eye.quadTo(0, 13, -10, 0);
+        eye.addCircle(0, 0, 3, Path.Direction.CW);
+
+        marks[8].set(force);
+        marks[9].set(blade);
+        for (int bit = 8; bit <= 9; bit++) {
+            Path amplified = marks[bit];
+            amplified.moveTo(-8, -7);
+            amplified.lineTo(-2, -7);
+            amplified.moveTo(-5, -10);
+            amplified.lineTo(-5, -4);
+        }
     }
 
-    void draw(Canvas c, int slot, float x, float y, boolean acquired) {
+    void draw(Canvas c, int slot, float x, float y, float scale) {
         c.save();
         c.translate(x, y);
+        c.scale(scale, scale);
         pen.setStyle(Paint.Style.FILL);
-        pen.setColor(acquired ? 0xff173633 : 0xff101311);
+        pen.setColor(0xff173633);
         c.drawCircle(0, 0, 15, pen);
         pen.setStyle(Paint.Style.STROKE);
-        pen.setColor(acquired ? CompanionPage.GOLD : 0xff816542);
+        pen.setColor(CompanionPage.GOLD);
         pen.setStrokeWidth(.8f);
         c.drawCircle(0, 0, 14, pen);
         c.drawArc(-16, -16, 16, 16, 202, 136, false, pen);
         pen.setStrokeWidth(1.6f);
-        pen.setColor(acquired ? CompanionPage.MINT : CompanionPage.MUTED);
+        pen.setColor(CompanionPage.MINT);
         c.drawPath(marks[slot], pen);
         c.restore();
     }
