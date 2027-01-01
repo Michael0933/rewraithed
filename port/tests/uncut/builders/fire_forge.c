@@ -43,11 +43,17 @@ static const SmallObject forge_object[] =
     { "portal", 1, 6375, IN_FORGE(850, 648, -81), 0 }, { "healthr", 1, 6376, IN_FORGE(-776, 704, -80), 0 }, { "marker", 1, 6364, IN_FORGE(0, 6116, 0), 1 }
 };
 
+static const Piece4 small_piece[] = { FLOOR(0, 0, 0) };
+
+#define MUSIC_ROOM(name)     { name, 0, small_piece, COUNT(small_piece), NULL, 0, 0, 0 }
+
 static const SmallRoom plan[FILES] =
 {
     [HALL] = { "huba12", 0, hall_piece, HALL_PICTURES, NULL, 0, 0, 0 },
     [FORGE] = { "aluka47", 0, forge_piece, FORGE_PIECES, forge_object, COUNT(forge_object), 0, 1 },
-    [HUBA11] = { "huba11", 0, host_piece, COUNT(host_piece), NULL, 0, 0, 0 }
+    [HUBA11] = { "huba11", 0, host_piece, COUNT(host_piece), NULL, 0, 0, 0 },
+    [ONLY_MUSIC] = MUSIC_ROOM("fire1"), MUSIC_ROOM("fire2"), MUSIC_ROOM("fire3"), MUSIC_ROOM("fire4"), MUSIC_ROOM("fire5"), MUSIC_ROOM("fire6"), MUSIC_ROOM("fire7"),
+    MUSIC_ROOM("fire8"), MUSIC_ROOM("fire9"), MUSIC_ROOM("huba5"), MUSIC_ROOM("huba10")
 };
 
 static Bank sounds[FILES];
@@ -122,6 +128,12 @@ static void make_rooms(void)
     }
 
     empty_rooms(&fire_forge_route);
+
+    for (i = ONLY_MUSIC; i < FILES; i++)
+    {
+        p32(&level[i], FIELD(Level, unitFlags), ~0L);
+    }
+
     put_bends(&level[HALL], hall_bend, COUNT(hall_bend));
     put_bends(d, forge_bend, COUNT(forge_bend));
 
@@ -322,21 +334,42 @@ static void test_files(void)
 {
     static const struct { const char *name; int parts; } file[FILES] =
     {
-        [HALL] = { "huba12", NEW_LEVEL | NEW_BLOCK | NEW_SOUNDS }, [FORGE] = { "aluka47", READ_SOUNDS }, [HUBA11] = { "huba11", NEW_LEVEL | NEW_BLOCK }
+        [HALL] = { "huba12", NEW_LEVEL | NEW_BLOCK | NEW_SOUNDS }, [FORGE] = { "aluka47", READ_SOUNDS }, [HUBA11] = { "huba11", NEW_LEVEL | NEW_BLOCK },
+        [ONLY_MUSIC] = { "fire1", NEW_LEVEL }, { "fire2", NEW_LEVEL }, { "fire3", NEW_LEVEL }, { "fire4", NEW_LEVEL }, { "fire5", NEW_LEVEL },
+        { "fire6", NEW_LEVEL }, { "fire7", NEW_LEVEL }, { "fire8", NEW_LEVEL }, { "fire9", NEW_LEVEL }, { "huba5", NEW_LEVEL }, { "huba10", NEW_LEVEL }
     };
     const int served = NEW_LEVEL | NEW_BLOCK | NEW_SOUNDS | READ_SOUNDS;
     int i;
 
-    scenario = "huba12 goes out with its block and its sounds, and huba11 with its block";
+    scenario = "huba12 goes out with its block and its sounds, huba11 with its block, and the rooms that only change their music as levels";
 
     for (i = 0; i < FILES; i++)
     {
         CHECK((strcmp(fire_forge_route.file[i].name, file[i].name) == 0) && ((fire_forge_route.file[i].parts & served) == file[i].parts));
     }
 
-    scenario = "both rooms have Kain's music";
-    CHECK((fire_forge_route.file[HUBA11].music != NULL) && (strcmp(fire_forge_route.file[HUBA11].music, "kn") == 0));
-    CHECK(strcmp(fire_forge_route.file[HALL].music, "kn") == 0);
+    scenario = "all rooms that go out have Kain's music";
+
+    for (i = 0; i < FILES; i++)
+    {
+        const char *music = fire_forge_route.file[i].music;
+
+        CHECK((i == FORGE) ? (music == NULL) : ((music != NULL) && (strcmp(music, "kn") == 0)));
+    }
+}
+
+/* after a load in a room with this flag, Kain's music plays all its lines at once */
+static void test_puzzle_flag(void)
+{
+    const long flags = FIELD(Level, unitFlags);
+    int i;
+
+    scenario = "no room asks for a puzzle's music, and none loses another flag";
+
+    for (i = ONLY_MUSIC; i < FILES; i++)
+    {
+        CHECK(g32(&level[i], flags) == ~0x20L);
+    }
 }
 
 static void test_refusals(void)
@@ -374,6 +407,7 @@ int main(void)
     test_doorway();
     test_contents();
     test_files();
+    test_puzzle_flag();
     test_refusals();
     free_rooms();
     puts("PASS fire forge");

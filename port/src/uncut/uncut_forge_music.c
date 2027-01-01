@@ -16,7 +16,8 @@
  * player without May's disc. With it, the game takes the first ones, those of the other two.
  *
  * The Spirit Forge is in the Human Citadel's area, and the Undercity has the same music. So the
- * Priestess' piece (uncut_priestess_music.c) comes into those two files first.
+ * Priestess' piece (uncut_priestess_music.c) comes into those two files first. In the same way, the
+ * Fire Glyph's (uncut_fire_glyph_music.c) comes into Kain's.
  *
  * Called from uncut_files.c at start-up.
  */
@@ -27,6 +28,7 @@
 
 #include "uncut_forge_music.h"
 #include "uncut_music.h"
+#include "uncut_fire_glyph_music.h"
 #include "uncut_priestess_music.h"
 
 /* The puzzle's part starts again a quarter of a beat before a bar, where a low chord starts */
@@ -227,7 +229,7 @@ typedef struct
     Notes notes[PIECES];
     Theme theme;
     Out sequence[2], file;      /* sequence: PUZZLE and USED */
-    Out priestess[2];
+    Out other[2];               /* an area's files with another piece first */
 } Work;
 
 /* 0 for a file that is missing or not as expected, with its name in `wrong` */
@@ -390,8 +392,8 @@ const char *uncut_area_forge_music(int forge, const Piece *material, const Piece
 int uncut_forge_music(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t reportSize)
 {
     Work *w = calloc(1, sizeof(*w));
-    const char *wrong = NULL;
-    int i;
+    const char *wrong = NULL, *noGlyph = NULL;
+    int i, n;
 
     if (w == NULL)
     {
@@ -414,13 +416,23 @@ int uncut_forge_music(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
 
         if (i == SPIRIT_FORGE)
         {
-            uncut_priestess_music(control, w->priestess, read, ctx);
+            uncut_priestess_music(control, w->other, read, ctx);
+        }
+        else if (i == FIRE_FORGE)
+        {
+            noGlyph = uncut_fire_glyph_music(control, w->other, read, ctx);
         }
 
         add_forge(w, &forges[i], &control[0], &control[1], add, ctx);
     }
 
-    snprintf(report, reportSize, (wrong == NULL) ? "a piece for each forge" : "none for the forges: %s is missing or not as expected", wrong);
+    n = snprintf(report, reportSize, (wrong == NULL) ? "a piece for each forge" : "none for the forges: %s is missing or not as expected", wrong);
+
+    if (noGlyph != NULL)
+    {
+        snprintf(report + n, reportSize - n, ", none for the Fire Glyph: %s is missing or not as expected", noGlyph);
+    }
+
     free_work(w);
 
     return wrong == NULL;

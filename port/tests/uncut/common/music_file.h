@@ -17,7 +17,7 @@
 #include <string.h>
 
 enum { BEAT = 480, UPDATES = 60 };      /* ticks and updates of the sequencer in a beat of 0.5 s */
-enum { FILE_SIZE = 0xA000, SOUND = 64, MAX_FILES = 12, AREA_VOLUME = 90 };
+enum { FILE_SIZE = 0xA000, SOUND = 64, MAX_FILES = 14, AREA_VOLUME = 90 };
 
 /* the music's variables */
 enum { MOOD = 0, PLACE = 3, BEATS = 8, LAST_MOOD = 4, SOLVED = 120, OLD_ROOM, BATTLE_ROOM = 124, FORGE_ROOM = 126 };

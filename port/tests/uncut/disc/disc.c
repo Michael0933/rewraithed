@@ -352,6 +352,11 @@ static void test_builders(void)
             continue;
         }
 
+        if (strstr(report, "missing") != NULL)
+        {
+            fault("the builder leaves something out:", report);
+        }
+
         CHECK(count > before);
         mallopt(M_PERTURB, 0xCA);
         CHECK(build(i, add_again, &before, report, sizeof(report)) && (again == count));
@@ -473,9 +478,10 @@ static void check_doorways(Level *level, const char *room, int length)
         }
 
         /* lair35 is another lair33 that no room leads to: its own way in, lair34, does not exist. The disc's cathy67 and
-         * cathy69 name a doorway of each other that leads to cathy49. The disc's cityout4 has no doorway to cityout5 */
+         * cathy69 name a doorway of each other that leads to cathy49. The disc's cityout4 has no doorway to cityout5, and its fire4 none to fire2 */
         if ((other != NULL) && !matches && (strncmp(room, "lair35", (size_t)length) != 0) && (strcmp(portal[i].tolevelname, "cathy69,107") != 0) &&
-            (strcmp(portal[i].tolevelname, "cathy67,102") != 0) && (strcmp(portal[i].tolevelname, "cityout4,24") != 0))
+            (strcmp(portal[i].tolevelname, "cathy67,102") != 0) && (strcmp(portal[i].tolevelname, "cityout4,24") != 0) &&
+            ((strncmp(room, "fire2", (size_t)length) != 0) || (strcmp(portal[i].tolevelname, "fire4,14") != 0)))
         {
             fault("no way back from", portal[i].tolevelname);
         }

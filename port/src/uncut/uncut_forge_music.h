@@ -12,7 +12,8 @@
 #define FORGE_SOLVED    116
 
 /* Gives `add` the music files that the forges' rooms name, made from the disc's. Without a
- * file that it reads, it returns 0 and gives none, and `report` names that file. */
+ * file that it reads, it returns 0 and gives none, and `report` names that file. Without uwma or
+ * uwsp it returns 1, only the Fire Glyph's piece is not there, and `report` names the file too. */
 int uncut_forge_music(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t reportSize);
 
 struct MusicPiece;      /* uncut_music.h */

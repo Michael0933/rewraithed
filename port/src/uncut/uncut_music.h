@@ -48,6 +48,11 @@ typedef struct
     long loopFrom, loopTo;
 } Theme;
 
+/* A line of a disc's piece gets a program of an area. piece: an index in the caller's notes. low, high: its notes.
+ * late: ticks. note: the new note, or 0 for the disc's with these steps. loudness: of 1024, and 0 ends a list.
+ * from: the beat where it starts. */
+typedef struct { int piece, channel, low, high, late, program, note, steps, loudness, from; } Line;
+
 /* where the control track of an area starts the new sequence, and until when it plays */
 typedef struct
 {
@@ -83,6 +88,10 @@ void add_note(Theme *t, long at, long length, int program, int note, int velocit
 
 /* The theme as a sequence of one track, in `o`. Each of the programs has a channel. `like` gives the tempo. */
 void write_theme(Out *o, Theme *t, const Piece *like, const unsigned char *program, int programs);
+
+/* The lines as a theme, in `o`, with the notes that `t` has already. The first line that has a note at a place wins.
+ * The caller sets the theme's loop. `like` gives the tempo. */
+NewSequence write_lines(Out *o, Theme *t, const Line *line, const Notes *notes, const Piece *like);
 
 /* These parts of the piece's track as a sequence, in `o`. Two parts or more, and the last one
  * is a loop. Each part starts with an event that has its status, and the piece has one track. */

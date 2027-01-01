@@ -17,9 +17,9 @@
  *    save has the script and not the count.
  *  - Into a forge, with -uncut: the music remembers one used forge for all of them, and the
  *    Force Glyph's altar has the Abbey's forge. So this comes from the room's script too.
- *  - Into the Sunlight Glyph's room or the Fire Glyph's, with -uncut: the same, as both have
- *    the Underworld's music. Into the Spirit Glyph's and the Sound Glyph's too, for a save. Without
- *    the way to the Sunlight Glyph (uncut_sunlight_way.c) its room can have the Smokestack's music.
+ *  - Into the Sunlight Glyph's room, with -uncut: the same, as it has the Underworld's music.
+ *    Without the way to it (uncut_sunlight_way.c) it can have the Smokestack's music. Into the
+ *    Spirit Glyph's, the Fire Glyph's (Kain's music) and the Sound Glyph's too, for a save.
  *  - In the Priestess' hall, with -uncut: her piece from the shutting gate until Raziel can
  *    move in her first wave. Then the area's battle music until she is dead, also when he
  *    looks at no enemy.
@@ -49,7 +49,8 @@
 #include "event_variable.h"
 #include "settings.h"
 #include "uncut_boss_music.h"  /* TUREL_COUNT */
-#include "uncut_forge_music.h" /* FORGE_SOLVED: the area's theme plays in a forge */
+#include "uncut_fire_glyph_music.h" /* GLYPH_SOLVED: the area's theme plays at the Fire and the Sunlight Glyph */
+#include "uncut_forge_music.h" /* FORGE_SOLVED: and in a forge */
 #include "uncut_glyph_music.h" /* TOMB_SOLVED: and the tomb's at the Sound Glyph */
 #include "uncut_priestess.h"
 #include "uncut_priestess_music.h"
@@ -73,8 +74,7 @@ enum
     PLAY_ON = 3,                /* a room where the theme of the glyph room next to it plays on */
     BEATS = 8,                  /* of the theme that plays, or of the transition */
     FADE = 11,                  /* the volume of the combat's theme after the combat */
-    GLYPH_SOLVED = 110,         /* the Underworld's theme plays in its two glyph rooms */
-    SMOKESTACK_SOLVED,          /* and the Smokestack's in its own */
+    SMOKESTACK_SOLVED = 111,    /* the Smokestack's theme plays in its glyph room */
     SOLVED = 120,
     SEEN_GLYPH_ROOM = 122,      /* a control track's copy of GLYPH_ROOM */
     BATTLE_ROOM = 124,

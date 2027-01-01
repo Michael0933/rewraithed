@@ -1,24 +1,28 @@
 /* uncut_forge_music.c: the forges' piece goes from the Abbey's music files into those
  * that the forges' rooms name. The files here are the test's own, with invented notes. The game's
  * sequencer (AADLIB.c) plays the result. A beat of the piece is half a second, one of the
- * area's music a quarter. The Priestess' piece is in the City's files too (uncut_priestess_music.c). */
+ * area's music a quarter. The Priestess' piece is in the City's files too (uncut_priestess_music.c), and the
+ * Fire Glyph's in Kain's (uncut_fire_glyph_music.c). */
 #include <math.h>
 
 #include "uncut_forge_music.h"
 #include "uncut_priestess_music.h"
 
 /* a music has a file for each realm */
-enum { ALMA, ALSP, CTMA, CTSP, KNMA, KNSP, PLMA, PLSP, WCMA, WCSP, UCMA, UCSP, FILES, MAY = -1 };
+enum { ALMA, ALSP, UWMA, UWSP, CTMA, CTSP, KNMA, KNSP, PLMA, PLSP, WCMA, WCSP, UCMA, UCSP, FILES, MAY = -1 };
 
 #include "../common/music_file.h"
 
-enum { FORGE_USED = 116, DUMAH_COUNT = 104 };   /* variables of the music */
-enum { PUZZLE = 4, USED = 5, SPECTRAL = 6, HER_MATERIAL, HER_SPECTRAL };       /* alma's sequences, alsp's 5, plma's 3 and plsp's 4 */
-enum { AREA_PLAYS, PUZZLE_PLAYS, USED_PLAYS, HER_PIECE };
+enum { DUMAH_COUNT = 104, HAS_GLYPH = 110, FORGE_USED = 116, GLYPH_ROOM = 125 };   /* variables of the music */
+/* alma's sequences, alsp's 5, plma's 3, plsp's 4, uwma's 3 and 4, uwsp's 3 */
+enum { PUZZLE = 4, USED = 5, SPECTRAL = 6, HER_MATERIAL, HER_SPECTRAL, GLYPH, GLYPH_TAKEN, GLYPH_SPECTRAL };
+/* OTHER_PIECE: the Priestess' or the Fire Glyph's. That one has a second part */
+enum { AREA_PLAYS, PUZZLE_PLAYS, USED_PLAYS, OTHER_PIECE, OTHER_SECOND };
 
 static const MusicShape shape[FILES] =
 {
     { "alma", 24824, 0x027AF3B6, 24, 54, 23, 7, 50 }, { "alsp", 21292, 0x512B956B, 56, 98, 26, 6, 42 },
+    { "uwma", 16384, 0xC2B6898F, 19, 47, 26, 5, 39 }, { "uwsp", 15532, 0x6E430817, 54, 156, 40, 4, 40 },
     { "ctma", 22544, 0xC9977EE1, 18, 72, 23, 6, 56 }, { "ctsp", 24288, 0xCB073C84, 54, 86, 20, 6, 58 },
     { "knma", 26596, 0x6E554F61, 14, 38, 31, 4, 34 }, { "knsp", 24724, 0x710E9B6A, 49, 70, 21, 5, 35 },
     { "plma", 14804, 0x89E6BB09, 25, 61, 31, 4, 42 }, { "plsp", 19788, 0xDD91E0B3, 54, 156, 40, 5, 40 },
@@ -81,7 +85,23 @@ static const struct { int sequence; long at, length; int channel, key, velocity;
     { HER_SPECTRAL, 5 * BEAT - BEAT / 4, BEAT, 10, 56, 100 },     /* before the beat */
     { HER_SPECTRAL, 6 * BEAT, BEAT, 6, 50, 100 },
     { HER_SPECTRAL, 7 * BEAT, BEAT, 14, 53, 100 },
-    { HER_SPECTRAL, 176 * BEAT - 50, BEAT, 12, 64, 100 }    /* late, it would be after the end */
+    { HER_SPECTRAL, 176 * BEAT - 50, BEAT, 12, 64, 100 },   /* late, it would be after the end */
+    { GLYPH, 0, BEAT, 0, 50, 100 },
+    { GLYPH, 1 * BEAT, BEAT, 9, 60, 100 },                  /* in no line */
+    { GLYPH, 2 * BEAT + 1, BEAT, 8, 85, 100 },
+    { GLYPH, 3 * BEAT, BEAT, 10, 32, 100 },
+    { GLYPH, 34 * BEAT, BEAT, 5, 48, 100 },
+    { GLYPH, 40 * BEAT, BEAT, 11, 56, 100 },
+    { GLYPH, 40 * BEAT + 2, BEAT, 11, 57, 100 },            /* the same hit, two ticks late */
+    { GLYPH, 94 * BEAT, 6 * BEAT, 12, 40, 100 },            /* longer than the piece */
+    { GLYPH_TAKEN, 0, BEAT, 5, 65, 100 },                   /* before its program */
+    { GLYPH_TAKEN, 3 * BEAT / 2, BEAT, 5, 65, 100 },
+    { GLYPH_TAKEN, 4 * BEAT, BEAT, 1, 50, 100 },
+    { GLYPH_TAKEN, 46 * BEAT, 6 * BEAT, 7, 62, 100 },       /* longer than this part */
+    { GLYPH_SPECTRAL, 0, BEAT, 0, 41, 100 },
+    { GLYPH_SPECTRAL, 2 * BEAT, BEAT, 8, 85, 100 },
+    { GLYPH_SPECTRAL, 4 * BEAT, BEAT, 10, 20, 100 },
+    { GLYPH_SPECTRAL, 33 * BEAT, BEAT, 5, 50, 100 }
 };
 
 /* the programs of the spectral piece's channels */
@@ -99,11 +119,12 @@ static int count_written(int sequence)
     return n;
 }
 
-/* the piece that a sequence of the Abbey's files has, or 0 */
+/* the piece that a sequence of a file has, or 0 */
 static int piece_of(int file, int sequence)
 {
     return ((file == ALMA) && ((sequence == PUZZLE) || (sequence == USED))) ? sequence : ((file == ALSP) && (sequence == 5)) ? SPECTRAL :
-        ((file == PLMA) && (sequence == 3)) ? HER_MATERIAL : ((file == PLSP) && (sequence == 4)) ? HER_SPECTRAL : 0;
+        ((file == PLMA) && (sequence == 3)) ? HER_MATERIAL : ((file == PLSP) && (sequence == 4)) ? HER_SPECTRAL :
+        ((file == UWMA) && (sequence >= 3)) ? GLYPH + sequence - 3 : ((file == UWSP) && (sequence == 3)) ? GLYPH_SPECTRAL : 0;
 }
 
 static AadSequenceHdr sequence_of(int file, int i)
@@ -143,17 +164,18 @@ static int build(void)
     return uncut_forge_music(read_main, add_file, NULL, report, sizeof(report));
 }
 
-/* What plays: a part of the piece and nothing else, or the area's own music. Seven files give
- * the piece another volume than their own music: not the City's material one, nor Kain's. */
+/* What plays: a part of a piece and nothing else, or the area's own music. The other piece comes first in its files.
+ * Most pieces have another volume than their area's music. */
 static int now_plays(int file)
 {
     AadSequenceSlot **slot = aadMem->sequenceSlots;
-    const int first = slot[1]->sequenceNumberAssigned, own = shape[file].sequences, hers = (file == CTMA) || (file == CTSP);        /* hers comes first */
-    const int part = (first < own) ? AREA_PLAYS : (hers && (first == own)) ? HER_PIECE : first - own - hers + PUZZLE_PLAYS;
+    const int added = slot[1]->sequenceNumberAssigned - shape[file].sequences, other = (file == KNMA) ? 2 : (file == CTMA) || (file == CTSP) || (file == KNSP);
+    const int part = (added < 0) ? AREA_PLAYS : (added < other) ? OTHER_PIECE + added : added - other + PUZZLE_PLAYS;
+    const int sameVolume = (part == AREA_PLAYS) || (((file == CTMA) || (file == KNMA) || (file == KNSP)) && (part < OTHER_PIECE));
 
     CHECK((slot[0]->status & 1) && (slot[1]->status & 1));
     CHECK((part != AREA_PLAYS) ? !((slot[2]->status | slot[3]->status) & 1) : (slot[2]->status & slot[3]->status & 1));
-    CHECK(((part != AREA_PLAYS) && ((file != CTMA) || (part == HER_PIECE)) && (file != KNMA) && (file != KNSP)) ? (slot[1]->slotVolume != AREA_VOLUME) : (slot[1]->slotVolume == AREA_VOLUME));
+    CHECK((slot[1]->slotVolume == AREA_VOLUME) == sameVolume);
 
     return part;
 }
@@ -183,7 +205,7 @@ static void test_rooms(void)
     new_files();
     scenario = "the forges' music";
     CHECK(build() && (strcmp(report, "a piece for each forge") == 0));
-    CHECK((served[ALMA].data == NULL) && (served[ALSP].data == NULL));
+    CHECK((served[ALMA].data == NULL) && (served[ALSP].data == NULL) && (served[UWMA].data == NULL) && (served[UWSP].data == NULL));
 
     for (file = CTMA; file < FILES; file++)
     {
@@ -407,7 +429,7 @@ static void test_priestess(void)
 {
     static const struct { int variable, value, plays; } step[] =
     {
-        { PRIESTESS_MUSIC, 1, HER_PIECE }, { MOOD, 3, HER_PIECE }, { MOOD, 4, HER_PIECE }, { PRIESTESS_MUSIC, 0, AREA_PLAYS }, { PRIESTESS_MUSIC, 1, HER_PIECE }, { MOOD, 0, HER_PIECE },
+        { PRIESTESS_MUSIC, 1, OTHER_PIECE }, { MOOD, 3, OTHER_PIECE }, { MOOD, 4, OTHER_PIECE }, { PRIESTESS_MUSIC, 0, AREA_PLAYS }, { PRIESTESS_MUSIC, 1, OTHER_PIECE }, { MOOD, 0, OTHER_PIECE },
         { PRIESTESS_MUSIC, 0, AREA_PLAYS }, { FORGE_ROOM, 1, PUZZLE_PLAYS }
     };
     static const Expected material[] =
@@ -451,7 +473,7 @@ static void test_priestess(void)
         start(file);
         beats(1);
         aadMem->userVariables[PRIESTESS_MUSIC] = 1;
-        begin = wait_for(file, HER_PIECE);
+        begin = wait_for(file, OTHER_PIECE);
         beats(175);
         CHECK((file == CTSP) || (count_held(17) == 1));
         beats(3);
@@ -460,6 +482,106 @@ static void test_priestess(void)
         check_notes(file, begin, (file == CTMA) ? material : spectral, (file == CTMA) ? COUNT(material) : COUNT(spectral));
         CHECK((file == CTSP) || (count_strokes(begin + 5 * UPDATES - 4, begin + 5 * UPDATES) == 1));       /* 99 ticks later than on the disc */
     }
+}
+
+/* The Fire Glyph's room: a variable gets a value, and what plays 9 beats later */
+static void test_fire_glyph_room(void)
+{
+    enum { IN = GLYPH_ROOM, A = AREA_PLAYS, G = OTHER_PIECE, T = OTHER_SECOND };
+    static const struct { const char *name; int file, mood, before; struct { int variable, value, plays; } step[6]; int after; } room[] =
+    {
+        { "from the door until Raziel goes out with the glyph", KNMA, 0, 0, { { IN, 1, G }, { SOLVED, 1, T }, { MOOD, 3, T }, { IN, 0, A }, { IN, 1, A }, { MOOD, 4, A } }, 1 },
+        { "the script gives its flag two times", KNMA, 0, 0, { { IN, 1, G }, { SOLVED, 1, T }, { SOLVED, 1, T }, { IN, 0, A }, { IN, 1, A }, { IN, 0, A } }, 2 },
+        { "Raziel goes out and in before he has it", KNMA, 0, 0, { { IN, 1, G }, { IN, 0, A }, { IN, 1, G }, { MOOD, 3, G }, { IN, 0, A }, { MOOD, 0, A } }, 0 },
+        { "an enemy sees him at the door", KNMA, 3, 0, { { IN, 1, G }, { MOOD, 0, G }, { SOLVED, 1, T }, { IN, 0, A }, { MOOD, 3, A }, { IN, 1, A } }, 1 },
+        { "in combat", KNMA, 4, 0, { { IN, 1, G }, { MOOD, 0, G }, { MOOD, 4, G }, { IN, 0, A }, { IN, 1, G }, { SOLVED, 1, T } }, 1 },
+        { "a save with the glyph", KNMA, 0, 1, { { IN, 1, A }, { MOOD, 3, A }, { MOOD, 4, A }, { IN, 0, A }, { MOOD, 0, A }, { IN, 1, A } }, 1 },
+        { "the Fire Forge comes after the glyph", KNMA, 0, 0, { { IN, 1, G }, { SOLVED, 1, T }, { IN, 0, A }, { FORGE_ROOM, 1, PUZZLE_PLAYS }, { SOLVED, 1, USED_PLAYS }, { FORGE_ROOM, 0, A } }, 1 },
+        { "he comes from the Pillars", KNMA, 0, 0, { { PLACE, 1, A }, { IN, 1, G }, { SOLVED, 1, T }, { IN, 0, A }, { IN, 1, A }, { IN, 0, A } }, 1 },
+        { "spectral, he comes from the Pillars", KNSP, 0, 0, { { PLACE, 1, A }, { IN, 1, G }, { IN, 0, A }, { IN, 1, G }, { SOLVED, 1, A }, { IN, 0, A } }, 1 },
+        { "spectral, until he has the glyph", KNSP, 0, 0, { { IN, 1, G }, { MOOD, 4, G }, { IN, 0, A }, { IN, 1, G }, { SOLVED, 1, A }, { IN, 0, A } }, 1 },
+        { "spectral, an enemy sees him at the door", KNSP, 3, 0, { { IN, 1, G }, { MOOD, 0, G }, { IN, 0, A }, { MOOD, 3, A }, { IN, 1, G }, { IN, 0, A } }, 0 },
+        { "spectral, in combat", KNSP, 4, 0, { { IN, 1, G }, { IN, 0, A }, { MOOD, 0, A }, { FORGE_ROOM, 1, PUZZLE_PLAYS }, { FORGE_ROOM, 0, A }, { IN, 1, G } }, 0 },
+        { "spectral, a save with the glyph", KNSP, 0, 1, { { IN, 1, A }, { MOOD, 3, A }, { MOOD, 4, A }, { IN, 0, A }, { MOOD, 0, A }, { IN, 1, A } }, 1 }
+    };
+    int i, k;
+
+    new_files();
+    scenario = "the Fire Glyph's piece";
+    CHECK(build());
+
+    for (i = 0; i < COUNT(room); i++)
+    {
+        scenario = room[i].name;
+        start(room[i].file);
+        aadMem->userVariables[MOOD] = room[i].mood;
+        aadMem->userVariables[HAS_GLYPH] = room[i].before;
+        beats(9);
+        CHECK(now_plays(room[i].file) == AREA_PLAYS);
+
+        for (k = 0; k < COUNT(room[i].step); k++)
+        {
+            aadMem->userVariables[room[i].step[k].variable] = room[i].step[k].value;
+            playedCount = 0;
+            beats(9);
+            CHECK((now_plays(room[i].file) == room[i].step[k].plays) && (aadMem->userVariables[SOLVED] == 0));
+        }
+
+        CHECK(aadMem->userVariables[HAS_GLYPH] == room[i].after);
+    }
+}
+
+static void test_fire_glyph_notes(void)
+{
+    static const Expected puzzle[] =
+    {
+        { 0, 1, 50, 53 }, { 8, 9, 61, 51 }, { 12, 11, 42, 47 }, { 136, 2, 48, 46 }, { 160, 12, 63, 52 }, { 376, 6, 52, 96 },
+        /* and from beat 32 again */
+        { 392, 2, 48 }, { 416, 12, 63 }
+    };
+    static const Expected taken[] =
+    {
+        { 6, 2, 65, 46 }, { 16, 5, 50, 53 }, { 184, 3, 62, 60 },
+        /* then the loop of the first part, two times */
+        { 200, 2, 48 }, { 224, 12, 63 }, { 440, 6, 52 }, { 456, 2, 48 }, { 480, 12, 63 }
+    };
+    static const Expected spectral[] =
+    {
+        { 0, 2, 41, 59 }, { 8, 22, 37, 127 }, { 16, 7, 44, 83 }, { 132, 3, 62, 32 }, { 388, 3, 62 }
+    };
+    long begin;
+
+    new_files();
+    scenario = "the notes of the Fire Glyph's piece";
+    CHECK(build());
+    start(KNMA);
+    beats(1);
+    aadMem->userVariables[GLYPH_ROOM] = 1;
+    begin = wait_for(KNMA, OTHER_PIECE);
+    beats(95);
+    CHECK(count_held(6) == 1);
+    beats(2);
+    CHECK(count_held(6) == 0);      /* it ends with the loop */
+    beats(9);
+    check_notes(KNMA, begin, puzzle, COUNT(puzzle));
+
+    scenario = "and when Raziel has it";
+    aadMem->userVariables[SOLVED] = 1;
+    begin = wait_for(KNMA, OTHER_SECOND);
+    beats(47);
+    CHECK(count_held(3) == 1);
+    beats(2);
+    CHECK(count_held(3) == 0);
+    beats(73);
+    check_notes(KNMA, begin, taken, COUNT(taken));
+
+    scenario = "and spectral";
+    start(KNSP);
+    beats(1);
+    aadMem->userVariables[GLYPH_ROOM] = 1;
+    begin = wait_for(KNSP, OTHER_PIECE);
+    beats(100);
+    check_notes(KNSP, begin, spectral, COUNT(spectral));
 }
 
 /* a file is missing, has one more word, or has one other bit */
@@ -475,6 +597,23 @@ static void test_refusals(void)
         new_files();
         file = spoil_file(i);
         scenario = shape[file].name;
+
+        if ((file == UWMA) || (file == UWSP))
+        {
+            /* the forges do not need it, and the glyph's room has Kain's calm music */
+            snprintf(expected, sizeof(expected), "a piece for each forge, none for the Fire Glyph: %s is missing or not as expected", shape[file].name);
+            CHECK(build() && (strcmp(report, expected) == 0));
+            start(KNMA);
+            aadMem->userVariables[GLYPH_ROOM] = 1;
+            beats(9);
+            CHECK(aadMem->sequenceSlots[1]->sequenceNumberAssigned < shape[KNMA].sequences);
+            aadMem->userVariables[GLYPH_ROOM] = 0;
+            aadMem->userVariables[FORGE_ROOM] = 1;
+            beats(9);
+            CHECK(aadMem->sequenceSlots[1]->sequenceNumberAssigned == shape[KNMA].sequences);
+            continue;
+        }
+
         snprintf(expected, sizeof(expected), "none for the forges: %s is missing or not as expected", shape[file].name);
         CHECK(!build() && (strcmp(report, expected) == 0));
 
@@ -491,6 +630,8 @@ int main(void)
     test_notes();
     test_areas();
     test_priestess();
+    test_fire_glyph_room();
+    test_fire_glyph_notes();
     test_refusals();
 
     return 0;

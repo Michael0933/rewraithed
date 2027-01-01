@@ -5,7 +5,8 @@
  * starts and stops them in a boss's room, a glyph's, a forge or the Priestess' hall. A file can get more
  * than one such part. The area's own sequences and samples stay.
  *
- * Called from uncut_boss_music.c, uncut_forge_music.c, uncut_glyph_music.c and uncut_priestess_music.c.
+ * Called from uncut_boss_music.c, uncut_fire_glyph_music.c, uncut_forge_music.c, uncut_glyph_music.c and
+ * uncut_priestess_music.c.
  * SOUND_ProcessMusicLoad (SOUND.c) loads the files, and AADSQCMD.c runs the control track.
  */
 #include <stdio.h>
@@ -31,6 +32,8 @@ static const MusicFile files[] =
     { "ucma", 33328, 0xE7A9887D, 232, 1728, 5, 33 },
     { "ucsp", 31020, 0x1B17E557, 472, 1972, 4, 31 },
     { "undrcty1", 38152, 0xDD57B4A7, 280, 1416, 5, 22 },        /* May's name of ucma */
+    { "uwma", 16384, 0xC2B6898F, 192, 1048, 5, 39 },
+    { "uwsp", 15532, 0x6E430817, 472, 3128, 4, 40 },
     { "wcma", 25828, 0xEAAC0AE9, 216, 1412, 5, 40 },
     { "wcsp", 25968, 0xDD61550F, 472, 3128, 5, 37 }
 };
@@ -332,6 +335,44 @@ void write_theme(Out *o, Theme *t, const Piece *like, const unsigned char *progr
     }
 
     command(o, BEAT, END_TRACK, 0, 0, 0, 0);
+}
+
+static void add_line(Theme *t, const Line *line, const Notes *notes)
+{
+    const long place = BEAT / 24;
+    int k;
+
+    for (k = 0; k < notes->count; k++)
+    {
+        const Note *n = &notes->note[k];
+        const long at = n->at + line->late;
+
+        if ((n->channel == line->channel) && (n->note >= line->low) && (n->note <= line->high) && (at >= line->from * BEAT) && (at < t->loopTo))
+        {
+            add_note(t, (at + place / 2) / place * place, n->length, line->program, (line->note != 0) ? line->note : n->note + line->steps,
+                ((n->loudness * line->loudness + 0x10000) >> 17) - 1);
+        }
+    }
+}
+
+NewSequence write_lines(Out *o, Theme *t, const Line *line, const Notes *notes, const Piece *like)
+{
+    unsigned char program[16];
+    int programs = 0;
+
+    for (; line->loudness != 0; line++)
+    {
+        if (memchr(program, line->program, programs) == NULL)
+        {
+            program[programs++] = (unsigned char)line->program;
+        }
+
+        add_line(t, line, &notes[line->piece]);
+    }
+
+    write_theme(o, t, like, program, programs);
+
+    return (NewSequence){ o->data, o->size };
 }
 
 NewSequence cut_piece(Out *o, const Piece *p, const TrackPart *part, int parts)

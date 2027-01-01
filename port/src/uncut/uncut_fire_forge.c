@@ -13,6 +13,9 @@
  *  - A room beside Raziel's is drawn from his room's textures. So huba11 and huba12
  *    have the same ones: huba11's, with the hall's and the stand's.
  *  - Both rooms have Kain's music, and huba12 the forge's with it (uncut_forge_music.c).
+ *  - Kain's music goes on through the nine rooms of the Fire Glyph, as in April and May.
+ *  - Kain's music has no mix for a puzzle: after a load in a room that asks for one, all its lines
+ *    play at once. So no room of his asks, also not huba5 and huba10, where the disc has this fault.
  *
  * huba12 borrows aluka47's directory of the bigfile (uncut_files.c).
  *
@@ -22,7 +25,7 @@
 
 #include "uncut_routes.h"
 
-enum { HALL, FORGE, HUBA11, FILES };
+enum { HALL, FORGE, HUBA11, ONLY_MUSIC, FILES = ONLY_MUSIC + 11 };
 
 /* --- its name --- */
 
@@ -152,6 +155,7 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
     static const short from_host[3] = { 3600, -11840, -5600 };      /* from huba11 to its place in the forge */
     Drm *d = &level[FORGE], *host = &level[HUBA11], forge;
     const Held doorway = { DOORWAY, host, HOST_DOORWAY };
+    int i;
 
     if (!move_images(room, FILES, moves, COUNT(moves)))
     {
@@ -178,6 +182,11 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
 
     add_empty_groups(d, 1, 1);      /* a save from before the hall has a record for a third group */
 
+    for (i = ONLY_MUSIC; i < FILES; i++)
+    {
+        p32(&level[i], L_UNIT_FLAGS, g32(&level[i], L_UNIT_FLAGS) & ~FLAG_PUZZLE);
+    }
+
     /* it goes out as huba12 */
     forge = level[FORGE];
     level[FORGE] = level[HALL];
@@ -193,7 +202,18 @@ const Route fire_forge_route =
     {
         { "huba12", NULL, NULL, NEW_LEVEL | NEW_BLOCK | NEW_SOUNDS, "kn" },
         { "aluka47", NULL, NULL, READ_LEVEL | READ_BLOCK | READ_SOUNDS | MOVE_PICTURES },
-        { "huba11", NULL, NULL, NEW_LEVEL | NEW_BLOCK, "kn" }
+        { "huba11", NULL, NULL, NEW_LEVEL | NEW_BLOCK, "kn" },
+        { "fire1", NULL, NULL, NEW_LEVEL, "kn" },
+        { "fire2", NULL, NULL, NEW_LEVEL, "kn" },
+        { "fire3", NULL, NULL, NEW_LEVEL, "kn" },
+        { "fire4", NULL, NULL, NEW_LEVEL, "kn" },
+        { "fire5", NULL, NULL, NEW_LEVEL, "kn" },
+        { "fire6", NULL, NULL, NEW_LEVEL, "kn" },
+        { "fire7", NULL, NULL, NEW_LEVEL, "kn" },
+        { "fire8", NULL, NULL, NEW_LEVEL, "kn" },
+        { "fire9", NULL, NULL, NEW_LEVEL, "kn" },
+        { "huba5", NULL, NULL, NEW_LEVEL, "kn" },
+        { "huba10", NULL, NULL, NEW_LEVEL, "kn" }
     },
     FILES, change_rooms
 };

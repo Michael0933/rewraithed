@@ -364,7 +364,7 @@ static void start_ways(const Way *way, int count)
 }
 
 /* The music from the disc and May's disc. Before forge_music, which has some of the same files without
- * the bosses' themes and the glyph's piece. A music file in the mods folder comes first. */
+ * the bosses' themes and the Sound Glyph's piece. A music file in the mods folder comes first. */
 static void start_may_music(void)
 {
     static const struct

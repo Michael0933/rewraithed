@@ -12,7 +12,6 @@
  * Called from uncut_forge_music.c at start-up.
  */
 #include <stdlib.h>
-#include <string.h>
 
 #include "common.h"
 
@@ -21,14 +20,9 @@
 
 #define LOOP_FROM   (16 * BEAT)         /* a quiet start is before it */
 #define LOOP_TO     (176 * BEAT)
-#define PLACE       (BEAT / 24)
 #define LATE        99                  /* ticks. Some lines of the spectral piece are so much before the beat */
 
 enum { MATERIAL, SPECTRAL, PIECES };
-
-/* A line of a piece gets a program of the area. note: the new note, or 0 for the disc's with these steps. loudness:
- * of 1024, and 0 ends a list. The first line that has a note at a place wins. */
-typedef struct { int piece, channel, low, high, late, program, note, steps, loudness; } Line;
 
 static const Line material[] =
 {
@@ -95,53 +89,23 @@ static void add_start(Theme *t)
     add_note(t, 8 * BEAT, 8 * BEAT, PAD, DEEP, SOFT);
 }
 
-static void add_line(Theme *t, const Line *line, const Notes *notes)
-{
-    int k;
-
-    for (k = 0; k < notes->count; k++)
-    {
-        const Note *n = &notes->note[k];
-
-        if ((n->channel == line->channel) && (n->note >= line->low) && (n->note <= line->high) && (n->at + line->late < LOOP_TO))
-        {
-            add_note(t, (n->at + line->late + PLACE / 2) / PLACE * PLACE, n->length, line->program,
-                (line->note != 0) ? line->note : n->note + line->steps, ((n->loudness * line->loudness + 0x10000) >> 17) - 1);
-        }
-    }
-}
-
 /* the area's file with the piece. Its control track is `control` */
 static Piece add_piece(Work *w, const Line *line, int loopFrom, const Piece *control, int volume, Out *o)
 {
     /* where the area's control track waits, and where it starts again, in both files */
     const MusicArea area = { { 5, 51, 46 }, 45, PRIESTESS_MUSIC, IF_EQUAL, PRIESTESS_MUSIC, 1, .volume = volume };
-    const Line *l;
-    unsigned char program[16];
-    int programs = 0;
     NewSequence music;
 
     w->theme.events = 0;
     w->theme.loopFrom = loopFrom;
     w->theme.loopTo = LOOP_TO;
 
-    for (l = line; l->loudness != 0; l++)
-    {
-        if (memchr(program, l->program, programs) == NULL)
-        {
-            program[programs++] = (unsigned char)l->program;
-        }
-
-        add_line(&w->theme, l, &w->notes[l->piece]);
-    }
-
     if (line == material)
     {
         add_start(&w->theme);
     }
 
-    write_theme(&w->sequence, &w->theme, &w->piece[SPECTRAL], program, programs);
-    music = (NewSequence){ w->sequence.data, w->sequence.size };
+    music = write_lines(&w->sequence, &w->theme, line, w->notes, &w->piece[SPECTRAL]);
 
     return add_sequences(o, control, &area, &music);
 }
