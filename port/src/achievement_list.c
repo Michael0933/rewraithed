@@ -15,6 +15,7 @@
  */
 #include "common.h"
 #include "achievement_list.h"
+#include "event_variable.h"
 #include "settings.h"
 #include "uncut_possession.h"
 #include "Game/INSTANCE.h"
@@ -265,7 +266,7 @@ static const short health_pieces[] = { 4817, 1492, 6022, 4552, 789, 4194, 1605, 
 static const short energy_pieces[] = { 2598, 5211, 2218, 4202, 2334 };
 
 #define HEALTH_HUBA18   4194
-#define HEALTH_HUBA16   6453    /* the same piece with -uncut (uncut_huba16.c). An old save can have either */
+#define HEALTH_REED     6453    /* the same piece with -uncut (uncut_cathedral_reed.c). An old save can have either */
 
 static unsigned char unlocked[ROW_COUNT];
 
@@ -550,40 +551,9 @@ static void tell(void)
 
 /* --- what a save has --- */
 
-/* The room in memory is newer than its record in the save. */
-static int event_variable(const EventVariable *v)
-{
-    Level *level = STREAM_GetLevelWithID(v->unit);
-    SavedBasic *saved;
-    int i;
-
-    if ((level != NULL) && (level->PuzzleInstances != NULL))
-    {
-        for (i = 0; i < level->PuzzleInstances->numPuzzles; i++)
-        {
-            Event *event = level->PuzzleInstances->eventInstances[i];
-
-            if (event->eventNumber == v->event)
-            {
-                return event->eventVariables[v->variable];
-            }
-        }
-    }
-
-    saved = SAVE_GetSavedEvent(v->unit, v->event);
-
-    if (saved == NULL)
-    {
-        return 0;
-    }
-
-    return (saved->savedID == SAVED_ID_EVENT) ? ((SavedEvent *)saved)->eventVariables[v->variable]
-                                              : (signed char)((SavedEventSmallVars *)saved)->eventVariables[v->variable];
-}
-
 static int is_reached(const EventVariable *v)
 {
-    return event_variable(v) >= v->least;
+    return port_event_variable(v->unit, v->event, v->variable) >= v->least;
 }
 
 /* how many of these pieces are gone */
@@ -593,7 +563,7 @@ static int pieces_taken(const short *piece, int count)
 
     for (i = 0; i < count; i++)
     {
-        taken += SAVE_IsUniqueIDDeadDead(piece[i]) || ((piece[i] == HEALTH_HUBA18) && SAVE_IsUniqueIDDeadDead(HEALTH_HUBA16));
+        taken += SAVE_IsUniqueIDDeadDead(piece[i]) || ((piece[i] == HEALTH_HUBA18) && SAVE_IsUniqueIDDeadDead(HEALTH_REED));
     }
 
     return taken;

@@ -14,6 +14,8 @@ void CAMERA_SplineHelpMove(Camera *camera);     /* CAMERA.c, not in its header *
 
 GameTracker gameTrackerX;
 
+int port_kain3_lens(int retail) { return retail; }
+
 static Instance raziel = { .position = { 500, -700, 90 } };
 
 int main(void)

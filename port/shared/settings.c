@@ -74,8 +74,12 @@ const char *const port_joy_button_names[JOY_BUTTON_COUNT] = {
     "leftstick", "rightstick", "back", "start", "dpup", "dpdown", "dpleft", "dpright",
 };
 
+/* the menu shows them too, and its font has no capitals */
+const char *const port_icon_names[ICONS_COUNT] = { "auto", "playstation", "xbox", "switch", "keyboard" };
 const char *const port_mouse_action_names[MOUSE_COUNT] = { "Attack", "Telekinesis", "Aim" };
 const char *const port_mouse_button_names[MOUSE_BUTTON_COUNT] = { "None", "Left", "Middle", "Right", "X1", "X2" };
+
+const char *const port_language_names[LANGUAGE_COUNT] = { "English", "French", "German", "Italian", "Spanish" };
 
 static const char *const display_names[] = { "Windowed", "Fullscreen", "Borderless" };
 
@@ -126,6 +130,9 @@ void port_settings_defaults(PortSettings *s)
     s->achievements = 1;
     s->underChargers = 1;
     s->quickMusic = 1;
+    s->uncutDayNight = 1;
+    s->subtitles = 1;
+    s->language = LANGUAGE_AUTO;
     s->noPuzzleRespawn = 1;
     s->fireReaverLight = 1;
 
@@ -374,7 +381,19 @@ int port_settings_load(PortSettings *s, const char *path)
             continue;
         }
 
-        if (_stricmp(key, "Display") == 0)
+        if (_stricmp(key, "Language") == 0)
+        {
+            s->language = LANGUAGE_AUTO;
+
+            for (i = 0; i < LANGUAGE_COUNT; i++)
+            {
+                if (_stricmp(value, port_language_names[i]) == 0)
+                {
+                    s->language = i;
+                }
+            }
+        }
+        else if (_stricmp(key, "Display") == 0)
         {
             for (i = 0; i < 3; i++)
             {
@@ -411,6 +430,9 @@ int port_settings_load(PortSettings *s, const char *path)
         else if (_stricmp(key, "UnderworldChargers") == 0) s->underChargers = yes(value);
         else if (_stricmp(key, "ForgivingAbbeyJumps") == 0) s->abbeyJumps = yes(value);
         else if (_stricmp(key, "QuickMusic") == 0)      s->quickMusic = yes(value);
+        else if (_stricmp(key, "DayNightCycle") == 0)   s->dayNight = yes(value);
+        else if (_stricmp(key, "UncutDayNightCycle") == 0) s->uncutDayNight = yes(value);
+        else if (_stricmp(key, "Subtitles") == 0)       s->subtitles = yes(value);
         else if (_stricmp(key, "FocusGameWindow") == 0) s->focusWindow = yes(value);
         else if (_stricmp(key, "Filtering") == 0)       s->filtering = _stricmp(value, "Off") != 0;
         else if (_stricmp(key, "PGXP") == 0)            s->pgxp = yes(value);
@@ -448,6 +470,16 @@ int port_settings_load(PortSettings *s, const char *path)
         else if (_stricmp(key, "ModernControls") == 0)  s->controls = yes(value) ? CONTROLS_MODERN : CONTROLS_CLASSIC;
         else if (_stricmp(key, "CameraSensitivity") == 0) s->cameraSensitivity = atoi(value);
         else if (_stricmp(key, "InvertCameraX") == 0)   s->invertCameraX = yes(value);
+        else if (_stricmp(key, "ButtonIcons") == 0)
+        {
+            for (i = 0; i < ICONS_COUNT; i++)
+            {
+                if (_stricmp(value, port_icon_names[i]) == 0)
+                {
+                    s->buttonIcons = i;
+                }
+            }
+        }
         else if (_stricmp(key, "Parameters") == 0)      snprintf(s->parameters, sizeof(s->parameters), "%s", value);
     }
 
@@ -515,6 +547,10 @@ int port_settings_save(const PortSettings *s, const char *path)
     fprintf(f, "UnderworldChargers=%s\n", s->underChargers ? "Yes" : "No");
     fprintf(f, "ForgivingAbbeyJumps=%s\n", s->abbeyJumps ? "Yes" : "No");
     fprintf(f, "QuickMusic=%s\n", s->quickMusic ? "Yes" : "No");
+    fprintf(f, "DayNightCycle=%s\n", s->dayNight ? "Yes" : "No");
+    fprintf(f, "UncutDayNightCycle=%s\n", s->uncutDayNight ? "Yes" : "No");
+    fprintf(f, "Subtitles=%s\n", s->subtitles ? "Yes" : "No");
+    fprintf(f, "Language=%s\n", (s->language < 0) ? "Auto" : port_language_names[s->language]);
     fprintf(f, "FocusGameWindow=%s\n", s->focusWindow ? "Yes" : "No");
     fprintf(f, "FireReaverLight=%s\n", s->fireReaverLight ? "Yes" : "No");
     fprintf(f, "NoPuzzleRespawn=%s\n", s->noPuzzleRespawn ? "Yes" : "No");
@@ -573,6 +609,7 @@ int port_settings_save(const PortSettings *s, const char *path)
     fprintf(f, "ModernControls=%s\n", (s->controls == CONTROLS_MODERN) ? "Yes" : "No");
     fprintf(f, "CameraSensitivity=%d\n", s->cameraSensitivity);
     fprintf(f, "InvertCameraX=%s\n", s->invertCameraX ? "Yes" : "No");
+    fprintf(f, "ButtonIcons=%s\n", port_icon_names[s->buttonIcons]);
 
     for (i = 0; i < CONTROLS_COUNT; i++)
     {

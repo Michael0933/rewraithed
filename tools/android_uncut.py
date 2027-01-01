@@ -43,7 +43,9 @@ def prepare(work, args):
     else:
         ini += f"Disc={args.disc.resolve()}\n"
         if args.remaster:
-            command.append(args.remaster.resolve())
+            command += ["--remaster", args.remaster.resolve()]
+        if args.defiance:
+            command += ["--defiance", args.defiance.resolve()]
     (work / "rewraithed.ini").write_text(ini, encoding="mbcs")
     images = {}
     with subprocess.Popen(command, cwd=work, stdout=subprocess.PIPE, text=True, encoding="mbcs") as process:
@@ -99,6 +101,7 @@ def install(work, args, images):
         finally:
             adb("shell", "rm", "-f", remote)
         adb("shell", "test", "-s", root + "/lost/units.txt")
+        adb("shell", "test", "-s", root + "/lost/kain2/area/cathy/bin/cathy56.drm")
         adb("shell", "test", "-s", root + "/lost/index.tmp")
         adb("shell", "mv", root + "/lost/index.tmp", root + "/lost/index.txt")
         print("Open Rewraithed and select Uncut.")
@@ -109,6 +112,7 @@ def main():
     parser.add_argument("prototypes", type=Path, help="Folder containing the prototype disc folders")
     parser.add_argument("--disc", type=Path, help="Folder containing the US retail disc")
     parser.add_argument("--remaster", type=Path, help="Soul Reaver I-II installation (default Steam)")
+    parser.add_argument("--defiance", type=Path, help="Defiance Remastered installation (default Steam)")
     parser.add_argument("--adb", default="adb")
     parser.add_argument("--ds", action="store_true", help="Target Rewraithed DS")
     parser.add_argument("--check", action="store_true", help="Only validate the prototype discs")

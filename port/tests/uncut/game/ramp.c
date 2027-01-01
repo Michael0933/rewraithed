@@ -438,6 +438,53 @@ static void check_refusals(void)
     clip[9].keyCount = 9;
 }
 
+/* He pushes the block into the next room. The game takes its intro away with the room that it comes from. */
+static void check_no_intro(void)
+{
+    static const struct { const char *name; int x, z, way, path, clip, stopsX; } row[] =
+    {
+        { "no intro: he shoves the block on a level floor", -1280, 0, -1, SHOVE, SHOVE, -1920 }, { "no intro: he drags the block on a level floor", -1280, 0, -1, DRAG, DRAG, 0 },
+        { "no intro: he shoves the block to the stairs", -640, 0, 1, SHOVE, SHOVE, 0 }, { "no intro: he shoves the block at the stairs", 0, 0, 1, SHOVE, 0, 0 },
+        { "no intro: he drags the block at the stairs", 0, 0, 1, DRAG, 0, 0 }, { "no intro: he shoves the block at the top", 2560, TOP, 1, SHOVE, SHOVE, 3200 }
+    };
+    int i;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        scenario = row[i].name;
+        put_block(row[i].x, 0, row[i].z, READY);
+        block.intro = NULL;
+        CHECK(push(row[i].way, 0, row[i].path) == row[i].clip);
+
+        if (row[i].clip == SHOVE)
+        {
+            run_clip(0);
+            CHECK(is_at(row[i].stopsX, 0, row[i].z) && has_lean(0));
+        }
+    }
+
+    /* on a ramp it can stop some units beside its grid */
+    shape = SMOOTH;
+    build_room();
+    scenario = "no intro: he shoves the block over the top of a ramp";
+    put_block(1804, 0, 778, READY | TILTED);
+    block.intro = NULL;
+    CHECK(push(1, 0, SHOVE) == 10);
+    run_clip(0);
+    CHECK((abs(block.position.x - 2560) < 24) && (block.position.z == TOP) && has_lean(0));
+
+    scenario = "no intro: a save in the middle of the ramp";
+    put_block(847, 0, 300, SLIDES | 0x1000);
+    block.intro = NULL;
+    data.xForce = 1;
+    set_lean(-301);
+    set_matrices(&block);
+    run_clip(40);
+    CHECK((data.Mode & TILTED) && has_lean(-301) && (block.position.x > FOOT) && (abs(block.position.z - (block.position.x - FOOT) / 2) < 40));
+    shape = STAIRS;
+    build_room();
+}
+
 /* The last shove of undrct3, undrct5 and undrct12 puts the block under a gate. The gate shakes
  * between 600 and 640 before it comes down. */
 static void check_gate(void)
@@ -591,6 +638,7 @@ int main(void)
     shape = STAIRS;
     build_room();
     check_flips();
+    check_no_intro();
     check_gate();
     check_other_blocks();
     puts("PASS ramp");

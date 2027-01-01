@@ -17,6 +17,9 @@ enum { RENDERER_SOFTWARE, RENDERER_OPENGL, RENDERER_DIRECT3D };
 enum { SKIP_NONE, SKIP_TO_MENU, SKIP_TO_GAME };
 enum { MOVIES_PSX, MOVIES_PC, MOVIES_DC };
 
+/* the texts of the game, in the order of its own language_t */
+enum { LANGUAGE_AUTO = -1, LANGUAGE_ENGLISH, LANGUAGE_FRENCH, LANGUAGE_GERMAN, LANGUAGE_ITALIAN, LANGUAGE_SPANISH, LANGUAGE_COUNT };
+
 /* the control layouts (port/src/modern_controls.c) */
 enum { CONTROLS_CLASSIC, CONTROLS_MODERN, CONTROLS_COUNT };
 
@@ -25,6 +28,9 @@ enum { CONTROLS_CLASSIC, CONTROLS_MODERN, CONTROLS_COUNT };
 /* which game the launcher starts: the US release (rewraithed.exe) or
  * the July 14 prototype (rewraithed-jly14.exe), in the launcher's order */
 enum { GAME_RETAIL, GAME_JULY14 };
+
+/* whose buttons the hints show (port/src/button_icons.c). ICONS_AUTO: of the device that the player used last */
+enum { ICONS_AUTO, ICONS_PLAYSTATION, ICONS_XBOX, ICONS_SWITCH, ICONS_KEYBOARD, ICONS_COUNT };
 
 /* PSX pad buttons, in the order of the keyboard bindings */
 enum
@@ -81,6 +87,11 @@ typedef struct
     int fireReaverLight;    /* QoLs: dynamic lighting for every Reaver */
     int abbeyJumps;         /* QoLs: the Drowned Abbey gate opens with the window */
     int quickMusic;         /* QoLs: less time between the music of two areas */
+    int dayNight;           /* QoLs: the day and night cycle (port/src/daylight.c) */
+    int uncutDayNight;      /* the same with -uncut, which has another default */
+    int subtitles;          /* QoLs: the text of the voices (port/src/subtitles.c) */
+    int language;           /* QoLs: LANGUAGE_*, of all texts (port/src/language.c).
+                               LANGUAGE_AUTO: the one of the player's Remaster */
     int focusWindow;        /* fullscreen: the game holds the focus and the sound device */
     int filtering;          /* textures: 0 off, 1 bilinear */
     int pgxp;               /* PGXP: sub-pixel vertex precision */
@@ -139,9 +150,12 @@ typedef struct
     int invertAim;
 
     int joystick;           /* the joystick on or off */
+    int buttonIcons;        /* ICONS_* */
 } PortSettings;
 
+extern const char *const port_language_names[LANGUAGE_COUNT];
 extern const char *const port_bind_names[BIND_COUNT];
+extern const char *const port_icon_names[ICONS_COUNT];
 extern const char *const port_mouse_action_names[MOUSE_COUNT];
 extern const char *const port_mouse_button_names[MOUSE_BUTTON_COUNT];
 

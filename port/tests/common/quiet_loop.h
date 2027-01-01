@@ -17,7 +17,7 @@
 #include "Game/SAVEINFO.h"
 #include "Game/STREAM.h"
 #include "Game/VM.h"
-#include "uncut_daylight.h"
+#include "daylight.h"
 
 #define NOTHING(function) function { }
 

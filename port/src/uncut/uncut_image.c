@@ -69,6 +69,16 @@ void p16(Drm *d, long off, int v)
     d->body[off + 1] = (unsigned char)(v >> 8);
 }
 
+void read_place(Drm *d, long at, int place[3])
+{
+    int k;
+
+    for (k = 0; k < 3; k++)
+    {
+        place[k] = g16(d, at + k * 2);
+    }
+}
+
 static int compare_longs(const void *a, const void *b)
 {
     long x = *(const long *)a;
@@ -191,7 +201,7 @@ unsigned char *drm_save(Drm *d, long *outSize)
 
 void add_reloc(Drm *d, long off)
 {
-    long *grown;
+    long *grown, i;
 
     if (is_reloc(d, off))
     {
@@ -205,8 +215,14 @@ void add_reloc(Drm *d, long off)
     }
 
     d->relocs = grown;
-    d->relocs[d->count++] = off;
-    qsort(d->relocs, d->count, sizeof(long), compare_longs);
+
+    /* the list is sorted, and most new pointers are near its end */
+    for (i = d->count++; (i > 0) && (d->relocs[i - 1] > off); i--)
+    {
+        d->relocs[i] = d->relocs[i - 1];
+    }
+
+    d->relocs[i] = off;
 }
 
 void insert(Drm *d, long at, long n)
@@ -292,7 +308,7 @@ long move_to_end(Drm *d, long field, long oldBytes, long newBytes)
 
 /* --- the lists of a level --- */
 
-#define VMOBJECT_SIZE   0x3C
+#define VMOBJECT_SIZE   SIZE(VMObject)
 
 /* `count` things of `size` bytes from `at` on are in the body */
 static int fits(Drm *d, long at, long count, long size)
@@ -313,7 +329,7 @@ static int groups_fit(Drm *d)
 
     for (i = 0; i < g32(d, T(d) + T_NUMTREES); i++)
     {
-        long tree = ptr(d, T(d) + T_TREES) + i * TREE_SIZE, root = ptr(d, tree), leaves = ptr(d, tree + 4), end = ptr(d, tree + 8), at, k;
+        long tree = ptr(d, T(d) + T_TREES) + i * TREE_SIZE, root = ptr(d, tree), leaves = ptr(d, tree + TREE_LEAVES), end = ptr(d, tree + TREE_LEAVES_END), at, k;
 
         for (at = root; at < leaves; at += NODE_SIZE)
         {
@@ -398,7 +414,7 @@ static int events_fit(Drm *d)
             {
                 long code = ptr(d, scripts + k * 4);
 
-                if ((code != 0) && (!fits(d, code, 1, 8) || !fits(d, ptr(d, code + 4), g16(d, code) & 0xFFFF, 2)))
+                if ((code != 0) && (!fits(d, code, 1, 8) || !fits(d, ptr(d, code + CODE_WORDS), g16(d, code) & 0xFFFF, 2)))
                 {
                     return 0;
                 }
@@ -427,8 +443,8 @@ int level_load(Drm *d, const unsigned char *data, long size)
         { 0, T_NUMNORMALS, T_NORMALS, 6, 0 },
         { 0, T_NUMTREES, T_TREES, TREE_SIZE, 0 },
         { 1, 0x08, 0x0C, VMOBJECT_SIZE, 0 },
-        { 1, L_PLAN_MARKERS, L_PLAN_MARKERS + 4, 8, 0 },
-        { 1, L_SOUNDS, L_SOUNDS + 4, SFXMKR_SIZE, 0 },
+        { 1, L_PLAN_MARKERS, L_MARKER_LIST, 8, 0 },
+        { 1, L_SOUNDS, L_SOUND_LIST, SFXMKR_SIZE, 0 },
     };
     int i;
 
@@ -539,6 +555,15 @@ void copy_rect(unsigned short *to, int tx, int ty, const unsigned short *from, i
     }
 }
 
+/* 1 for the pointer at `off` that is the end of a list: of a terrain group's leaves, the texture entries or the signals */
+static int is_list_end(Drm *d, long off)
+{
+    long trees = ptr(d, T(d) + T_TREES);
+
+    return (off == T(d) + T_TEXEND) || (off == L_SIGNALS_END) ||
+        ((off >= trees) && (off < trees + g32(d, T(d) + T_NUMTREES) * TREE_SIZE) && ((off - trees) % TREE_SIZE == 8));
+}
+
 long grow_intros(Drm *d, int more)
 {
     long t = T(d), list = ptr(d, t + T_INTROS), count = g32(d, t + T_NUMINTROS), at, i, bytes = count * INTRO_SIZE;
@@ -556,7 +581,8 @@ long grow_intros(Drm *d, int more)
     {
         long v = g32(d, d->relocs[i]);
 
-        if ((v >= list) && (v < list + bytes))
+        /* another list can end where this one starts */
+        if ((v >= list) && (v < list + bytes) && !((v == list) && is_list_end(d, d->relocs[i])))
         {
             p32(d, d->relocs[i], v - list + at);
         }
@@ -602,6 +628,10 @@ void add_object_name(Drm *d, const char *name)
 
     for (end = names; (end + 16 <= d->size) && (d->body[end] != 255); end += 16)
     {
+        if (_strnicmp((char *)d->body + end, name, 16) == 0)
+        {
+            return;
+        }
     }
 
     newNames = append(d, end - names + 16 + 4);

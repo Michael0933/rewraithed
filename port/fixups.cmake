@@ -64,6 +64,11 @@ game_fixup(Game/GAMELOOP.c
     FIND    "        mainStreamUnit = GAMELOOP_GetMainRenderUnit();\n"
     REPLACE "        mainStreamUnit = GAMELOOP_GetMainRenderUnit();\n\n        if (mainStreamUnit == NULL)\n        {\n            extern StreamUnit *port_main_render_unit(void);\n\n            mainStreamUnit = port_main_render_unit();\n        }\n")
 
+# -uncut: the textures of a room that only a scene shows (port_uncut_scene_block, port/src/uncut/uncut_scene_block.c).
+game_fixup(Game/GAMELOOP.c
+    FIND    "        mainLevel = mainStreamUnit->level;\n"
+    REPLACE "        mainLevel = mainStreamUnit->level;\n\n        {\n            extern void port_uncut_scene_block(StreamUnit *shown);\n\n            port_uncut_scene_block(mainStreamUnit);\n        }\n")
+
 # The mist and the sky of a level that has them, the sky over the fill with the fog's colour.
 game_fixup(Game/GAMELOOP.c
     FIND    "        blkfill = (BLK_FILL *)gameTrackerX.primPool->nextPrim;\n\n        *blkfill = clearRect"
@@ -228,13 +233,15 @@ game_fixup(Game/MONSTER/MONSTER.c
     FIND    "        if (target->distance < (range + MON_GetAnim(instance, mv->subAttr->animList, 2)->distance)) "
     REPLACE "        if (((target != NULL) ? target->distance : 0) < (range + MON_GetAnim(instance, mv->subAttr->animList, 2)->distance)) ")
 
-# Nor has it to have an enemy, as when it lost sight of the last one.
-game_fixup(Game/MONSTER/MONSTER.c
-    FIND    "            if (mv->enemy->distance < mv->subAttr->combatAttributes->combatRange)\n"
-    REPLACE "            if ((mv->enemy != NULL) && (mv->enemy->distance < mv->subAttr->combatAttributes->combatRange))\n")
-game_fixup(Game/MONSTER/MONSTER.c
-    FIND    "            if (mv->subAttr->combatAttributes->combatRange < mv->enemy->distance)\n"
-    REPLACE "            if ((mv->enemy == NULL) || (mv->subAttr->combatAttributes->combatRange < mv->enemy->distance))\n")
+# Nor has it to have an enemy, as when it lost sight of the last one. The July game does not read the enemy here.
+if(GAME_VERSION STREQUAL "RETAIL")
+    game_fixup(Game/MONSTER/MONSTER.c
+        FIND    "            if (mv->enemy->distance < mv->subAttr->combatAttributes->combatRange)\n"
+        REPLACE "            if ((mv->enemy != NULL) && (mv->enemy->distance < mv->subAttr->combatAttributes->combatRange))\n")
+    game_fixup(Game/MONSTER/MONSTER.c
+        FIND    "            if (mv->subAttr->combatAttributes->combatRange < mv->enemy->distance)\n"
+        REPLACE "            if ((mv->enemy == NULL) || (mv->subAttr->combatAttributes->combatRange < mv->enemy->distance))\n")
+endif()
 
 # Spectral death effect: the displayed page is copied and drawn over itself
 # while the underworld loads. The port puts the frame being shown into VRAM
@@ -352,22 +359,10 @@ game_fixup(Game/SOUND.c
     FIND    "    case 2:\n        channel = SndGetSfxChannel(soundInst->channel);\n\n        if (SndIsPlayingOrRequested(channel->handle) == 0)\n        {\n            setPeriodicSoundStateOff(soundInst, sound);"
     REPLACE "    case 2:\n        channel = SndGetSfxChannel(soundInst->channel);\n\n        if ((channel == NULL) || (SndIsPlayingOrRequested(channel->handle) == 0))\n        {\n            setPeriodicSoundStateOff(soundInst, sound);")
 
-# -uncut: huba12 (the Fire Forge) takes aluka47's music, "al". Leaving
-# the forge, "al" restarts its aluka section, and ends for a change of music
-# only 32 beats (about 19 s) into it: aluka music in huba11 and huba10.
-# Retail's forge only leads to "al" areas. A change away from "al" fades
-# it out and loads the new music, as a plane shift does
-# (port_uncut_music_change, port/src/uncut/uncut_content.c).
-# port_music_quick (port/src/music_change.c) shortens each change, as an option.
+# port_music_quick (port/src/music_change.c) shortens each change of music, as an option.
 game_fixup(Game/SOUND.c
     FIND    "    Level *level;\n\n    switch (musicInfo.state)\n    {\n    case MUSIC_STATE_IDLE:\n"
-    REPLACE "    Level *level;\n\n    {\n        extern void port_uncut_music_wait(int state);\n        extern void port_music_quick(void);\n\n        port_uncut_music_wait(musicInfo.state);\n        port_music_quick();\n    }\n\n    switch (musicInfo.state)\n    {\n    case MUSIC_STATE_IDLE:\n")
-game_fixup(Game/SOUND.c
-    FIND    "                                sprintf(sndFileName, \"\\\\kain2\\\\music\\\\%s\\\\%s.snd\", musicName, musicName);\n\n                                if (LOAD_DoesFileExist(sndFileName) != 0)\n                                {\n                                    strcpy(musicInfo.currentMusicName, musicName);\n                                    strcpy(sndFileName,"
-    REPLACE "                                sprintf(sndFileName, \"\\\\kain2\\\\music\\\\%s\\\\%s.snd\", musicName, musicName);\n\n                                if ((LOAD_DoesFileExist(sndFileName) != 0) && port_uncut_music_change(musicInfo.currentMusicName, musicName))\n                                {\n                                    musicInfo.state = MUSIC_STATE_MAIN_MUSIC_FADEING_OUT;\n                                    musicInfo.nextState = MUSIC_STATE_PLANE_SHIFT_FADEOUT_DONE;\n\n                                    aadStartMusicMasterVolFade(0, -3, musicFadeoutReturnFunc);\n                                }\n                                else if (LOAD_DoesFileExist(sndFileName) != 0)\n                                {\n                                    strcpy(musicInfo.currentMusicName, musicName);\n                                    strcpy(sndFileName,")
-game_fixup(Game/SOUND.c
-    FIND    "void SOUND_ProcessMusicLoad()\n{\n"
-    REPLACE "extern int port_uncut_music_change(const char *from, const char *to);\n\nvoid SOUND_ProcessMusicLoad()\n{\n")
+    REPLACE "    Level *level;\n\n    {\n        extern void port_music_quick(void);\n\n        port_music_quick();\n    }\n\n    switch (musicInfo.state)\n    {\n    case MUSIC_STATE_IDLE:\n")
 
 # The menu's Speech slider: the mixer got a new level only when a line
 # started. A line that the menu paused went on at its old level. Send the
@@ -429,6 +424,16 @@ psycross_fixup(render/PsyX_render.cpp
 psycross_fixup(render/PsyX_render.cpp
     FIND    "void GR_StoreFrameBuffer(int x, int y, int w, int h)\n{\n#if USE_OPENGL\n"
     REPLACE "void GR_StoreFrameBuffer(int x, int y, int w, int h)\n{\n\tif (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > VRAM_WIDTH || y + h > VRAM_HEIGHT)\n\t\treturn;\n\n#if USE_OPENGL\n")
+
+# A draw call for each change of the blending. In the far view of hasm_terrain.c, two for each face of a tower:
+# its texture, and the fog over it. The larger table is not in the static data, which must stay in reach of an
+# ordering table.
+psycross_fixup(gpu/PsyX_GPU.cpp
+    FIND    "#define MAX_DRAW_SPLITS\t 4096"
+    REPLACE "#define MAX_DRAW_SPLITS\t 16384")
+psycross_fixup(gpu/PsyX_GPU.cpp
+    FIND    "GPUDrawSplit g_splits[MAX_DRAW_SPLITS];"
+    REPLACE "static GPUDrawSplit* const g_splits = new GPUDrawSplit[MAX_DRAW_SPLITS]();")
 
 # GPU packets: the hardware reads the tag, then `len` command words back to
 # back, each sized by its own opcode. PsyCross assumes one tag per command,
@@ -734,6 +739,27 @@ psycross_fixup(pad/PsyX_pad.cpp
     FIND    "\tif (g_sdlKeyboardState[mapping.kc_start])//START\n\t\tret &= ~0x8;\n\n\treturn ret;"
     REPLACE "\tif (g_sdlKeyboardState[mapping.kc_start])//START\n\t\tret &= ~0x8;\n\n\tret &= PsyX_PortExtraButtons();\n\n\treturn ret;")
 
+# The device that the player uses, for the icons in the hints (PsyX_PortNoteDevice).
+psycross_fixup(pad/PsyX_pad.cpp
+    FIND    "void PsyX_Pad_InternalPadUpdates()\n{"
+    REPLACE "extern \"C\" void PsyX_PortNoteDevice(u_short keys, SDL_GameController* pad);\n\nvoid PsyX_Pad_InternalPadUpdates()\n{")
+
+psycross_fixup(pad/PsyX_pad.cpp
+    FIND    "\tkbInputs = PsyX_Pad_UpdateKeyboardInput();\n"
+    REPLACE "\tkbInputs = PsyX_Pad_UpdateKeyboardInput();\n\tPsyX_PortNoteDevice(kbInputs, g_controllers[0].gc);\n")
+
+# The icons take the place of the disc's in the font's picture (port/src/button_icons.c):
+# port_button_font keeps the disc's after each load, port_button_clut gives the palette.
+game_fixup(Game/FONT.c
+    FIND    "    LoadImage(&myrect, (u_long *)cl);\n    DrawSync(0);\n}\n"
+    REPLACE "    LoadImage(&myrect, (u_long *)cl);\n    DrawSync(0);\n    port_button_font();\n}\n")
+game_fixup(Game/FONT.c
+    FIND    "void FONT_MakeSpecialFogClut(int x, int y)\n"
+    REPLACE "extern void port_button_font(void);\nextern unsigned short port_button_clut(long place);\n\nvoid FONT_MakeSpecialFogClut(int x, int y)\n")
+game_fixup(Game/FONT.c
+    FIND    "    textPoly->clut  = fontTracker.font_clut;\n"
+    REPLACE "    textPoly->clut  = port_button_clut(fpi);\n")
+
 # Keyboard shortcuts (port/src/input_hooks.c): Enter selects in the menus,
 # and Backspace opens the debug menu without pressing Square + Circle.
 game_fixup(Game/GAMEPAD.c
@@ -764,14 +790,50 @@ game_fixup(Game/RAZIEL/RAZIEL.c
 
 # Modern controls (port/src/modern_controls.c). In CAMERA_Control, where the
 # game lets the player turn the camera, port_modern_camera turns and tilts it.
-# In options_menu, the new line "controls" opens the page port_modern_menu.
+# In options_menu, the new line "controls" opens the page port_modern_menu, and
+# "game" opens port_game_menu (port/src/game_options.c).
 game_fixup(Game/CAMERA.c
     FIND    "            if (((controlCommand[0] & 0x400)) && (lookmode == 0))\n"
     REPLACE "            {\n                extern void port_modern_camera(Camera *camera, int lookmode);\n\n                port_modern_camera(camera, lookmode);\n            }\n\n            if (((controlCommand[0] & 0x400)) && (lookmode == 0))\n")
 
 game_fixup(Game/MENU/MENUDEFS.c
     FIND    "    menu_item(((GameTracker *)gt)->menu, do_pop_menu, 0, localstr_get(LOCALSTR_done));\n"
-    REPLACE "    {\n        extern int port_modern_menu(void *gt, int index);\n\n        menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)&port_modern_menu, \"controls\");\n    }\n\n    menu_item(((GameTracker *)gt)->menu, do_pop_menu, 0, localstr_get(LOCALSTR_done));\n")
+    REPLACE "    {\n        extern int port_modern_menu(void *gt, int index);\n\n        menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)&port_modern_menu, port_text(TEXT_CONTROLS));\n        menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)&port_game_menu, port_text(TEXT_GAME));\n    }\n\n    menu_item(((GameTracker *)gt)->menu, do_pop_menu, 0, localstr_get(LOCALSTR_done));\n")
+
+game_fixup(Game/MENU/MENUDEFS.c
+    FIND    "#include \"Game/LOCAL/LOCALSTR.h\"\n"
+    REPLACE "#include \"Game/LOCAL/LOCALSTR.h\"\n#include \"game_options.h\"\n#include \"language.h\"\n")
+
+# The three volumes have a page of their own, port_sound_menu (port/src/game_options.c).
+# So the row of the vibration, after which the cursor moves, is row 2 and no longer row 4.
+game_fixup(Game/MENU/MENUDEFS.c
+    FIND    "    sound_item(gt, localstr_get(LOCALSTR_sound), sfx_sound);\n    sound_item(gt, localstr_get(LOCALSTR_music), sfx_music);\n    sound_item(gt, localstr_get(LOCALSTR_voice), sfx_voice);\n"
+    REPLACE "    menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)&port_sound_menu, port_text(TEXT_SOUND));\n")
+game_fixup(Game/MENU/MENUDEFS.c
+    FIND    "(index >= 4))\n    {\n        index = dualShock + 4;"
+    REPLACE "(index >= 2))\n    {\n        index = dualShock + 2;")
+
+# The player's language (port/src/language.c) takes the place of the disc's English.
+game_fixup(Game/LOCAL/LOCALSTR.c
+    FIND    "#include \"Game/LOAD3D.h\"\n"
+    REPLACE "#include \"Game/LOAD3D.h\"\n#include \"language.h\"\n")
+game_fixup(Game/LOCAL/LOCALSTR.c
+    FIND    "return the_language;"
+    REPLACE "return (the_language == language_english) ? port_language() : the_language;")
+game_fixup(Game/LOCAL/LOCALSTR.c
+    FIND    "return LocalStrings[id];"
+    REPLACE "return port_language_text(id, LocalStrings[id]);")
+
+# The name of a save has the disc's language, so each language sees the same saves.
+game_fixup(Overlays/mcardx/mcardx.c
+    FIND    "localstr_get_language()"
+    REPLACE "language_english")
+
+# Subtitles (port/src/subtitles.c): voiceCmdPlay starts each voice. A line that
+# waits in the queue does not come here before its turn.
+game_fixup(Game/VOICEXA.c
+    FIND    "        voice = &voiceList[voiceIndex];\n"
+    REPLACE "        extern void port_subtitles_voice(int voice);\n\n        port_subtitles_voice(voiceIndex);\n        voice = &voiceList[voiceIndex];\n")
 
 # Dreamcast models (port/src/dc_models.c): once Raziel or Kain is loaded,
 # the Dreamcast model replaces the PlayStation one. It lives outside the
@@ -819,26 +881,27 @@ game_fixup(Game/PIPE3D.c
     FIND    "        LIGHT_PresetInstanceLight(instance, 2048, &lm);\n\n        modelFadeValue = INSTANCE_GetFadeValue(instance);\n\n        PIPE3D_TransformAnimatedSplitInstanceVertices("
     REPLACE "        extern void port_dc_pose(Model *model, MATRIX *bones);\n\n        port_dc_pose(model, matrixPool);\n        LIGHT_PresetInstanceLight(instance, 2048, &lm);\n\n        modelFadeValue = INSTANCE_GetFadeValue(instance);\n\n        PIPE3D_TransformAnimatedSplitInstanceVertices(")
 
-# Primitive pools of 64000 words instead of 24000. A model is drawn only
+# Primitive pools of 96000 words instead of 24000. A model is drawn only
 # when numFaces * 12 words are still free in the frame's pool
 # (PIPE3D_InstanceTransformAndDraw), and the Dreamcast Raziel needs
 # 14664: past the level's own primitives the
 # PlayStation pools no longer had that much, and he was not drawn at all.
+# The far view of hasm_terrain.c needs 70000 without him.
 # The pools stay in the PSX RAM view: ordering table links are 24-bit and only
 # lead back into it (PORT_OT_PTR). Normally in the game heap; with
 # RetroAchievements on, above the heap, which is then the US release's own
 # size (port_prim_base, memory.c).
 game_fixup(Game/GAMELOOP.c
     FIND    "    primBase = MEMPACK_Malloc(216600, MEMORY_TYPE_GAME_STATIC);\n"
-    REPLACE "    {\n        extern void *port_prim_base(long size);\n\n        primBase = port_prim_base((3072 * 4) + (3072 * 4) + (2 * (12 + (64000 * 4))));\n    }\n")
+    REPLACE "    {\n        extern void *port_prim_base(long size);\n\n        primBase = port_prim_base((3072 * 4) + (3072 * 4) + (2 * (12 + (96000 * 4))));\n    }\n")
 
 game_fixup(Game/GAMELOOP.c
     FIND    "    primPool[1] = (PrimPool *)(primBase + ((3072 * 4) + (3072 * 4) + 96012));\n"
-    REPLACE "    primPool[1] = (PrimPool *)(primBase + ((3072 * 4) + (3072 * 4) + (12 + (64000 * 4))));\n")
+    REPLACE "    primPool[1] = (PrimPool *)(primBase + ((3072 * 4) + (3072 * 4) + (12 + (96000 * 4))));\n")
 
 game_fixup(Game/GAMELOOP.c
     FIND    "    primPool[0]->lastPrim = &primPool[0]->prim[23988];\n    primPool[1]->lastPrim = &primPool[1]->prim[23988];\n"
-    REPLACE "    primPool[0]->lastPrim = &primPool[0]->prim[63988];\n    primPool[1]->lastPrim = &primPool[1]->prim[63988];\n")
+    REPLACE "    primPool[0]->lastPrim = &primPool[0]->prim[95988];\n    primPool[1]->lastPrim = &primPool[1]->prim[95988];\n")
 
 # Primitives whose texture page has bit 15 set are drawn from a texture of
 # the port's (port/psycross/psyx_port.cpp), not from VRAM.
@@ -919,21 +982,32 @@ game_fixup(Game/GAMEPAD.c
     FIND    "    GAMEPAD_Commands((long(*)[5])gameTracker->controlCommand, (long(*)[5])gameTracker->controlData, 1);\n}\n"
     REPLACE "    GAMEPAD_Commands((long(*)[5])gameTracker->controlCommand, (long(*)[5])gameTracker->controlData, 1);\n\n    {\n        extern void port_uncut_frame(GameTracker *gameTracker);\n\n        port_uncut_frame(gameTracker);\n    }\n}\n")
 
-# NULL read: a monster attacking with no target (a controlled one, as with
-# -uncut possession) marked that target at the end of the swing.
+# NULL read: a possessed monster (-uncut) far from Raziel attacks with no enemy.
+# The game's own AI never does. The end of a swing marks the enemy, and a hit
+# asks if it hit the enemy. A sluagh or a vampire wraith asks if the enemy is a
+# soul to draw in.
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "        MON_TurnOffWeaponSpheres(instance);\n        enemy->mirConditions |= 0x200;\n"
     REPLACE "        MON_TurnOffWeaponSpheres(instance);\n\n        if (enemy != NULL)\n        {\n            enemy->mirConditions |= 0x200;\n        }\n")
+
+game_fixup(Game/MONSTER/MONAPI.c
+    FIND    "if (inst1 == mv->enemy->instance)"
+    REPLACE "if ((mv->enemy != NULL) && (inst1 == mv->enemy->instance))")
+
+game_fixup(Game/MONSTER/SLUAGH.c
+    FIND    "if (mv->enemy->mirFlags & 0x8)"
+    REPLACE "if ((mv->enemy != NULL) && (mv->enemy->mirFlags & 0x8))")
+
+# -uncut: the headers of the features that MONSTER.c calls.
+game_fixup(Game/MONSTER/MONSTER.c
+    FIND    "#include \"Game/PSX/MAIN.h\"\n"
+    REPLACE "#include \"Game/PSX/MAIN.h\"\n#include \"uncut_force.h\"\n#include \"uncut_glyphs.h\"\n#include \"uncut_possession.h\"\n#include \"uncut_priestess.h\"\n#include \"uncut_reaver.h\"\n#include \"uncut_spirit.h\"\n")
 
 # -uncut: a possessed monster's attack goes where it faces; the attack state
 # would turn it to its enemy (Raziel, standing by).
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "    if (enemy != NULL && (MON_GetTime(instance) < (unsigned int)mv->generalTimer || !(INSTANCE_Query(enemy->instance, 0xA) & 0x02000000)))\n"
     REPLACE "    if (enemy != NULL && !port_uncut_is_possessed(instance) && (MON_GetTime(instance) < (unsigned int)mv->generalTimer || !(INSTANCE_Query(enemy->instance, 0xA) & 0x02000000)))\n")
-
-game_fixup(Game/MONSTER/MONSTER.c
-    FIND    "void MON_AttackEntry(Instance *instance)\n"
-    REPLACE "int port_uncut_is_possessed(Instance *instance);\n\nvoid MON_AttackEntry(Instance *instance)\n")
 
 # -uncut: a possessed monster's projectile flies where it faces; the
 # projectile state would only fire at its enemy (Raziel) and turn to him.
@@ -943,7 +1017,7 @@ game_fixup(Game/MONSTER/MONSTER.c
 
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "            MISSILE_FireAtInstance(instance, missileDef, mv->enemy->instance);\n"
-    REPLACE "            if (port_uncut_is_possessed(instance))\n            {\n                extern void port_uncut_fire_missile(Instance *instance, MonsterMissile *missileDef);\n\n                port_uncut_fire_missile(instance, missileDef);\n            }\n            else\n            {\n                MISSILE_FireAtInstance(instance, missileDef, mv->enemy->instance);\n            }\n")
+    REPLACE "            if (port_uncut_is_possessed(instance))\n            {\n                port_uncut_fire_missile(instance, missileDef);\n            }\n            else\n            {\n                MISSILE_FireAtInstance(instance, missileDef, mv->enemy->instance);\n            }\n")
 
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "        MON_TurnToPosition(instance, &mv->enemy->instance->position, mv->subAttr->speedPivotTurn);\n    }\n\n    MON_DefaultQueueHandler(instance);\n}\n"
@@ -959,10 +1033,10 @@ game_fixup(Game/RAZIEL/RAZIEL.c
     REPLACE "            {\n                extern void port_uncut_cutscene(int on);\n\n                port_uncut_cutscene(0);\n            }\n\n            Raziel.Senses.Flags &= ~0x10;\n\n            ControlFlag &= ~0x20000;\n")
 
 # -uncut: Raziel's pose with the bolt of his possession and out of his body, and
-# no harm to the body.
+# no harm to the body. The lava of the Smokestack sends him to the spectral realm.
 game_fixup(Game/RAZIEL/HEALTH.c
     FIND    "void ProcessHealth(Instance *instance)\n{\n"
-    REPLACE "void ProcessHealth(Instance *instance)\n{\n    extern void port_uncut_raziel_body(Player *player, RazielData *data);\n\n    port_uncut_raziel_body(&Raziel, PlayerData);\n\n")
+    REPLACE "void ProcessHealth(Instance *instance)\n{\n    extern void port_uncut_raziel_body(Player *player, RazielData *data);\n    extern void port_uncut_lava(Instance *instance, Player *player);\n\n    port_uncut_raziel_body(&Raziel, PlayerData);\n    port_uncut_lava(instance, &Raziel);\n\n")
 
 # -uncut: a force field's pulse and fade keep their speed above 30 FPS.
 game_fixup(Game/FX.c
@@ -981,7 +1055,7 @@ game_fixup(Game/FX.c
 # glyph menu. The menu takes each slot's glyph from port_uncut_slot_glyph.
 game_fixup(Game/GLYPH.c
     FIND    "static short fx_going = 0;\n"
-    REPLACE "static short fx_going = 0;\n\n#include \"uncut_glyphs.h\"\n#include \"uncut_spirit.h\"\n")
+    REPLACE "static short fx_going = 0;\n\n#include \"uncut_glyphs.h\"\n#include \"uncut_reaver.h\"\n#include \"uncut_spirit.h\"\n")
 
 game_fixup(Game/GLYPH.c
     FIND    "    abilities = INSTANCE_Query(gameTrackerX.playerInstance, queryRazielAbilities) | debugRazielFlags3;\n\n    return (1 << (glyph + 17)) & abilities;\n"
@@ -1043,6 +1117,11 @@ game_fixup(Game/GLYPH.c
 game_fixup(Game/GLYPH.c
     FIND    "    case 7:\n        break;\n    }\n\n    if (fx_going != 0)\n    {\n"
     REPLACE "    case 7:\n        break;\n    case 8:\n    {\n        Position position = gameTrackerX.playerInstance->position;\n        SVector center = {position.x, position.y, position.z, 0};\n\n        fx_blastring = FX_DoBlastRing(NULL, &center, &mat, -1, blast_range, blast_range, blast_range * 2 / 3, 80, 160, 0, 0, 0, 512, 1024, PORT_SPIRIT_COLOR, 0, 0, -99, 0);\n\n        if (fx_blastring != NULL)\n        {\n            port_uncut_spirit_begin();\n            fx_going = 8;\n            fx_radius_old = fx_blastring->radius + 4096;\n        }\n\n        break;\n    }\n    }\n\n    if ((fx_going != 0) && (glyphnum != 8))\n    {\n")
+
+# A boss answers the Spirit Glyph as he answers the other glyphs.
+foreach(boss kain roninbss alukabss walboss walbosb skinbos)
+    game_fixup(Overlays/${boss}/${boss}.c FIND "    case 0x80006:\n" REPLACE "    case 0x80006:\n    case 0x80008:\n")
+endforeach()
 
 # The ring stays where Raziel cast it. Its radius comes from material time
 # (port_uncut_spirit_radius), and it ends when the radius reaches 0.
@@ -1127,6 +1206,21 @@ game_fixup(Game/MONSTER/MONMSG.c
     FIND    "    case 0x80002:\n        if (instance->petrifyValue == 0)"
     REPLACE "    case 0x80008:\n    {\n        extern void port_uncut_spirit_hit(Instance *instance, long data);\n\n        port_uncut_spirit_hit(instance, message->Data);\n        break;\n    }\n    case 0x80002:\n        if (instance->petrifyValue == 0)")
 
+# A level script kills with .DESTROY and a number. 256 to 264 are the game's nine
+# deaths, and the next ones are the port's (port_uncut_spirit_script). They are
+# no message, as a soul of the spectral realm gets none in the material one.
+game_fixup(Game/EVENT.c
+    FIND    "            if (number >= 256)\n            {\n                INSTANCE_Post(instance, 0x40017, number - 256);\n"
+    REPLACE [=[            if (port_uncut_spirit_script(instance, number))
+            {
+                break;
+            }
+
+            if (number >= 256)
+            {
+                INSTANCE_Post(instance, 0x40017, number - 256);
+]=])
+
 game_fixup(Game/MONSTER/SOUL.c
     FIND    "    sucker = NULL;\n"
     REPLACE [=[    extern int port_uncut_spirit_soul(Instance *instance);
@@ -1143,10 +1237,7 @@ game_fixup(Game/MONSTER/MONSTER.c
     FIND    "    }\n}\n\nvoid MON_Dead("
     REPLACE [=[    }
 
-    {
-        extern void port_uncut_spirit_body_cleanup(Instance *instance);
-        port_uncut_spirit_body_cleanup(instance);
-    }
+    port_uncut_spirit_body_cleanup(instance);
 }
 
 void MON_Dead(]=])
@@ -1154,11 +1245,19 @@ void MON_Dead(]=])
 # The Spirit death of the February 4, 1999 prototype (MON_GeneralDeathEntry,
 # 0x8008010C): AGONY loops with cause of death 5. MON_GeneralDeath starts
 # FALLOVER at the first AGONY loop point, as for a Fire or Sunlight death.
-# February waited 3000 time units. July removed this case.
+# February waited 3000 time units. July removed this case. A human falls at once, as
+# in those deaths: his AGONY clip is that of a swimmer.
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "    case 1024:\n"
     REPLACE [=[    case 0x800:
-        MON_PlayAnim(instance, MONSTER_ANIM_AGONY, 2);
+        if (ma->whatAmI & 0x8)
+        {
+            MON_PlayAnim(instance, MONSTER_ANIM_FALLOVER, 1);
+        }
+        else
+        {
+            MON_PlayAnim(instance, MONSTER_ANIM_AGONY, 2);
+        }
 
         mv->causeOfDeath = MONSTER_CAUSEOFDEATH_SPIRIT;
 
@@ -1212,8 +1311,6 @@ game_fixup(Game/MONSTER/MONSTER.c
         }
         else if (message->ID == 0x80008)
         {
-            extern void port_uncut_spirit_hit(Instance *instance, long data);
-
             port_uncut_spirit_hit(instance, message->Data);
         }
 ]=])
@@ -1221,7 +1318,7 @@ game_fixup(Game/MONSTER/MONSTER.c
 # A Spirit victim screams as a burning one does (port_uncut_spirit_dying).
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "    dead = 0;\n"
-    REPLACE "    dead = 0;\n\n    {\n        extern void port_uncut_spirit_dying(Instance *instance);\n\n        port_uncut_spirit_dying(instance);\n    }\n")
+    REPLACE "    dead = 0;\n\n    port_uncut_spirit_dying(instance);\n")
 
 # A body saved in GeneralDeath gets a new soul when it loads, unless its
 # soul already reached Raziel. MON_Dead then fades it (mvFlags 0x200, which
@@ -1245,7 +1342,7 @@ game_fixup(Game/MONSTER/MONLIB.c
 
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "    reanimate = 0;\n"
-    REPLACE "    reanimate = 0;\n\n    {\n        extern void port_uncut_spirit_body_cleanup(Instance *instance);\n        port_uncut_spirit_body_cleanup(instance);\n    }\n")
+    REPLACE "    reanimate = 0;\n\n    port_uncut_spirit_body_cleanup(instance);\n")
 
 # The debug menu writes a 0 after each row that it draws. The port's lines are
 # constants, and Linux does not let the game write to them. The last row has its 0.
@@ -1316,6 +1413,13 @@ game_fixup(Game/SAVEINFO.c
     FIND    "        else\n        {\n            streamUnit->level->waterZLevel = savedLevel->waterZ;\n"
     REPLACE "        else if ((savedLevel->waterZ == 32767) == (streamUnit->level->unitFlags & 0x1))\n        {\n            streamUnit->level->waterZLevel = savedLevel->waterZ;\n")
 
+# A save has a room's groups of terrain by their place in its list. A room that -uncut makes can have more groups
+# than the disc's, which is there when the builder refuses later. So the game takes only a group that it also saves
+# (SAVE_CreatedSavedLevel).
+game_fixup(Game/SAVEINFO.c
+    FIND    "            bspTree = &terrain->BSPTreeArray[savedLevel->bspTreeArray[i].bspIndex];\n"
+    REPLACE "            bspTree = &terrain->BSPTreeArray[savedLevel->bspTreeArray[i].bspIndex];\n\n            if ((savedLevel->bspTreeArray[i].bspIndex >= terrain->numBSPTrees) || ((unsigned short)(bspTree->ID + 1) <= 1))\n            {\n                continue;\n            }\n")
+
 # A room can be unloaded while its water moves (WATERMOVEZ, up to 8 seconds).
 # The game keeps it in the list of moving water, writes to the freed room and
 # crashes. So the water ends its move when the room's timers go. The game saves
@@ -1347,6 +1451,15 @@ game_fixup(Game/EVENT.c
     FIND    "    for (i = 0; i < 5; i++)\n    {\n        memset(&WaterLevelArray[i], sizeof(WaterLevelProcess), 0);"
     REPLACE "    for (i = 0; i < WATER_MOVES; i++)\n    {\n        memset(&WaterLevelArray[i], 0, sizeof(WaterLevelProcess));")
 
+# -uncut: the hints of the sacrifice and of possession are not in the disc's texts (port_uncut_hint_text). In all
+# hints, port_button_text has the buttons of the player's own pad or keyboard (button_icons.c).
+game_fixup(Game/EVENT.c
+    FIND    "localstr_get(gHintSystem.stringNumber)"
+    REPLACE "port_button_text(port_uncut_hint_text(localstr_get(gHintSystem.stringNumber)))")
+game_fixup(Game/EVENT.c
+    FIND    "void HINT_ResetHint()\n"
+    REPLACE "extern const char *port_button_text(const char *text);\nextern const char *port_uncut_hint_text(const char *text);\nextern int port_uncut_spirit_script(Instance *instance, long number);\n\nvoid HINT_ResetHint()\n")
+
 # -uncut: the forges' scenes speak only at the first forge Raziel imbues a
 # reaver in (port_uncut_forge_voice, uncut_content.c); a skipped voice is -1.
 game_fixup(Game/EVENT.c
@@ -1358,7 +1471,7 @@ game_fixup(Game/EVENT.c
 # (CollideReaverProjectile), and the colours in place of July's placeholders.
 game_fixup(Game/REAVER.c
     FIND    "#include \"Game/PSX/MAIN.h\"\n"
-    REPLACE "#include \"Game/PSX/MAIN.h\"\n#include \"uncut_reaver.h\"\n")
+    REPLACE "#include \"Game/PSX/MAIN.h\"\n#include \"uncut_force.h\"\n#include \"uncut_reaver.h\"\n")
 game_fixup(Game/REAVER.c
     FIND    "                    type = 32;\n                    break;\n                }\n"
     REPLACE "                    type = 32;\n                    break;\n                }\n\n                type = port_uncut_reaver_power(reaverData->CurrentReaver, type);\n")
@@ -1376,11 +1489,17 @@ game_fixup(Game/MONSTER/MONMSG.c
 
 # A bolt of an element shatters an enemy that is stone, as a blade does.
 game_fixup(Game/MONSTER/MONSTER.c
-    FIND    "#include \"Game/PSX/MAIN.h\"\n"
-    REPLACE "#include \"Game/PSX/MAIN.h\"\n#include \"uncut_reaver.h\"\n")
-game_fixup(Game/MONSTER/MONSTER.c
     FIND    "        if ((message->ID == 0x100001F) || ((message->ID == 0x1000023) && (message->Data == 0x1000)))\n"
     REPLACE "        if ((message->ID == 0x100001F) || ((message->ID == 0x1000023) && (message->Data == 0x1000)) ||\n            ((message->ID == 0x1000021) && port_uncut_bolt_shatters(instance, (evMonsterHitData *)message->Data)))\n")
+
+# What the shatter does to the enemies near (port_uncut_reaver_blast). The execution (0x1000023)
+# has no hit data (port_uncut_reaver_execution).
+game_fixup(Game/MONSTER/MONSTER.c
+    FIND    "            mv->damageType = 0x400;\n"
+    REPLACE "            mv->damageType = 0x400;\n\n            if (message->ID == 0x1000023)\n            {\n                port_uncut_reaver_execution(instance);\n            }\n            else\n            {\n                port_uncut_reaver_blast(instance, ((evMonsterHitData *)message->Data)->power);\n            }\n")
+game_fixup(Game/MONSTER/MONMSG.c
+    FIND    "                instance->flags2 |= 0x1000;\n"
+    REPLACE "                instance->flags2 |= 0x1000;\n\n                extern void port_uncut_reaver_execution(Instance *victim);\n\n                port_uncut_reaver_execution(instance);\n")
 
 # April's death by Sound: the enemy holds its ears for a second
 # (port_uncut_sound_death), then it shatters as stone does
@@ -1418,7 +1537,7 @@ game_fixup(Game/MONSTER/MONMSG.c
 # port_uncut_lands_blind a blind one that fell gets the same.
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "                    if (mv->hitPoints == 0 && mv->damageType != 0)\n"
-    REPLACE "                    extern int port_uncut_lands_blind(const MonsterVars *mv);\n\n                    if ((mv->hitPoints == 0 && mv->damageType != 0) || port_uncut_lands_blind(mv))\n")
+    REPLACE "                    if ((mv->hitPoints == 0 && mv->damageType != 0) || port_uncut_lands_blind(mv))\n")
 
 # In water the Aluka has a clip of its own for this stun, but the state waits for
 # the usual clip only. So the stun was over after one frame.
@@ -1443,14 +1562,14 @@ game_fixup(Overlays/aluka/aluka.c
 
 # -uncut: Triangle with the Reaver in the material realm, as in April
 # (StateHandlerDecodeHold, func_800997A8). Raziel grabs for an enemy in reach,
-# or throws a bolt if none is there. Thus he never asks for the execution
-# (0x1000023). The bolt needs the force, as in the release.
+# or throws a bolt if none is there. The bolt needs the force, as in the release.
+# Only the amplified Reaver asks for the release's execution (0x1000023).
 game_fixup(Game/RAZIEL/ATTACK.c
     FIND    "    else\n    {\n        if ((Raziel.Senses.EngagedMask & 0x200))\n        {\n            WhoAmI = "
-    REPLACE "    else if ((heldInstance != NULL) && (heldInstance == Raziel.soulReaver) && port_has_flag(\"-uncut\"))\n    {\n        if ((Raziel.Senses.EngagedMask & 0x100))\n        {\n            *Message = 0x1000002;\n\n            *Data = (int)INSTANCE_Query(Raziel.Senses.EngagedList[8].instance, queryHitState) < 0;\n        }\n        else\n        {\n            *Message = 0x800010;\n\n            rc = (Raziel.Abilities & 0x4) != 0;\n        }\n    }\n    else\n    {\n        if ((Raziel.Senses.EngagedMask & 0x200))\n        {\n            WhoAmI = ")
+    REPLACE "    else if ((heldInstance != NULL) && (heldInstance == Raziel.soulReaver) && port_has_flag(\"-uncut\") && !port_uncut_reaver_amplifies())\n    {\n        if ((Raziel.Senses.EngagedMask & 0x100))\n        {\n            *Message = 0x1000002;\n\n            *Data = (int)INSTANCE_Query(Raziel.Senses.EngagedList[8].instance, queryHitState) < 0;\n        }\n        else\n        {\n            *Message = 0x800010;\n\n            rc = (Raziel.Abilities & 0x4) != 0;\n        }\n    }\n    else\n    {\n        if ((Raziel.Senses.EngagedMask & 0x200))\n        {\n            WhoAmI = ")
 game_fixup(Game/RAZIEL/ATTACK.c
     FIND    "int StateHandlerDecodeHold(int *Message, int *Data)\n"
-    REPLACE "int port_has_flag(const char *name);\n\nint StateHandlerDecodeHold(int *Message, int *Data)\n")
+    REPLACE "int port_has_flag(const char *name);\nint port_uncut_reaver_amplifies(void);\n\nint StateHandlerDecodeHold(int *Message, int *Data)\n")
 
 # While he aims, a grab is a throw too (StateHandlerLookAround). Without the
 # force he has no bolt.
@@ -1483,18 +1602,90 @@ game_fixup(Game/REAVER.c
     FIND    "        inst->flags |= 0x4;\n"
     REPLACE "        inst->flags |= 0x4;\n\n        port_uncut_imbue_strike(inst);\n")
 
-# A broken boulder returns with its room (port_uncut_boulder_returns).
+# A broken boulder returns with its room (port_uncut_boulder_returns), and so does an
+# enemy that a place of sacrifice still needs (port_uncut_victim_returns).
 game_fixup(Game/INSTANCE.c
     FIND    "        else if (SAVE_IsIntroDeadDead(intro) != 0)\n"
-    REPLACE "        else if ((SAVE_IsIntroDeadDead(intro) != 0) && !port_uncut_boulder_returns(intro))\n")
+    REPLACE "        else if ((SAVE_IsIntroDeadDead(intro) != 0) && !port_uncut_boulder_returns(intro) && !port_uncut_victim_returns(intro, streamUnitID))\n")
 game_fixup(Game/INSTANCE.c
     FIND    "long INSTANCE_Introduced(Intro *intro, short streamUnitID)\n"
-    REPLACE "int port_uncut_boulder_returns(const Intro *intro);\n\nlong INSTANCE_Introduced(Intro *intro, short streamUnitID)\n")
+    REPLACE "int port_uncut_boulder_returns(const Intro *intro);\nint port_uncut_victim_returns(const Intro *intro, long unit);\n\nlong INSTANCE_Introduced(Intro *intro, short streamUnitID)\n")
+
+# -uncut: the Reaver after the third Kain fight, which is April's amplified one
+# (port_uncut_reaver_amplifies). Its blade is lit at any health, and a wound does not
+# put it out. No source and no script gives it an element (port_uncut_reaver_type).
+foreach(file RAZIEL SENSES HEALTH RAZLIB)
+    game_fixup(Game/RAZIEL/${file}.c
+        FIND    "#include \"Game/RAZIEL/${file}.h\"\n"
+        REPLACE "#include \"Game/RAZIEL/${file}.h\"\n#include \"uncut_reaver.h\"\n")
+endforeach()
+foreach(file RAZLIB HEALTH)
+    game_fixup(Game/RAZIEL/${file}.c
+        FIND    "(Raziel.HitPoints == GetMaxHealth()) || (Raziel.CurrentPlane == 2)"
+        REPLACE "(Raziel.HitPoints == GetMaxHealth()) || (Raziel.CurrentPlane == 2) || port_uncut_reaver_amplifies()")
+endforeach()
+game_fixup(Game/RAZIEL/RAZLIB.c
+    FIND    "void razReaverImbue(int reaverType)\n{\n"
+    REPLACE "void razReaverImbue(int reaverType)\n{\n    reaverType = port_uncut_reaver_type(reaverType);\n\n")
+game_fixup(Game/RAZIEL/HEALTH.c
+    FIND    "        if (Raziel.CurrentPlane == 1)\n        {\n            razReaverOff();\n"
+    REPLACE "        if ((Raziel.CurrentPlane == 1) && !port_uncut_reaver_amplifies())\n        {\n            razReaverOff();\n")
+game_fixup(Game/RAZIEL/HEALTH.c
+    FIND    "gameTrackerX.timeMult) / 4096;\n\n            if (Raziel.soulReaver != NULL)\n"
+    REPLACE "gameTrackerX.timeMult) / 4096;\n\n            if ((Raziel.soulReaver != NULL) && !port_uncut_reaver_amplifies())\n")
+
+# What asks for Fire takes it too: the sound of a blow, and a torch, which he then
+# lights at any health. It asks for no source of an element. A door for the Reaver
+# (srdoor) asks for the Material one, 0x4, so it is that too.
+game_fixup(Game/RAZIEL/RAZIEL.c
+    FIND    "if (Raziel.currentSoulReaver == 6)\n"
+    REPLACE "if ((Raziel.currentSoulReaver == 6) || port_uncut_reaver_amplifies())\n")
+game_fixup(Game/RAZIEL/SENSES.c
+    FIND    "                    if (Raziel.HitPoints == GetMaxHealth())\n"
+    REPLACE "                    if (port_uncut_reaver_amplifies())\n                    {\n                        testConditions |= 0x204;\n                    }\n                    else if (Raziel.HitPoints == GetMaxHealth())\n")
+
+# -uncut: the third Kain fight (port/src/uncut/uncut_kain3_rules.c). Which blow is a hit, how
+# long he charges, and when he is beaten. The list of his clips ends after three hits.
+game_fixup(Overlays/kain/kain.c
+    FIND    "#include \"Game/HASM.h\"\n"
+    REPLACE "#include \"Game/HASM.h\"\n#include \"uncut_kain3_rules.h\"\n")
+game_fixup(Overlays/kain/kain.c
+    FIND    "            if (mv->auxFlags & 0x10)\n            {\n                mv->auxFlags &= ~0x4;\n"
+    REPLACE "            if ((mv->auxFlags & 0x10) || !port_kain3_counts(instance))\n            {\n                mv->auxFlags &= ~0x4;\n")
+game_fixup(Overlays/kain/kain.c
+    FIND    "attrs->timeToBolt[vars->numHits + attrs->maxHits]"
+    REPLACE "port_kain3_charge(instance)")
+game_fixup(Overlays/kain/kain.c
+    FIND    "attrs->timeToBolt[numHits + maxHits]"
+    REPLACE "port_kain3_charge(instance)")
+game_fixup(Overlays/kain/kain.c
+    FIND    "            animType = hits + 7;\n\n            if (vars->numHits < attrs->maxHits)\n"
+    REPLACE "            animType = MIN(hits, attrs->maxHits - 1) + 7;\n\n            if (!port_kain3_beaten(instance, vars->numHits >= attrs->maxHits))\n")
+
+# After the last hit he stays where he is, for the end scene. In the pause of his
+# teleport he gets his new place (port_kain3_moves).
+game_fixup(Overlays/kain/kain.c
+    FIND    "                mv->auxFlags |= 0x4000;\n                MON_SwitchState(instance, MONSTER_STATE_IDLE);\n"
+    REPLACE "                if (!port_kain3_beaten(instance, 0))\n                {\n                    mv->auxFlags |= 0x4000;\n                }\n\n                MON_SwitchState(instance, MONSTER_STATE_IDLE);\n")
+game_fixup(Overlays/kain/kain.c
+    FIND    "            MON_TurnToPosition(instance, &gameTrackerX.playerInstance->position, 4096);\n"
+    REPLACE "            MON_TurnToPosition(instance, &gameTrackerX.playerInstance->position, 4096);\n            port_kain3_moves(instance);\n")
+
+# -uncut: a scene can start while Raziel hangs or climbs, without his shadow and his blade
+# (port_uncut_reaver_in_scene).
+game_fixup(Game/RAZIEL/RAZIEL.c
+    FIND    "            Raziel.returnState = StateHandlerPuppetShow;\n"
+    REPLACE "            port_uncut_reaver_in_scene(instance);\n\n            Raziel.returnState = StateHandlerPuppetShow;\n")
+
+# The lock of the hall retreat7 (port/src/uncut/uncut_kain3_lights.c): one of its scenes has a wider lens.
+game_fixup(Game/CAMERA.c
+    FIND    "            CAMERA_SetProjDistance(camera, 320);\n\n            camera->data.Cinematic.posSpline"
+    REPLACE "            {\n                extern int port_kain3_lens(int retail);\n\n                CAMERA_SetProjDistance(camera, port_kain3_lens(320));\n            }\n\n            camera->data.Cinematic.posSpline")
 
 # April's pictures of the Reavers in the pause screen (port_uncut_reaver_hud).
 game_fixup(Game/GLYPH.c
     FIND    "    HUD_Update();\n"
-    REPLACE "    HUD_Update();\n\n    {\n        extern void port_uncut_reaver_hud(void);\n\n        port_uncut_reaver_hud();\n    }\n")
+    REPLACE "    HUD_Update();\n\n    port_uncut_reaver_hud();\n")
 
 # Above 30 FPS, effects (torch fire, sparks, blood, glows, the glyph rings)
 # ran faster: their primitives age, fade and move once per frame drawn, the
@@ -1990,10 +2181,10 @@ if(GAME_VERSION STREQUAL "RETAIL")
         REPLACE "#include \"Game/FONT.h\"\n#include \"achievement_menu.h\"\n")
     game_fixup(Game/MENU/MENUDEFS.c
         FIND    "(long)&options_menu, localstr_get(LOCALSTR_options));\n"
-        REPLACE "(long)&options_menu, localstr_get(LOCALSTR_options));\n    menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)&port_achievement_menu, port_achievement_menu_name());\n")
+        REPLACE "(long)&options_menu, localstr_get(LOCALSTR_options));\n    menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)&port_achievement_menu, port_text(TEXT_ACHIEVEMENTS));\n")
     game_fixup(Game/MENU/MENUDEFS.c
         FIND    "(long)options_menu, localstr_get(LOCALSTR_options));\n"
-        REPLACE "(long)options_menu, localstr_get(LOCALSTR_options));\n        menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)port_achievement_menu, port_achievement_menu_name());\n")
+        REPLACE "(long)options_menu, localstr_get(LOCALSTR_options));\n        menu_item(((GameTracker *)gt)->menu, do_push_menu, (long)port_achievement_menu, port_text(TEXT_ACHIEVEMENTS));\n")
     game_fixup(Game/GLYPH.c
         FIND    "    ObjectAccess *temp; // not from decls.h\n\n    if (((theCamera.instance_mode & 0x80000000)) || (warpDraw != 0))\n"
         REPLACE "    ObjectAccess *temp; // not from decls.h\n    extern int port_achievement_menu_hides_hud(void);\n\n    if (port_achievement_menu_hides_hud())\n    {\n        return;\n    }\n\n    if (((theCamera.instance_mode & 0x80000000)) || (warpDraw != 0))\n")
@@ -2049,8 +2240,16 @@ game_fixup(Game/INSTANCE.c
     FIND    "void INSTANCE_InitInstanceList(InstanceList *list, InstancePool *pool)\n{\n    long i;\n\n"
     REPLACE "void INSTANCE_InitInstanceList(InstanceList *list, InstancePool *pool)\n{\n    extern void port_qol_clear_projectile_light(Instance *instance);\n    long i;\n\n    port_qol_clear_projectile_light(NULL);\n\n")
 
-# Give impact embers a light through their sprite callbacks, and tint the
-# prototype reavers' sprites.
+# -uncut: a bolt and the ring of its impact in the colour of the Reaver (port_uncut_bolt_sprite,
+# port_uncut_bolt_ring).
+game_fixup(Game/FX.c
+    FIND    "    blast->stay_in_place = GBP->stay_in_place;\n"
+    REPLACE "    blast->stay_in_place = GBP->stay_in_place;\n\n    {\n        extern void port_uncut_bolt_ring(Instance *bolt, FXBlastringEffect *ring);\n\n        port_uncut_bolt_ring(instance, blast);\n    }\n")
+game_fixup(Game/FX.c
+    FIND    "            currentParticle->fxprim_process = FX_AttachedParticlePrimProcess;\n        }"
+    REPLACE "            currentParticle->fxprim_process = FX_AttachedParticlePrimProcess;\n        }\n\n        {\n            extern void port_uncut_bolt_sprite(Instance *bolt, FXParticle *emitter);\n\n            port_uncut_bolt_sprite(instance, currentParticle);\n        }")
+
+# Give impact embers a light through their sprite callbacks.
 game_fixup(Game/FX.c
     FIND    "            currentParticle->fxprim_process = FX_AttachedParticlePrimProcess;\n        }"
     REPLACE "            currentParticle->fxprim_process = FX_AttachedParticlePrimProcess;\n        }\n\n        {\n            extern void port_qol_bind_reaver_ember(Instance *instance, FXParticle *emitter);\n\n            port_qol_bind_reaver_ember(instance, currentParticle);\n        }")
@@ -2060,8 +2259,8 @@ game_fixup(Game/LIGHT3D.c
     FIND    "    if (li != NULL)\n    {\n        dist = li->radius - dist;"
     REPLACE "    {\n        extern LightInstance *port_qol_nearest_light(Instance *instance, LightInstance *light, long *distance);\n\n        li = port_qol_nearest_light(instance, li, &dist);\n    }\n\n    if (li != NULL)\n    {\n        dist = li->radius - dist;")
 
-# -uncut: day and night (port/src/uncut/uncut_daylight.c). Each hook does nothing
-# without -uncut.
+# Day and night (port/src/daylight.c). Each hook does nothing while the player has
+# the cycle off.
 #
 # The light changes in the loaded units with the clock, and in a unit that
 # loads. The plane shift starts from full light, so it needs the light too.
@@ -2082,7 +2281,7 @@ game_fixup(Game/STREAM.c
     REPLACE "            MORPH_DoStep(&StreamTracker.StreamList[i], StreamTracker.StreamList[i].baseAreaName);\n\n            {\n                extern void port_daylight_shift(Level *level);\n\n                port_daylight_shift(StreamTracker.StreamList[i].level);\n            }\n")
 
 # At dawn and dusk the game does not round the background outdoors. The open
-# rooms get the same. Only -uncut sets the unit flag 0x8000.
+# rooms get the same. Only port/src/daylight.c sets the unit flag 0x8000.
 game_fixup(Game/GAMELOOP.c
     FIND    "(!(level->unitFlags & 0x2)))"
     REPLACE "(!(level->unitFlags & 0x8002)))")
@@ -2091,6 +2290,36 @@ game_fixup(Game/GAMELOOP.c
 game_fixup(Game/MONSTER/MONLIB.c
     FIND    "        if ((!(bsp->flags & 0x8)) && (((level->unitFlags & 0x2)) || ((bsp->flags & 0x50))))\n"
     REPLACE "        extern int port_daylight_sun(void);\n\n        if (port_daylight_sun() && (!(bsp->flags & 0x8)) && (((level->unitFlags & 0x2)) || ((bsp->flags & 0x50))))\n")
+
+# While it does not burn, nothing holds the fledglings beside the open. MON_Idle and
+# MON_Pursue ask here before they test the list of rooms and the guard range.
+game_fixup(Game/MONSTER/MONLIB.c
+    FIND    "    unit = (short *)&mv->validUnits;\n"
+    REPLACE "    {\n        extern void port_daylight_free(Instance *instance);\n\n        port_daylight_free(instance);\n    }\n\n    unit = (short *)&mv->validUnits;\n")
+
+# With -uncut and no cycle, a script that waits for the night does not wait.
+game_fixup(Game/EVENT.c
+    FIND    "        value = GAMELOOP_GetTimeOfDay();\n"
+    REPLACE "        {\n            extern int port_daylight_script(void);\n\n            value = port_daylight_script();\n        }\n")
+
+# -uncut: at night worshippers are in the Human Citadel, in place of its people
+# (port/src/uncut/uncut_citadel_night.c). A living hunter's record is not used then.
+# After the Pinnacle's valve vampires hunt Raziel in the Cathedral (port/src/uncut/uncut_last_rush.c).
+game_fixup(Game/STREAM.c
+    FIND    "    LoadLevelObjects(streamUnit);\n"
+    REPLACE "    {\n        extern void port_citadel_load(StreamUnit *unit);\n        extern void port_last_rush_load(StreamUnit *unit);\n\n        port_citadel_load(streamUnit);\n        port_last_rush_load(streamUnit);\n    }\n\n    LoadLevelObjects(streamUnit);\n")
+game_fixup(Game/INSTANCE.c
+    FIND    "    if ((intro < &level->introList[level->numIntros]) && (INSTANCE_FindWithID(intro->UniqueID) == 0))\n"
+    REPLACE "    extern int port_citadel_forgets(SavedIntroWithIntro *saved, Intro *intro, int *deleted);\n    extern int port_last_rush_forgets(SavedIntroWithIntro *saved, Intro *intro, int *deleted);\n\n    if ((intro < &level->introList[level->numIntros]) && (INSTANCE_FindWithID(intro->UniqueID) == 0) && !port_citadel_forgets(savedIntro, intro, deleted) &&\n        !port_last_rush_forgets(savedIntro, intro, deleted))\n")
+
+# The dead of this hunt come back only where the camera does not see it.
+game_fixup(Game/MONSTER/MONAPI.c
+    FIND    "        if (regen->regenTime < time)\n"
+    REPLACE "        extern int port_last_rush_returns(MONAPI_Regenerator *regen, unsigned long time);\n\n        if (port_last_rush_returns(regen, time))\n")
+# Each frame: a vampire who came back hunts Raziel, and all of them burn when the organ sounds.
+game_fixup(Game/MONSTER/MONAPI.c
+    FIND    "    regen = &GlobalSave->regenEntries[0];\n\n    if ((GlobalSave->flags & 0x1))\n"
+    REPLACE "    {\n        extern void port_last_rush_frame(void);\n\n        port_last_rush_frame();\n    }\n\n    regen = &GlobalSave->regenEntries[0];\n\n    if ((GlobalSave->flags & 0x1))\n")
 
 # The music's extra variable selects the night mix outdoors.
 game_fixup(Game/RAZIEL/RAZIEL.c
@@ -2119,8 +2348,8 @@ game_fixup(Game/SAVEINFO.c
 # of -uncut stay apart (port/src/uncut/uncut_saves.c).
 if(GAME_VERSION STREQUAL "RETAIL")
     game_fixup(Overlays/mcardx/mcardx.c
-        FIND    "int func_88002164(char *name)\n{\n\treturn strncmp(D_88005824[localstr_get_language()], name, 12) == 0;\n"
-        REPLACE "const char *port_save_id(const char *id);\n\nint func_88002164(char *name)\n{\n\treturn strncmp(port_save_id(D_88005824[localstr_get_language()]), name, 12) == 0;\n")
+        FIND    "int func_88002164(char *name)\n{\n\treturn strncmp(D_88005824[language_english], name, 12) == 0;\n"
+        REPLACE "const char *port_save_id(const char *id);\n\nint func_88002164(char *name)\n{\n\treturn strncmp(port_save_id(D_88005824[language_english]), name, 12) == 0;\n")
     game_fixup(Overlays/mcardx/mcardx.c
         FIND    "*(mcardx_id_t *)D_88005824[language];"
         REPLACE "*(mcardx_id_t *)port_save_id(D_88005824[language]);")
@@ -2136,7 +2365,7 @@ game_fixup(Game/MONSTER/MONAPI.c
 # The Priestess' servants have red dots. Those that a wraith brings back have blue ones.
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "        if ((mv->mvFlags & 0x10000200) == 0x10000000)\n        {\n"
-    REPLACE "        extern int port_uncut_priestess_servant(Instance *instance);\n        int servant = port_uncut_priestess_servant(instance);\n\n        if (((mv->mvFlags & 0x10000200) == 0x10000000) || (servant != 0))\n        {\n")
+    REPLACE "        int servant = port_uncut_priestess_servant(instance);\n\n        if (((mv->mvFlags & 0x10000200) == 0x10000000) || (servant != 0))\n        {\n")
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "FX_Dot(&location, &vel, &accel, 0, 0xFF2828, 24, 16, 2);"
     REPLACE "FX_Dot(&location, &vel, &accel, 0, (servant != 0) ? 0x2828FF : 0xFF2828, 24, 16, 2);")
@@ -2183,7 +2412,7 @@ game_fixup(Game/MONSTER/MONLIB.c
     REPLACE "    extern void port_uncut_force_mark(Instance *instance, int speed);\n\n    port_uncut_force_mark(instance, 0);\n\n    instance->rotation.z = zDirection + 2048;\n")
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "    MON_TakeDamage(instance, 0x3000, 0x100);\n"
-    REPLACE "    extern int port_uncut_force_impact(Instance *instance);\n\n    MON_TakeDamage(instance, port_uncut_force_impact(instance), 0x100);\n")
+    REPLACE "    MON_TakeDamage(instance, port_uncut_force_impact(instance), 0x100);\n")
 
 # Dumah takes the same damage from each hit. port_uncut_force_plain keeps the
 # plain force, a hit with no power, out of that rule.
@@ -2201,10 +2430,21 @@ game_fixup(Game/EVENT.c
     FIND    "    case 125:\n        break;\n"
     REPLACE "    case 125:\n        if ((bspTree->flags & 0x4))\n        {\n            value = 1;\n\n            bspTree->flags &= ~0x4;\n        }\n\n        break;\n")
 
+# port_uncut_force_stops: a projectile flies through bars, but not through undrct12's.
+game_fixup(Game/PHYSOBS.c
+    FIND    "tface->textoff))->attr & 0x1000))\n        {\n            return;\n        }\n\n        vel.x"
+    REPLACE "tface->textoff))->attr & 0x1000))\n        {\n            extern int port_uncut_force_stops(const Level *level);\n\n            if (port_uncut_force_stops((Level *)collideInfo->level) == 0)\n            {\n                return;\n            }\n        }\n\n        vel.x")
+
 # port_uncut_force_ripples answers 0 for the plain projectile of the force.
 game_fixup(Game/FX.c
     FIND    "        if (InitFlag == 0)\n        {\n            FX_StartGenericBlastring("
     REPLACE "        if (InitFlag == 0)\n        {\n            extern int port_uncut_force_ripples(Instance *instance);\n\n            if (port_uncut_force_ripples(instance) == 0)\n            {\n                break;\n            }\n\n            FX_StartGenericBlastring(")
+
+# port_uncut_force_plain: while Raziel aims the Reaver, no rings close in on the
+# blade. The timer goes on, because Turel's projectile reads it.
+game_fixup(Game/REAVER.c
+    FIND    "            color = ((long *)tuneData)[data->CurrentReaver - 1];\n"
+    REPLACE "            if (port_uncut_force_plain())\n            {\n                return;\n            }\n\n            color = ((long *)tuneData)[data->CurrentReaver - 1];\n")
 
 # -uncut: port_uncut_ramp_move (uncut_ramp.c) comes before the game's check of a push
 # or a flip (PushPhysOb, FlipPhysOb). It answers for a block of the Undercity with a ramp
@@ -2228,6 +2468,15 @@ game_fixup(Game/PHYSOBS.c
 game_fixup(Game/RAZIEL/SENSES.c
     FIND    "                    if ((Ptr->xyDistance < 525) && ((Ptr->zDelta > -256) && (Ptr->zDelta < 256))"
     REPLACE "                    extern int port_uncut_ramp_reach(Instance *block);\n\n                    if ((Ptr->xyDistance < 525) && ((Ptr->zDelta > -256) && (Ptr->zDelta < port_uncut_ramp_reach(Ptr->instance)))")
+
+# -uncut: the glyph menu does not wait for a crate that moves (port_uncut_menu_waits), and
+# the crate stands still while the menu is open. 0x40000 lets an object move there.
+game_fixup(Game/RAZIEL/RAZIEL.c
+    FIND    "                if (((Raziel.Senses.Flags & 0x80)) || ((gameTrackerX.streamFlags & 0x4)))\n"
+    REPLACE "                extern int port_uncut_menu_waits(void);\n\n                if (((Raziel.Senses.Flags & 0x80)) || (port_uncut_menu_waits() != 0))\n")
+game_fixup(Game/PHYSOBS.c
+    FIND    "        instance->object->oflags |= 0x40000;\n"
+    REPLACE "        extern int port_has_flag(const char *name);\n\n        if (port_has_flag(\"-uncut\") == 0)\n        {\n            instance->object->oflags |= 0x40000;\n        }\n")
 
 # A push block that overlaps what it stands on by a unit was thrown through the
 # floor at the end of a shift to the spectral realm (city20, the stacked

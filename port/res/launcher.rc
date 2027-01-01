@@ -2,3 +2,6 @@
  * tools/make_icon.ps1 from art/Rewraithed_Launcher.png, art by
  * MsULTIMATEMAX). The launcher's window takes the first icon. */
 1 ICON "../../art/rewraithed-launcher.ico"
+
+/* the add-ons of Rewraithed Editor (cmake/EditorPlugin.cmake, port/launcher/editor.c) */
+2 RCDATA "rewraithed_editor.zip"

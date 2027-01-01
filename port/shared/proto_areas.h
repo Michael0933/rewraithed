@@ -36,6 +36,12 @@ int proto_areas_extract(ProtoAreasProgress progress, void *ctx, char *report, si
  * and what is free; and the folder. Any of them may be NULL. */
 int proto_areas_space(int *needed, int *available, char *folder, size_t size);
 
+/* Runs a program without a window. 1 if it ends with exit code 0. It changes the command line. */
+int run_and_wait(char *commandLine);
+
+/* the same, but gives the exit code: 1 if the program does not start */
+int run_for_code(char *commandLine);
+
 /* The prototypes whose maps are extracted, oldest first: their dates. */
 int proto_areas_dates(char (*dates)[PROTO_DATE_SIZE], int max);
 

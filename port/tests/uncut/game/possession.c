@@ -6,12 +6,16 @@
 #include "common.h"
 #include "uncut_possession.h"
 #include "uncut_priestess.h"
+#include "uncut_sacrifice.h"
 #include "Game/CAMERA.h"
 #include "Game/EVENT.h"
 #include "Game/EXTRA.h"
 #include "Game/FX.h"
 #include "Game/GAMELOOP.h"
+#include "Game/FONT.h"
 #include "Game/INSTANCE.h"
+#include "Game/LOCAL/LOCALSTR.h"
+#include "Game/MENU/MENU.h"
 #include "Game/MONSTER/MONSTER.h"
 #include "Game/PHYSOBS.h"
 #include "Game/RAZIEL/ATTACK.h"
@@ -22,6 +26,9 @@
 
 #include <math.h>
 #include <string.h>
+
+void EVENT_AddNumberToStack(PCodeStack *stack, long item, long flags);     /* EVENT.c */
+long EVENT_DoInstanceAction(InstanceObject *instanceObject, StackType *operand2, short *codeStream);
 
 enum { UP = 0x1, THROW = 0x10, ATTACK = 0x20, FEED = 0x40, AIM = 0xC00 };     /* the pad's commands */
 enum { ON = 0x1, ENABLED = 0x2, TURNING_ON = 0x4 };             /* a switch's status */
@@ -37,7 +44,7 @@ MainTracker mainTrackerX;
 Camera theCamera;
 
 static Instance raziel, monster, other, lever;
-static MonsterAttributes attributes = { .magicnum = 0xACE00065 };
+static MonsterAttributes attributes, otherAttributes;
 static MonsterVars vars;
 static PhysObSwitchProperties properties;
 static PhysObData leverData;
@@ -224,6 +231,7 @@ static void stand(const char *name, int class, int state)
     player.State.SectionList[0].Process = StateHandlerIdle;
     clips = clipLeft = idles = walks = stuck = 0;
 
+    attributes = otherAttributes = (MonsterAttributes){ .magicnum = 0xACE00065, .whatAmI = 0x402 };
     vars.subAttr = &subAttributes;
     monster.currentMainState = MONSTER_STATE_IDLE;
     monster.data = &attributes;
@@ -233,6 +241,7 @@ static void stand(const char *name, int class, int state)
     monster.position.y = 1000;
     monster.next = &lever;
     other = monster;            /* it joins the list in test_aim */
+    other.data = &otherAttributes;
     other.extraData = &otherVars;
     other.introUniqueID = 915;
     lever.object = &object;
@@ -427,7 +436,7 @@ static void test_hands(void)
     step(ATTACK);
     steps(120, 0);
     CHECK((clips == 1) && (abs(MATH3D_LengthXYZ(monster.position.x - lever.position.x, monster.position.y - lever.position.y, 0) - HUMAN_ARM) <= STEP));
-    ((MonsterAttributes *)monster.data)->whatAmI = 0;
+    ((MonsterAttributes *)monster.data)->whatAmI = 0x402;
 
     start_hands("a wall is in his way", ENABLED);
     lever.position.y = monster.position.y + 800;
@@ -613,6 +622,47 @@ static void test_directions(void)
     }
 }
 
+/* The camera stays on the monster until the scene has a camera of its own. Else the scene starts with a picture of Raziel, who can be far away. */
+static void test_scene_camera(void)
+{
+    static const char *const name[] = { "a scene with its own camera", "a scene without a camera", "the monster dies in the scene", "the monster's room goes in the scene",
+        "the scene looks at a thing of its own" };
+    int i;
+
+    for (i = 0; i < COUNT(name); i++)
+    {
+        start(name[i], 6, ENABLED);
+        port_uncut_cutscene(1);
+        steps(2, 0);
+        CHECK(!(raziel.flags & 0x100) && (theCamera.focusInstance == &monster));
+
+        theCamera.focusInstance = (i == 4) ? &lever : theCamera.focusInstance;
+        theCamera.mode = ((i == 0) || (i == 4)) ? 5 : 13;
+        monster.currentMainState = (i == 2) ? MONSTER_STATE_DEAD : MONSTER_STATE_IDLE;
+        raziel.next = (i == 3) ? &lever : &monster;
+        step(0);
+        CHECK(theCamera.focusInstance == ((i == 1) ? &monster : (i == 4) ? &lever : &raziel));
+
+        theCamera.focusInstance = (i == 0) ? &lever : theCamera.focusInstance;      /* the scene moves it again, and its way back is its own */
+        step(0);
+        theCamera.mode = 13;
+        port_uncut_cutscene(0);
+        CHECK(theCamera.focusInstance == (((i == 0) || (i == 4)) ? &lever : &raziel));
+        monster.currentMainState = MONSTER_STATE_IDLE;
+    }
+
+    start("the next scene, without a monster", 6, ENABLED);
+    step(FEED);
+    CHECK(!(raziel.flags & 0x100) && (theCamera.focusInstance == &raziel));
+    theCamera.focusInstance = &monster;
+    port_uncut_cutscene(1);
+    theCamera.mode = 5;
+    step(0);
+    port_uncut_cutscene(0);
+    CHECK(theCamera.focusInstance == &monster);
+    theCamera.mode = 13;
+}
+
 /* A scene that the monster sets off is written for Raziel. He is where he stood when it ends, also if its script moves him after that. */
 static void test_cutscene(void)
 {
@@ -623,7 +673,7 @@ static void test_cutscene(void)
     raziel.position = stood;
     raziel.rotation.z = 700;
     port_uncut_cutscene(1);
-    CHECK(!(raziel.flags & 0x100) && (theCamera.focusInstance == &raziel));
+    CHECK(!(raziel.flags & 0x100) && (theCamera.focusInstance == &monster));
     raziel.position.x = 5000;
     raziel.rotation.z = 0;
     shoot(1);
@@ -648,13 +698,17 @@ static void test_cutscene(void)
     CHECK(raziel.position.x == 5000);
 }
 
-static int refuses;            /* the monster is the Priestess, or one of her servants */
+static Level place;
+static int asked, deathPosted;     /* the number of a script's .DESTROY, and the game's own death (message 0x40017) */
+static const char *hint_text;     /* that the game draws */
+
+static int servant;            /* the Priestess holds the monster */
 
 /* Which monster he takes: the camera is at (0, 0), and he is 500 in front of it.
  * MATH3D_LengthXYZ gives 6% less than the distance along an axis. */
 static void test_aim(void)
 {
-    static const struct { const char *name; short at[2][2]; long held; int state, flags, flags2, takes; } aim[] =
+    static const struct { const char *name; short at[2][2]; long held; int state, flags, flags2, takes; long whatAmI; } aim[] =
     {
         { "a monster in range", { { 0, 8900 } }, AIM, MONSTER_STATE_IDLE, 0, 0, 1 },
         { "a monster too far away", { { 0, 9100 } }, AIM, MONSTER_STATE_IDLE, 0, 0, 0 },
@@ -667,7 +721,13 @@ static void test_aim(void)
         { "a hidden one", { { 0, 1000 } }, AIM, MONSTER_STATE_IDLE, 0x800, 0, 0 },
         { "one of the other realm", { { 0, 1000 } }, AIM, MONSTER_STATE_IDLE, 0, 0x4000000, 0 },
         { "the one nearer to the middle", { { 700, 1500 }, { 50, 2000 } }, AIM, MONSTER_STATE_IDLE, 0, 0, 2 },
-        { "the nearer one", { { 0, 1500 }, { 0, 2000 } }, AIM, MONSTER_STATE_IDLE, 0, 0, 1 }
+        { "the nearer one", { { 0, 1500 }, { 0, 2000 } }, AIM, MONSTER_STATE_IDLE, 0, 0, 1 },
+        { "a villager", { { 0, 1000 } }, AIM, MONSTER_STATE_IDLE, 0, 0, 1, 0x8008 },
+        { "a sluagh", { { 0, 1000 } }, AIM, MONSTER_STATE_IDLE, 0, 0, 1, 0x802 },
+        { "Kain", { { 0, 1000 } }, AIM, MONSTER_STATE_IDLE, 0, 0, 0, 0x10002 },
+        { "the Priestess", { { 0, 1000 } }, AIM, MONSTER_STATE_IDLE, 0, 0, 0, 0x12008 },
+        { "a Turelim behind Turel", { { 0, 1000 }, { 0, 2000 } }, AIM, MONSTER_STATE_IDLE, 0, 0, 2, 0x10402 },
+        { "a free soul", { { 0, 1000 } }, AIM, MONSTER_STATE_IDLE, 0, 0, 0, 0x4 }
     };
     int i;
 
@@ -679,6 +739,7 @@ static void test_aim(void)
         monster.currentMainState = aim[i].state;
         monster.flags = aim[i].flags;
         monster.flags2 = aim[i].flags2;
+        attributes.whatAmI = (aim[i].whatAmI != 0) ? aim[i].whatAmI : attributes.whatAmI;
 
         if (aim[i].at[1][1] != 0)
         {
@@ -699,14 +760,14 @@ static void test_aim(void)
         monster.currentMainState = MONSTER_STATE_IDLE;
     }
 
-    stand("the Priestess and her servants are not his", 6, ENABLED);
-    refuses = 1;
+    stand("a servant of the Priestess is not his", 6, ENABLED);
+    servant = 1;
     step(AIM);
     gameTrackerX.controlCommand[0][1] = FEED;
     step(AIM | FEED);
     steps(100, AIM);
     CHECK(theCamera.focusInstance == &raziel);
-    refuses = 0;
+    servant = 0;
 }
 
 /* The ability comes from the Priestess' soul. A save from before that has Turel's. */
@@ -873,10 +934,15 @@ static void test_shot(void)
     ledge = 1000;
     shoot(1);
     CHECK(until_possessed(AIM) == 300);
-    scenario = "one sees the guard of undrct17 behind his bars";
-    monster.introUniqueID = PRIESTESS_GUARD;
-    shoot(1);
-    CHECK(until_possessed(AIM) < 300);
+
+    for (i = 0; i < PRIESTESS_WORSHIPPERS; i++)
+    {
+        stand("one sees the worshippers of undrct17 behind their bars", 6, ENABLED);
+        ledge = 1000;
+        monster.introUniqueID = PRIESTESS_WORSHIPPER + i;
+        shoot(1);
+        CHECK(until_possessed(AIM) < 300);
+    }
 
     stand("he sees over a ledge", 6, ENABLED);
     ledge = 250;
@@ -1034,10 +1100,260 @@ static void test_link(void)
     }
 }
 
+/* A room with a place for a sacrifice: its marker 1 is at the monster, and `altar` is its event 1 */
+static Event altar, wrong_event = { .eventNumber = 2 };
+GlobalSaveTracker *GlobalSave;
+static GlobalSaveTracker save;
+
+static void start_place(const char *name, long unit, const char *enemy, int num)
+{
+    static Intro intros[] = { { .name = "marker", .intronum = 2, .position = { 9000, 9000, 0 } }, { .name = "campath", .intronum = 1 }, { .name = "marker", .intronum = 1 } };
+    static Terrain terrain = { .introList = intros, .numIntros = COUNT(intros) };
+    static struct { long count; Event *event[2]; } events = { 2, { &wrong_event, &altar } };
+
+    start(name, 6, ENABLED);
+    lever.position.y = 9000;
+    GlobalSave = &save;
+    save.flags = 0;
+    HINT_ResetHint();
+    altar = (Event){ .eventNumber = 1 };
+    place = (Level){ .streamUnitID = unit, .terrain = &terrain, .PuzzleInstances = (EventPointers *)&events };
+    intros[2].position = monster.position;
+    strcpy(monster.introName, enemy);
+    monster.introNum = num;
+    monster.currentStreamUnitID = monster.birthStreamUnitID = unit;
+    swings = 0;
+}
+
+/* A level script's <monster> .DESTROY, through the game's own code */
+static void test_deaths(void)
+{
+    static const struct { const char *name; short number, asked, posted; } row[] =
+    {
+        { "a sacrifice", 265, 1, -1 }, { "the soul waits", 266, 1, -1 }, { "the soul flies", 267, 1, -1 },
+        { "the game's sixth death", 261, 1, 5 }, { "the game's last death", 264, 1, 8 }
+    };
+    int i;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        InstanceObject victim = { &monster, ATTR_DESTROY };
+        PCodeStack stack = { 0 };
+
+        stand(row[i].name, 6, ENABLED);
+        EVENT_AddNumberToStack(&stack, row[i].number, 0);
+        asked = 0;
+        deathPosted = -1;
+        EVENT_DoInstanceAction(&victim, &stack.stack[0], NULL);
+        CHECK((asked == row[i].number) && (deathPosted == row[i].posted));
+    }
+}
+
+static int prompt(void)
+{
+    return (HINT_GetCurrentHint() != -1) && (strstr(port_uncut_hint_text("the disc's"), "sacrifice") != NULL);
+}
+
+static void test_sacrifice(void)
+{
+    static const struct { const char *name; long unit; const char *enemy; int num, x, z, done, victim, born, works; } row[] =
+    {
+        { "the Skinner at the altar", -10920, "skinner", 0, 0, 0, 0, 0, -10920, 1 }, { "the first hunter at the forge", 3408, "hunter", 1, 0, 0, 0, 0, 3408, 1 },
+        { "the second hunter at the forge", 3408, "hunter", 2, 0, 0, 0, 0, 3408, 1 }, { "at the edge", -10920, "skinner", 0, 300, -600, 0, 0, -10920, 1 },
+        { "beside the altar", -10920, "skinner", 0, 400, 0, 0, 0, -10920, 0 }, { "far below the altar", -10920, "skinner", 0, 0, -700, 0, 0, -10920, 0 },
+        { "far over the altar", -10920, "skinner", 0, 0, 700, 0, 0, -10920, 0 }, { "another enemy", 3408, "sluagh", 1, 0, 0, 0, 0, 3408, 0 },
+        { "the other place's enemy", -10920, "hunter", 1, 0, 0, 0, 0, -10920, 0 }, { "an enemy of another room", 3408, "hunter", 1, 0, 0, 0, 0, 3407, 0 },
+        { "another room", 77, "hunter", 1, 0, 0, 0, 0, 77, 0 }, { "the glyph is there already", -10920, "skinner", 0, 0, 0, 1, 0, -10920, 0 },
+        { "one was sacrificed already", 3408, "hunter", 2, 0, 0, 0, 2, 3408, 0 }
+    };
+    int i;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        start_place(row[i].name, row[i].unit, row[i].enemy, row[i].num);
+        monster.position.x += row[i].x;
+        monster.position.z += row[i].z;
+        monster.birthStreamUnitID = row[i].born;
+        altar.eventVariables[0] = row[i].done;
+        altar.eventVariables[1] = row[i].victim;
+        step(0);
+        CHECK(prompt() == row[i].works);
+        step(ATTACK);
+        CHECK(altar.eventVariables[1] == (row[i].works ? row[i].num + 1 : row[i].victim));
+        CHECK((swings == !row[i].works) && (wrong_event.eventVariables[1] == 0) && !prompt());
+        steps(3, ATTACK);
+        CHECK(swings == !row[i].works);     /* one press */
+    }
+
+    swings = 0;
+
+    start_place("he comes with Attack held", -10920, "skinner", 0);
+    monster.position.x += 1000;
+    step(ATTACK);
+    monster.position.x -= 1000;
+    steps(3, ATTACK);
+    CHECK((altar.eventVariables[1] == 0) && prompt());
+    swings = 0;
+
+    start_place("the hint goes when he leaves, and comes back", -10920, "skinner", 0);
+    gameTrackerX.playerInstance->currentStreamUnitID = -10920;
+    step(0);
+
+    for (i = 0; i < 40; i++)            /* the hint is all the way in */
+    {
+        EVENT_ProcessHints();
+        step(0);
+    }
+
+    CHECK(prompt() && (hint_text != NULL) && (strstr(hint_text, "sacrifice") != NULL));
+    monster.position.x += 1000;
+
+    for (i = 0; i < 40; i++)
+    {
+        step(0);
+        EVENT_ProcessHints();
+    }
+
+    CHECK(HINT_GetCurrentHint() == -1);
+    monster.position.x -= 1000;
+    step(0);
+    CHECK(prompt());
+
+    start_place("Feed while the hint comes in", -10920, "skinner", 0);
+    step(0);
+    step(FEED);
+    CHECK(!possesses() && (HINT_GetCurrentHint() == -1));
+
+    start_place("a cutscene finds no hint to bring back", 3408, "hunter", 1);
+    step(0);
+    port_uncut_cutscene(1);
+    CHECK(HINT_GetCurrentHint() == -1);
+    port_uncut_cutscene(0);
+
+    start_place("another hint stays when he goes", -10920, "skinner", 0);
+    monster.position.x += 1000;
+    HINT_StartHint(12);
+    step(0);
+    CHECK((HINT_GetCurrentHint() == 12) && (strcmp(port_uncut_hint_text("the disc's"), "the disc's") == 0));
+    step(FEED);
+    CHECK(HINT_GetCurrentHint() == 12);
+
+    start_place("the player has no hints", -10920, "skinner", 0);
+    save.flags = 1;
+    step(0);
+    CHECK(HINT_GetCurrentHint() == -1);
+    step(ATTACK);
+    CHECK((altar.eventVariables[1] == 1) && (swings == 0));
+
+    place = (Level){ 0 };
+}
+
+static language_t language = language_english;
+static int spirit;
+
+int port_uncut_in_material(void)
+{
+    return !spirit;
+}
+
+/* The Priestess' hall: `altar` is its gate's event. The hint is there from her death until his first possession in it. */
+static void test_possession_hint(void)
+{
+    static const struct { const char *name; long unit; int gate, possessed, shows; } row[] =
+    {
+        { "she lives", PRIESTESS_HALL, 0, 0, 0 }, { "she is dead", PRIESTESS_HALL, 1, 0, 1 }, { "he has possessed one there", PRIESTESS_HALL, 1, 1, 0 },
+        { "one door is open", PRIESTESS_HALL, 2, 0, 0 }, { "another room", 77, 1, 0, 0 }
+    };
+    static const struct { language_t language; const char *text; } words[] =
+    {
+        { language_english, "\x12+\x14 + { to possess" }, { language_french, "\x12+\x14 + { pour prendre possession" }, { language_german, "\x12+\x14 + { um besitz zu ergreifen" },
+        { language_italian, "\x12+\x14 + { per possedere" }, { language_spanish, "\x12+\x14 + { para poseer" }
+    };
+    int i;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        start_place(row[i].name, row[i].unit, "wrshp", 5);
+        raziel.currentStreamUnitID = row[i].unit;
+        altar.eventVariables[0] = row[i].gate;
+        altar.eventVariables[PRIESTESS_POSSESSED] = row[i].possessed;
+        list.first = &raziel;           /* he possesses nobody */
+        port_uncut_possession_hint(0);
+        CHECK((HINT_GetCurrentHint() != -1) == row[i].shows);
+    }
+
+    start_place("she is dead", PRIESTESS_HALL, "wrshp", 5);
+    raziel.currentStreamUnitID = PRIESTESS_HALL;
+    altar.eventVariables[0] = 1;
+    port_uncut_possession_hint(0);
+
+    for (i = 0; i < COUNT(words); i++)
+    {
+        language = words[i].language;
+        CHECK(strcmp(port_uncut_hint_text("the disc's"), words[i].text) == 0);
+    }
+
+    language = language_english;
+    scenario = "he possesses one";
+    port_uncut_possession_hint(1);
+    CHECK((altar.eventVariables[PRIESTESS_POSSESSED] == 1) && (altar.eventVariables[0] == 1));
+
+    for (i = 0; i < 40; i++)
+    {
+        EVENT_ProcessHints();
+        port_uncut_possession_hint(0);
+    }
+
+    CHECK(HINT_GetCurrentHint() == -1);
+
+    start_place("he is a spirit", PRIESTESS_HALL, "wrshp", 5);
+    raziel.currentStreamUnitID = PRIESTESS_HALL;
+    altar.eventVariables[0] = spirit = 1;
+    port_uncut_possession_hint(0);
+    CHECK(HINT_GetCurrentHint() == -1);
+    spirit = 0;
+    port_uncut_possession_hint(0);
+    CHECK(HINT_GetCurrentHint() != -1);
+
+    start_place("he goes out of the hall", PRIESTESS_HALL, "wrshp", 5);
+    raziel.currentStreamUnitID = PRIESTESS_HALL;
+    altar.eventVariables[0] = 1;
+    port_uncut_possession_hint(0);
+    raziel.currentStreamUnitID = 77;
+
+    for (i = 0; i < 40; i++)
+    {
+        port_uncut_possession_hint(0);
+        EVENT_ProcessHints();
+    }
+
+    CHECK((HINT_GetCurrentHint() == -1) && (altar.eventVariables[PRIESTESS_POSSESSED] == 0));
+
+    start_place("another hint stays", PRIESTESS_HALL, "wrshp", 5);
+    raziel.currentStreamUnitID = PRIESTESS_HALL;
+    altar.eventVariables[0] = 1;
+    HINT_StartHint(12);
+    port_uncut_possession_hint(0);
+    CHECK(HINT_GetCurrentHint() == 12);
+
+    start_place("the player has no hints", PRIESTESS_HALL, "wrshp", 5);
+    raziel.currentStreamUnitID = PRIESTESS_HALL;
+    altar.eventVariables[0] = 1;
+    save.flags = 1;
+    port_uncut_possession_hint(0);
+    CHECK(HINT_GetCurrentHint() == -1);
+
+    place = (Level){ 0 };
+}
+
 int main(void)
 {
     test_directions();
+    test_scene_camera();
     test_cutscene();
+    test_sacrifice();
+    test_possession_hint();
+    test_deaths();
     test_aim();
     test_ability();
     test_without_uncut();
@@ -1068,13 +1384,63 @@ int port_has_flag(const char *name)
     return uncut && (strcmp(name, "-uncut") == 0);
 }
 
+void port_kain3_lights(void)
+{
+}
+
 void port_cut_content_frame(void)
 {
 }
 
-int port_uncut_priestess_refuses(Instance *instance)
+int port_uncut_spirit_script(Instance *instance, long number)
 {
-    return refuses && (instance == &monster);
+    CHECK(instance == &monster);
+    asked = number;
+
+    return number >= 265;
+}
+
+/* the hint's box (EVENT.c) */
+char *localstr_get(localstr_t id)
+{
+    CHECK(id == 108);
+
+    return "the disc's";
+}
+
+language_t localstr_get_language(void)
+{
+    return language;
+}
+
+const char *port_button_text(const char *text) { return text; }
+
+void FONT_FontPrintCentered(char *text, long y)
+{
+    static char copy[128];
+
+    CHECK((y >= 200) && (y <= 252));
+
+    if (strcmp(text, "$\n") != 0)
+    {
+        hint_text = strcpy(copy, text);
+    }
+}
+
+int FONT_GetStringWidth(char *text)
+{
+    return (int)strlen(text);
+}
+
+void DisplayHintBox(int width, int y)
+{
+    (void)width;
+    (void)y;
+}
+
+int port_uncut_priestess_servant(Instance *instance)
+{
+    return servant && (instance == &monster);
 }
 
 /* a wall between them, up to this height over their hips */
@@ -1088,9 +1454,7 @@ int port_uncut_turel_line(Level *level, Position *from, Position *to, int type)
 
 Level *STREAM_GetLevelWithID(long id)
 {
-    (void)id;
-
-    return NULL;
+    return (id == place.streamUnitID) ? &place : NULL;
 }
 
 Instance *INSTANCE_BirthObject(Instance *parent, Object *born, int modelNum)
@@ -1281,6 +1645,11 @@ unsigned long INSTANCE_Query(Instance *instance, int query)
         return abilities;
     }
 
+    if (((instance == &monster) || (instance == &other)) && (query == queryWhatAmI))
+    {
+        return ((MonsterAttributes *)instance->data)->whatAmI;
+    }
+
     return (instance == &lever) ? PhysicalObjectQuery(instance, query) : 0;
 }
 
@@ -1297,6 +1666,7 @@ void INSTANCE_Post(Instance *instance, int id, intptr_t data)
     swings += (instance == &monster) && (id == (int)0x80000000);
 
     message = (instance == &monster) ? id : message;
+    deathPosted = (id == 0x40017) ? (int)data : deathPosted;
 
     if (id == 0x4000E)
     {

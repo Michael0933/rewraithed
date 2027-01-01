@@ -9,6 +9,8 @@
 #define UPRIGHT(x0, y0, x1, y1, z0, z1)     { { x0, y0, z0 }, { x1, y1, z0 }, { x1, y1, z1 }, { x0, y0, z1 } }
 #define FLOOR(x, y, z)  QUAD(x, y, z, (x) + 100, y, z, (x) + 100, (y) + 100, z, x, (y) + 100, z)
 
+#define MOVE_ROOMS      31      /* so many files can have a bit in ImageMove.rooms */
+
 static const SmallRoom plan[FILES];     /* a file without a name has only a block */
 
 static Drm level[FILES];
@@ -38,6 +40,21 @@ static void part_triggers(int r)
     {
         put_tree(d, g32(d, T(d) + T_NUMTREES) - 1, drawn * 2, (plan[r].pieces - drawn) * 2, box, 0, -1);
     }
+}
+
+/* the pieces from `piece` on leave the first group for the group `id` */
+static void give_group(int file, int id, int piece, int pieces)
+{
+    static const int box[6] = { 0 };
+    Drm *d = &level[file];
+    long first = ptr(d, T(d) + T_TREES);
+
+    if (g16(d, ptr(d, first + 4) + 0xC) > piece * 2)
+    {
+        p16(d, ptr(d, first + 4) + 0xC, piece * 2);
+    }
+
+    put_tree(d, id, piece * 2, pieces * 2, box, 0, id);
 }
 
 /* The one colour of the picture that row `i` moves. Some rows have a colour table
@@ -230,6 +247,12 @@ static long face_of(Drm *d, const Piece4 *piece, int half)
     return 0;
 }
 
+/* TFace.sortPush: how much later than its place says the game counts a face */
+static int push_of(Drm *d, long face)
+{
+    return (signed char)d->body[face + FIELD(TFace, sortPush)];
+}
+
 static unsigned char *entry_of_face(Drm *d, long face)
 {
     return d->body + ptr(d, T(d) + T_TEXSTART) + (g16(d, face + 10) & 0xFFFF);
@@ -258,7 +281,7 @@ static void test_blocks(void)
 
     for (i = 0; i < COUNT(moves); i++)
     {
-        for (r = 0; r < FILES; r++)
+        for (r = 0; (r < FILES) && (r < MOVE_ROOMS); r++)
         {
             const unsigned short *block = (const unsigned short *)(room[r].image + CRM_HEADER);
             Picture p = { moves[i].toX, moves[i].toY, 64, 63, 0, moves[i].toClutX, moves[i].toClutY, 0 };
@@ -271,7 +294,7 @@ static void test_blocks(void)
 
     scenario = "no two pictures are at one place";
 
-    for (r = 0; r < FILES; r++)
+    for (r = 0; (r < FILES) && (r < MOVE_ROOMS); r++)
     {
         CHECK(first_clash(moves, COUNT(moves), NULL, 0, r) == -1);
     }

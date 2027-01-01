@@ -7,8 +7,11 @@
  * before. The clips have the length of his side jumps and no root motion, so
  * his way is the slide alone. The test does the steps of MonsterProcess
  * without the senses, which need a level.
+ *
+ * Also his way when the Reaver throws him (uncut_turel_throw.c), and a save of the fight.
  */
 #include <assert.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -17,6 +20,7 @@
 #include "Game/G2/ANMG2ILF.h"
 #include "Game/GAMELOOP.h"
 #include "Game/INSTANCE.h"
+#include "Game/MONSTER/MONLIB.h"
 #include "Game/STATE.h"
 #include "Game/STREAM.h"
 
@@ -28,7 +32,12 @@ enum
     KEYS = 24, FIRST_KEY = 3, BLEND = 3,    /* his side jumps, and their rows */
     FULL = 4096, FAST = 8192,
     FPS_60 = 2048,                          /* GameTracker.timeMult */
-    RUNS = 0x1, ATTACKS = 0x800,            /* MonsterIR.mirConditions */
+    RUNS = 0x1, NEAR = 0x8, ATTACKS = 0x800,    /* MonsterIR.mirConditions */
+    DODGE = 0x40,                           /* MonsterVars.auxFlags */
+    BOLT_SPEED = 344,                       /* units in 1/30 s */
+    TOUCH = 236 + 105,                      /* his body and the bolt */
+    DODGE_LEAST = 1700, DODGE_TURN = 682,
+    PIVOT = 64,                             /* his turn in 1/30 s */
     EVADES = 0x40000000,
     RANGE = 700,                            /* his combat range */
     LONGEST = 80
@@ -63,8 +72,9 @@ static char roles[46];
 static MonsterAttackAttributes strike;
 static MonsterCombatAttributes combat;
 static MonsterSubAttributes sub;
-static MonsterSubAttributes *subs[1] = {&sub};
-static short tune;     /* the evade reads none of it */
+static MonsterSubAttributes other;     /* memory behind his list, which has one entry */
+static MonsterSubAttributes *subs[4] = {&sub, &other, &other, &other};
+static short tune[14];     /* only the shot after a dodge reads it */
 static MonsterAttributes attributes;
 static Object object;
 static Instance boss, raziel;
@@ -76,6 +86,11 @@ static int wall;       /* a wall across x at this place, from the floor to 320, 
 static void (*combatState)(Instance *instance);
 
 char monVersion[] = "fixture";
+
+void port_daylight_free(Instance *instance)
+{
+    (void)instance;
+}
 
 int port_has_flag(const char *name)
 {
@@ -97,9 +112,79 @@ Level *STREAM_GetLevelWithID(long id)
 
 void COLLIDE_PointAndWorld(PCollideInfo *pcollideInfo, Level *at)
 {
-    assert((at == &level) && (pcollideInfo->collideType == 1));
+    assert(at == &level);
+
+    /* the line of a shot, which is not in this test */
+    if (pcollideInfo->collideType == 3)
+    {
+        pcollideInfo->type = 3;
+        return;
+    }
+
+    assert(pcollideInfo->collideType == 1);
     pcollideInfo->type = ((wall != 0) && (pcollideInfo->newPoint->vz < 320) &&
         ((pcollideInfo->oldPoint->vx < wall) != (pcollideInfo->newPoint->vx < wall))) ? 3 : 0;
+}
+
+uintptr_t INSTANCE_Query(Instance *instance, int query)
+{
+    assert((instance == &raziel) && (query == queryMode));
+    return 0;
+}
+
+/* his init and his process are his own, without the game's part */
+void __wrap_MON_DefaultInit(Instance *instance)
+{
+    assert(instance == &boss);
+}
+
+void RAZIEL_SetInteractiveMusic(int modifier, int action)
+{
+    (void)modifier; (void)action;
+}
+
+void __wrap_MonsterProcess(Instance *instance, GameTracker *gameTracker)
+{
+    assert((instance == &boss) && (gameTracker == &gameTrackerX));
+    boss.flags2 &= ~0x12;
+    G2EmulationInstancePlayAnimation(&boss);
+    combatState(&boss);
+}
+
+/* the only projectile here is Raziel's bolt. The test does the touch. */
+int CheckPhysObFamily(Instance *instance, unsigned short family)
+{
+    assert(family == 7);
+    return instance->parent == &raziel;
+}
+
+/* nothing in this test impales him */
+Intro *__wrap_MON_TestForTerrainImpale(Instance *instance, Terrain *terrain)
+{
+    assert((instance == &boss) && (terrain == level.terrain));
+    return NULL;
+}
+
+void MON_DefaultQueueHandler(Instance *instance)
+{
+    assert(instance == &boss);
+}
+
+int port_fps_locked(void)
+{
+    return 0;
+}
+
+unsigned long SOUND_Play3dSound(Position *position, int sfxToneID, int pitch, int maxVolume, int minVolDist)
+{
+    (void)position; (void)sfxToneID; (void)pitch; (void)maxVolume; (void)minVolDist;
+    return 0;
+}
+
+/* the best number for each roll of the dodge */
+int __wrap_port_psx_rand(void)
+{
+    return 0;
 }
 
 /* no message comes to him */
@@ -123,6 +208,7 @@ static void setup(int side)
     MonsterStateChoice *choice;
     int i;
 
+    gameTrackerX.playerInstance = NULL;
     clip.keylist = (G2AnimKeylist){.sectionCount = 1, .s0TailTime = 100, .keyCount = KEYS, .timePerKey = 100};
 
     for (i = 0; i < CLIPS; i++)
@@ -143,7 +229,7 @@ static void setup(int side)
     combat = (MonsterCombatAttributes){.combatRange = RANGE, .preferredCombatRange = 500, .enemyAttackRange = 700,
                                        .evadeProbability = {[0] = 100, [5] = 100, [11] = 100}};
     sub = (MonsterSubAttributes){.animList = roles, .combatAttributes = &combat, .numSections = 1};
-    attributes = (MonsterAttributes){.whatAmI = 0x10402, .tunData = &tune, .numSubAttributes = 1, .subAttributesList = subs, .attackAttributesList = &strike, .animList = rows};
+    attributes = (MonsterAttributes){.whatAmI = 0x10402, .tunData = tune, .numSubAttributes = 1, .subAttributesList = subs, .attackAttributesList = &strike, .animList = rows};
     object = (Object){.oflags = 0x8000000, .numAnims = CLIPS, .animList = clips, .modelList = models, .data = &attributes};
     port_uncut_turel_bind(&object);
     assert(object.relocModule != NULL);
@@ -342,8 +428,186 @@ static void test_frame_rates(void)
     }
 }
 
+/* A bolt that starts `away` from him at the place where he is. He sees it in
+ * the frame of its first step, `turned` away from Raziel, and goes to `side`.
+ * His process function finds the bolt. Returns 1 when it does not touch him. */
+static int dodges(int rate, int away, int turned, int side)
+{
+    static Terrain terrain;
+    static PhysObData boltData = {.Mode = 0x10};
+    static InstanceList list;
+    static Instance shot = {.extraData = &boltData, .parent = &raziel, .instanceID = 7};
+    Position before;
+    int bolt, step, i;
+
+    setup(side);
+    gameTrackerX.timeMult = rate;
+    gameTrackerX.instanceList = &list;
+    gameTrackerX.playerInstance = &raziel;
+    list.first = &shot;
+    level.terrain = &terrain;
+    ((MonsterFunctionTable *)object.relocModule)->initFunc(&boss);
+    boss.currentMainState = MONSTER_STATE_PURSUE;
+    /* he also dodges a bolt from nearer here, so the test can find the least way */
+    enemy.distance = (away < DODGE_LEAST) ? DODGE_LEAST : away;
+    raziel.position.y = -away;
+    raziel.rotation.z = facing;
+    boss.rotation.z = turned;
+    sub.speedPivotTurn = PIVOT;
+
+    for (bolt = -away; bolt < away; bolt += step)
+    {
+        step = (BOLT_SPEED * rate) / FULL;
+        before = boss.position;
+        boss.processFunc(&boss, &gameTrackerX);
+        assert((bolt > -away) || (mv.auxFlags & DODGE));
+
+        /* the collision looks at the whole way of a frame */
+        for (i = 0; i <= 16; i++)
+        {
+            int x = before.x + (((boss.position.x - before.x) * i) / 16);
+            int y = before.y + (((boss.position.y - before.y) * i) / 16) - (bolt + ((step * i) / 16));
+
+            if ((x * x) + (y * y) < TOUCH * TOUCH)
+            {
+                return 0;
+            }
+        }
+
+        if (!(mv.mvFlags & EVADES))
+        {
+            break;
+        }
+    }
+
+    return 1;
+}
+
+/* The dodge is this evade, from far out of his combat range. It is fast
+ * enough for a bolt from DODGE_LEAST on, also when he looks DODGE_TURN past
+ * Raziel at its start. */
+static void test_dodge(void)
+{
+    static const int rates[] = {FPS_60 / 2, FPS_60, FPS_60 * 2}, turns[] = {0, DODGE_TURN, -DODGE_TURN};
+    int i, k, side, away, least;
+
+    for (i = 0; i < 3; i++)
+    {
+        for (k = 0, least = 0; k < 3; k++)
+        {
+            for (side = -1; side <= 1; side += 2)
+            {
+                for (away = 4000; (away > 0) && (dodges(rates[i], away, turns[k], side) != 0); away -= 20)
+                {
+                }
+
+                least = (away + 20 > least) ? away + 20 : least;
+            }
+
+            printf("timeMult %d turned %d: he clears a bolt from %d on\n", rates[i], turns[k], least);
+        }
+
+        assert(least <= DODGE_LEAST);
+    }
+}
+
+/* The Reaver throws him over a flat floor, with the game's own flight. From the hit to where he
+ * lies he goes about 1,250, at each frame rate. He leaves the floor, and lands one time. */
+static void test_throw(int rate)
+{
+    static Instance bolt = {.oldPos = {0, -900, 0}};
+    static Terrain terrain;
+    int landed = 0, high = 0, frames;
+
+    setup(1);
+    level.terrain = &terrain;
+    gameTrackerX.timeMult = rate;
+    ((MonsterFunctionTable *)object.relocModule)->initFunc(&boss);
+    boss.rotation.z = 1000;
+    boss.instanceID = 1;
+    gameTrackerX.currentMaterialTime = 1000;
+    bolt.position = (Position){0, 0, 0};
+    ((MonsterFunctionTable *)object.relocModule)->messageFunc(&boss, 0x100001E, (intptr_t)&bolt);
+
+    for (frames = 0; (boss.currentMainState != MONSTER_STATE_PROJECTILE) && (frames < 2000); frames++)
+    {
+        MonsterStateChoice *choice = ((MonsterFunctionTable *)object.relocModule)->stateFuncs;
+
+        while (choice->state != boss.currentMainState)
+        {
+            assert((++choice)->state != -1);
+        }
+
+        gameTrackerX.currentMaterialTime += (rate * 33) / 4096;
+        boss.oldPos = boss.position;
+        mv.mvFlags &= ~0x1;
+        boss.flags2 &= ~0x12;
+        G2EmulationInstancePlayAnimation(&boss);
+        choice->functions.stateFunction(&boss);
+
+        if ((mv.mvFlags & 0x1) && (boss.currentMainState != MONSTER_STATE_PROJECTILE))
+        {
+            for (choice = ((MonsterFunctionTable *)object.relocModule)->stateFuncs; choice->state != boss.currentMainState; choice++)
+            {
+            }
+
+            landed += boss.currentMainState == MONSTER_STATE_LANDONFEET;
+            choice->functions.entryFunction(&boss);
+        }
+
+        /* MON_OnGround: the floor at 0 catches what is less than 100 over it, and his offset more */
+        mv.mvFlags &= ~0x2;
+
+        if (boss.position.z <= 100 + sub.downOnGroundOffset)
+        {
+            boss.position.z = 0;
+            mv.mvFlags |= 0x2;
+        }
+
+        high = (boss.position.z > high) ? boss.position.z : high;
+    }
+
+    printf("timeMult %d: thrown %d, %d high, up again after %d frames\n", rate, boss.position.y, high, frames);
+    assert((boss.position.x == 0) && (boss.position.y >= 1150) && (boss.position.y <= 1350));
+    assert((landed == 1) && (high > 250) && (boss.rotation.z == 0));
+}
+
+/* A save of the fight in `state`, with the age of an older build or not. He comes back with his
+ * own data, in a state that goes on, and with nothing left of a throw. The clip of a fall or of a
+ * get-up is not in a save. */
+static void test_load(int age, int state, int then)
+{
+    MonsterFunctionTable *table;
+    MonsterSaveInfo saved;
+
+    setup(1);
+    table = (MonsterFunctionTable *)object.relocModule;
+    table->initFunc(&boss);
+    MON_SetUpSaveInfo(&boss, &saved);
+
+    saved.age = age;
+    saved.state = state;
+    saved.auxFlags = 0x1 | 0x2 | 0x8;
+
+    setup(1);
+    table->initFunc(&boss);
+    table->messageFunc(&boss, 0x100007, SetControlSaveDataData(sizeof(saved), &saved));
+
+    assert(mv.subAttr == &sub);
+    assert(boss.currentMainState == then);
+    assert((mv.auxFlags & (0x1 | 0x2 | 0x8)) == 0x1);
+}
+
 int main(void)
 {
+    test_throw(FPS_60 * 2);
+    test_throw(FPS_60);
+    test_throw(FPS_60 / 2);
+    test_load(0, MONSTER_STATE_COMBAT, MONSTER_STATE_COMBAT);
+    test_load(3, MONSTER_STATE_LANDONFEET, MONSTER_STATE_COMBAT);
+    test_load(0, MONSTER_STATE_FALL, MONSTER_STATE_COMBAT);
+    test_load(0, MONSTER_STATE_THROWN, MONSTER_STATE_IDLE);
+    test_dodge();
     test_chained_evades();
     test_one_evade(1);
     test_one_evade(-1);

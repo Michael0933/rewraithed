@@ -1051,6 +1051,81 @@ static void random_terrain(TVertex *vertices, TFace *faces, BSPLeaf *leaves, con
     }
 }
 
+/* The place in the ordering table of a face at that depth, or -1 for none. The camera is at 0 and looks along z. `half`
+ * is half of its width. A face with much of the screen is drawn in parts, and this gives the first place of them. */
+static int terrain_place(int depth, int half, int sortPush)
+{
+    static MATRIX view = { { { 4096, 0, 0 }, { 0, 4096, 0 }, { 0, 0, 4096 } }, { 0, 0, 0 } };
+    static Camera camera;
+    static TextureFT3 texture;
+    static PolytopeList list;
+    TerrainOutput *out = (TerrainOutput *)OUTPUT;
+    PrimPool *pool = (PrimPool *)(PORT_PSX_RAM + 0x20000);
+    const short side = (short)half, z = (short)depth;
+    TVertex vertices[3] = { { { -side, -side, z } }, { { -side, side, z } }, { { side, -side, z } } };
+    TFace face = { { 0, 1, 2 } };
+    BSPLeaf leaf = { { { 0 } } };
+    Terrain terrain = { 0 };
+    Position offset = { 0, 0, 0 };
+    int i, place = -1;
+
+    terrain.vertexList = vertices;
+    terrain.StartTextureList = &texture;
+    face.sortPush = (signed char)sortPush;
+    leaf.faceList = &face;
+    leaf.numFaces = 1;
+    leaf.flags = 2;
+    list.numPolytopes = 1;
+    list.polytope[0] = &leaf;
+    camera.core.wcTransform = (void *)&view;
+    gameTrackerX.gameData.asmData.lightInstances[0].lightInstance = NULL;
+    reaverLight.lightInstance = NULL;
+    memset(out, 0, sizeof(*out));
+    pool->nextPrim = (unsigned long *)out->prims;
+    pool->lastPrim = pool->nextPrim + 8000;
+    random_gte();
+    CTC2(320, 26);
+    DRAW_DisplayPolytopeList_S(&list, &terrain, &camera, pool, (unsigned long **)out->ot, &offset);
+
+    for (i = 0; i < COUNT(out->ot); i++)
+    {
+        if (out->ot[i] != 0)
+        {
+            CHECK((place == -1) || (half >= depth / 8));
+            place = (place == -1) ? i * 4 : place;
+        }
+    }
+
+    return place;
+}
+
+/* The disc has no fog that ends past 20000, so the assembly is no measure for this */
+static void test_far_view(void)
+{
+    int depth, last = 0;
+
+    scenario = "a level with a far fog is drawn to its end, in the right order";
+    depthQFogStart = 14000;
+    depthQBlendStart = 65535;
+
+    for (depth = 700; depth < 30000; depth += 40)       /* nearer faces are divided */
+    {
+        int place, far_place;
+
+        depthQFogFar = 20000;
+        place = terrain_place(depth, depth / 16, 0);
+        CHECK(place == ((depth < 0x3000) ? (depth & 0xFFFC) : -1));
+        depthQFogFar = 30000;
+        far_place = terrain_place(depth, depth / 16, 0);
+        CHECK((far_place > last) && (far_place < 0x3000) && ((depth > 8192) || (far_place == place)));
+        CHECK(terrain_place(depth, depth / 16, -3) == far_place - 48);      /* a face that comes before the wall behind it */
+        CHECK(terrain_place(depth, depth / 4, 0) == far_place);     /* one that is drawn in parts */
+        last = far_place;
+    }
+
+    CHECK(terrain_place(30001, 30001 / 16, 0) == -1);
+}
+
 static void test_terrain(void)
 {
     static TerrainOutput result;
@@ -1405,6 +1480,7 @@ int main(void)
     test_transform();
     test_draw_model();
     test_terrain();
+    test_far_view();
     test_split_model();
 
     return 0;

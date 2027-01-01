@@ -3,18 +3,20 @@
  * element's ability, the material realm and a lit blade, which is full health.
  *
  *  - Water:    his hand or the tip of the blade is under water.
- *  - Sunlight: the blade is in a ray of light, but not at night.
+ *  - Sunlight: the blade is in a ray of light, but not at night. The third Kain fight has
+ *              rays at each hour.
  *  - Stone:    he lifts a boulder. A broken one returns when its room loads again.
  *  - Spirit:   the blade touches a free soul, which flies in (uncut_spirit.c).
  *  - Sound:    the blade or its bolt strikes a bell.
  *
  * The last source replaces each other element, also Fire. Only a new contact counts,
- * so a source that he stays in does not take the element of the next one.
+ * so a source that he stays in does not take the element of the next one. The amplified
+ * Reaver takes none.
  *
  * Called from SetStates (RAZIEL.c), from SoulReaverCollide and CollideReaverProjectile
  * (REAVER.c), and from INSTANCE_Introduced (INSTANCE.c). All are fixups.
  */
-#include "uncut_daylight.h"
+#include "daylight.h"
 #include "uncut_reaver.h"
 #include "uncut_spirit.h"
 #include "Game/DEBUG.h"
@@ -62,7 +64,8 @@ static int able(int element)
 
 void port_uncut_imbue(int element)
 {
-    if (port_has_flag("-uncut") && able(element) && (debugRazielFlags2 != REAVER_BIT(element)) && (port_uncut_lit_blade() != NULL))
+    if (port_has_flag("-uncut") && able(element) && !port_uncut_reaver_amplifies() && (debugRazielFlags2 != REAVER_BIT(element)) &&
+        (port_uncut_lit_blade() != NULL))
     {
         razReaverImbue(element);
     }
@@ -202,6 +205,8 @@ void port_uncut_imbue_frame(Instance *player)
     unsigned long now = 0;
     unsigned long fresh;
 
+    port_uncut_reaver_frame();
+
     if (blade != NULL)
     {
         const MATRIX *m = blade->matrix;
@@ -218,7 +223,7 @@ void port_uncut_imbue_frame(Instance *player)
             now |= REAVER_BIT(REAVER_WATER);
         }
 
-        if (able(REAVER_SUNLIGHT) && port_daylight_sun() && in_ray(level->terrain, hand, tip, same ? &last : NULL))
+        if (able(REAVER_SUNLIGHT) && (port_daylight_sun() || port_daylight_always(level)) && in_ray(level->terrain, hand, tip, same ? &last : NULL))
         {
             now |= REAVER_BIT(REAVER_SUNLIGHT);
         }
@@ -231,7 +236,8 @@ void port_uncut_imbue_frame(Instance *player)
             now |= REAVER_BIT(REAVER_STONE);
         }
 
-        if (able(REAVER_SPIRIT) && (debugRazielFlags2 != REAVER_BIT(REAVER_SPIRIT)))
+        /* a soul that the amplified Reaver does not take still heals him */
+        if (able(REAVER_SPIRIT) && !port_uncut_reaver_amplifies() && (debugRazielFlags2 != REAVER_BIT(REAVER_SPIRIT)))
         {
             touch_souls(hand, tip);
         }

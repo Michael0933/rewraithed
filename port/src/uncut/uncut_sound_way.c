@@ -7,8 +7,11 @@
  *  - tompil3 keeps the trigger of its doorway, without a signal. The rock in
  *    front of it goes, and the doorway gets April's carved frame. The retail
  *    room has the same frame round its other doorway.
- *  - The tunnel, soundg1 and soundg2, is April's. The shaft's opening is square, and
- *    the tunnel's corners slant. Two faces close what is between them.
+ *  - The tunnel, soundg1 and soundg2, is April's. Its first stretch is in the tomb, and the
+ *    doorway is behind it. The tomb gets dark at night, and the tunnel does not, so a face
+ *    that both rooms have would show two lights.
+ *  - The shaft's opening is square, and the tunnel's corners slant. Two faces close what is
+ *    between them.
  *  - soundg3 and soundg4 have no portals, as in the prototypes up to April. Only a
  *    spirit gets through soundg3's gate, and only a body climbs the wall behind it.
  *    So the glyph needs Shift at Will, from the second Kain fight (uncut_kain2.c).
@@ -80,6 +83,48 @@ static int open_tomb(Drm *d, Drm *april)
 
     return (drop_faces(d, low, high) == ROCK_FACES) && number_trigger(d, corner, TOMB_DOORWAY) && link_doorway(d, TOMB_DOORWAY, "soundg1", 31) &&
         fit_rim(d, TOMB_DOORWAY, april, same, RIM_FAR);
+}
+
+/* --- the tunnel --- */
+
+#define STRETCH_FACES   48
+#define RIM_REACH       30      /* the middle corners of the stretch's end are 24 outside the doorway */
+
+/* between the end of the stretch, which has the mouth's own shape, and the bend's next corners */
+static const short stretch_end[3] = { 11351, 8425, 1325 }, to_tomb[3] = { -1401, 1313, 0 };
+
+static int in_stretch(Drm *d, long face)
+{
+    int at[3], k, in = 1;
+
+    for (k = 0; k < 3; k++)
+    {
+        face_corner(d, face, k, at);
+        in = in && ((at[0] - stretch_end[0]) * to_tomb[0] + (at[1] - stretch_end[1]) * to_tomb[1] > 0);
+    }
+
+    return in;
+}
+
+/* From tompil4 he looks through the whole tomb into the tunnel, which is two doorways
+ * away, and the game draws only the next room. So the first stretch goes over to the tomb,
+ * and the doorway is behind it: 1401, -1313 and 5 from the old one. 1, or 0 for a tunnel
+ * that is not as expected. */
+static int move_mouth(Drm *tomb, Drm *tunnel)
+{
+    static const short lowest[3] = { -0x8000, -0x8000, -0x8000 }, highest[3] = { 0x7FFF, 0x7FFF, 0x7FFF };
+    static const short behind[3] = { -7984 + 1401, -33347 - 1313, -1320 + 5 }, back[3] = { 7984, 33347, 1320 };
+    static const short start[3] = { 10518 + 1401, 10017 - 1313, 1333 + 5 };
+
+    if (!copy_part(tomb, TOMB_DOORWAY, tunnel, 31, stretch_end, to_tomb) || (drop_some(tunnel, lowest, highest, in_stretch) != STRETCH_FACES) ||
+        !fit_doorway(tomb, TOMB_DOORWAY, TOMB_DOORWAY, tunnel, 31, behind) || !fit_doorway(tunnel, 31, 31, tomb, TOMB_DOORWAY, back))
+    {
+        return 0;
+    }
+
+    hold_rim(tunnel, 31, RIM_REACH);
+
+    return put_object(tunnel, "raziel", 1, start);
 }
 
 /* --- the shaft --- */
@@ -180,7 +225,6 @@ static int rebuild_hall(Drm *d, Drm *disc)
 /* NULL, or what is not as expected */
 static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
 {
-    static const short bend[3] = { 11614, 8267, 1320 }, to_tomb[3] = { -1235, 1098, 0 };
     static const short frame_low[3] = { 1100, -24100, -10 }, frame_high[3] = { 3700, -21500, 1930 };
     int i;
 
@@ -211,12 +255,13 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
         return "the light of tompil3 is not as expected";
     }
 
-    /* From tompil4 he looks through the whole tomb into the tunnel, which is two
-     * doorways away. The game draws only the next room, so that part is in the tomb too. */
     take_fog(&level[SOUNDG1], &level[TOMPIL3]);
     take_sky(&level[SOUNDG2], &level[SOUNDG3]);
 
-    if (!copy_part(&level[TOMPIL3], TOMB_DOORWAY, &level[SOUNDG1], 31, bend, to_tomb))
+    /* April's file has the outdoor flag: at night the tunnel would be almost black */
+    p32(&level[SOUNDG1], L_UNIT_FLAGS, g32(&level[SOUNDG1], L_UNIT_FLAGS) & ~FLAG_OUTDOORS);
+
+    if (!move_mouth(&level[TOMPIL3], &level[SOUNDG1]))
     {
         return "the tunnel's first stretch is not as expected";
     }

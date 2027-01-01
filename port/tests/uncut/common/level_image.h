@@ -185,7 +185,8 @@ static long script(Image *im, const short *w, int n)
     return code;
 }
 
-/* an event: its objects, then `actions` pairs of a condition (0 for none) and an action */
+/* an event: its objects, then `actions` pairs of a condition (0 for none) and an action (0 for
+ * that of the next pair) */
 static void event(Image *im, int number, const long *objects, int count, const long *codes, int actions)
 {
     long at = reserve(im, sizeof(Event)), list = reserve(im, count * 4L + 4);
@@ -208,7 +209,10 @@ static void event(Image *im, int number, const long *objects, int count, const l
         {
             pointer(im, conditions + i * 4, codes[i * 2]);
         }
-        pointer(im, actionList + i * 4, codes[i * 2 + 1]);
+        if (codes[i * 2 + 1] != 0)
+        {
+            pointer(im, actionList + i * 4, codes[i * 2 + 1]);
+        }
     }
     im->events[im->eventCount++] = at;
 }
@@ -231,6 +235,11 @@ static void finish(Image *im)
         long at = list + i * (long)sizeof(Intro) + offsetof(Intro, multiSpline);
 
         memcpy(im->body + list + i * sizeof(Intro), im->body + im->intros[i], sizeof(Intro));
+        if (get32(im->body + at) != 0)
+        {
+            pointer(im, at, (long)get32(im->body + at));
+        }
+        at = list + i * (long)sizeof(Intro) + offsetof(Intro, data);
         if (get32(im->body + at) != 0)
         {
             pointer(im, at, (long)get32(im->body + at));
@@ -322,6 +331,34 @@ static unsigned char *file_of(const Image *im, long *size)
     memcpy(file + table, im->body, (size_t)im->size);
     *size = table + im->size;
     return file;
+}
+
+/* --- rooms that are not as expected --- */
+
+/* the event has another number, so the builder does not find it */
+static void no_event(Image *im, int number)
+{
+    for (int i = 0; i < im->eventCount; i++)
+    {
+        if ((short)get16(im->body + im->events[i]) == number)
+        {
+            put16(im->body + im->events[i], 60);
+            return;
+        }
+    }
+    CHECK(!"no such event");
+}
+
+/* each NUM(number) in the scripts of the room is a 1, as a voice line or a count */
+static void spoil_number(Image *im, int number)
+{
+    for (int i = 0; i + 1 < im->size / 2; i++)
+    {
+        if (get16(im->body + i * 2) == 12 && get16(im->body + i * 2 + 2) == (unsigned int)number)
+        {
+            put16(im->body + i * 2 + 2, 1);
+        }
+    }
 }
 
 /* --- a long scene, by the numbers of its statements (0 is the DO) --- */

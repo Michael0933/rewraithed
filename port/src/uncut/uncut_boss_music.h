@@ -8,7 +8,7 @@
 
 #include "uncut_image.h"    /* UncutReadFile, UncutAddFile */
 
-/* the variable of the area's music that says if Turel's scene is over. No bank uses it */
+/* the variable of the area's music that counts the flags of Turel's scenes: 1 in his fight, 2 after it. No bank uses it */
 #define TUREL_COUNT     117
 
 /* Gives `add` the two music files of each boss, made from the disc (readMain) and

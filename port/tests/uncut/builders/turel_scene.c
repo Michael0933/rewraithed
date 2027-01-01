@@ -2,8 +2,8 @@
  * levels in the layout of the Lost Levels' three units and of the disc's
  * nighta4, and the objects of Turel and a Turelim. It also makes small sound
  * files. They hold only the intros, objects, statements and sounds that the
- * builder looks for. Event 6 of mrlock6 and event -1 of nighta4 are scenes of
- * the test's own. They have an end of each block at the number where the
+ * builder looks for. Event 6 of mrlock6, event -1 of nighta4 and event -3 of
+ * pillars9 are scenes of the test's own. They have an end of each block at the number where the
  * builder looks for it, and filler between them.
  * The built files go through the game's loader (LOAD_RelocBinaryData) and
  * its level relocation (EVENT_UpdatePuzzlePointers). Their scripts run in the
@@ -11,7 +11,9 @@
  * trace. */
 #include "uncut_turel_scene.h"
 #include "../common/level_image.h"
-#include "Game/MONSTER/MONSTER.h"
+#include "../common/turel_walk.h"
+#include "uncut_turel_gate.h"
+#include "uncut_turel_stand.h"
 
 #define CAMERA_TARGET(o)    CAMERA(ATTR_SPLINE1), OBJ(o), SET
 #define CAMERA_START        CAMERA(ATTR_MODE), NUM(5), SET
@@ -19,30 +21,31 @@
 
 /* --- level images --- */
 
-/* the game loads the first three. The others are only files of the builder. The last two are Turel's object and the Turelim's */
-enum { ARENA_INDEX, BELOW_INDEX, WAY_OUT_INDEX, UNIT_COUNT, DUMAH_INDEX = UNIT_COUNT, ROCK_INDEX, RUSH_INDEX, OBJECT_INDEX, TURELIM_INDEX, IMAGE_COUNT };
+/* the game loads the first four. The others are only files of the builder. Then come Turel's object, the Turelim's, Zephon's room and the one with the banners */
+enum { ARENA_INDEX, BELOW_INDEX, WAY_OUT_INDEX, WAY_IN_INDEX, UNIT_COUNT, DUMAH_INDEX = UNIT_COUNT, ROCK_INDEX, RUSH_INDEX, STONE_INDEX, OBJECT_INDEX, TURELIM_INDEX, ZEPHON_INDEX, PILLARS_INDEX, IMAGE_COUNT };
 
-/* the files the builder reads: the first eight are the images of the same index */
+/* the files the builder reads: the first ones are the images of the same index */
 enum
 {
     TURELIM_SNF_FILE = IMAGE_COUNT, TURELIM_SMF_FILE, DUMAH_SNF_FILE, DUMAH_SMF_FILE, ROCK_SNF_FILE, ROCK_SMF_FILE,
-    RUSH_SNF_FILE, RUSH_SMF_FILE, FILE_COUNT, SNF_FILE = TURELIM_SNF_FILE
+    RUSH_SNF_FILE, RUSH_SMF_FILE, STONE_SNF_FILE, STONE_SMF_FILE, BLOCK_FILE, FILE_COUNT = BLOCK_FILE + 4, SNF_FILE = TURELIM_SNF_FILE
 };
 
-/* the files it makes: the three units, Turel's object, his bank, mrlock6's bank */
-enum { OBJECT_OUT = UNIT_COUNT, TUREL_SNF_OUT, TUREL_SMF_OUT, ARENA_SNF_OUT, ARENA_SMF_OUT, OUT_COUNT };
+/* the files it makes: the four units, Turel's object, his bank, mrlock6's bank, and the texture blocks of the arena and the rooms beside it */
+enum { OBJECT_OUT = UNIT_COUNT, TUREL_SNF_OUT, TUREL_SMF_OUT, ARENA_SNF_OUT, ARENA_SMF_OUT, BLOCK_OUT, OUT_COUNT = BLOCK_OUT + 4 };
 
 static Image images[IMAGE_COUNT];
-static const char *const unit_name[IMAGE_COUNT] = { "mrlock6", "mrlock13", "mrlock11", "nighta4", "skinnr1", "nighta5", "morboss", "morlock" };
+static const char *const unit_name[IMAGE_COUNT] = { "mrlock6", "mrlock13", "mrlock11", "mrlock5", "nighta4", "skinnr1", "nighta5", "cathy36", "morboss", "morlock", "cathy55", "pillars9" };
 static int missing_file = -1;
 static int cut_file = -1;       /* a unit that the reader gives with no pointer table */
 
-/* the Turelim's .snf and .smf, then those of nighta4, skinnr1 and nighta5 */
-static SoundFile sounds[FILE_COUNT - SNF_FILE];
+/* the Turelim's .snf and .smf, then those of nighta4, skinnr1, nighta5 and cathy36 */
+static SoundFile sounds[BLOCK_FILE - SNF_FILE];
+static int full_block = -1;     /* a block with a picture where the water's copies go */
 
 /* the sfx of nighta4's marker: in both banks, only in nighta4's, in no bank.
- * Then the ones the builder asks for in skinnr1 and nighta5. */
-enum { SHARED_SFX = 702, DUMAH_SFX = 701, NO_SFX = 703, ROCK_SFX = 293, RUSH_SFX = 285 };
+ * Then the ones the builder asks for in skinnr1, nighta5 and cathy36. */
+enum { SHARED_SFX = 702, DUMAH_SFX = 701, NO_SFX = 703, ROCK_SFX = 293, RUSH_SFX = 285, STONE_SFX = 222 };
 
 /* The sound data of nighta4's marker (SOUND.c): 0xBE 0xEF and the count. Then
  * per sound a header of 14 bytes (type 1, the count of its sfx) and its sfx IDs. */
@@ -53,7 +56,7 @@ static const unsigned char sound_data[] =
     1, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, NO_SFX & 255, NO_SFX >> 8, DUMAH_SFX & 255, DUMAH_SFX >> 8,
 };
 
-/* a marker of skinnr1 or nighta5: four sounds with one sfx */
+/* a marker of skinnr1, nighta5 or cathy36: four sounds with one sfx */
 #define FOUR_SOUNDS(sfx) \
     0xBE, 0xEF, 4, 0, \
     1, 1, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, (sfx) & 255, (sfx) >> 8, 1, 1, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, (sfx) & 255, (sfx) >> 8, \
@@ -61,6 +64,7 @@ static const unsigned char sound_data[] =
 
 static const unsigned char rock_data[] = { FOUR_SOUNDS(ROCK_SFX) };
 static const unsigned char rush_data[] = { FOUR_SOUNDS(RUSH_SFX) };
+static const unsigned char stone_data[] = { FOUR_SOUNDS(STONE_SFX) };
 
 /* --- the units --- */
 
@@ -74,13 +78,14 @@ enum
     /* the builder's */
     OPEN_ID = 6484, DROWN_ID, LINE_CAMERA_ID, LINE_TARGET_ID, HOLE_CAMERA_ID, HOLE_TARGET_ID, FALL_CAMERA_ID, FALL_TARGET_ID,
     DEATH_CAMERA_ID, DEATH_TARGET_ID, ORBIT_CAMERA_ID, ORBIT_TARGET_ID, DASH_CAMERA_ID, DASH_TARGET_ID, WIDE_CAMERA_ID, HIGH_CAMERA_ID,
-    SOUL_ID, BLAST_ID = SOUL_ID + 4, FLASH_ID, POSE_ID, SOUND_ID, RUSH_SOUND_ID, ROCK_SOUND_ID, TURN_ID, NEAR_CAMERA_ID,
+    SOUL_ID, BLAST_ID = SOUL_ID + 4, FLASH_ID, POSE_ID, SOUND_ID, RUSH_SOUND_ID, ROCK_SOUND_ID, TURN_ID, NEAR_CAMERA_ID, WRAITH_ID = 6645,
+    BANNER_ID = 6830, MARKER_ID = BANNER_ID + 2, STONE_SOUND_ID = 6840, SHOT_ID, RIGHT_LEAF_ID = 1040, SHOULDER_ID, SHOULDER_TARGET_ID,
 };
 
 /* the terrain groups of mrlock6, by ID */
 enum
 {
-    WATER_TREE = 1, CEILING_TREE = 3, GATE_A_TREE = 4, GATE_B_TREE = 6, OLD_CEILING_TREE = 8, CHUTE_TREE = 9,
+    WATER_TREE = 1, CEILING_TREE = 3, GATE_A_TREE = 4, GATE_B_TREE = 6, OLD_CEILING_TREE = 8, LEFT_LEAF_TREE = 5, CHUTE_TREE = 9,
     PILLAR_TREE = 10, CHUNK_TREE = 14, ROCK_TREE = 16, LAST_CHUNK_TREE = 20, TREES
 };
 
@@ -99,8 +104,9 @@ static const short ledge_place[3] = { -9699, 19192, 1273 };
 /* what a variant of mrlock6 lacks */
 enum
 {
-    AS_THE_DISC, NO_INTRO_END, NO_CONTROL, HAS_MODIFIER, FLOOD_OTHER_CAMERA, FLOOD_TWO_ACTIONS,
-    GATE_A_NO_KEY, GATE_B_NO_KEY, RESET_NO_CAMERA, RESET_NO_LEVEL
+    AS_THE_DISC, NO_INTRO_END, NO_RESTORE, NO_STOP, NO_GATE, FLOOD_OTHER_CAMERA, FLOOD_TWO_ACTIONS,
+    GATE_A_NO_KEY, GATE_B_NO_KEY, RESET_NO_CAMERA, RESET_NO_LEVEL, NO_TRIGGER, NO_TALK_TIMER, FEWER_OBJECTS, MORE_OBJECTS,
+    GATE_NO_HOLE, GATE_MORE_HOLES, GATE_TWO_KEYS, GATE_OTHER_FRAMES, NO_SHOULDER_CAMERA
 };
 
 static int vertexCount, textureCount;
@@ -143,6 +149,80 @@ static void faces(Image *im, int tree, int count, int code, int page)
             memset(im->body + vertex + offsetof(TVertex, r0), (i == 1) ? 100 : 39, 3);
             im->body[vertex + offsetof(TVertex, code)] = (unsigned char)((i == 0) ? code | 2 : code);
         }
+    }
+}
+
+/* --- his gate --- */
+
+enum { PATH_KEYS = 3, PANELS = 3 };
+
+/* the paths of the two leaves: shut, and then open. No game place */
+static const SplineKey leaf_path[2][PATH_KEYS] =
+{
+    {
+        { 100, { 0, 0, -2 }, { 90, -210, 0 }, { 0, 0, 0 } }, { 100, { 300, -700, -2 }, { 200, -400, 30 }, { 200, -400, 0 } },
+        { 0, { 400, -1200, 38 }, { 0, 0, 0 }, { 60, -100, 0 } }
+    },
+    {
+        { 100, { 0, 0, -2 }, { -90, 210, 0 }, { 0, 0, 0 } }, { 100, { -300, 700, -2 }, { -200, 400, 0 }, { -200, 400, 0 } },
+        { 0, { -400, 1200, -2 }, { 0, 0, 0 }, { -60, 100, 0 } }
+    }
+};
+
+/* the last intro gets a path of `keys` keys */
+static void path_keys(Image *im, const SplineKey *key, int keys)
+{
+    long spline = reserve(im, sizeof(Spline)), list = reserve(im, keys * (long)sizeof(SplineKey));
+
+    pointer(im, (long)get32(im->body + im->intros[im->introCount - 1] + offsetof(Intro, multiSpline)) + offsetof(MultiSpline, positional), spline);
+    pointer(im, spline + offsetof(Spline, key), list);
+    put16(im->body + spline + offsetof(Spline, numkeys), (unsigned int)keys);
+    memcpy(im->body + list, key, keys * sizeof(SplineKey));
+}
+
+/* The narrow side of the left leaf: three panels, one over the other, of two faces each. Its
+ * outside is to -y. The upper and the lower one are right. `wrong` faces of the middle one point into the leaf, and with 3 also
+ * one more in its place. The last face is on another side of the leaf, to +y. */
+static const short panel_z[PANELS + 1] = { -550, 20, 600, 1100 };
+
+enum { BL, BR, TR, TL };
+enum { LEAF_X = -3900 };
+
+/* the place in the picture for each corner of a panel that is right: across, down */
+static const unsigned char panel_picture[4][2] = { { 1, 9 }, { 9, 1 }, { 1, 1 }, { 9, 1 } };
+
+static void panels(Image *im, int wrong)
+{
+    static const unsigned char right[2][3] = { { TR, BL, BR }, { TR, TL, BL } }, inside[2][3] = { { BL, TR, BR }, { TL, TR, BL } };
+    long terrain = (long)get32(im->body);
+    long vertex = (long)get32(im->body + terrain + offsetof(Terrain, vertexList)) + vertexCount * (long)sizeof(TVertex);
+    long face = (long)get32(im->body + terrain + offsetof(Terrain, faceList)) + textureCount * (long)sizeof(TFace);
+    long texture = (long)get32(im->body + terrain + offsetof(Terrain, StartTextureList)) + textureCount * (long)sizeof(TextureFT3);
+
+    faces(im, LEFT_LEAF_TREE, 2 * PANELS + 1, 0x34, 0xD);
+    for (int i = 0; i < 2 * PANELS; i++, face += sizeof(TFace), texture += sizeof(TextureFT3))
+    {
+        const int is_inside = ((i / 2 == 1) && (i % 2 < wrong)) || ((i == 0) && (wrong == 3));
+        const unsigned char *corner = (is_inside ? inside : right)[i % 2];
+        static const int uv[3] = { offsetof(TextureFT3, u0), offsetof(TextureFT3, u1), offsetof(TextureFT3, u2) };
+
+        put16(im->body + face + offsetof(TFace, normal), 7);
+        for (int k = 0; k < 3; k++, vertex += sizeof(TVertex))
+        {
+            put16(im->body + vertex, (unsigned int)((corner[k] == BL || corner[k] == TL) ? LEAF_X : LEAF_X + 200));
+            put16(im->body + vertex + 2, (corner[k] == BL || corner[k] == TL) ? 21290 : 21350);
+            /* a face that points into the leaf has the picture's across and down in the other order */
+            im->body[texture + uv[k]] = panel_picture[corner[k]][is_inside];
+            im->body[texture + uv[k] + 1] = panel_picture[corner[k]][!is_inside];
+            put16(im->body + vertex + 4, (unsigned int)panel_z[((wrong == 3) && (i == 0) ? 1 : i / 2) + (corner[k] == TR || corner[k] == TL)]);
+        }
+    }
+    put16(im->body + face + offsetof(TFace, normal), 7);
+    for (int k = 0; k < 3; k++, vertex += sizeof(TVertex))
+    {
+        put16(im->body + vertex, (unsigned int)((k == 0) ? LEAF_X : LEAF_X + 200));
+        put16(im->body + vertex + 2, 22000);
+        put16(im->body + vertex + 4, (unsigned int)((k == 1) ? 600 : 20));
     }
 }
 
@@ -207,17 +287,63 @@ static long load_signal(Image *im, long field, int number)
     return object(im, EVENT_ID_SIGNAL, number, im->unit, 0);
 }
 
+/* the objects of events -3 and -2, at the Lost Levels' places. The rest of the lists is a marker */
+enum { G_TUREL = 1, G_CAMERA = 2, G_PLACE = 4, G_LEAF = 7, G_TALK = 32, G_OBJECTS, GATE_OBJECTS };
+enum { T_TUREL = 6, T_OBJECTS };
+
+static const SplineKey shoulder[2][2] = { { { 0, { 1000, 2000, 300 } } }, { { 10, { 1100, 2100, 310 } }, { 0, { 1200, 2200, 320 } } } };
+
+static short scene_words[900];
+
+/* The words of a scene, but not the first statement `lost` (NULL: all of them). Their count */
+static int without(const short *lost, int length, const short *w, int n)
+{
+    int at = 0;
+
+    while (lost != NULL && memcmp(&w[at], lost, (size_t)length * sizeof(*w)) != 0)
+    {
+        CHECK(++at + length <= n);
+    }
+    length = (lost != NULL) ? length : 0;
+    memcpy(scene_words, w, (size_t)at * sizeof(*w));
+    memcpy(&scene_words[at], &w[at + length], (size_t)(n - at - length) * sizeof(*w));
+    return n - length;
+}
+
 /* mrlock6. Event -2 ends Turel's scene. Events 1 and 2 run at a load (the
  * level's two signals). Events 4 and 3 open the gates with the debug key.
- * Event 6 is the flood. */
+ * Event 6 is the flood. Turel's scene starts in event -1 and shows him in his gate in event -3.
+ * Event 7 starts it, and its variable 0 says that it has played. */
 static void make_arena(int lack)
 {
-    static const short intro_end[] = { DO, TIMER(30), PLAYER, ATTR(ATTR_STARTCONTROL), END, TIMER(5), DONE };
-    static const short no_control[] = { DO, TIMER(30), PLAYER, ATTR(ATTR_STOPCONTROL), END, TIMER(5), DONE };
-    static const short has_modifier[] =
+    /* Turel's scene, with the statements and the times that the builder looks for. Each VIEW is a new camera */
+#define OWN             NUM(97), END        /* a statement of the test, with no effect: this scene is not the game's own */
+#define VIEW(o)          CAMERA(ATTR_SMOOTH), NUM(0), SET, OWN, CAMERA(ATTR_SPLINE0), OBJ(o), SET, OWN, CAMERA_TARGET(o), OWN, CAMERA_START, OWN
+#define LEAVES(n)       SOUL_TO(G_LEAF, n), OWN, SOUL_TO(G_LEAF + 1, n), OWN
+#define ROW(o, n, mode) \
+    OBJ(o), ATTR(ATTR_ANIMATE), ATTR(ATTR_ANIMATION), NUM(n), SET, OWN, OBJ(o), ATTR(ATTR_ANIMATE), ATTR(mode), END, OWN
+#define WAIT(n)         TIMER(n), OWN
+    static const short intro_start[] = { DO, PLAYER, ATTR(ATTR_STOPCONTROL), END, TIMER(4), CALL(0), DONE };
+    static const short no_stop[] = { DO, TIMER(4), CALL(0), DONE };
+    static const short intro_gate[] =
     {
-        DO, GAME, ATTR(ATTR_SETMUSICMODIFIER), NUM(4), SET, PLAYER, ATTR(ATTR_STARTCONTROL), END, DONE
+        DO, VIEW(G_CAMERA), WAIT(11),
+        ROW(G_TUREL, 11, ATTR_PLAY), PLAYER, ATTR(ATTR_SETPOSITION), OBJ(G_PLACE), ATTR(ATTR_POSITION), SET, VIEW(G_CAMERA + 1), WAIT(30),
+        LEAVES(60), WAIT(60),
+        LEAVES(0), VIEW(G_CAMERA), WAIT(40), WAIT(20),
+        LEAVES(150), VIEW(G_CAMERA + 1), WAIT(60), VIEW(G_CAMERA), WAIT(20), WAIT(40),
+        ROW(G_TUREL, 10, ATTR_PLAYLOOP), WAIT(80), VIEW(G_CAMERA + 1), WAIT(90),
+        LEAVES(30), VIEW(G_CAMERA), WAIT(70), VIEW(G_CAMERA + 1), LEAVES(60), WAIT(40),
+        ROW(G_TUREL, 10, ATTR_PLAY), LEAVES(0), VIEW(G_CAMERA), WAIT(90), WAIT(7), CALL(G_TALK), DONE
     };
+    static const short intro_talk[] =
+    {
+        DO, TIMER(33), OWN, ROW(T_TUREL, 10, ATTR_PLAY), TIMER(135), OWN, TIMER(200), OWN,
+        CAMERA(ATTR_RESTOREMODE), END, TIMER(10), PLAYER, ATTR(ATTR_STARTCONTROL), END, TIMER(5), DONE
+    };
+    /* the statements that some of the variants lack */
+    static const short stand_timer[] = { TIMER(80) }, down_timer[] = { TIMER(200) }, restore[] = { CAMERA(ATTR_RESTOREMODE), END };
+    static const short never[] = { IF, VARIABLE(0, 0), NUM(9), AND, ENDIF }, nothing[] = { DO, DONE };
     static const short crossed[] = { IF, OBJ(0), ATTR(ATTR_CROSSED), END, ENDIF };
     static const short hide[] =
     {
@@ -236,9 +362,9 @@ static void make_arena(int lack)
     static const short reset_no_level[] = { DO, TIMER(1), CAMERA(ATTR_MODE), NUM(4), SET, VARIABLE(1, 0), NUM(1), SET, DONE };
     static const short key_if[] = { IF, VARIABLE(F_FIGHT, 0), NUM(1), AND, GAME, ATTR(ATTR_KEYPAD), NUM(96), AND, ENDIF };
     Image *im = &images[ARENA_INDEX];
-    long objects[F_OBJECTS], codes[4], trees, textures;
-    const short *w = intro_end;
-    int n = COUNT(intro_end);
+    long objects[GATE_OBJECTS], codes[4], trees, textures;
+    const short *w;
+    int n;
 
     level(im, unit_name[ARENA_INDEX], TREES);
     trees = (long)get32(im->body + get32(im->body) + offsetof(Terrain, BSPTreeArray));
@@ -246,7 +372,8 @@ static void make_arena(int lack)
     {
         put16(im->body + trees + (PILLAR_TREE + i) * sizeof(BSPTree) + offsetof(BSPTree, flags), 0x200);
     }
-    pointer(im, (long)get32(im->body) + offsetof(Terrain, vertexList), reserve(im, 40 * sizeof(TVertex)));
+    pointer(im, (long)get32(im->body) + offsetof(Terrain, vertexList), reserve(im, 42 * sizeof(TVertex)));
+    pointer(im, (long)get32(im->body) + offsetof(Terrain, MorphColorList), reserve(im, 42 * sizeof(MorphColor)));
     textures = reserve(im, 14 * sizeof(TextureFT3));
     pointer(im, (long)get32(im->body) + offsetof(Terrain, StartTextureList), textures);
     pointer(im, (long)get32(im->body) + offsetof(Terrain, EndTextureList), textures + 14 * (long)sizeof(TextureFT3));
@@ -256,6 +383,7 @@ static void make_arena(int lack)
     faces(im, CHUTE_TREE, 3, 0x34, chute_page);
     faces(im, ROCK_TREE, 2, 0x34, 0x9);
     faces(im, ROCK_TREE + 1, 2, 0x34, 0x9);
+    panels(im, (lack == GATE_NO_HOLE) ? 0 : (lack == GATE_MORE_HOLES) ? 3 : 2);
     intro(im, "marker", 3, LEDGE_ID, ledge_place[0], ledge_place[1], ledge_place[2]);
     put16(im->body + im->intros[0] + offsetof(Intro, rotation) + 4, 1223);
     path_intro(im, "campath", 3, FLOOD_CAMERA_ID);
@@ -265,20 +393,44 @@ static void make_arena(int lack)
     intro(im, "marker", 1, WATER_MARKER_ID, -4557, 13853, 0);
     intro(im, "marker", 2, LOW_MARKER_ID, -4614, 13853, LOW_Z);
     path_intro(im, "spldum", 5, CHUNK_ID);
-    path_intro(im, "spldum", 1, GATE_A_ID);
+    for (int i = 0; i < 2; i++)
+    {
+        path_intro(im, "spldum", 1 + i, (i == 0) ? GATE_A_ID : RIGHT_LEAF_ID);
+        path_keys(im, leaf_path[i], ((lack == GATE_TWO_KEYS) && (i == 1)) ? 2 : PATH_KEYS);
+        if ((lack == GATE_OTHER_FRAMES) && (i == 1))
+        {
+            put16(im->body + im->size - (PATH_KEYS - 1) * (long)sizeof(SplineKey), 90);
+        }
+    }
     path_intro(im, "spldum", 3, GATE_B_ID);
+    /* the shot over his shoulder and its target */
+    for (int i = 0; i < 2; i++)
+    {
+        path_intro(im, "campath", ((lack == NO_SHOULDER_CAMERA) && (i == 1)) ? 60 : 39 + i, SHOULDER_ID + i);
+        path_keys(im, shoulder[i], 1 + i);
+    }
 
-    if (lack == NO_CONTROL)
+    n = without((lack == NO_TALK_TIMER) ? down_timer : (lack == NO_RESTORE) ? restore : NULL, (lack == NO_RESTORE) ? COUNT(restore) : COUNT(down_timer), intro_talk, COUNT(intro_talk));
+    for (int i = 0; i < T_OBJECTS; i++)
     {
-        w = no_control;
-        n = COUNT(no_control);
+        objects[i] = object(im, EVENT_ID_INSTANCE, 0, (i == T_TUREL) ? hash_unit(unit_name[BELOW_INDEX]) : im->unit, (i == T_TUREL) ? TUREL_ID : LEDGE_ID);
     }
-    if (lack == HAS_MODIFIER)
+    scene(im, (lack == NO_INTRO_END) ? -9 : -2, objects, T_OBJECTS, scene_words, n);
+    objects[0] = object(im, EVENT_ID_EVENT, -3, im->unit, 0);
+    scene(im, -1, objects, 1, (lack == NO_STOP) ? no_stop : intro_start, (lack == NO_STOP) ? COUNT(no_stop) : COUNT(intro_start));
+    for (int i = 0; i < GATE_OBJECTS; i++)
     {
-        w = has_modifier;
-        n = COUNT(has_modifier);
+        objects[i] = (i == G_TALK) ? object(im, EVENT_ID_EVENT, -2, im->unit, 0) :
+            object(im, EVENT_ID_INSTANCE, 0, (i == G_TUREL) ? hash_unit(unit_name[BELOW_INDEX]) : im->unit,
+                   (i == G_TUREL) ? TUREL_ID : (i == G_LEAF) ? GATE_A_ID : (i == G_LEAF + 1) ? RIGHT_LEAF_ID : (i == G_CAMERA) ? FLOOD_CAMERA_ID : (i == G_CAMERA + 1) ? CEILING_CAMERA_ID : LEDGE_ID);
     }
-    scene(im, (lack == NO_INTRO_END) ? -9 : -2, NULL, 0, w, n);
+    n = without((lack == NO_GATE) ? stand_timer : NULL, COUNT(stand_timer), intro_gate, COUNT(intro_gate));
+    scene(im, -3, objects, G_OBJECTS - (lack == FEWER_OBJECTS) + (lack == MORE_OBJECTS), scene_words, n);
+
+    objects[0] = object(im, EVENT_ID_EVENT, 7, im->unit, 0);
+    codes[0] = script(im, never, COUNT(never));
+    codes[1] = script(im, nothing, COUNT(nothing));
+    event(im, (lack == NO_TRIGGER) ? 17 : 7, objects, 1, codes, 1);
 
     objects[0] = load_signal(im, offsetof(Level, startUnitMainSignal), -5);
     objects[1] = object(im, EVENT_ID_EVENT, 1, im->unit, 0);
@@ -330,6 +482,8 @@ static void make_others(void)
     finish(&images[BELOW_INDEX]);
     level(&images[WAY_OUT_INDEX], unit_name[WAY_OUT_INDEX], 1);
     finish(&images[WAY_OUT_INDEX]);
+    level(&images[WAY_IN_INDEX], unit_name[WAY_IN_INDEX], 1);
+    finish(&images[WAY_IN_INDEX]);
 }
 
 /* an object with `clips` animations, and with the combat data of a monster
@@ -379,6 +533,10 @@ static const MonsterCombatAttributes turel_combat[3] =
 static void make_object(int clips)
 {
     make_monster(&images[OBJECT_INDEX], clips, turel_combat, COUNT(turel_combat));
+    if (clips > WALK_CLIP)
+    {
+        make_walk(&images[OBJECT_INDEX], GOOD_WALK);
+    }
 }
 
 /* the Turelim's object: the sounds of its clips, and its kinds */
@@ -388,7 +546,7 @@ static const MonsterCombatAttributes turelim_combat[2] =
     { .evadeProbability = { 31, 0, 32, 0, 33, 0, 34, 0, 35, 0, 36, 37 }, .enemyAttackRange = 620, .numAttacks = 9 }
 };
 
-#define TURELIM_CLIPS       29
+#define TURELIM_CLIPS       31
 #define TURELIM_SFX(c, n)   ((c) * 10 + (n))
 #define TURELIM_VOLUME(c, n) (50 + (c) + (n))
 #define TURELIM_PITCH(c, n) (-7 * (c) - (n))
@@ -397,7 +555,7 @@ static int silent = -1;         /* a clip whose last sound is another kind of ef
 
 static void make_turelim(void)
 {
-    static const struct { int clip, sounds, section; } loud[] = { { 0, 4, 0 }, { 4, 2, 0 }, { 14, 2, 1 }, { 19, 1, 1 }, { 28, 2, 0 } };
+    static const struct { int clip, sounds, section; } loud[] = { { 0, 4, 0 }, { 4, 2, 0 }, { 14, 2, 1 }, { 19, 1, 1 }, { 28, 2, 0 }, { 30, 3, 0 } };
     Image *im = &images[TURELIM_INDEX];
 
     make_monster(im, TURELIM_CLIPS, turelim_combat, COUNT(turelim_combat));
@@ -550,17 +708,105 @@ static void make_donor(int index, const unsigned char *data, long size)
     finish(im);
 }
 
+/* cathy55: its wraiths wait for a script (0x8), and their data tells when they come back */
+static void make_zephon(int wraiths)
+{
+    Image *im = &images[ZEPHON_INDEX];
+    INICommand *command;
+
+    level(im, unit_name[ZEPHON_INDEX], 1);
+    for (int i = 0; i < wraiths; i++)
+    {
+        long data = reserve(im, 2 * sizeof(INICommand) + 4);
+
+        intro(im, "vwraith", 2 - i, 50 + i, 100, 200, 300);
+        put32(im->body + im->intros[i] + offsetof(Intro, flags), 0x8);
+        put32(im->body + im->intros[i] + offsetof(Intro, data), (unsigned long)data);
+        command = (INICommand *)(im->body + data);
+        command->command = 9;
+        command->numParameters = 1;
+        command->parameter[0] = 33 + i;
+    }
+    finish(im);
+}
+
+/* the first and the last statement of each block of pillars9's event -3 that the banners' scene takes, and its objects */
+static const short briefing_blocks[][2] = { { 1, 11 }, { 21, 22 }, { 23, 27 } };
+
+enum { P_LOOK, P_TARGET, P_STAND, P_CAMERA, P_OBJECTS };
+
+/* pillars9: the banners of `count` clans. The data of each selects its model. Event -3 is a briefing */
+static void make_pillars(int count)
+{
+    Image *im = &images[PILLARS_INDEX];
+    long objects[P_OBJECTS];
+
+#define BLOCKS briefing_blocks, COUNT(briefing_blocks)
+    long_count = long_statement = 0;
+    AT(0, DO);
+    AT(1, PLAYER, ATTR(ATTR_STOPCONTROL), END);
+    AT(5, PLAYER, ATTR(ATTR_SETROTATION), OBJ(P_STAND), ATTR(ATTR_ROTATION), SET);
+    AT(6, PLAYER, ATTR(ATTR_SETPOSITION), OBJ(P_STAND), ATTR(ATTR_POSITION), SET);
+    AT(9, CAMERA_TARGET(P_TARGET));
+    AT(10, CAMERA(ATTR_SPLINE0), OBJ(P_CAMERA), SET);
+    AT(11, CAMERA_START);
+    AT(15, PLAYER, ATTR(ATTR_LOOKAT), OBJ(P_LOOK), ATTR(ATTR_POSITION), SET);
+    AT(21, CAMERA(ATTR_SMOOTH), NUM(0), SET);
+    AT(22, CAMERA(ATTR_RESTOREMODE), END);
+    AT(23, TIMER(13));
+    AT(27, PLAYER, ATTR(ATTR_STARTCONTROL), END);
+    AT(28, DONE);
+#undef BLOCKS
+    level(im, unit_name[PILLARS_INDEX], 1);
+    for (int i = count; i > 0; i--)
+    {
+        long data = reserve(im, 2 * sizeof(INICommand) + 4);
+        INICommand *command = (INICommand *)(im->body + data);
+
+        intro(im, "flagall", i, 60 + i, 100 * i, 200, 300);
+        put32(im->body + im->intros[count - i] + offsetof(Intro, data), (unsigned long)data);
+        command->command = 18;
+        command->numParameters = 1;
+        command->parameter[0] = i - 1;
+    }
+    intro(im, "marker", 17, 71, 0, 0, 0);
+    path_intro(im, "campath", 23, 72);
+    intro(im, "marker", 15, 73, 0, 0, 0);
+    path_intro(im, "campath", 22, 74);
+    for (int i = 0; i < P_OBJECTS; i++)
+    {
+        objects[i] = object(im, EVENT_ID_INSTANCE, 0, im->unit, 71 + i);
+    }
+    scene(im, -3, objects, P_OBJECTS, long_words, long_count);
+    finish(im);
+}
+
 enum { SHARED_RECORD = 16 + 24 + 8 + 24 + 12, SHARED_RECORD_SIZE = 24 + 4, DUMAH_RECORD = 16 + 24 + 8, DUMAH_RECORD_SIZE = 24 + 12 };
+
+static int repaired[2];
+
+/* uncut_tiles.c has a test of its own. Here the arena and mrlock11 go through it, and it says how many tiles were repaired. */
+int straighten_tiles(Drm *d, Drm *like)
+{
+    CHECK((like == NULL) && (g32(d, L_UNIT_ID) != images[BELOW_INDEX].unit));
+
+    return repaired[g32(d, L_UNIT_ID) == images[WAY_OUT_INDEX].unit];
+}
 
 static void make_images(void)
 {
+    repaired[0] = 104;
+    repaired[1] = 44;
     make_arena(AS_THE_DISC);
     make_others();
     make_dumah(0xBE, 0);
     make_donor(ROCK_INDEX, rock_data, sizeof(rock_data));
     make_donor(RUSH_INDEX, rush_data, sizeof(rush_data));
+    make_donor(STONE_INDEX, stone_data, sizeof(stone_data));
     make_object(14);
     make_turelim();
+    make_zephon(2);
+    make_pillars(6);
     memset(sounds, 0, sizeof(sounds));
     snf(&sounds[TURELIM_SNF_FILE - SNF_FILE], 75, 41, 0);
     smf(&sounds[TURELIM_SMF_FILE - SNF_FILE], 75, 4, 0x11);
@@ -575,22 +821,26 @@ static void make_images(void)
     smf(&sounds[ROCK_SMF_FILE - SNF_FILE], ROCK_SFX, 8, 0x66);
     snf(&sounds[RUSH_SNF_FILE - SNF_FILE], 900, RUSH_SFX, 0);
     smf(&sounds[RUSH_SMF_FILE - SNF_FILE], RUSH_SFX, 4, 0x77);
+    snf(&sounds[STONE_SNF_FILE - SNF_FILE], 900, STONE_SFX, 0);
+    smf(&sounds[STONE_SMF_FILE - SNF_FILE], STONE_SFX, 4, 0x22);
     missing_file = -1;
     cut_file = -1;
+    full_block = -1;
 }
 
 /* --- the builder's files --- */
 
 static const char *const read_paths[FILE_COUNT] =
 {
-    UNCUT_TUREL_MRLOCK6, UNCUT_TUREL_MRLOCK13, UNCUT_TUREL_MRLOCK11, UNCUT_TUREL_NIGHTA4,
-    UNCUT_TUREL_SKINNR1, UNCUT_TUREL_NIGHTA5, UNCUT_TUREL_MORBOSS, UNCUT_TUREL_TURELIM, UNCUT_TUREL_TURELIM_SNF, UNCUT_TUREL_TURELIM_SMF,
-    UNCUT_TUREL_NIGHTA4_SNF, UNCUT_TUREL_NIGHTA4_SMF, UNCUT_TUREL_SKINNR1_SNF, UNCUT_TUREL_SKINNR1_SMF, UNCUT_TUREL_NIGHTA5_SNF, UNCUT_TUREL_NIGHTA5_SMF
+    UNCUT_TUREL_MRLOCK6, UNCUT_TUREL_MRLOCK13, UNCUT_TUREL_MRLOCK11, UNCUT_TUREL_MRLOCK5, UNCUT_NIGHTA4,
+    UNCUT_TUREL_SKINNR1, UNCUT_TUREL_NIGHTA5, UNCUT_TUREL_CATHY36, UNCUT_TUREL_MORBOSS, UNCUT_MORLOCK_DRM, UNCUT_TUREL_CATHY55, UNCUT_TUREL_PILLARS9, UNCUT_TUREL_TURELIM_SNF, UNCUT_TUREL_TURELIM_SMF,
+    UNCUT_NIGHTA4_SNF, UNCUT_NIGHTA4_SMF, UNCUT_TUREL_SKINNR1_SNF, UNCUT_TUREL_SKINNR1_SMF, UNCUT_TUREL_NIGHTA5_SNF, UNCUT_TUREL_NIGHTA5_SMF,
+    UNCUT_TUREL_CATHY36_SNF, UNCUT_TUREL_CATHY36_SMF, UNCUT_TUREL_BLOCK5, UNCUT_TUREL_BLOCK6, UNCUT_TUREL_BLOCK11, UNCUT_TUREL_BLOCK13
 };
 static const char *const made_paths[OUT_COUNT] =
 {
-    UNCUT_TUREL_MRLOCK6, UNCUT_TUREL_MRLOCK13, UNCUT_TUREL_MRLOCK11, UNCUT_TUREL_MORBOSS,
-    UNCUT_TUREL_SNF, UNCUT_TUREL_SMF, UNCUT_TUREL_MRLOCK6_SNF, UNCUT_TUREL_MRLOCK6_SMF
+    UNCUT_TUREL_MRLOCK6, UNCUT_TUREL_MRLOCK13, UNCUT_TUREL_MRLOCK11, UNCUT_TUREL_MRLOCK5, UNCUT_TUREL_MORBOSS,
+    UNCUT_TUREL_SNF, UNCUT_TUREL_SMF, UNCUT_TUREL_MRLOCK6_SNF, UNCUT_TUREL_MRLOCK6_SMF, UNCUT_TUREL_BLOCK5, UNCUT_TUREL_BLOCK6, UNCUT_TUREL_BLOCK11, UNCUT_TUREL_BLOCK13
 };
 
 static struct
@@ -632,6 +882,14 @@ static unsigned char *read_file(void *ctx, const char *path, long *size)
         }
         return file;
     }
+    if (i >= BLOCK_FILE)
+    {
+        *size = (i == cut_file) ? CRM_SIZE - 1 : CRM_SIZE;
+        file = calloc(1, CRM_SIZE);
+        file[CRM_HEADER + 5 * BLOCK_W * 2] = (unsigned char)(i - BLOCK_FILE + 1);      /* line 5 of the surface's picture */
+        file[CRM_HEADER + (242 * BLOCK_W + 256) * 2] = (i == full_block);
+        return file;
+    }
     *size = sounds[i - SNF_FILE].size;
     file = malloc((size_t)*size + 1);
     memcpy(file, sounds[i - SNF_FILE].data, (size_t)*size);
@@ -658,21 +916,21 @@ static int build(char *report, size_t size)
 
 /* --- the game around the event code --- */
 
-enum { TUREL_PROP, CHUNK_PROP, GATE_A_PROP, GATE_B_PROP, SOUL_PROP, SOUL_2_PROP, SOUL_3_PROP, SOUL_4_PROP, BLAST_PROP, FLASH_PROP, POSE_PROP, INSTANCES };
+enum { TUREL_PROP, CHUNK_PROP, GATE_A_PROP, RIGHT_LEAF_PROP, GATE_B_PROP, SOUL_PROP, SOUL_2_PROP, SOUL_3_PROP, SOUL_4_PROP, BLAST_PROP, FLASH_PROP, POSE_PROP, INSTANCES };
 
 #include "../common/event_game.h"
 
 static int voice_length(int number)
 {
-    return (number == 430) ? 493 : 170;
+    return (number == 430) ? 493 : (number == 293) ? 192 : 170;
 }
 
-/* The three units, loaded. Raziel is in mrlock6, and Turel is an instance of mrlock13. */
+/* The four units, loaded. Raziel is in mrlock6, and Turel is an instance of mrlock13. */
 static void start_game(void)
 {
     static const Prop prop[INSTANCES] =
     {
-        { BELOW_INDEX, TUREL_ID }, { ARENA_INDEX, CHUNK_ID }, { ARENA_INDEX, GATE_A_ID }, { ARENA_INDEX, GATE_B_ID },
+        { BELOW_INDEX, TUREL_ID }, { ARENA_INDEX, CHUNK_ID }, { ARENA_INDEX, GATE_A_ID }, { ARENA_INDEX, RIGHT_LEAF_ID }, { ARENA_INDEX, GATE_B_ID },
         { ARENA_INDEX, SOUL_ID }, { ARENA_INDEX, SOUL_ID + 1 }, { ARENA_INDEX, SOUL_ID + 2 }, { ARENA_INDEX, SOUL_ID + 3 },
         { ARENA_INDEX, BLAST_ID }, { ARENA_INDEX, FLASH_ID }, { ARENA_INDEX, POSE_ID },
     };
@@ -736,23 +994,29 @@ static void break_pillars(int mask)
 #define REFUSAL "the scripts of mrlock6 or the scene's sounds and souls on the disc aren't as expected"
 #define OBJECT_REFUSAL "the clips or the combat data of morboss or morlock aren't as expected"
 
-/* The eight files. Each unit names the Turelim music, and its other data
+/* The thirteen files. Each unit names the Turelim music, and its other data
  * loads as before. Turel's bank is the Turelim's. */
 static void check_build(void)
 {
     char report[256];
 
-    scenario = "the eight files";
+    scenario = "the thirteen files";
     make_images();
     CHECK(build(report, sizeof(report)) == 1 && added == OUT_COUNT);
-    CHECK(strcmp(report, "the Turelim music in mrlock6, mrlock13 and mrlock11, the fight's music after his scene, "
-                         "the Turelim's sounds for Turel, his ways through mrlock6, the fight's end in mrlock6 with its water and sounds") == 0);
+    CHECK(strcmp(report, "the Turelim music in mrlock6 and the three rooms beside it, the theme, sounds, a line and a camera for his scene, two wraiths, his banners, "
+                         "the Turelim's sounds for Turel, his ways through mrlock6, the fight's end there with its water and sounds") == 0);
     for (int i = 0; i < 2; i++)
     {
         CHECK(built[TUREL_SNF_OUT + i].size == sounds[i].size &&
               memcmp(built[TUREL_SNF_OUT + i].data, sounds[i].data, (size_t)sounds[i].size) == 0);
     }
-    /* the three other units: the old body with one more pointer, the music's */
+    for (int i = 0; i < 4; i++)         /* the water's copies are there, and the picture is where it was */
+    {
+        const unsigned char *data = built[BLOCK_OUT + i].data + CRM_HEADER;
+
+        CHECK(built[BLOCK_OUT + i].size == CRM_SIZE && data[5 * BLOCK_W * 2] == i + 1 && data[((189 + 5) * BLOCK_W + 256) * 2] == i + 1);
+    }
+    /* the other units: the old body with one more pointer, the music's */
     for (int u = BELOW_INDEX; u < UNIT_COUNT; u++)
     {
         const Image *im = &images[u];
@@ -788,16 +1052,19 @@ static void check_clip_sounds(void)
         { 4, { { 8, 4, 1 } } },
         { 5, { { 8, 4, 1 } } },
         { 8, { { 4, 19, 0 } } },
-        { 10, { { 15, 28, 0 }, { 15, 28, 1 } } },
+        { 10, { { 8, 28, 0 }, { 8, 28, 1 } } },
+        { 11, { { 4, 30, 0 }, { 21, 30, 1 }, { 45, 30, 2 } } },
+        { 13, { { 21, 0, 3 }, { 21, 0, 2 }, { 53, 0, 1 }, { 53, 0, 0 } } },
     };
     enum { WALK = 0, ROW_START = 3 };       /* the walk loops. The rows of his data start their clips at key 3 */
     const Image *im = &images[OBJECT_INDEX];
     int count = COUNT(clips), next = 0;
-    const unsigned char *file = built[OBJECT_OUT].data, *body = file + ((im->count + count + 512) / 512) * 512 * 4;
+    const unsigned char *file = built[OBJECT_OUT].data, *body = file + (get32(file) + 512) / 512 * 512 * 4;
     long list = (long)get32(body + offsetof(Object, animList));
 
     scenario = "the sounds of his clips";
-    CHECK((int)get32(file) == im->count + count);
+    /* a pointer for each list, and for the new clip that of its data and a longer list of the clips */
+    CHECK((int)get32(file) == im->count + count + 1 + 14 + 1);
     for (int i = 0; i < 14; i++)
     {
         const unsigned char *clip = body + get32(body + list + i * 4);
@@ -880,17 +1147,223 @@ static void check_ways(void)
     CHECK(levels[BELOW_INDEX]->NumberOfPlanMarkers == 0);
 }
 
-/* Turel's scene ends with the fight's music statement before Raziel gets control */
-static void check_intro_music(void)
+/* The arena's spectral realm: two wraiths that need no script and keep their own
+ * time to come back */
+static void check_spectral_realm(void)
 {
-    build_and_start("the music after Turel's scene", NULL);
-    /* the script's count has the seven words of the statement */
-    CHECK(find_event(ARENA_INDEX, -2)->actionList[0]->sizeOfPcodeStream == 17 + 7);
+    static const struct { int num; short x, y, z; } wraith[] = { { 1, -6000, 19500, -2 }, { 2, -5600, 22700, -2 } };
+    Intro *in;
+
+    build_and_start("the spectral realm", NULL);
+    for (int i = 0; i < 2; i++)
+    {
+        in = find_intro(ARENA_INDEX, WRAITH_ID + i);
+        CHECK(in != NULL && strcmp(in->name, "vwraith") == 0 && in->intronum == wraith[i].num && (in->flags & ~0x4000) == 0);
+        CHECK(in->position.x == wraith[i].x && in->position.y == wraith[i].y && in->position.z == wraith[i].z + unit_z);
+        CHECK(((INICommand *)in->data)->command == 9 && ((INICommand *)in->data)->parameter[0] == 34 - i);
+    }
+}
+
+/* Turel's scene starts with the flag that starts his theme */
+static void check_intro_start(void)
+{
+    build_and_start("the start of Turel's scene", NULL);
+    find_event(ARENA_INDEX, -1)->processingPuppetShow = 1;
+    run(5);
+    expect("music 13\n"
+           "post raziel 4000e 1\n");
+}
+
+/* His gate. Each sound, frame of a leaf and pose comes at its tick. It takes as long as before: the timers of make_arena's scene */
+static void check_intro_gate(void)
+{
+    build_and_start("Turel in his gate", NULL);
+    find_event(ARENA_INDEX, -3)->processingPuppetShow = 1;
+    run(11 + 30 + 60 + 40 + 20 + 60 + 20 + 40 + 80 + 90 + 70 + 40 + 90 + 7);
+    CHECK(find_event(ARENA_INDEX, -2)->processingPuppetShow == 0);
+    expect("camera campath#3 campath#3\n"
+           "wait 10\n"
+           "animation Morboss#0 9 frames 0 mode 2\n"
+           "position raziel -9699 19192 -544\n"
+           "camera campath#1 campath#1\n"
+           "spline spldum#1 frame 201\n"
+           "spline spldum#2 frame 201\n"
+           "wait 15\n"
+           "sound 6509 2 start\n"
+           "sound 6840 0 stop\n"
+           "sound 6840 0 start\n"
+           "sound 6840 2 stop\n"
+           "sound 6840 2 start\n"
+           "play spldum#1 to 416\n"
+           "play spldum#2 to 416\n"
+           "wait 75\n"
+           "camera campath#3 campath#3\n"
+           "sound 6840 1 stop\n"
+           "sound 6840 1 start\n"
+           "wait 40\n"
+           "sound 6840 0 stop\n"
+           "sound 6840 0 start\n"
+           "wait 20\n"
+           "camera campath#1 campath#1\n"
+           "sound 6840 2 stop\n"
+           "sound 6840 2 start\n"
+           "wait 60\n"
+           "camera campath#3 campath#3\n"
+           "sound 6840 1 stop\n"
+           "sound 6840 1 start\n"
+           "wait 20\n"
+           "sound 6840 1 stop\n"
+           "sound 6840 2 stop\n"
+           "wait 40\n"
+           "animation Morboss#0 10 frames 0 mode 2\n"
+           "spline spldum#1 frame 150\n"
+           "spline spldum#2 frame 150\n"
+           "voice 187\n"
+           "wait 81\n"
+           "camera campath#1 campath#1\n"
+           "wait 90\n"
+           "spline spldum#1 frame 0\n"
+           "spline spldum#2 frame 0\n"
+           "camera campath#3 campath#3\n"
+           "sound 6840 1 stop\n"
+           "sound 6840 1 start\n"
+           "sound 6840 2 stop\n"
+           "sound 6840 2 start\n"
+           "wait 70\n"
+           "camera campath#1 campath#1\n"
+           "sound 6840 0 stop\n"
+           "sound 6840 0 start\n"
+           "sound 6840 1 stop\n"
+           "sound 6840 1 start\n"
+           "wait 40\n"
+           "animation Morboss#0 10 frames 0 mode 1\n"
+           "camera campath#3 campath#3\n"
+           "sound 6840 2 stop\n"
+           "sound 6840 2 start\n"
+           "wait 40\n"
+           "sound 6840 1 stop\n"
+           "sound 6840 2 stop\n"
+           "sound 6509 3 start\n"
+           "wait 23\n"
+           "animation Morboss#0 9 frames 0 mode 2\n");
+    run(1);
+    CHECK(find_event(ARENA_INDEX, -2)->processingPuppetShow != 0);
+}
+
+/* He talks, goes down on all fours, and then a camera looks down over Raziel, who gets control */
+static void check_intro_end(void)
+{
+    build_and_start("the end of Turel's scene", NULL);
     find_event(ARENA_INDEX, -2)->processingPuppetShow = 1;      /* as a CALL */
-    run(40);
-    expect("wait 29\n"
-           "music 13\n"
+    run(33 + 135 + 200 + 10 + 5);
+    expect("wait 32\n"
+           "animation Morboss#0 10 frames 0 mode 1\n"
+           "wait 63\n"
+           "animation Morboss#0 9 frames 0 mode 2\n"
+           "wait 222\n"
+           "animation Morboss#0 6 frames 0 mode 2\n"
+           "wait 50\n"
+           "camera restore\n"
+           "camera distance 2400\n"
+           "camera tilt 30\n"
+           "camera rotation 72\n"
+           "wait 10\n"
            "post raziel 4000e 0\n");
+}
+
+static void path_point(const Spline *path, int frame, SVector *point)
+{
+    CHECK(SplineSetDef2FrameNumber((Spline *)path, &spline_def, frame) == 0 && SplineGetData((Spline *)path, &spline_def, point) != 0);
+}
+
+static int far_apart(const SVector *a, const SVector *b)
+{
+    int x = a->x - b->x, y = a->y - b->y, z = a->z - b->z;
+
+    return (int)sqrt((double)(x * x + y * y + z * z));
+}
+
+/* The path of his gate. The game's own frames, up to 200, are as before. Then it opens one more
+ * time: a gap at the end of the first shot, and never back or at a stand */
+static void check_gate_path(void)
+{
+    enum { DISC_FRAMES = 201, SHUT_GAP = 60, STEP = 25 };
+    const long id[2] = { GATE_A_ID, RIGHT_LEAF_ID };
+
+    build_and_start("the path of his gate", NULL);
+    for (int i = 0; i < 2; i++)
+    {
+        const Spline old = { (SplineKey *)leaf_path[i], PATH_KEYS };
+        const Spline *path = find_intro(ARENA_INDEX, id[i])->multiSpline->positional;
+        SVector shut, wide, at, before, expected;
+
+        for (int f = 0; f < DISC_FRAMES; f++)
+        {
+            path_point(&old, f, &expected);
+            path_point(path, f, &at);
+            CHECK(far_apart(&at, &expected) == 0);
+        }
+        path_point(path, 0, &shut);
+        path_point(path, 150, &wide);
+        path_point(path, GATE_SHUT, &before);
+        CHECK(far_apart(&before, &shut) == 0);
+        for (int f = GATE_SHUT + 1; f <= GATE_OPEN; f++)
+        {
+            path_point(path, f, &at);
+            CHECK(far_apart(&at, &shut) >= far_apart(&before, &shut) && far_apart(&at, &before) <= STEP);
+            CHECK(f != GATE_SHUT + GATE_BLOW_TICKS || far_apart(&at, &shut) > SHUT_GAP);
+            CHECK(f != GATE_SHUT + GATE_BLOW_TICKS + GATE_RAZIEL_TICKS || far_apart(&at, &wide) > far_apart(&at, &shut));
+            before = at;
+        }
+        path_point(path, GATE_SHUT + GATE_BLOW_TICKS / 4, &at);
+        path_point(path, GATE_SHUT + GATE_BLOW_TICKS, &before);
+        CHECK(far_apart(&at, &shut) > far_apart(&before, &shut) / 2);       /* a blow: fast at first */
+        path_point(path, GATE_OPEN, &at);
+        CHECK(GATE_OPEN == 416 && far_apart(&at, &wide) <= 2);
+    }
+}
+
+/* All faces of the leaf's narrow side point out of it, and the picture is the same way on each */
+static void check_gate_faces(void)
+{
+    const Terrain *terrain = levels[ARENA_INDEX]->terrain;
+    const TFace *face = tree(LEFT_LEAF_TREE)->startLeaves->faceList;
+
+    scenario = "the side of his gate";
+    for (int i = 0; i < 2 * PANELS; i++, face++)
+    {
+        const unsigned short corner[3] = { face->face.v0, face->face.v1, face->face.v2 };
+        const TextureFT3 *texture = (const TextureFT3 *)((const char *)terrain->StartTextureList + face->textoff);
+        const unsigned char uv[3][2] = { { texture->u0, texture->v0 }, { texture->u1, texture->v1 }, { texture->u2, texture->v2 } };
+        const Vertex *v[3];
+
+        for (int k = 0; k < 3; k++)
+        {
+            v[k] = &terrain->vertexList[corner[k]].vertex;
+            CHECK(memcmp(uv[k], panel_picture[(v[k]->x == LEAF_X) ? ((v[k]->z == panel_z[i / 2]) ? BL : TL) : (v[k]->z == panel_z[i / 2]) ? BR : TR], 2) == 0);
+        }
+        CHECK((v[1]->z - v[0]->z) * (v[2]->x - v[0]->x) - (v[1]->x - v[0]->x) * (v[2]->z - v[0]->z) < 0);
+        CHECK((short)face->normal == ((i / 2 == 1) ? -7 : 7));
+    }
+    CHECK((short)face->normal == 7);
+}
+
+/* The shot over his shoulder: the camera and its target go to a side, in all of their keys */
+static void check_shoulder(void)
+{
+    scenario = "the shot over his shoulder";
+    for (int i = 0; i < 2; i++)
+    {
+        const Spline *path = find_intro(ARENA_INDEX, SHOULDER_ID + i)->multiSpline->positional;
+
+        CHECK(path->numkeys == 1 + i);
+        for (int k = 0; k <= i; k++)
+        {
+            const vecS *at = &path->key[k].point, *old = &shoulder[i][k].point;
+
+            CHECK(at->x == old->x - 70 && at->y == old->y + 145 && at->z == old->z);
+        }
+    }
 }
 
 /* The new intros, as the game's loader reads them. Each place is from the
@@ -952,7 +1425,7 @@ static void check_intros(void)
     char *names;
 
     build_and_start("the new intros", NULL);
-    CHECK(levels[ARENA_INDEX]->numIntros == images[ARENA_INDEX].introCount + 25);
+    CHECK(levels[ARENA_INDEX]->numIntros == images[ARENA_INDEX].introCount + 25 + 2 + 14);
     CHECK(levels[ARENA_INDEX]->terrain->numIntros == levels[ARENA_INDEX]->numIntros);
     CHECK(levels[ARENA_INDEX]->terrain->introList == levels[ARENA_INDEX]->introList);
 
@@ -1000,19 +1473,124 @@ static void check_intros(void)
 
     names = levels[ARENA_INDEX]->objectNameList;
     CHECK(strcmp(names, "raziel") == 0 && strcmp(names + 16, "walsoul") == 0 && strcmp(names + 32, "comblst") == 0 &&
-          strcmp(names + 48, "boshost") == 0 && (unsigned char)names[64] == 255);
+          strcmp(names + 48, "boshost") == 0 && strcmp(names + 64, "vwraith") == 0 && strcmp(names + 80, "flagall") == 0 &&
+          (unsigned char)names[96] == 255);
 }
 
-/* mrlock6 gets three sound markers: nighta4's at the ledge, and the first
- * ones of skinnr1 and nighta5 at the ceiling's hole. Its bank has nighta4's
- * two headers, and the sfx of the markers that the donors' banks have. */
+/* Turel's banner of pillars9, one time at each side of the room, with the room's own light */
+static void check_banners(void)
+{
+    Intro *in[2], *goal, *target[4];
+    vecS *point;
+
+    build_and_start("the banners", NULL);
+    for (int i = 0; i < 2; i++)
+    {
+        in[i] = find_intro(ARENA_INDEX, BANNER_ID + i);
+        CHECK(in[i] != NULL && strcmp(in[i]->name, "flagall") == 0 && in[i]->intronum == i + 1 && in[i]->rotation.pad == 1);
+        CHECK(((INICommand *)in[i]->data)->command == 18 && ((INICommand *)in[i]->data)->parameter[0] == 2);
+    }
+    /* the poles are mirror images at the axis of the ledge's door (19 degrees) */
+    CHECK(abs(((in[0]->rotation.z + in[1]->rotation.z) & 4095) - 2 * 216) < 4 && in[0]->rotation.z != in[1]->rotation.z);
+    CHECK(in[0]->position.z == in[1]->position.z && in[0]->position.y > in[1]->position.y + 1000);
+
+    /* Each shot moves for as long as it lasts */
+    scenario = "the shots of the banners";
+    for (int i = 0; i < 8; i++)
+    {
+        static const int ticks[] = { 65, 75, 100, 70 };
+        Intro *path = find_intro(ARENA_INDEX, SHOT_ID + i);
+        Spline *spline;
+        int frames = 0;
+
+        CHECK(path != NULL && strcmp(path->name, "campath") == 0 && path->intronum == 56 + i && (path->flags & ~0x4000) == 0x10000);
+        spline = path->multiSpline->positional;
+        for (int k = 0; k < spline->numkeys - 1; k++)
+        {
+            frames += spline->key[k].count;
+            CHECK(memcmp(&spline->key[k].point, &spline->key[k + 1].point, sizeof(spline->key->point)) != 0);
+        }
+        CHECK(frames == ticks[i / 2]);
+        if (i & 1)
+        {
+            target[i / 2] = path;
+        }
+    }
+    /* The third shot goes from him to the banners, and the last one has his head. A path stays
+     * in the room's coordinates */
+    goal = find_intro(ARENA_INDEX, MARKER_ID + 1);
+    point = &target[2]->multiSpline->positional->key[0].point;
+    CHECK(abs(point->x - goal->position.x) < 100 && abs(point->y - goal->position.y) < 100 && abs(point->z + unit_z - goal->position.z - 350) < 100);
+    point = &target[2]->multiSpline->positional->key[2].point;
+    CHECK(point->y < in[0]->position.y && point->y > in[1]->position.y && point->z + unit_z > in[0]->position.z && point->z + unit_z < in[0]->position.z + 1300);
+    CHECK(target[3]->position.x == goal->position.x && target[3]->position.y == goal->position.y && target[3]->position.z > goal->position.z + 300);
+}
+
+/* Raziel sees the banners one time: on the arena's floor, in either realm, before he meets Turel */
+static void check_banner_scene(void)
+{
+    static const struct { const char *name; short x, y, z; int plane, met, plays; } visit[] =
+    {
+        { "he lands on the shelf", -9000, 22400, 957, 1, 0, 1 },
+        { "he glides to the pit", -4000, 20000, -2, 1, 0, 1 },
+        { "he is in the doorway", -9200, 22900, 3197, 1, 0, 0 },
+        { "he is on the ledge, where Turel's scene starts", -9699, 19192, 1273, 1, 0, 0 },
+        { "he is under the room", -6800, 20250, -1664, 1, 0, 0 },
+        { "he lands there in the spectral realm", -9000, 22400, 957, 0, 0, 1 },
+        { "he has met Turel", -9000, 22400, 957, 1, 1, 0 }
+    };
+
+    for (int i = 0; i < COUNT(visit); i++)
+    {
+        build_and_start(visit[i].name, NULL);
+        find_event(ARENA_INDEX, 7)->eventVariables[0] = visit[i].met;
+        raziel_plane = visit[i].plane;
+        raziel.position.x = visit[i].x;
+        raziel.position.y = visit[i].y;
+        raziel.position.z = visit[i].z + unit_z;
+        run(400);
+        expect(!visit[i].plays ? "" :
+               "post raziel 4000e 1\n"
+               "wait 3\n"
+               "rotation raziel 0 0 78\n"
+               "position raziel -9075 22200 -860\n"
+               "wait 2\n"
+               "camera campath#56 campath#57\n"
+               "walk raziel -8900 20750 -932\n"
+               "wait 65\n"
+               "position raziel -9075 22200 -860\n"     /* the cut hides it: he still walks */
+               "walk raziel -8900 20750 -932\n"
+               "camera campath#58 campath#59\n"
+               "wait 5\n"
+               "voice 293\n"
+               "wait 71\n"
+               "camera campath#60 campath#61\n"
+               "wait 35\n"
+               "post raziel 4000f\n"
+               "wait 65\n"
+               "camera campath#62 campath#63\n"
+               "wait 70\n"
+               "camera restore\n"
+               "camera rotation 173\n"
+               "wait 16\n"
+               "post raziel 4000e 0\n");
+        CHECK(find_event(ARENA_INDEX, 9)->eventVariables[0] == visit[i].plays);
+    }
+    raziel_plane = 0;
+}
+
+/* mrlock6 gets four sound markers. nighta4's is at the ledge, the first ones of
+ * skinnr1 and nighta5 are at the ceiling's hole, and that of cathy36 is in Turel's gate.
+ * Its bank has nighta4's two headers, and the sfx of the markers that the donors'
+ * banks have. */
 static void check_sounds(void)
 {
     static const struct { long id; const unsigned char *data; long size; short at[3]; } markers[] =
     {
         { SOUND_ID, sound_data, sizeof(sound_data), { 0, 0, 0 } },
         { ROCK_SOUND_ID, rock_data, sizeof(rock_data), { 4849, 1758, 1227 } },
-        { RUSH_SOUND_ID, rush_data, sizeof(rush_data), { 4849, 1758, 1227 } }
+        { RUSH_SOUND_ID, rush_data, sizeof(rush_data), { 4849, 1758, 1227 } },
+        { STONE_SOUND_ID, stone_data, sizeof(stone_data), { 5466, 1911, -700 } }
     };
     const unsigned char *snf, *smf, *dumah = sounds[DUMAH_SMF_FILE - SNF_FILE].data;
 
@@ -1028,19 +1606,19 @@ static void check_sounds(void)
     }
 
     snf = built[ARENA_SNF_OUT].data;
-    CHECK(built[ARENA_SNF_OUT].size == 32 && memcmp(snf, "FNSa\0\1\x78", 8) == 0 && get16(snf + 0x0A) == 4);
+    CHECK(built[ARENA_SNF_OUT].size == 32 && memcmp(snf, "FNSa\0\1\x78", 8) == 0 && get16(snf + 0x0A) == 5);
     CHECK(get16(snf + 0x14) == SHARED_SFX && get16(snf + 0x16) == DUMAH_SFX && get16(snf + 0x18) == ROCK_SFX &&
-          get16(snf + 0x1A) == RUSH_SFX && get16(snf + 0x1C) == 0);
+          get16(snf + 0x1A) == RUSH_SFX && get16(snf + 0x1C) == STONE_SFX && get16(snf + 0x1E) == 0);
 
     smf = built[ARENA_SMF_OUT].data;
-    CHECK(built[ARENA_SMF_OUT].size == 16 + SHARED_RECORD_SIZE + DUMAH_RECORD_SIZE + 24 + 8 + 24 + 4);
-    CHECK(memcmp(smf, "FMSa\0\1\x78", 8) == 0 && get16(smf + 8) == 4);
+    CHECK(built[ARENA_SMF_OUT].size == 16 + SHARED_RECORD_SIZE + DUMAH_RECORD_SIZE + 24 + 8 + 24 + 4 + 24 + 4);
+    CHECK(memcmp(smf, "FMSa\0\1\x78", 8) == 0 && get16(smf + 8) == 5);
     CHECK(memcmp(smf + 16, dumah + SHARED_RECORD, SHARED_RECORD_SIZE) == 0);
     CHECK(memcmp(smf + 16 + SHARED_RECORD_SIZE, dumah + DUMAH_RECORD, DUMAH_RECORD_SIZE) == 0);
     CHECK(memcmp(smf + 16 + SHARED_RECORD_SIZE + DUMAH_RECORD_SIZE, sounds[ROCK_SMF_FILE - SNF_FILE].data + 16, 24 + 8) == 0);
 }
 
-/* The chute's faces are all clear, with more light, and sort before the rock.
+/* The chute's faces are all clear, with more light, also after a shift of realm. They sort before the rock. The pictures move.
  * The rock with no light gets light, and the other rock keeps its own. */
 static void check_water(void)
 {
@@ -1065,11 +1643,12 @@ static void check_water(void)
                 TVertex *v = &terrain->vertexList[((unsigned short *)&face->face)[k]];
 
                 CHECK(v->code == (((t == 0) || (i == 0)) ? 0x36 : 0x34));
-                CHECK((t == 0) ? (v->r0 == 50 && v->g0 == 50 && v->b0 == 50) :
+                CHECK((t == 0) ? (v->r0 == 50 && v->g0 == 50 && v->b0 == 50 && v->rgb15 == 0x18C6) :
                       (i == 1) ? (v->r0 == 100 && v->g0 == 100 && v->b0 == 100) : (v->r0 == 72 && v->g0 == 78 && v->b0 == 72));
             }
         }
     }
+    CHECK(terrain->aniList != NULL && terrain->aniList->numAniTextues == 9);
 }
 
 /* the water's height over the pit's floor */
@@ -1311,10 +1890,12 @@ static void few_turelim_clips(int clips) { put16(images[TURELIM_INDEX].body + of
 static void few_turelim_kinds(int kinds) { images[TURELIM_INDEX].body[get32(images[TURELIM_INDEX].body + offsetof(Object, data)) + offsetof(MonsterAttributes, numSubAttributes)] = (unsigned char)kinds; }
 static void silent_turelim(int clip) { silent = clip; make_turelim(); silent = -1; }
 static void other_arena(int lack) { make_arena(lack); }
+static void other_tiles(int room) { repaired[room]++; }
 static void other_chute(int page) { chute_page = page; make_arena(AS_THE_DISC); chute_page = 0x8; }
 static void other_unit(int image) { put32(images[image].body + offsetof(Level, streamUnitID), 77); }
 static void has_music(int image) { put32(images[image].body + offsetof(Level, dynamicMusicName), 0x40); }
 static void no_file(int file) { missing_file = file; }
+static void no_place(int file) { full_block = file; }
 static void no_pointer_table(int file) { cut_file = file; }
 static void short_sounds(int file) { sounds[file - SNF_FILE].size = (file == DUMAH_SNF_FILE) ? 0x10 : 0x0C; }
 static void empty_sounds(int file) { sounds[file - SNF_FILE].size = 0; }
@@ -1323,6 +1904,7 @@ static void other_magic(int magic) { make_dumah(magic, 0); }
 static void stranger_in_scene(int stranger) { make_dumah(0xBE, stranger); }
 static void lacking_flood(int statement) { spoiled = statement; make_arena(AS_THE_DISC); spoiled = 0; }
 static void lacking_dumah(int statement) { spoiled = statement; make_dumah(0xBE, 0); spoiled = 0; }
+static void lacking_briefing(int statement) { spoiled = statement; make_pillars(6); spoiled = 0; }
 static void soul_with_keys(int keys) { soul_keys = keys; make_dumah(0xBE, 0); soul_keys = 15; }
 static void soul_that_waits(int frames) { soul_waits = frames; make_dumah(0xBE, 0); soul_waits = 50; }
 static void soul_that_starts(int frames) { soul_first = frames; make_dumah(0xBE, 0); soul_first = 14; }
@@ -1339,16 +1921,31 @@ static void other_dumah_marker(int num)
 
 #define ARENA_REFUSAL "\\kain2\\area\\mrlock\\bin\\mrlock6.drm isn't in the Lost Levels as expected"
 
+#define BANNER_REFUSAL "the banners or the briefing of pillars9 or the events of mrlock6 aren't as expected"
+
 static const Refusal refusals[] =
 {
     { "his object lacks a clip", few_clips, 10, OBJECT_REFUSAL },
+    { "his object has no upright walk", few_clips, 13, OBJECT_REFUSAL },
     { "his object has no combat data", few_kinds, 1, OBJECT_REFUSAL },
     { "the Turelim lacks a clip", few_turelim_clips, TURELIM_CLIPS - 1, OBJECT_REFUSAL },
     { "a clip of the Turelim lacks a sound", silent_turelim, 14, OBJECT_REFUSAL },
     { "the Turelim has one kind", few_turelim_kinds, 1, OBJECT_REFUSAL },
     { "Turel's scene has another number", other_arena, NO_INTRO_END, ARENA_REFUSAL },
-    { "Turel's scene does not give control", other_arena, NO_CONTROL, ARENA_REFUSAL },
-    { "Turel's scene sets a music", other_arena, HAS_MODIFIER, ARENA_REFUSAL },
+    { "Turel's scene does not stop Raziel", other_arena, NO_STOP, ARENA_REFUSAL },
+    { "Turel does not stand in his gate", other_arena, NO_GATE, ARENA_REFUSAL },
+    { "Turel's scene does not give the camera back", other_arena, NO_RESTORE, ARENA_REFUSAL },
+    { "Turel does not wait before the fight", other_arena, NO_TALK_TIMER, ARENA_REFUSAL },
+    { "event -3 has 32 objects", other_arena, FEWER_OBJECTS, ARENA_REFUSAL },
+    { "event -3 has 34 objects", other_arena, MORE_OBJECTS, ARENA_REFUSAL },
+    { "the gate has no wrong face", other_arena, GATE_NO_HOLE, ARENA_REFUSAL },
+    { "the gate has three wrong faces", other_arena, GATE_MORE_HOLES, ARENA_REFUSAL },
+    { "a leaf has a path of two keys", other_arena, GATE_TWO_KEYS, ARENA_REFUSAL },
+    { "a leaf has another time", other_arena, GATE_OTHER_FRAMES, ARENA_REFUSAL },
+    { "there is no camera over his shoulder", other_arena, NO_SHOULDER_CAMERA, ARENA_REFUSAL },
+    { "Zephon's room has one wraith", make_zephon, 1, "the wraiths of cathy55 aren't as expected" },
+    { "pillars9 has no banner of his", make_pillars, 2, BANNER_REFUSAL },
+    { "no event starts Turel's scene", other_arena, NO_TRIGGER, BANNER_REFUSAL },
     { "event 6 has another camera for the ceiling", other_arena, FLOOD_OTHER_CAMERA, REFUSAL },
     { "event 6 does not move the water", lacking_flood, WATER_STATEMENT, REFUSAL },
     { "event 6 has two actions", other_arena, FLOOD_TWO_ACTIONS, REFUSAL },
@@ -1369,6 +1966,9 @@ static const Refusal refusals[] =
     { "nighta4 has no marker for Raziel", other_dumah_marker, 4, REFUSAL },
     { "skinnr1's bank lacks the sound", no_donor_sound, ROCK_SNF_FILE, REFUSAL },
     { "nighta5's bank lacks the sound", no_donor_sound, RUSH_SNF_FILE, REFUSAL },
+    { "cathy36's bank lacks the sound", no_donor_sound, STONE_SNF_FILE, REFUSAL },
+    { "the arena has one turned tile more", other_tiles, 0, "the tiles of mrlock6 or mrlock11 aren't as expected" },
+    { "mrlock11 has one turned tile more", other_tiles, 1, "the tiles of mrlock6 or mrlock11 aren't as expected" },
     { "the chute has another texture page", other_chute, 0xA, "the water of mrlock6 isn't as expected" },
 };
 
@@ -1379,14 +1979,19 @@ static void check_files(void)
 
     for (int i = 0; i < FILE_COUNT; i++)
     {
-        snprintf(why, sizeof(why), (i < UNIT_COUNT || i == OBJECT_INDEX) ? "%s isn't in the Lost Levels as expected" : "%s isn't on the disc as expected", read_paths[i]);
+        snprintf(why, sizeof(why), (i < UNIT_COUNT || i == OBJECT_INDEX || i >= BLOCK_FILE) ? "%s isn't in the Lost Levels as expected" : "%s isn't on the disc as expected", read_paths[i]);
         check_refusal(&(Refusal){ "a file is missing", no_file, i, why });
         if (i < UNIT_COUNT)
         {
             check_refusal(&(Refusal){ "a unit names a music", has_music, i, why });
             check_refusal(&(Refusal){ "a unit has no pointer table", no_pointer_table, i, why });
         }
-        if (i >= SNF_FILE)
+        if (i >= BLOCK_FILE)
+        {
+            check_refusal(&(Refusal){ "a block is too short", no_pointer_table, i, why });
+            check_refusal(&(Refusal){ "a block has a picture where the water's copies go", no_place, i, why });
+        }
+        else if (i >= SNF_FILE)
         {
             check_refusal(&(Refusal){ "a sound file is empty", empty_sounds, i, why });
         }
@@ -1399,7 +2004,15 @@ int main(void)
     check_clip_sounds();
     check_evade();
     check_ways();
-    check_intro_music();
+    check_intro_start();
+    check_intro_gate();
+    check_intro_end();
+    check_gate_path();
+    check_gate_faces();
+    check_shoulder();
+    check_spectral_realm();
+    check_banners();
+    check_banner_scene();
     check_intros();
     check_sounds();
     check_water();
@@ -1417,6 +2030,10 @@ int main(void)
     for (int i = 0; i < 2 * COUNT(dumah_blocks); i++)
     {
         check_refusal(&(Refusal){ "nighta4's scene lacks an end of a block", lacking_dumah, dumah_blocks[i / 2][i % 2], REFUSAL });
+    }
+    for (int i = 0; i < 2 * COUNT(briefing_blocks); i++)
+    {
+        check_refusal(&(Refusal){ "pillars9's briefing lacks an end of a block", lacking_briefing, briefing_blocks[i / 2][i % 2], BANNER_REFUSAL });
     }
 
     free_units();

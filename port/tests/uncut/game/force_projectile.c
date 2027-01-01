@@ -1,16 +1,18 @@
 /*
  * -uncut: the plain and the amplified force (port/src/uncut/uncut_force.c).
  *
- * The hit, the enemies' answer, the marks on the terrain, the script's read
- * and the ripples are the game's code. A case runs without -uncut and with it,
- * each time without the ability and with it. Without -uncut the ability must
- * change nothing: an unmarked save (saved_room.c) can have it.
+ * The hit, the enemies' answer, the marks on the terrain and the script's read
+ * are the game's code. The ripples and the rings of the Reaver's aim are too. A
+ * case runs without -uncut and with it, each time without the ability and with
+ * it. Without -uncut the ability must change nothing: an unmarked save
+ * (saved_room.c) can have it.
  */
 #include <string.h>
 
 #include "Game/COLLIDE.h"
 #include "Game/EVENT.h"
 #include "Game/FX.h"
+#include "Game/GAMEPAD.h"
 #include "Game/INSTANCE.h"
 #include "Game/MONSTER/MONMSG.h"
 #include "Game/OBTABLE.h"
@@ -29,6 +31,9 @@ enum { HIT = 0x1000000, REAVER_HIT = 0x1000021, THROW = 0x80001 };
 
 /* EVENT.c, with no prototype in EVENT.h */
 long EVENT_GetTGroupValue(TGroupObject *terrainGroup);
+
+/* REAVER.c, with no prototype in REAVER.h */
+void SoulReaverCharge(Instance *instance, ReaverData *data);
 
 GameTracker gameTrackerX;
 
@@ -125,6 +130,7 @@ char *MEMPACK_Malloc(unsigned long allocSize, unsigned char memType)
 }
 
 #define NOTHING(name, ...) void name(__VA_ARGS__) { }
+NOTHING(GAMEPAD_Shock1, int motor1_speed, int motor1_time)
 NOTHING(INSTANCE_KillInstance, Instance *instance)
 NOTHING(COLLIDE_SegmentCollisionOff, Instance *instance, int segment)
 NOTHING(COLLIDE_SegmentCollisionOn, Instance *instance, int segment)
@@ -261,6 +267,28 @@ static void test_door(int rules)
     CHECK((read_group(ATTR_FORCED) == 0) && (trees[1].flags == 0));
 }
 
+/* Bars have a mark in their texture: a projectile flies through them. It stops at those of undrct12. */
+static void test_bars(int rules)
+{
+    static const struct { const char *room; int attr, stops; } row[] = {{"undrct12", 0x9001, 1}, {"UNDRCT12", 0x9001, 1}, {"undrct1", 0x9001, 0}, {"undrct1", 0x8001, 1}};
+    static TextureFT3 picture;
+    static TFace face;
+    int i;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        set_rules(rules);
+        hit(&raziel, FORCE, 1);
+        contact.prim1 = &face;
+        terrain.StartTextureList = &picture;
+        level.worldName = (char *)row[i].room;
+        picture.attr = (unsigned short)row[i].attr;
+        shot.xVel = 200;
+        CollidePhysicalObject(&shot, &gameTrackerX);
+        CHECK((shot.xVel == 0) == (row[i].stops && (uncut || (row[i].attr == 0x8001))));
+    }
+}
+
 static void test_ripples(int rules)
 {
     ObjectEffect effect = {.effectNumber = 15};
@@ -281,6 +309,22 @@ static void test_ripples(int rules)
     enemy.parent = &raziel;
     FX_StartInstanceEffect(&enemy, &effect, 0);
     CHECK(rings == ((rules != PLAIN) + 3));
+}
+
+/* Raziel aims the Reaver, and its charge ends in this frame. The next charge starts,
+ * with a ring or with none: Turel's projectile reads the timer. */
+static void test_aim_rings(int rules)
+{
+    static ReaverTuneData colors;
+    Instance reaver = {.data = &colors, .matrix = matrices};
+    ReaverData data = {.CurrentReaver = 2, .ReaverChargeTime = 1};
+
+    set_rules(rules);
+    gameTrackerX.timeMult = 4096;
+    rings = 0;
+    SoulReaverCharge(&reaver, &data);
+    CHECK(rings == (rules != PLAIN));
+    CHECK(data.ReaverChargeTime == 1 - 4096 + 61440);
 }
 
 static int thrown;
@@ -399,7 +443,9 @@ int main(void)
         test_reaver(rules);
         test_enemies_shot(rules);
         test_door(rules);
+        test_bars(rules);
         test_ripples(rules);
+        test_aim_rings(rules);
         test_dumah(rules);
     }
 

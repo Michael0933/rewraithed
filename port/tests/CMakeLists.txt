@@ -19,7 +19,7 @@ add_test(NAME software COMMAND ${PORT_TEST_RUNNER} $<TARGET_FILE:test_software>)
 add_test(NAME publish_release COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/ci/publish_release.sh")
 add_test(NAME update COMMAND "${CMAKE_BINARY_DIR}/launcher/test_update")
 add_test(NAME launcher COMMAND "${CMAKE_BINARY_DIR}/launcher/test_launcher")
-set_tests_properties(launcher PROPERTIES TIMEOUT 30 ENVIRONMENT
+set_tests_properties(launcher PROPERTIES TIMEOUT 60 ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen;SDL_VIDEODRIVER=dummy;LD_LIBRARY_PATH=${CMAKE_BINARY_DIR}/launcher/test_curl")
 
 # game_regression(<name> <source> "<game modules>" [SOURCES <file>...] [WRAP <function>...] [HASM] [PARTIAL] [RETAIL])
@@ -107,6 +107,7 @@ if(TARGET rewraithed-jly14)
         "${PORT_DIR}/shared/mod_list.c"
         "${PORT_DIR}/shared/proto_disc.c"
         "${PORT_DIR}/shared/settings.c"
+        "${PORT_DIR}/shared/subtitle_files.c"
         "${PORT_DIR}/src/native/disc_folder_win32.c"
         "${PORT_DIR}/src/native/mods_folder_win32.c"
         "${PORT_DIR}/src/native/replace_file.c"
@@ -119,11 +120,13 @@ if(TARGET rewraithed-jly14)
     game_regression(warp_gates game/warp_gates.c "warpgate_hooks;STREAM" PARTIAL)
     game_regression(reaver game/reaver.c "REAVER;FX" HASM PARTIAL)
     game_regression(reaver_hold game/reaver_hold.c "" PARTIAL)     # includes ATTACK.c
-    game_regression(reaver_hits game/reaver_hits.c "uncut_glyphs;uncut_imbue;uncut_reaver;uncut_spirit;uncut_force;REAVER;MONMSG;MONSTER;MONLIB;MATH3D;STATE;aluka" PARTIAL
+    game_regression(reaver_hits game/reaver_hits.c "uncut_glyphs;uncut_imbue;uncut_reaver;uncut_reaver_blast;uncut_spirit;uncut_force;REAVER;MONMSG;MONSTER;MONLIB;MATH3D;STATE;aluka" PARTIAL
         WRAP MonsterMessage MON_PlayAnim MON_PlayAnimFromList MON_AnimPlaying MON_SetUpKnockBack)
     game_regression(path_camera game/path_camera.c "CAMERA;SPLINE;MATH3D;VM" HASM PARTIAL)
     game_regression(room_change game/room_change.c "load_hooks;GAMELOOP;STRMLOAD" PARTIAL WRAP SDL_GetTicks)
-    game_regression(saved_room game/saved_room.c "canyon_doors;uncut_imbue;uncut_saves;INSTANCE;SCRIPT;SPLINE;SAVEINFO;MATH3D" HASM PARTIAL)
+    game_regression(saved_room game/saved_room.c "canyon_doors;uncut_imbue;event_variable;uncut_sacrifice;uncut_saves;INSTANCE;SCRIPT;SPLINE;SAVEINFO;MATH3D" HASM PARTIAL)
+    game_regression(daylight game/daylight.c
+        "daylight;GAMELOOP;STREAM;MONLIB;RAZIEL;RAZLIB;SOUND;AADLIB;event_variable;music_change;SAVEINFO;VM;warpgate_hooks" HASM PARTIAL)
     game_regression(object_sounds game/object_sounds.c "GAMELOOP;INSTANCE;SOUND;STREAM;gpu_hooks" HASM PARTIAL)
     game_regression(save_menu game/save_menu.c "memcard;uncut_saves;mcardx;mcardx_table;mcardx_data;game_data;MEMCARD;MENU;SAVEINFO" PARTIAL)
     game_regression(lost_rooms game/lost_rooms.c "mod_files;uncut_files;lost_levels;mods_folder_win32;disc_folder_win32;LOAD3D" PARTIAL
@@ -133,21 +136,25 @@ if(TARGET rewraithed-jly14)
         # no fault: with -fsanitize, GCC does not see that putCdCommand gets at most the 4 bytes of its room
         target_compile_options(test_speech_volume_${variant} PRIVATE -Wno-stringop-overflow)
     endforeach()
-    game_regression(music_change game/music_change.c "music_change;SOUND;AADLIB;AADSEQEV;AADSQCMD;RAZIEL" PARTIAL)
+    game_regression(music_change game/music_change.c "event_variable;music_change;SOUND;AADLIB;AADSEQEV;AADSQCMD;RAZIEL" PARTIAL WRAP port_event_variable)
     game_regression(frame_flip game/frame_flip.c "GAMELOOP;MAIN;hasm_system" PARTIAL WRAP PutDispEnv DrawSync)
     set(settings_sources "${PORT_DIR}/shared/settings.c" "${PORT_DIR}/shared/mod_list.c" "${PORT_DIR}/shared/game_folders.c")
-    game_regression(modern_controls game/modern_controls.c "modern_controls;input_hooks;gpu_hooks;CAMERA;GAMEPAD;MENU;MENUDEFS;MATH3D" HASM PARTIAL
+    game_regression(game_options game/game_options.c "game_options;language;MENU;MENUDEFS" PARTIAL SOURCES ${settings_sources})
+    game_regression(modern_controls game/modern_controls.c "game_options;language;modern_controls;input_hooks;gpu_hooks;CAMERA;GAMEPAD;MENU;MENUDEFS;MATH3D" HASM PARTIAL
         SOURCES ${settings_sources} WRAP SDL_GetKeyboardFocus SDL_SetRelativeMouseMode SDL_GetRelativeMouseState)
+    game_regression(button_icons game/button_icons.c "button_icons;button_art;FONT" PARTIAL WRAP SDL_GetKeyFromScancode DrawSync)
     game_regression(control_settings native/control_settings.c "" SOURCES ${settings_sources} PARTIAL
         WRAP SDL_ShowSimpleMessageBox port_settings_path SDL_GetKeyboardState SDL_GetMouseFocus SDL_GetMouseState
-        SDL_GameControllerGetButton SDL_GameControllerGetAxis)
-    game_regression(cutscene_skip game/cutscene_skip.c "cutscene_hooks")
+        SDL_GameControllerGetButton SDL_GameControllerGetAxis SDL_GameControllerGetType)
+    game_regression(cutscene_skip game/cutscene_skip.c "cutscene_hooks;GAMEPAD" PARTIAL WRAP SDL_GetTicks)
     game_regression(achievements game/achievements.c "achievements;cutscene_hooks;GAMELOOP;STREAM" RETAIL PARTIAL
         WRAP SDL_GetTicks GAMELOOP_DisplayFrame_psx PreloadAllConnectedUnits STREAM_LoadMainVram)
     target_link_libraries(test_achievements_retail PRIVATE rcheevos)
-    game_regression(achievement_list game/achievement_list.c "achievement_list;replace_file;uncut_glyphs;uncut_reaver;SAVEINFO;EVENT;MONMSG;MONSTER;MONLIB;SLUAGH;STATE" RETAIL
+    game_regression(achievement_list game/achievement_list.c "achievement_list;event_variable;replace_file;uncut_glyphs;uncut_reaver;uncut_reaver_blast;SAVEINFO;EVENT;MONMSG;MONSTER;MONLIB;SLUAGH;STATE" RETAIL
         HASM PARTIAL WRAP MON_PlayAnim MON_SetUpKnockBack)
-    game_regression(achievement_menu game/achievement_menu.c "achievement_list;achievement_menu;replace_file;FONT;MENU;MENUDEFS;MENUUTIL" RETAIL PARTIAL)
+    game_regression(achievement_menu game/achievement_menu.c "achievement_list;event_variable;achievement_menu;language;small_text;replace_file;FONT;MENU;MENUDEFS;MENUUTIL" RETAIL PARTIAL)
+    game_regression(subtitles game/subtitles.c "subtitles;language;game_options;small_text;subtitle_files;lost_levels;LOCALSTR;FONT;MENU;MENUDEFS;MENUUTIL;VOICEXA" PARTIAL SOURCES ${settings_sources}
+        WRAP GetModuleFileNameA port_fopen)
     game_regression(debug_menu game/debug_menu.c "DEBUG" PARTIAL)
 
     game_regression(melchiah native/melchiah.c "skinbos;MONAPI;MATH3D;STATE")

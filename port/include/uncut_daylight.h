@@ -3,26 +3,13 @@
 
 #include "common.h"
 
-/* -uncut: the time of day (port/src/uncut/uncut_daylight.c) */
+/* -uncut: the people of the Human Citadel at night (port/src/uncut/uncut_citadel_night.c). STREAM.c
+ * calls the first before the room's objects load. INSTANCE.c asks the second. It answers 1 and sets
+ * `*deleted` for a record that it deleted. */
+void port_citadel_load(StreamUnit *unit);
+int port_citadel_forgets(SavedIntroWithIntro *saved, Intro *intro, int *deleted);
 
-/* the world's light (GAMELOOP.c, STREAM.c, port/src/hasm/hasm_vm.c) */
-void port_daylight_load(StreamUnit *unit);
-void port_daylight_update(void);
-void port_daylight_tint(Level *level, long *r, long *g, long *b);
-void port_daylight_shift(Level *level);
-void port_daylight_vertex(Level *level, TVertex *v);
-
-/* the sun on vampires (MONLIB.c) */
-int port_daylight_sun(void);
-
-/* the night mixes (RAZIEL.c) */
-long port_daylight_music(Level *level);
-
-/* the memory card (SAVEINFO.c, port/src/uncut/uncut_saves.c): the minute of the day is
- * in the save's flags from this bit on */
-#define SAVE_MINUTE_SHIFT   4
-
-void port_daylight_save(void);
-void port_daylight_restore(void);
+/* The same for one record of a monster: 1 if he lived, and it is deleted. 0 for a body. */
+int port_forget_living(SavedIntroWithIntro *saved, int *deleted);
 
 #endif

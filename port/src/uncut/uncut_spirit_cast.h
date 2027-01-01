@@ -19,11 +19,17 @@
 int uncut_spirit_cast_anim(UncutReadFile readMain, UncutReadFile readApril, UncutAddFile add, void *ctx,
                            char *report, size_t reportSize);
 
-/* --- a keylist of another build (uncut_monster_clip.c, uncut_ramp_clips.c) --- */
+/* --- a keylist of another build, and the fields of an object --- */
 
-#define NUM_ANIMS       0x0A    /* Object */
-#define ANIM_LIST       0x10
-#define KEYLIST_FX      0x10    /* G2AnimKeylist */
+#define NUM_ANIMS       FIELD(Object, numAnims)
+#define MODEL_LIST      FIELD(Object, modelList)
+#define ANIM_LIST       FIELD(Object, animList)
+#define O_DATA          FIELD(Object, data)             /* MonsterAttributes, for a monster */
+#define KEYLIST_KEYS    FIELD(G2AnimKeylist, keyCount)
+#define KEYLIST_FX      FIELD(G2AnimKeylist, fxList)
+#define KEYLIST_DATA    FIELD(G2AnimKeylist, sectionData) /* the list of its sections */
+#define NUM_SEGMENTS    FIELD(Model, numSegments)
+#define SEGMENT_LIST    FIELD(Model, segmentList)
 
 /* 1 if the first models of the two objects have the same number of segments */
 int same_skeleton(Drm *a, Drm *b);
@@ -32,6 +38,10 @@ int same_skeleton(Drm *a, Drm *b);
  * 0 if a section is outside it or a pointer from elsewhere points into it. Its
  * events stay behind. KEYLIST_FX has their place in `from`, or 0. */
 long copy_keylist(Drm *d, Drm *from, int id);
+
+/* The size of the event at `at` in a clip's list of events (G2AnimFxHeader), or 0 at the end of the list. `d` gets
+ * `bad` for a place outside the file. */
+int event_size(Drm *d, long at);
 
 /* the keylist at `keylist` joins the object's list: its ID */
 int list_keylist(Drm *d, long keylist);

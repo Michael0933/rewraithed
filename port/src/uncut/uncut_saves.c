@@ -16,7 +16,7 @@
 #include "common.h"
 #include "card_image.h"
 #include "Game/SAVEINFO.h"
-#include "uncut_daylight.h"
+#include "daylight.h"
 #include "uncut_saves.h"
 #include "port_options.h"
 
@@ -32,14 +32,15 @@ const char *port_save_id(const char *id)
     return port_has_flag("-uncut") ? "BASLUS-UNCUT" : id;
 }
 
-/* Only -uncut writes the time of day in a save (port_daylight_save). */
+/* A save of -uncut has the time of day (port_daylight_save). In a save of the retail game,
+ * SAVE_NOT_UNCUT is the sign bit of the flags. */
 static int from_uncut(const unsigned char *card, int block)
 {
     const char *name = (const char *)&card[block * FRAME_SIZE + 10];
     const GlobalSaveTracker *save = (const GlobalSaveTracker *)&card[block * BLOCK_SIZE + SAVE_START];
 
     return (strncmp(&name[ID_SIZE], "kain ", 5) == 0) && (save->saveVersion == SAVE_VERSION) &&
-           ((save->flags >> SAVE_MINUTE_SHIFT) != 0);
+           ((save->flags >> SAVE_MINUTE_SHIFT) > 0);
 }
 
 /* The chain of a damaged card can lead into another file, which stays. */

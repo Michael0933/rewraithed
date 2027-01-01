@@ -29,6 +29,10 @@ int port_uncut_force_impact(Instance *instance);
  * ripples */
 int port_uncut_force_ripples(Instance *instance);
 
+/* CollidePhysicalObject (PHYSOBS.c): a projectile does not fly through the bars of this room. A spirit still
+ * walks through them. The block behind undrct12's bars is for Raziel to push. */
+int port_uncut_force_stops(const Level *level);
+
 /* February's AbsorbPhysOb: a projectile glides to segment `node` of `Force`
  * and shrinks to nothing in `time` (of GameTracker.timeMult) */
 void port_uncut_absorb(Instance *instance, int time, Instance *Force, int node);

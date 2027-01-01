@@ -17,37 +17,55 @@
  * The Sound Glyph kills as the Sound Reaver does.
  *
  * With the "Amplified" ability of April's debug menu each hit kills, but not a boss.
- * April lost the ability in a hit that also hurts.
+ * The victim explodes (uncut_reaver_blast.c, also for the enemies near a kill by Sunlight and Stone).
+ * Triangle is the release's execution again (StateHandlerDecodeHold, ATTACK.c).
+ * April lost the ability in a hit that also hurts. Here Raziel has it for good after the
+ * third Kain fight (uncut_kain3_scene.c). The blade is then red with a black core, as the disc
+ * still has it. It is lit at any health and takes no other element. The spectral blade stays.
  *
  * April's models for the bolts of Water and Stone are not on the disc. Their bolts
- * look like the plain force.
+ * look like the plain force. uncut_reaver_bolt.c has the colours of the others.
  *
  * Called from SoulReaverInit, SoulReaverCollide and CollideReaverProjectile
  * (REAVER.c), MON_DefaultMessageHandler (MONMSG.c), MON_Petrified,
  * MON_GeneralDeathEntry, MON_GeneralDeath, MON_Dead and MON_CleanUp (MONSTER.c),
  * MON_KillMonster (MONLIB.c) and ALUKA_Message (aluka.c).
- * Raziel's side is UpdateEngagementList (SENSES.c). All are fixups.
+ * Raziel's side is UpdateEngagementList (SENSES.c), razReaverOn and razReaverImbue (RAZLIB.c),
+ * the health (HEALTH.c), and RazielPost (RAZIEL.c). All are fixups. uncut_imbue.c has each frame of it.
  */
 #include "uncut_reaver.h"
 #include "uncut_spirit.h"
+#include "Game/DEBUG.h"
 #include "Game/GAMELOOP.h"
 #include "Game/INSTANCE.h"
+#include "Game/OBTABLE.h"
 #include "Game/SOUND.h"
 #include "Game/MONSTER/MONLIB.h"
+#include "Game/RAZIEL/RAZLIB.h"
 #include "port_options.h"
 
-extern GameTracker gameTrackerX;
-
-#define WHAT_BOSS       0x10000
-#define PLAIN_POWER     4096
 #define SOURCE_ELEMENTS 0x1B8   /* 1 << number, without Fire (6) */
 /* an unused MonsterVars.auxFlags bit. A save keeps it, and a revival clears it */
 #define WATER_KILL      0x00200000UL
 
+int port_uncut_reaver_amplifies(void)
+{
+    return port_has_flag("-uncut") && (INSTANCE_Query(gameTrackerX.playerInstance, queryRazielAbilities) & ABILITY_AMPLIFIED_REAVER);
+}
+
+int port_uncut_in_material(void)
+{
+    return (gameTrackerX.gameData.asmData.MorphType == 0) && (gameTrackerX.gameData.asmData.MorphTime == 1000);
+}
+
+int port_uncut_reaver_type(int type)
+{
+    return ((type > REAVER_MATERIAL) && port_uncut_reaver_amplifies()) ? REAVER_MATERIAL : type;
+}
+
 int port_uncut_reaver_amplified(Instance *target)
 {
-    return port_has_flag("-uncut") && !(INSTANCE_Query(target, queryWhatAmI) & WHAT_BOSS) &&
-           (INSTANCE_Query(gameTrackerX.playerInstance, queryRazielAbilities) & ABILITY_AMPLIFIED_REAVER);
+    return port_uncut_reaver_amplifies() && !(INSTANCE_Query(target, queryWhatAmI) & WHAT_BOSS);
 }
 
 /* `power` is the release's, which has only the plain and the Fire Reaver */
@@ -95,7 +113,7 @@ int port_uncut_reaver_hit(Instance *instance, evMonsterHitData *data, int *fatal
 
         if (!*fatal)
         {
-            *damage = 12288;
+            *damage = BLADE_DAMAGE;
         }
 
         break;
@@ -138,6 +156,8 @@ int port_uncut_reaver_hit(Instance *instance, evMonsterHitData *data, int *fatal
         {
             mv->auxFlags |= WATER_KILL;
         }
+
+        port_uncut_reaver_blast(instance, data->power);
     }
 
     return 1;
@@ -192,12 +212,12 @@ int port_uncut_sound_death(Instance *instance)
     return 1;
 }
 
-/* The Sound Glyph kills a vampire, as in April (MON_DefaultMessageHandler). The
- * Priestess is weak to it too, but only stunned: humans have no clip for this death.
+/* The Sound Glyph kills each monster that is weak to it, as in April
+ * (MON_DefaultMessageHandler). Only vampires are, and the Priestess, who ignores it.
  * The glyph's own tones sound, so its victim has no hit, and thus no tones. */
 int port_uncut_sound_glyph(Instance *instance)
 {
-    if (!port_has_flag("-uncut") || !(((MonsterAttributes *)instance->data)->whatAmI & 0x2))
+    if (!port_has_flag("-uncut"))
     {
         return 0;
     }
@@ -289,6 +309,22 @@ PhysObInteractProperties *port_uncut_source_reach(PhysObInteractProperties *sour
     return &own;
 }
 
+ReaverTuneData *port_uncut_reaver_tune(void)
+{
+    return ((Object *)objectAccess[SREAVR].object)->data;
+}
+
+static unsigned long *color(Instance *reaver, int part, int number)
+{
+    ReaverTuneData *tune = (ReaverTuneData *)reaver->data;
+
+    /* the glow, the blade, and the glow of the blade */
+    return &((part == 0) ? &tune->spectralGlowColor : (part == 1) ? &tune->spectralInnerColor : &tune->spectralInnerGlowColor)[number - 1];
+}
+
+/* the disc's colours of the plain blade, and of the enhanced one, which is the Spirit Reaver's number */
+static unsigned long disc_color[2][3];
+
 /* The release has a dark red placeholder for each of these elements in the Reaver's
  * tune data (0xBBGGRR). The glow is April's. April's blade was blue for each Reaver.
  * Here it has a pale core and a glow of its own colour, as the Fire Reaver has. The
@@ -303,25 +339,58 @@ void port_uncut_reaver_colors(Instance *reaver)
         [REAVER_SPIRIT]   = {0x2D852F, 0xD0F0D0, 0x40F040},     /* green */
         [REAVER_SOUND]    = {0x721050, 0xF0C0E0, 0xF020A0},     /* purple */
     };
-    ReaverTuneData *tune;
-    int n;
+    int n, k;
 
     if (!port_has_flag("-uncut") || (reaver == NULL) || (reaver->data == NULL))
     {
         return;
     }
 
-    tune = (ReaverTuneData *)reaver->data;
+    /* the object can be the one that has April's colours already */
+    for (k = 0; (k < 3) && (*color(reaver, 0, REAVER_SPIRIT) != april[REAVER_SPIRIT][0]); k++)
+    {
+        disc_color[0][k] = *color(reaver, k, REAVER_MATERIAL);
+        disc_color[1][k] = *color(reaver, k, REAVER_SPIRIT);
+    }
 
     for (n = REAVER_FIRST; n <= REAVER_LAST; n++)
     {
-        if (n == REAVER_FIRE)
+        for (k = 0; (k < 3) && (n != REAVER_FIRE); k++)     /* the Fire Reaver has its own */
         {
-            continue;  /* the Fire Reaver has its own */
+            *color(reaver, k, n) = april[n][k];
         }
+    }
+}
 
-        (&tune->spectralGlowColor)[n - 1] = april[n][0];
-        (&tune->spectralInnerColor)[n - 1] = april[n][1];
-        (&tune->spectralInnerGlowColor)[n - 1] = april[n][2];
+void port_uncut_reaver_frame(void)
+{
+    Instance *blade = port_uncut_blade();
+    int amplifies = port_uncut_reaver_amplifies(), k;
+
+    if (!port_has_flag("-uncut") || (blade == NULL) || (blade->data == NULL))
+    {
+        return;
+    }
+
+    for (k = 0; k < 3; k++)
+    {
+        *color(blade, k, REAVER_MATERIAL) = disc_color[amplifies][k];
+    }
+
+    if (amplifies && (debugRazielFlags2 > REAVER_BIT(REAVER_MATERIAL)))
+    {
+        razReaverImbue(REAVER_MATERIAL);
+    }
+}
+
+#define HAS_SHADOW      0x40    /* Instance.flags2 */
+
+/* On a wall the game takes both away, and gives them back only when he leaves it himself (SPIDER.c) */
+void port_uncut_reaver_in_scene(Instance *raziel)
+{
+    if (port_has_flag("-uncut") && !(raziel->flags2 & HAS_SHADOW))
+    {
+        raziel->flags2 |= HAS_SHADOW;
+        razReaverBladeOn();
     }
 }

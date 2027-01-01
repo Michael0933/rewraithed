@@ -10,11 +10,11 @@
 #include "game_folders.h"
 #include "earlier.h"
 #include "lost_levels.h"
+#include "popup.h"
 #include "proto_areas.h"
 #include "proto_disc.h"
 
 #include <commctrl.h>
-#include <shlobj.h>
 
 #define MAX_DATES   32
 #define MAX_UNITS   1024
@@ -49,72 +49,6 @@ void earlier_date_text(const char *date, wchar_t *out, int size)
 #define CHILD(cls, text, style, x, y, w, h, id) \
     CreateWindowW(cls, text, WS_CHILD | WS_VISIBLE | (style), S(x), S(y), S(w), S(h), hwnd, (HMENU)(INT_PTR)(id), inst, NULL)
 #define FONT(w) SendMessageW((w), WM_SETFONT, (WPARAM)font, TRUE)
-
-/* a popup window of the given client size near the owner */
-static HWND popup(HWND owner, const wchar_t *cls, WNDPROC proc, const wchar_t *title, int w, int h, int dpi)
-{
-    HINSTANCE inst = GetModuleHandleW(NULL);
-    WNDCLASSW wc;
-    RECT r;
-    RECT o;
-
-    if (!GetClassInfoW(inst, cls, &wc))
-    {
-        memset(&wc, 0, sizeof(wc));
-        wc.lpfnWndProc = proc;
-        wc.hInstance = inst;
-        wc.hCursor = LoadCursor(NULL, IDC_ARROW);
-        wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
-        wc.lpszClassName = cls;
-        RegisterClassW(&wc);
-    }
-
-    r.left = 0;
-    r.top = 0;
-    r.right = S(w);
-    r.bottom = S(h);
-    AdjustWindowRect(&r, WS_CAPTION | WS_SYSMENU, FALSE);
-    GetWindowRect(owner, &o);
-
-    return CreateWindowExW(WS_EX_DLGMODALFRAME, cls, title, WS_CAPTION | WS_SYSMENU | WS_POPUP,
-        o.left + S(30), o.top + S(20), r.right - r.left, r.bottom - r.top, owner, NULL, inst, NULL);
-}
-
-/* runs the window's messages until *done is set */
-static void modal_loop(HWND owner, HWND hwnd, volatile int *done, int escapeCloses)
-{
-    MSG msg;
-
-    EnableWindow(owner, FALSE);
-    ShowWindow(hwnd, SW_SHOW);
-
-    while (!*done)
-    {
-        if (!GetMessageW(&msg, NULL, 0, 0))
-        {
-            /* the launcher is quitting: leave it for its own loop */
-            PostQuitMessage((int)msg.wParam);
-            *done = -1;
-            break;
-        }
-
-        if (escapeCloses && (msg.message == WM_KEYDOWN) && (msg.wParam == VK_ESCAPE))
-        {
-            *done = -1;
-            continue;
-        }
-
-        if (!IsDialogMessageW(hwnd, &msg))
-        {
-            TranslateMessage(&msg);
-            DispatchMessageW(&msg);
-        }
-    }
-
-    EnableWindow(owner, TRUE);
-    DestroyWindow(hwnd);
-    SetForegroundWindow(owner);
-}
 
 /* --- a window while something works (it can't be stopped halfway) --- */
 
@@ -180,7 +114,7 @@ static int run_work(HWND owner, const wchar_t *title, const wchar_t *intro, cons
     ws = &state;
     state.work = work;
 
-    hwnd = popup(owner, L"RewraithedWork", work_proc, title, 420, 96, dpi);
+    hwnd = popup_open(owner, L"RewraithedWork", work_proc, title, 420, 96, dpi);
     state.window = hwnd;
 
     c = CHILD(L"STATIC", intro, 0, 16, 12, 388, 36, 0);
@@ -196,7 +130,7 @@ static int run_work(HWND owner, const wchar_t *title, const wchar_t *intro, cons
         return 0;
     }
 
-    modal_loop(owner, hwnd, &state.done, 0);
+    popup_run(owner, hwnd, &state.done, 0);
     WaitForSingleObject(thread, INFINITE);
     CloseHandle(thread);
     snprintf(report, reportSize, "%s", state.report);
@@ -468,7 +402,7 @@ int earlier_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
         }
     }
 
-    hwnd = popup(owner, L"RewraithedEarlier", load_proc, L"Load Earlier Areas", 340, 444, dpi);
+    hwnd = popup_open(owner, L"RewraithedEarlier", load_proc, L"Load Earlier Areas", 340, 444, dpi);
 
     c = CHILD(L"STATIC", L"Prototype", SS_CENTERIMAGE, 16, 14, 70, 24, 0);
     FONT(c);
@@ -518,7 +452,7 @@ int earlier_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     SendMessageW(state->dateList, CB_SETCURSEL, state->date, 0);
     show_maps(chosen ? s->area : NULL);
 
-    modal_loop(owner, hwnd, &state->done, 1);
+    popup_run(owner, hwnd, &state->done, 1);
 
     if (state->done == 1)
     {
@@ -547,50 +481,49 @@ static int convert_lost_levels(ProtoAreasProgress progress, void *ctx, char *rep
     return lost_levels_extract(remaster_folder, progress, ctx, report, reportSize);
 }
 
+/* is `folder` the game's? `out` gets the folder with its files */
+typedef int (*GameCheck)(const char *folder, char *out, size_t size);
+
+/* Asks for the folder of a game that Steam doesn't have, until `check` takes
+ * it or the player says No. `files` names what a wrong folder doesn't have. */
+static int ask_game_folder(HWND owner, const wchar_t *title, const wchar_t *question, const wchar_t *picker,
+    const wchar_t *files, GameCheck check, char *out, size_t size)
+{
+    wchar_t text[1000];
+    char chosen[MAX_PATH];
+
+    _snwprintf(text, 1000, L"%s", question);
+    text[999] = L'\0';
+
+    while (MessageBoxW(owner, text, title, MB_ICONQUESTION | MB_YESNO) == IDYES)
+    {
+        if (!pick_folder(owner, picker, NULL, chosen, sizeof(chosen)))
+        {
+            continue;
+        }
+
+        if (check(chosen, out, size))
+        {
+            return 1;
+        }
+
+        _snwprintf(text, 1000, L"That folder doesn't have %s:\n%hs\n\n%s", files, chosen, question);
+        text[999] = L'\0';
+    }
+
+    return 0;
+}
+
 /* the Remaster's folder, from Steam or chosen by hand */
 static int find_remaster(HWND owner)
 {
-    BROWSEINFOW bi;
-    PIDLIST_ABSOLUTE list;
-    wchar_t chosen[MAX_PATH];
-    char folder[MAX_PATH];
-
-    if (lost_levels_find_remaster(remaster_folder, sizeof(remaster_folder)))
-    {
-        return 1;
-    }
-
-    if (MessageBoxW(owner, L"Soul Reaver 1 & 2 Remastered wasn't found in Steam's libraries. The Lost Levels come from "
-        L"its files.\n\nChoose the folder it is installed in (Soul Reaver I-II)?", L"Load Lost Levels",
-        MB_ICONQUESTION | MB_YESNO) != IDYES)
-    {
-        return 0;
-    }
-
-    memset(&bi, 0, sizeof(bi));
-    bi.hwndOwner = owner;
-    bi.lpszTitle = L"The folder Soul Reaver 1 & 2 Remastered is installed in (Soul Reaver I-II)";
-    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
-    CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
-    list = SHBrowseForFolderW(&bi);
-
-    if (list == NULL)
-    {
-        return 0;
-    }
-
-    SHGetPathFromIDListW(list, chosen);
-    CoTaskMemFree(list);
-    WideCharToMultiByte(CP_ACP, 0, chosen, -1, folder, sizeof(folder), NULL, NULL);
-
-    if (!lost_levels_check_remaster(folder, remaster_folder, sizeof(remaster_folder)))
-    {
-        MessageBoxW(owner, L"That folder doesn't have the Remaster's files (TEXTURES.BIG and the AREA folder, "
-            L"in Soul Reaver I-II\\1).", L"Load Lost Levels", MB_ICONWARNING);
-        return 0;
-    }
-
-    return 1;
+    return lost_levels_find_remaster(remaster_folder, sizeof(remaster_folder)) ||
+        ask_game_folder(owner, L"Load Lost Levels",
+            L"Soul Reaver 1 & 2 Remastered wasn't found in Steam's libraries. The Lost Levels come from "
+            L"its files.\n\nChoose the folder it is installed in (Soul Reaver I-II)?",
+            L"The folder Soul Reaver 1 & 2 Remastered is installed in (Soul Reaver I-II)",
+            L"the Remaster's files (TEXTURES.BIG and the AREA folder, in Soul Reaver I-II\\1)",
+            lost_levels_check_remaster, remaster_folder, sizeof(remaster_folder));
 }
 
 typedef struct
@@ -665,76 +598,50 @@ int lost_levels_convert(HWND owner, HFONT font, int dpi)
     return 1;
 }
 
-/* Cathedral Pinnacle, from the Defiance Remaster: found in Steam's libraries
- * or chosen by hand, converted once (a moment) */
-static int convert_defiance(HWND owner)
+static char defiance_folder[MAX_PATH];
+
+int defiance_level_known(void)
 {
     char folder[MAX_PATH];
+
+    /* a new conversion of the Lost Levels takes the Pinnacle's line out of units.txt */
+    return (lost_levels_ready() && defiance_converted()) ||
+        defiance_find(defiance_folder, sizeof(defiance_folder)) ||
+        defiance_check(defiance_folder, folder, sizeof(folder));
+}
+
+int defiance_level_find(HWND owner, const wchar_t *title, const wchar_t *question)
+{
+    return defiance_level_known() ||
+        ask_game_folder(owner, title, question, L"The folder Legacy of Kain: Defiance Remastered is installed in",
+            L"the Defiance Remaster's files (bigfile.x64.dat)", defiance_check, defiance_folder, sizeof(defiance_folder));
+}
+
+int defiance_level_convert(HWND owner, const wchar_t *title)
+{
     char error[512];
     wchar_t text[800];
+    HCURSOR old;
+    int ok;
 
     if (defiance_converted())
     {
         return 1;
     }
 
-    if (!defiance_find(folder, sizeof(folder)))
+    old = SetCursor(LoadCursor(NULL, IDC_WAIT));
+    ok = defiance_convert(defiance_folder, error, sizeof(error));
+    SetCursor(old);
+
+    if (!ok)
     {
-        BROWSEINFOW bi;
-        PIDLIST_ABSOLUTE list;
-        wchar_t chosen[MAX_PATH];
-        DWORD attr;
-        char file[MAX_PATH];
-
-        if (MessageBoxW(owner, L"Cathedral Pinnacle comes from Legacy of Kain: Defiance Remastered, which wasn't "
-            L"found in Steam's libraries.\n\nChoose the folder it is installed in?", L"Load Lost Levels",
-            MB_ICONQUESTION | MB_YESNO) != IDYES)
-        {
-            return 0;
-        }
-
-        memset(&bi, 0, sizeof(bi));
-        bi.hwndOwner = owner;
-        bi.lpszTitle = L"The folder Legacy of Kain: Defiance Remastered is installed in";
-        bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
-        CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
-        list = SHBrowseForFolderW(&bi);
-
-        if (list == NULL)
-        {
-            return 0;
-        }
-
-        SHGetPathFromIDListW(list, chosen);
-        CoTaskMemFree(list);
-        WideCharToMultiByte(CP_ACP, 0, chosen, -1, folder, sizeof(folder), NULL, NULL);
-        snprintf(file, sizeof(file), "%s\\bigfile.x64.dat", folder);
-        attr = GetFileAttributesA(file);
-
-        if ((attr == INVALID_FILE_ATTRIBUTES) || (attr & FILE_ATTRIBUTE_DIRECTORY))
-        {
-            MessageBoxW(owner, L"That folder doesn't have the Defiance Remaster's files (bigfile.x64.dat).",
-                L"Load Lost Levels", MB_ICONWARNING);
-            return 0;
-        }
+        _snwprintf(text, 800, L"Cathedral Pinnacle couldn't be converted.\n\n%hs", error);
+        text[799] = L'\0';
+        MessageBoxW(owner, text, title, MB_ICONWARNING);
+        defiance_folder[0] = '\0';      /* if he picked it, he can pick another one the next time */
     }
 
-    {
-        HCURSOR old = SetCursor(LoadCursor(NULL, IDC_WAIT));
-        int ok = defiance_convert(folder, error, sizeof(error));
-
-        SetCursor(old);
-
-        if (ok)
-        {
-            return 1;
-        }
-    }
-
-    _snwprintf(text, 800, L"Cathedral Pinnacle couldn't be converted.\n\n%hs", error);
-    text[799] = L'\0';
-    MessageBoxW(owner, text, L"Load Lost Levels", MB_ICONWARNING);
-    return 0;
+    return ok;
 }
 
 int lost_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
@@ -755,7 +662,7 @@ int lost_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     state.chosen = -1;
     lst = &state;
 
-    hwnd = popup(owner, L"RewraithedLost", lost_proc, L"Load Lost Levels", 340, 444, dpi);
+    hwnd = popup_open(owner, L"RewraithedLost", lost_proc, L"Load Lost Levels", 340, 444, dpi);
 
     c = CHILD(L"STATIC", L"The cut areas that Soul Reaver 1 & 2 Remastered and Defiance Remastered bring back. "
         L"Choose one to start in:", 0, 16, 12, 308, 36, 0);
@@ -800,11 +707,13 @@ int lost_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     }
 
     EnableWindow(state.load, SendMessageW(state.list, LB_GETCURSEL, 0, 0) >= 0);
-    modal_loop(owner, hwnd, &state.done, 1);
+    popup_run(owner, hwnd, &state.done, 1);
     lst = NULL;
 
     if ((state.done == 1) && (state.chosen >= 0) && (_stricmp(lost_levels[state.chosen].unit, DEFIANCE_UNIT) == 0) &&
-        !convert_defiance(owner))
+        !(defiance_level_find(owner, L"Load Lost Levels", L"Cathedral Pinnacle comes from Legacy of Kain: Defiance "
+            L"Remastered, which wasn't found in Steam's libraries.\n\nChoose the folder it is installed in?") &&
+            defiance_level_convert(owner, L"Load Lost Levels")))
     {
         return 0;
     }

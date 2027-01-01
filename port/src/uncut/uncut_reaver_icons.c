@@ -1,7 +1,7 @@
 /*
  * -uncut: the six Reavers in the pause screen, as in the April 14, 1999 prototype.
  * Each element has a small picture. It has its colours when Raziel has the element,
- * else it is dark grey.
+ * else it is dark grey. Without the wraith blade there are no pictures.
  *
  * April's sreavr.drm has the picture as a second model, a texture (sreavr.crm)
  * and the colours of its corners after the colours of the blades. At start-up
@@ -39,8 +39,8 @@ extern GameTracker gameTrackerX;
 #define ICON_DARK       0x181818
 #define ICON_MODEL      1
 #define ICON_TEXTURE    1
-#define SREAVR          22      /* objectAccess */
 #define PAUSE           6       /* gameMode */
+#define WRAITH_BLADE    0x8     /* of Raziel's abilities */
 
 /* the texture, in halfwords */
 #define BLOCK_WIDTH     16
@@ -196,6 +196,11 @@ void port_uncut_reaver_hud(void)
     }
 
     has = INSTANCE_Query(gameTrackerX.playerInstance, queryRazielAbilities);
+
+    if (!(has & WRAITH_BLADE))
+    {
+        return;
+    }
 
     for (i = 0; i < ICONS; i++)
     {

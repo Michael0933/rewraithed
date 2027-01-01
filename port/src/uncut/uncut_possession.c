@@ -10,6 +10,8 @@
  *  - Attack by a switch (a valve, a lever) works it, as Raziel does. A monster
  *    that has the clip goes to arm's length of the switch and turns to it
  *    first. It hears nothing until the clip's end.
+ *  - At the Spirit Glyph's altar or the Spirit Forge, Attack sacrifices it
+ *    (uncut_sacrifice.c).
  *  - Feed again, or the monster's death, gives Raziel back his body. So does
  *    taking the ability away on the debug menu's Cut Content page, but not while he
  *    has the Amplified Force.
@@ -32,8 +34,11 @@
  */
 #include "uncut_content.h"
 #include "uncut_force.h"
+#include "uncut_kain3_rules.h"
 #include "uncut_possession.h"
 #include "uncut_priestess.h"
+#include "uncut_reaver.h"
+#include "uncut_sacrifice.h"
 #include "uncut_turel.h"
 #include "common.h"
 #include "Game/INSTANCE.h"
@@ -105,6 +110,8 @@ static long handsSwitch;    /* its UniqueID */
 static int way;             /* 1: he walks to it, -1: away from it */
 static long wayTime;
 static int inCutscene;
+static long lastSeen;       /* the monster that he left last */
+static Instance *lastFocus; /* and the camera's focus then, until the scene that took him out has the camera. NULL: none */
 
 /* where Raziel stood when a cutscene took over during possession, and for
  * how many more frames he is put back there once it ends */
@@ -329,8 +336,8 @@ static long distance_to(Instance *instance)
     return MATH3D_LengthXYZ(instance->position.x - body->x, instance->position.y - body->y, instance->position.z - body->z);
 }
 
-/* No wall between the bodies: the bolt does not stop at one. The bars before the guard of
- * undrct17 count as a wall, but one sees him. */
+/* No wall between the bodies: the bolt does not stop at one. The bars before the two worshippers at the levers
+ * of undrct17 count as a wall, but one sees them. */
 static int in_sight(Instance *instance)
 {
     Instance *raziel = gameTrackerX.playerInstance;
@@ -340,10 +347,12 @@ static int in_sight(Instance *instance)
     from.z += HEAD;
     to.z += HEAD;
 
-    return (instance->introUniqueID == PRIESTESS_GUARD) || !port_uncut_turel_line(STREAM_GetLevelWithID(raziel->currentStreamUnitID), &from, &to, 1);
+    return ((instance->introUniqueID >= PRIESTESS_WORSHIPPER) && (instance->introUniqueID < PRIESTESS_WORSHIPPER + PRIESTESS_WORSHIPPERS)) ||
+        !port_uncut_turel_line(STREAM_GetLevelWithID(raziel->currentStreamUnitID), &from, &to, 1);
 }
 
-/* the monster nearest the middle of the view, within range */
+/* The monster or human nearest the middle of the view, within range. A free soul is
+ * neither. Raziel cannot take a boss or a servant of the Priestess. */
 Instance *port_uncut_aimed_monster(void)
 {
     Instance *raziel = gameTrackerX.playerInstance;
@@ -355,10 +364,11 @@ Instance *port_uncut_aimed_monster(void)
 
     for (i = gameTrackerX.instanceList->first; i != NULL; i = i->next)
     {
+        long whatAmI = INSTANCE_Query(i, queryWhatAmI);
         long distance;
         int off;
 
-        if (!is_monster(i) || is_dead(i) || port_uncut_priestess_refuses(i))
+        if (!is_monster(i) || is_dead(i) || !(whatAmI & 0xA) || (whatAmI & WHAT_BOSS) || port_uncut_priestess_servant(i))
         {
             continue;
         }
@@ -403,6 +413,17 @@ void port_uncut_possess(Instance *monster)
     printf("[rewraithed] -uncut: Raziel possesses %s\n", monster->introName);
 }
 
+/* The camera leaves that monster. A focus that the scene has set itself stays. */
+static void leave_last_seen(void)
+{
+    if (theCamera.focusInstance == lastFocus)
+    {
+        CAMERA_SetInstanceFocus(&theCamera, gameTrackerX.playerInstance);
+    }
+
+    lastFocus = NULL;
+}
+
 /* Raziel is in his body again, or loses the bolt */
 static void release(void)
 {
@@ -429,11 +450,20 @@ static void release(void)
         }
     }
 
+    lastSeen = possessed;
+    lastFocus = theCamera.focusInstance;
     possessed = 0;
 
+    port_uncut_sacrifice(NULL, 0);
     gameTrackerX.playerInstance->flags &= ~0x100;
     FX_EndFField(gameTrackerX.playerInstance);
-    CAMERA_SetInstanceFocus(&theCamera, gameTrackerX.playerInstance);
+
+    /* A scene has its own camera some frames later. Until then the camera stays
+     * where it is, as Raziel can be far away. */
+    if (!inCutscene)
+    {
+        leave_last_seen();
+    }
 
     printf("[rewraithed] -uncut: Raziel is himself again\n");
 }
@@ -721,6 +751,7 @@ void port_uncut_cutscene(int on)
     {
         putBack = 0;
         put_raziel_back();
+        leave_last_seen();
 
         /* and again in case the script moves him once it has let go */
         putBackFrames = 2;
@@ -768,6 +799,7 @@ void port_uncut_frame(GameTracker *gameTracker)
     }
 
     port_cut_content_frame();
+    port_kain3_lights();
 
     if ((mainTrackerX.mainState != 1) || (gameTracker->playerInstance == NULL))
     {
@@ -792,6 +824,11 @@ void port_uncut_frame(GameTracker *gameTracker)
 
     if (inCutscene)
     {
+        if ((theCamera.mode == 5) || (port_uncut_living_monster(lastSeen) == NULL))
+        {
+            leave_last_seen();
+        }
+
         return;
     }
 
@@ -801,6 +838,8 @@ void port_uncut_frame(GameTracker *gameTracker)
         release();
         return;
     }
+
+    port_uncut_possession_hint(possessed != 0);
 
     if (possessed == 0)
     {
@@ -863,8 +902,8 @@ void port_uncut_frame(GameTracker *gameTracker)
         wasMoving = 0;
     }
 
-    /* Attack by a switch works it; anywhere else, attacks */
-    if ((pressed & CMD_ATTACK) && !work_switch(monster))
+    /* Attack at an altar gives the monster to it, by a switch works it, and anywhere else attacks */
+    if (!port_uncut_sacrifice(monster, (pressed & CMD_ATTACK) != 0) && (pressed & CMD_ATTACK) && !work_switch(monster))
     {
         INSTANCE_Post(monster, (int)0x80000000, 0);
     }

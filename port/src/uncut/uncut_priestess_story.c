@@ -1,141 +1,345 @@
 /*
- * -uncut: the three scenes of the Priestess' fight in undrct17, and the cameras of the short
- * ones. The room's script calls them (uncut_priestess_scene.c), and the game's script code
- * runs them (EVENT.c).
+ * -uncut: the scenes of the Priestess' fight in undrct17, and the cameras of the short ones.
  *
- *  - The talk, one time after her entrance. The retail disc has the four lines (PRIUCT01,
- *    RAZUCT01, PRIUCT02, RAZUCT02), and no scene. At its end she signals.
- *  - Her end, at the door of the gallery where Raziel caught her: the last three lines and
- *    his blow. The two galleries have the same scene. Only the places turn.
- *  - Her soul gives him Possession. This is Dumah's scene (nighta4 event -1) with one
- *    soul. The scene and its sounds come from the player's disc. The Elder God's line
- *    is the retail disc's, and no scene plays it there.
+ *  - The talk, one time after her entrance. The retail disc has its four lines (PRIUCT01, RAZUCT01, PRIUCT02,
+ *    RAZUCT02), and no scene.
+ *  - Her end, at the door of the gallery to which she ran. The two galleries have the same scene. Only the places
+ *    turn.
+ *  - Her soul gives Raziel Possession. This is Dumah's scene with one soul, from the player's disc
+ *    (uncut_dumah_reward.h). The retail disc has the Elder God's line too, and no scene plays it there.
+ *
+ * EVENT.c runs the scenes. The script of the room calls them (uncut_priestess_scene.c).
  *
  * Called from priestess_fight.
  */
 #include <stdlib.h>
 #include <string.h>
 
-#include "uncut_priestess.h"
-#include "uncut_routes.h"
-#include "uncut_script.h"
+#include "uncut_dumah_reward.h"
+#include "uncut_priestess_rooms.h"
 
-/* The room's new intros in their order, with one UniqueID each. The first ID is behind
- * that of the doors' sound marker. */
-#define FIRST_ID        (PRIESTESS_GUARD + 2)
-#define TALK_SHOTS      8
-#define END_SHOTS       8
-#define WIDE_SHOTS      5       /* the first shot that shows both, from their side */
-#define SIDES           2
-
-/* of one gallery */
-enum
-{
-    HER_PLACE, RAZIEL_PLACE, BLOW_PLACE, EDGE, SOUL, FLASH, END_CAMERA, ORBIT_CAMERA = END_CAMERA + 2 * END_SHOTS, DASH_CAMERA, PAN_CAMERA, FRONT_CAMERA,
-    EDGE_TARGET, SIDE_INTROS
-};
-
-enum { HOST_ID = FIRST_ID, BLAST_ID, SOUND_ID, HER_SPOT_ID, HER_HEAD_ID, TALK_ID, SIDE_ID = TALK_ID + 2 * TALK_SHOTS, ALL_IDS = SIDE_ID + SIDES * SIDE_INTROS };
-
-/* the numbers of the new intros of one name. The room has marker#1 to 7 and campath#1 to 5. */
-#define FIRST_NUMBER    20
+/* the rows of her clips */
+enum { STANDS, OPENS_ARMS = 2, ENDS_ARMS, RAISES_FIST = 6, AT_DOOR = 11, TURNS, FACES_HIM, HOLDS_HEAD };
 
 #define FALLS           262     /* DESTROY: the death from a hit */
 #define POSSESSION      7       /* the bit of ABILITY_POSSESSION */
+#define BLOW_CLIP       90      /* Raziel's */
 
-typedef struct
+/* a camera and what it looks at */
+typedef PathKey Shot[2][4];
+
+static Setup set_up(Stage *s, const Shot shot)
 {
-    short camera[3], target[3];
-} Shot;
+    return stage_setup(s, shot[0], shot[1]);
+}
 
-#define SHOT(first, count, n)   CAMERA_PATH((first) + (n)), CAMERA_TARGET((first) + (count) + (n)), CAMERA_START
-#define PLAYS(o, n)             OBJ(o), ATTR(ATTR_ANIMATE), ATTR(ATTR_ANIMATION), NUM(n), SET, OBJ(o), ATTR(ATTR_ANIMATE), ATTR(ATTR_START), END
-#define REPEATS(o, n)           OBJ(o), ATTR(ATTR_ANIMATE), ATTR(ATTR_ANIMATION), NUM(n), SET, OBJ(o), ATTR(ATTR_ANIMATE), ATTR(ATTR_PLAYLOOP), END
-#define PUT(p, m)               p, ATTR(ATTR_SETPOSITION), OBJ(m), ATTR(ATTR_POSITION), SET, p, ATTR(ATTR_SETROTATION), OBJ(m), ATTR(ATTR_ROTATION), SET
-/* the retail form: without it, his run carries him off the place */
-#define STOPS                   PLAYER, ATTR(ATTR_STOPCONTROL), END, PLAYER, ATTR(ATTR_SETACTION), NUM(3), SET, TIMER(1)
+static int ticks_of(const Shot shot)
+{
+    return shot[0][0].frames + shot[0][1].frames + shot[0][2].frames;
+}
 
 /* --- the talk --- */
 
-static const short her_spot[3] = { -2917, 3396, 3200 }, her_head[3] = { -2917, 3396, 3700 };
+static const short her_spot[3] = { -2917, 3396, 3200 }, her_head[3] = { -2917, 3396, 3700 }, hall[3] = { 482, 3396, 3200 };
+
+enum { UP_TO_HER, SHE, HER_ARMS, DOWN_TO_HIM, HER_FIST, THE_HALL, HIS_ANSWER, SHE_POINTS, TALK_SHOTS };
 
 static const Shot talk_shot[TALK_SHOTS] =
 {
-    { { 1000, 3640, 120 }, { -2900, 3330, 3000 } },     /* over his shoulder, up to her */
-    { { -2150, 3000, 3420 }, { -2917, 3396, 3560 } },
-    { { -2150, 3780, 3330 }, { -2917, 3396, 3600 } },
-    { { -3450, 3000, 4050 }, { -1000, 3330, 1700 } },   /* over hers, down to him */
-    { { -2350, 3700, 3650 }, { -2917, 3396, 3640 } },
-    { { 3500, 4200, 150 }, { -2917, 3500, 1944 } },     /* the hall */
-    { { -120, 3100, 420 }, { 482, 3396, 400 } },
-    { { -2050, 3900, 3500 }, { -2917, 3396, 3650 } }    /* she points */
+    [UP_TO_HER] =
+    {
+        { { 68, { 1450, 3100, 120 } }, { 0, { 1300, 3130, 135 } } },
+        { { 68, { -2900, 3440, 2450 } }, { 0, { -2900, 3440, 2570 } } }
+    },
+    [SHE] =
+    {
+        { { 66, { -1950, 2900, 3400 } }, { 0, { -2130, 2990, 3430 } } },
+        { { 66, { -2917, 3396, 3560 } }, { 0, { -2917, 3396, 3580 } } }
+    },
+    [HER_ARMS] =
+    {
+        { { 106, { -2480, 2660, 3300 } }, { 0, { -2370, 2700, 3400 } } },
+        { { 106, { -2917, 3396, 3550 } }, { 0, { -2917, 3396, 3590 } } }
+    },
+    [DOWN_TO_HIM] =
+    {
+        { { 128, { -3430, 2980, 4080 } }, { 0, { -3330, 3040, 3960 } } },
+        { { 128, { -1000, 3330, 1700 } }, { 0, { -800, 3350, 1500 } } }
+    },
+    [HER_FIST] =
+    {
+        { { 113, { -2200, 3130, 3660 } }, { 0, { -2360, 3190, 3650 } } },
+        { { 113, { -2917, 3396, 3630 } }, { 0, { -2917, 3396, 3650 } } }
+    },
+    [THE_HALL] =
+    {
+        { { 100, { 3450, 2300, 140 } }, { 0, { 3200, 2360, 150 } } },
+        { { 100, { -2917, 3420, 2020 } }, { 0, { -2917, 3420, 2100 } } }
+    },
+    [HIS_ANSWER] =
+    {
+        { { 158, { -250, 2960, 400 } }, { 0, { -60, 3030, 380 } } },
+        { { 158, { 482, 3396, 370 } }, { 0, { 482, 3396, 380 } } }
+    },
+    [SHE_POINTS] =
+    {
+        { { 50, { -2050, 2600, 3380 } }, { 0, { -2130, 2680, 3410 } } },
+        { { 50, { -2960, 3370, 3560 } }, { 0, { -2960, 3370, 3580 } } }
+    }
 };
 
-enum { TALK_HER, TALK_SPOT, TALK_HEAD, TALK_RAZIEL, TALK_FIGHT, TALK_CAMERA, TALK_OBJECTS = TALK_CAMERA + 2 * TALK_SHOTS };
-#define TALK(n)         SHOT(TALK_CAMERA, TALK_SHOTS, n)
+/* The shot of the hall is longer than the room's fog, and the wall behind her would be black. With less than about
+ * 2,000 between the two values the game draws no monster (measured). */
+#define HALL_FOG        9000, 12200
 
-static const short talk[] =
+/* cuts to the shot, and waits `ticks` of it */
+static void talk_cut(Stage *s, int shot, int ticks)
 {
-    DO,
-    STOPS,
-    PUT(PLAYER, TALK_RAZIEL),
-    OBJ(TALK_HER), ATTR(ATTR_STOPCONTROL), END,
-    PUT(OBJ(TALK_HER), TALK_SPOT),
-    PLAYER, ATTR(ATTR_LOOKAT), OBJ(TALK_HEAD), ATTR(ATTR_POSITION), SET,
-    TALK(0), TIMER(20), VOICE(314), TIMER(45),
-    TALK(1), PLAYS(TALK_HER, 6), TIMER(64),
-    TALK(2), PLAYS(TALK_HER, 2), TIMER(26), PLAYS(TALK_HER, 3), TIMER(80),
-    TALK(3), REPEATS(TALK_HER, 0), TIMER(8), VOICE(227), TIMER(118),
-    TALK(4), TIMER(6), VOICE(297), TIMER(36), PLAYS(TALK_HER, 6), TIMER(56),
-    TALK(5), TIMER(100),
-    TALK(6), TIMER(6), VOICE(259), TIMER(150),
-    TALK(7), OBJ(TALK_HER), ATTR(ATTR_STARTCONTROL), END, OBJ(TALK_HER), ATTR(ATTR_SETPIECE), NUM(PRIESTESS_SIGNAL), SET, TIMER(38),
-    PLAYER, ATTR(ATTR_STOPLOOKAT), END,
-    VARIABLE(TALK_FIGHT, 0), NUM(PRIESTESS_CALLED), SET,        /* the scene of the first cell follows, with no control between */
-    DONE
-};
+    stage_cut(s, set_up(s, talk_shot[shot]));
+    WORDS(s, TIMER(ticks));
+}
 
-/* --- the cameras of the fight (PRIESTESS_SHOTS) --- */
-
-/* Each cell from in front, and not far: the game draws a door that is up over the wall otherwise */
-static const Shot fight_shot[PRIESTESS_SHOTS] =
+/* and the rest of it */
+static void talk_rest(Stage *s, int shot, int ticks)
 {
-    { { 1300, 3000, 650 }, { 498, -300, 420 } },
-    { { 0, 3900, 560 }, { 3385, 544, 420 } },
-    { { 0, 2900, 560 }, { 3410, 6281, 420 } },
-    { { 1300, 3800, 650 }, { 498, 7100, 420 } },
-    { { 1050, 2900, 560 }, { -2342, 6236, 420 } },
-    { { 1050, 3900, 560 }, { -2342, 589, 420 } },
-    { { -1950, 3150, 3620 }, { -2917, 3396, 3470 } },   /* her: on her balcony, in the south and in the north */
-    { { 1250, 1000, 3620 }, { 850, 0, 3470 } },
-    { { 1250, 5800, 3620 }, { 850, 6800, 3470 } },
-    { { -2150, 3000, 3420 }, { -2917, 3396, 3560 } },   /* her first spell: she gathers, and casts */
-    { { -2200, 2900, 3750 }, { -2900, 3380, 3560 } },
-    { { -1350, 1650, 520 }, { -2342, 589, 420 } },      /* the bolt flies into the cell, and her servant shows red dots */
-    { { -1800, 1150, 560 }, { -2342, 589, 300 } }
+    WORDS(s, TIMER(ticks_of(talk_shot[shot]) - ticks));
+}
+
+static void add_talk(Stage *s)
+{
+    stage_put(s, HER_SPOT_ID, "marker", FIRST_NUMBER, her_spot, stage_turn(her_spot, hall));
+    stage_put(s, HER_HEAD_ID, "marker", FIRST_NUMBER + 1, her_head, 0);
+    stage_event(s, PRIESTESS_TALK_EVENT);
+
+    WORDS(s, STOPS_RAZIEL);
+    stage_stand(s, STAGE_RAZIEL, (int)object_id(s->d, "marker", 1));
+    WORDS(s, HOLDS(PRIESTESS_ID));
+    stage_stand(s, PRIESTESS_ID, HER_SPOT_ID);
+    WORDS(s, REPEATS(PRIESTESS_ID, STANDS), LOOKS_AT(HER_HEAD_ID));
+
+    talk_cut(s, UP_TO_HER, 20);
+    WORDS(s, VOICE(314));
+    talk_rest(s, UP_TO_HER, 20);
+
+    WORDS(s, PLAYS(PRIESTESS_ID, RAISES_FIST));
+    talk_cut(s, SHE, ticks_of(talk_shot[SHE]));
+
+    WORDS(s, PLAYS(PRIESTESS_ID, OPENS_ARMS));
+    talk_cut(s, HER_ARMS, 26);
+    WORDS(s, PLAYS(PRIESTESS_ID, ENDS_ARMS));
+    talk_rest(s, HER_ARMS, 26);
+
+    WORDS(s, REPEATS(PRIESTESS_ID, STANDS));
+    talk_cut(s, DOWN_TO_HIM, 8);
+    WORDS(s, VOICE(227));
+    talk_rest(s, DOWN_TO_HIM, 8);
+
+    talk_cut(s, HER_FIST, 8);
+    WORDS(s, VOICE(297), TIMER(34), PLAYS(PRIESTESS_ID, RAISES_FIST));
+    talk_rest(s, HER_FIST, 42);
+
+    stage_fog(s, HALL_FOG);
+    talk_cut(s, THE_HALL, 70);
+    WORDS(s, REPEATS(PRIESTESS_ID, STANDS));
+    talk_rest(s, THE_HALL, 70);
+    stage_fog_back(s);
+
+    talk_cut(s, HIS_ANSWER, 6);
+    WORDS(s, VOICE(259));
+    talk_rest(s, HIS_ANSWER, 6);
+
+    WORDS(s, FREES(PRIESTESS_ID), ORDER(PRIESTESS_SIGNAL));
+    talk_cut(s, SHE_POINTS, ticks_of(talk_shot[SHE_POINTS]));
+    /* the scene of the first wave follows */
+    WORDS(s, PLAYER, ATTR(ATTR_STOPLOOKAT), END, BECOMES(VARIABLE(FIGHT, 0), PRIESTESS_CALLED));
+    ACTION(s);
+}
+
+/* --- the cameras of the fight --- */
+
+static const Shot first_gate =
+{
+    { { 56, { -150, 2150, 330 } }, { 72, { 80, 2330, 400 } }, { 0, { 240, 2520, 440 } } },
+    { { 56, { -2002, 924, 420 } }, { 72, { -1500, 1500, 380 } }, { 0, { -1000, 1950, 380 } } }
+};
+static const Shot gathers =
+{
+    { { 52, { -2250, 2700, 3380 } }, { 0, { -2380, 2790, 3420 } } },
+    { { 52, { -2917, 3396, 3560 } }, { 0, { -2917, 3396, 3590 } } }
+};
+static const Shot casts =
+{
+    { { 53, { -3560, 3190, 4530 } }, { 0, { -3480, 3200, 4540 } } },
+    { { 53, { -1873, 3130, 2113 } }, { 0, { -1840, 3110, 2060 } } }
+};
+static const Shot servant =
+{
+    { { 60, { 150, 2650, 420 } }, { 0, { 10, 2610, 430 } } },
+    { { 60, { -625, 2306, 400 } }, { 0, { -625, 2306, 420 } } }
+};
+static const Shot barrier =
+{
+    { { 60, { -1900, 3050, 3640 } }, { 0, { -2000, 3080, 3620 } } },
+    { { 60, { -2917, 3396, 3470 } }, { 0, { -2917, 3396, 3480 } } }
+};
+static const Shot balcony_stun = { STILL(-1950, 3150, 3620), STILL(-2917, 3396, 3470) };
+
+/* the gates of the second and the third wave, from the other side of the hall, and her stun: south and north */
+static const Shot wide_shot[2][2] =
+{
+    {
+        { { { 124, { 1500, 3400, 700 } }, { 0, { 1380, 3400, 660 } } }, { { 124, { 450, 600, 350 } }, { 0, { 300, 800, 340 } } } },
+        { { { 124, { 1500, 3327, 700 } }, { 0, { 1380, 3327, 660 } } }, { { 124, { 450, 6127, 350 } }, { 0, { 300, 5927, 340 } } } }
+    },
+    {
+        { { { 124, { 500, 6350, 1000 } }, { 0, { 500, 5900, 900 } } }, { { 124, { 498, 900, 450 } }, { 0, { 498, 900, 350 } } } },
+        { { { 124, { 500, 377, 1000 } }, { 0, { 500, 827, 900 } } }, { { 124, { 498, 5827, 450 } }, { 0, { 498, 5827, 350 } } } }
+    }
+};
+static const Shot gallery_stun[2] =
+{
+    { STILL(1250, 1000, 3620), STILL(850, 0, 3470) }, { STILL(1250, 5800, 3620), STILL(850, 6800, 3470) }
 };
 
-/* --- her end, and the reward --- */
+static void add_fight_shots(Stage *s, PriestessShots *shots)
+{
+    int side;
 
-/* Each table is for a gallery west of the hall, and the places turn from there. Those of
- * the end are from her. She looks at the door, to the west, and Raziel is behind her. */
-static const short raziel_place[3] = { 710, 0, 0 }, blow_place[3] = { 570, 0, 0 };
-#define LOOKS_WEST      3072
-#define LOOKS_EAST      1024
+    shots->gate = set_up(s, first_gate);
+    shots->gathers = set_up(s, gathers);
+    shots->casts = set_up(s, casts);
+    shots->servant = set_up(s, servant);
+    shots->barrier = set_up(s, barrier);
+    shots->balconyStun = set_up(s, balcony_stun);
+
+    for (side = 0; side < 2; side++)
+    {
+        shots->wide[0][side] = set_up(s, wide_shot[0][side]);
+        shots->wide[1][side] = set_up(s, wide_shot[1][side]);
+        shots->stun[side] = set_up(s, gallery_stun[side]);
+    }
+}
+
+/* --- her end --- */
+
+/* The places are from her: the first number away from the door, the second one to the side. The outer side of the
+ * gallery is under 0. The cameras are there, as the hall's side has columns. */
+enum { KNOCKS, FEET, PLEADS, THE_DOOR, OVER_SHOULDER, HER_FACE, BOTH, HE_LISTENS, HER_ANSWER, HIS_FACE, ONE_BLOW, END_SHOTS };
 
 static const Shot end_shot[END_SHOTS] =
 {
-    { { 1370, 413, 450 }, { 0, 3, 280 } },
-    { { 470, -437, 440 }, { 0, 3, 360 } },
-    { { 220, -287, 360 }, { 710, 3, 360 } },            /* Raziel */
-    { { 560, -260, 400 }, { 0, 3, 400 } },              /* on his left: the Reaver is in his right hand */
-    { { 170, -137, 400 }, { 710, 3, 390 } },            /* Raziel, nearer */
-    { { 370, -1087, 520 }, { 350, 3, 280 } },           /* both: the blow */
-    { { 920, -1287, 650 }, { 320, 3, 250 } },
-    { { 1170, -1137, 550 }, { 270, 0, 360 } }           /* her soul leaves */
+    [KNOCKS] =
+    {
+        { { 100, { 760, -1150, 480 } }, { 0, { 480, -820, 420 } } },
+        { { 100, { 50, 0, 300 } }, { 0, { 30, 0, 310 } } }
+    },
+    /* On his left, or the Reaver covers his feet: add_end turns it. Lower than 85 the game drops pieces of the floor. */
+    [FEET] =
+    {
+        { { 60, { 2730, 330, 85 } }, { 0, { 1960, 330, 85 } } },
+        { { 60, { 2210, 30, 85 } }, { 0, { 1425, 58, 85 } } }
+    },
+    [PLEADS] =
+    {
+        { { 85, { -70, -680, 340 } }, { 0, { -80, -570, 345 } } },
+        { { 85, { 0, 0, 345 } }, { 0, { 0, 0, 355 } } }
+    },
+    [THE_DOOR] =
+    {
+        { { 85, { 1330, -980, 480 } }, { 0, { 1260, -950, 470 } } },
+        { { 85, { 470, 0, 300 } }, { 0, { 430, 0, 300 } } }
+    },
+    [OVER_SHOULDER] =
+    {
+        { { 165, { 1420, -400, 520 } }, { 0, { 1160, -330, 480 } } },
+        { { 165, { 0, 0, 310 } }, { 0, { 0, 0, 330 } } }
+    },
+    [HER_FACE] =
+    {
+        { { 86, { 400, -520, 390 } }, { 0, { 330, -430, 390 } } },
+        { { 86, { 0, 0, 375 } }, { 0, { 0, 0, 385 } } }
+    },
+    [BOTH] =
+    {
+        { { 108, { 340, -1230, 430 } }, { 0, { 340, -1090, 420 } } },
+        { { 108, { 340, 0, 290 } }, { 0, { 340, 0, 300 } } }
+    },
+    [HE_LISTENS] =
+    {
+        { { 64, { 200, -330, 190 } }, { 0, { 260, -320, 200 } } },
+        { { 64, { 710, 0, 390 } }, { 0, { 710, 0, 395 } } }
+    },
+    [HER_ANSWER] =
+    {
+        { { 82, { 330, -560, 460 } }, { 0, { 280, -470, 440 } } },
+        { { 82, { 0, 0, 365 } }, { 0, { 0, 0, 375 } } }
+    },
+    [HIS_FACE] =
+    {
+        { { 92, { 180, -230, 400 } }, { 0, { 290, -200, 395 } } },
+        { { 92, { 710, 0, 390 } }, { 0, { 710, 0, 395 } } }
+    },
+    /* it follows her soul into the hall. The last place is each gallery's own (soulGoes) */
+    [ONE_BLOW] =
+    {
+        { { 72, { 850, -1200, 640 } }, { 48, { 820, -1160, 620 } }, { 45, { 700, -1100, 600 } }, { 0, { 560, -940, 640 } } },
+        { { 72, { 260, 0, 270 } }, { 48, { 270, 0, 260 } }, { 45, { 420, 300, 620 } }, { 0, { 0, 0, 0 } } }
+    }
 };
 
-/* The other cameras of the reward are from Raziel at the edge, and the orbit's from the middle of the hall */
+typedef struct
+{
+    int event;
+    short her[3], edge[3];      /* where she dies, and where Raziel gets her soul */
+    short intoHall;             /* from the edge */
+    short soulGoes[3], out[3];  /* the last look of ONE_BLOW, and a place on the soul's way into the hall */
+    int hallTurn, circleTurn;   /* quarters, from the tables of the reward */
+} Gallery;
+
+static const Gallery gallery[] =
+{
+    { PRIESTESS_SOUTH_EVENT, { 1600, -940, 3200 }, { 850, 60, 3200 }, 1000, { 700, 900, 980 }, { 1200, -600, 3850 }, 1, 1 },
+    { PRIESTESS_NORTH_EVENT, { 4850, 2330, 3200 }, { 850, 6740, 3200 }, -1000, { 430, 900, 980 }, { 4600, 2700, 3850 }, 3, 2 }
+};
+
+/* how far Raziel is from her at each of them */
+static const short distance[] = { [FAR_PLACE] = 2540, [FEET_PLACE] = 1500, [NEAR_PLACE] = 850, [CLOSE_PLACE] = 680, [BLOW_PLACE] = 570 };
+
+/* a place from her. One gallery is the mirror of the other. */
+static void from_her(const Gallery *g, short to[3], const short at[3])
+{
+    const int north = g->event == PRIESTESS_NORTH_EVENT;
+
+    to[0] = (short)(g->her[0] - (north ? at[1] : at[0]));
+    to[1] = (short)(g->her[1] + (north ? at[0] : at[1]));
+    to[2] = (short)(g->her[2] + at[2]);
+}
+
+static void end_cut(Stage *s, const Gallery *g, int shot)
+{
+    Shot turned = { { { 0 } } };
+    int k, i;
+
+    for (k = 0; k < 2; k++)
+    {
+        for (i = 0; (i == 0) || (end_shot[shot][k][i - 1].frames != 0); i++)
+        {
+            const PathKey *key = &end_shot[shot][k][i];
+            const int mirror = (shot == FEET) && (g->event == PRIESTESS_NORTH_EVENT);
+            const short at[3] = { key->at[0], (short)(mirror ? -key->at[1] : key->at[1]), key->at[2] };
+
+            turned[k][i].frames = key->frames;
+            from_her(g, turned[k][i].at, ((shot == ONE_BLOW) && (k == 1) && (key->frames == 0)) ? g->soulGoes : at);
+        }
+    }
+
+    stage_cut(s, set_up(s, turned));
+}
+
+/* --- the reward --- */
+
+/* Its cameras are from Raziel at the edge, and the orbit's from the middle of the hall. Each table is for a gallery
+ * west of the hall, and the places turn from there. */
 static const PathKey orbit_camera[] = STILL(2600, 804, 500);
 static const PathKey dash_camera[] = { { 150, { 2550, -300, 700 } }, { 0, { 1200, -150, 360 } } };
 static const PathKey pan_camera[] = { { 200, { 1000, 1000, 360 } }, { 200, { 1300, 0, 360 } }, { 0, { 1000, -1000, 360 } } };
@@ -143,115 +347,9 @@ static const PathKey pan_camera[] = { { 200, { 1000, 1000, 360 } }, { 200, { 130
 static const PathKey edge_target[] = STILL(0, 0, 280);
 static const PathKey front_camera[] = { { 120, { 1200, 160, 550 } }, { 0, { 1000, 80, 480 } } };
 
-#define SOUL_KEYS       15
-#define ORBIT_END       204     /* the frame of the last circle key */
-#define DASH_END        254
-#define SOUL_HEIGHT     339     /* over Raziel, as in nighta4 */
-#define FLASH_HEIGHT    54
 #define OVER_BODY       150
-
-static const short hall[3] = { 482, 3396, 3200 };
-
-typedef struct
-{
-    int event;
-    short her[3], edge[3];      /* where she dies, and where Raziel gets her soul */
-    int doorTurn, hallTurn, circleTurn;     /* quarters, from the tables */
-    int wideSide;               /* -1: a wall is there, and the wide shots are from the other side */
-    short out[3];               /* on the soul's way into the hall */
-} Side;
-
-static const Side side[SIDES] =
-{
-    { PRIESTESS_SOUTH_EVENT, { 1600, -940, 3200 }, { 850, 60, 3200 }, 2, 1, 1, -1, { 1200, -600, 3850 } },
-    { PRIESTESS_NORTH_EVENT, { 4850, 2330, 3200 }, { 850, 6740, 3200 }, 1, 3, 2, 1, { 4600, 2700, 3850 } }
-};
-
-/* the objects of a gallery's event: its intros, in the order of the enum above, and then these */
-enum { HER = SIDE_INTROS, HOST, BLAST, SOUNDS, FIGHT, GATE, GUARD, SIDE_OBJECTS };
-#define END_SHOT(n)     SHOT(END_CAMERA, END_SHOTS, n)
-
-static const short her_end[] =
-{
-    DO,
-    STOPS,
-    PUT(PLAYER, RAZIEL_PLACE),
-    OBJ(HER), ATTR(ATTR_STOPCONTROL), END,
-    PUT(OBJ(HER), HER_PLACE),
-    GAME, ATTR(ATTR_SCREENWIPE), 11, -15, END,
-    REPEATS(HER, 11), END_SHOT(0), TIMER(15), VOICE(331), TIMER(66),
-    END_SHOT(1), PLAYS(HER, 12), TIMER(96),
-    END_SHOT(2), REPEATS(HER, 13), TIMER(82),
-    END_SHOT(3), TIMER(8), VOICE(335), TIMER(100),
-    END_SHOT(2), TIMER(68),
-    END_SHOT(3), PLAYS(HER, 14), TIMER(86),
-    END_SHOT(4), REPEATS(HER, 13), TIMER(4), VOICE(176), TIMER(84),
-    END_SHOT(5), PUT(PLAYER, BLOW_PLACE), PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_ANIMATION), NUM(90), SET, PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_START), END,
-    TIMER(1), OBJ(HER), ATTR(ATTR_DESTROY), NUM(FALLS), SET, TIMER(24),
-    PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_ANIMATION), NUM(0), SET, PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_INTERPFRAMES), NUM(10), SET,
-    PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_PLAYLOOP), END, TIMER(3),
-    END_SHOT(6), TIMER(50),
-    END_SHOT(7)
-};
-
-/* the objects of nighta4's scene. It has four souls, and the last one's part is the soul here. */
-static const Part dumah_parts[] =
-{
-    { EVENT_ID_INSTANCE, "walsoul", 4, SOUL, 0 }, { EVENT_ID_INSTANCE, "comblst", 1, BLAST, 0 },
-    { EVENT_ID_INSTANCE, "comblst", 2, FLASH, 0 }, { EVENT_ID_INSTANCE, "boshost", 0, HOST, 0 },
-    { EVENT_ID_INSTANCE, "campath", 36, ORBIT_CAMERA, 0 }, { EVENT_ID_INSTANCE, "campath", 38, DASH_CAMERA, 0 },
-    { EVENT_ID_INSTANCE, NULL, 0, SOUNDS, 0 }
-};
-
-static const short soul_circles[] =
-{
-    OBJ(SOUL), ATTR(ATTR_SPLINE), ATTR(ATTR_FRAME), NUM(0), SET,
-    OBJ(SOUL), ATTR(ATTR_SPLINE), ATTR(ATTR_PLAYTO), NUM(ORBIT_END), SET
-};
-static const short to_edge[] = { TIMER(60), PUT(PLAYER, EDGE) };
-static const short watch_soul[] = { CAMERA(ATTR_SETFOCUS), OBJ(SOUL), SET };
-static const short wait_circles[] = { TIMER(ORBIT_END - 100) };
-static const short soul_dashes[] = { OBJ(SOUL), ATTR(ATTR_SPLINE), ATTR(ATTR_PLAYTO), NUM(DASH_END), SET };
-/* The focus goes back to him for the end of the scene */
-static const short watch_raziel[] = { CAMERA(ATTR_SETFOCUS), PLAYER, SET, CAMERA_TARGET(EDGE_TARGET) };
-static const short elder_voice[] =
-{
-    VOICE(434),
-    TIMER(100),
-    CAMERA_PATH(PAN_CAMERA), CAMERA_TARGET(EDGE_TARGET), CAMERA_START,
-    GAME, ATTR(ATTR_WAITFORVOICEDONE), END,
-    CAMERA_PATH(FRONT_CAMERA), CAMERA_TARGET(EDGE_TARGET), CAMERA_START
-};
-static const short gift[] =
-{
-    TIMER(110),
-    PLAYER, ATTR(ATTR_ENABLEABILITY), NUM(POSSESSION), SET,
-    VARIABLE(FIGHT, 0), NUM(PRIESTESS_DEFEATED), SET,
-    VARIABLE(GATE, 0), NUM(1), SET,
-    OBJ(GUARD), ATTR(ATTR_INTRO), NUM(1), SET,
-    CAMERA(ATTR_SMOOTH), NUM(0), SET,
-    CAMERA(ATTR_RESTOREMODE), END,
-    GAME, ATTR(ATTR_SCREENWIPE), 11, 15, END,
-    PLAYER, ATTR(ATTR_STARTCONTROL), END,
-    DONE
-};
-
-/* The statements of nighta4's event -1 are as in the scene after the second Kain fight (uncut_kain2.c) */
-static const Piece end_scene[] =
-{
-    { OWN(her_end), 145, ATTR_PAD_SHOCK, 149, ATTR_STARTEFFECT },
-    { OWN(soul_circles), 151, ATTR_SOUND, 152, ATTR_SOUND },
-    { OWN(to_edge), 182, ATTR_SMOOTH, 183, ATTR_SPLINE0 },
-    { OWN(watch_soul), 185, ATTR_MODE, 188, ATTR_SOUND },
-    { OWN(wait_circles), 190, ATTR_STARTEFFECT, 195, ATTR_STARTEFFECT },
-    { OWN(soul_dashes), 200, ATTR_HOSTINSTANCE, 206, ATTR_SPLINE0 },
-    { OWN(watch_raziel), 208, ATTR_MODE, 214, ATTR_TIMER },
-    { NO_OWN, 218, ATTR_HIDE, 239, ATTR_TIMER },
-    { OWN(elder_voice), 243, ATTR_ANIMATION, 252, ATTR_PLAYLOOP },
-    { OWN(gift), 0, 0, 0, 0 }
-};
-
-/* --- the builder --- */
+#define SOUL_WAITS      20      /* it circles, and Raziel starts to walk */
+#define TO_EDGE         68      /* he is there */
 
 /* a place of a table: `from` it, turned by quarters */
 static void turn(short to[3], const short from[3], const short at[3], int quarters)
@@ -270,179 +368,181 @@ static void turn(short to[3], const short from[3], const short at[3], int quarte
     to[2] = (short)(from[2] + at[2]);
 }
 
-/* the next free intro */
-typedef struct
-{
-    Drm *d;
-    long it;
-} Intros;
-
-static void add_place(Intros *to, const char *name, long id, const short at[3], int rotation)
-{
-    put_intro(to->d, to->it, name, FIRST_NUMBER + (int)(id - FIRST_ID), id, at);
-    p16(to->d, to->it + I_TURN, rotation);
-    to->it += INTRO_SIZE;
-}
-
 /* a path of a table, turned */
-static void add_path(Intros *to, const char *name, long id, long flags, const short from[3], const PathKey *key, int count, int quarters)
+static int turned_path(Stage *s, const short from[3], const PathKey *key, int quarters)
 {
-    static const short zero[3] = { 0, 0, 0 };
-    PathKey turned[SOUL_KEYS];
+    PathKey turned[4];
     int i;
 
-    for (i = 0; i < count; i++)
+    for (i = 0; (i == 0) || (key[i - 1].frames != 0); i++)
     {
         turned[i].frames = key[i].frames;
         turn(turned[i].at, from, key[i].at, quarters);
     }
 
-    put_path(to->d, to->it, name, FIRST_NUMBER + (int)(id - FIRST_ID), id, zero, turned, count);
-    p32(to->d, to->it + I_FLAGS, flags);
-    to->it += INTRO_SIZE;
+    return stage_path(s, turned);
 }
 
-#define PATH_FLAG       0x10000     /* each campath of the disc has it */
-#define HIDDEN          0x80        /* and each walsoul this one */
-
-static void add_shots(Intros *to, long id, const short from[3], const Shot *shot, int shots, int quarters, int wideSide)
+/* The shape of nighta4's walsoul#1: out of the body, two circles over the hall, then 50 frames to Raziel. The circles
+ * start where the soul comes into the hall. */
+static void add_soul(Stage *s, int id, int num, const Gallery *g)
 {
-    int i;
-
-    for (i = 0; i < 2 * shots; i++)
-    {
-        const short *at = (i < shots) ? shot[i].camera : shot[i - shots].target;
-        const short y = (short)((i % shots < WIDE_SHOTS) ? at[1] : at[1] * wideSide);
-        const PathKey still[] = STILL(at[0], y, at[2]);
-
-        add_path(to, "campath", id + i, PATH_FLAG, from, still, COUNT(still), quarters);
-    }
-}
-
-/* The shape of nighta4's walsoul#1: out of the body, two circles over the hall, then 50
- * frames to Raziel. The circles start where the soul comes into the hall. */
-static void add_soul(Intros *to, long id, const Side *s)
-{
-    static const short zero[3] = { 0, 0, 0 };
+    enum { HIDDEN = 0x80 };         /* Intro.flags, as each walsoul of the disc */
     static const short circle[6][2] = { { -1400, 0 }, { -700, 1212 }, { 700, 1212 }, { 1400, 0 }, { 700, -1212 }, { -700, -1212 } };
-    PathKey key[SOUL_KEYS];
+    PathKey key[DUMAH_SOUL_KEYS];
     int i;
 
-    for (i = 0; i < SOUL_KEYS; i++)
+    for (i = 0; i < DUMAH_SOUL_KEYS; i++)
     {
         const short over[3] = { circle[(i + 4) % 6][0], circle[(i + 4) % 6][1], (short)(900 + 45 * (i - 2)) };
 
-        key[i].frames = (i < 2) ? 25 : (i == SOUL_KEYS - 1) ? 0 : (i == SOUL_KEYS - 2) ? 50 : 14;
-        turn(key[i].at, hall, over, s->circleTurn);
+        key[i].frames = (i < 2) ? 25 : (i == DUMAH_SOUL_KEYS - 1) ? 0 : (i == DUMAH_SOUL_KEYS - 2) ? 50 : 14;
+        turn(key[i].at, hall, over, g->circleTurn);
     }
 
-    memcpy(key[0].at, s->her, sizeof(s->her));
+    memcpy(key[0].at, g->her, sizeof(g->her));
     key[0].at[2] += OVER_BODY;
-    memcpy(key[1].at, s->out, sizeof(s->out));
-    memcpy(key[SOUL_KEYS - 1].at, s->edge, sizeof(s->edge));
-    key[SOUL_KEYS - 1].at[2] += SOUL_HEIGHT;
-    add_path(to, "walsoul", id, HIDDEN, zero, key, SOUL_KEYS, 0);
+    memcpy(key[1].at, g->out, sizeof(g->out));
+    memcpy(key[DUMAH_SOUL_KEYS - 1].at, g->edge, sizeof(g->edge));
+    key[DUMAH_SOUL_KEYS - 1].at[2] += DUMAH_SOUL_HEIGHT;
+    stage_way(s, id, "walsoul", num, key, HIDDEN);
 }
 
-static int add_talk(Drm *d)
+/* the objects of the reward that each gallery has for itself */
+typedef struct { int soul, flash, orbit, dash; } RewardObjects;
+
+/* a block of Dumah's scene (uncut_dumah_reward.h) */
+static void dumah_block(Stage *s, Drm *dumah, const RewardObjects *o, int first, int firstAttr, int last, int lastAttr)
 {
-    long unit = g32(d, L_UNIT_ID), ev = add_event(d, PRIESTESS_TALK_EVENT);
-    int index[TALK_OBJECTS], i;
+    const Part part[] = { DUMAH_PARTS(o->soul, BLAST_ID, o->flash, HOST_ID, o->orbit, o->dash, REWARD_SOUND_ID) };
+    const Piece block = { NO_OWN, (short)first, (short)firstAttr, (short)last, (short)lastAttr };
 
-    index[TALK_HER] = event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, PRIESTESS_ID);
-    index[TALK_SPOT] = event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, HER_SPOT_ID);
-    index[TALK_HEAD] = event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, HER_HEAD_ID);
-    index[TALK_RAZIEL] = room_object(d, ev, "marker", 1);
-    index[TALK_FIGHT] = event_object(d, ev, EVENT_ID_EVENT, PRIESTESS_FIGHT_EVENT, unit, 0);
+    stage_pieces(s, dumah, -1, 0, part, COUNT(part), &block, 1);
+}
 
-    for (i = 0; i < 2 * TALK_SHOTS; i++)
+static void add_reward(Stage *s, Drm *dumah, const Gallery *g, int id)
+{
+    const RewardObjects o =
     {
-        index[TALK_CAMERA + i] = event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, TALK_ID + i);
-    }
+        id + SOUL, id + FLASH, turned_path(s, hall, orbit_camera, g->hallTurn), turned_path(s, g->edge, dash_camera, g->hallTurn)
+    };
+    const int pan = turned_path(s, g->edge, pan_camera, g->hallTurn), front = turned_path(s, g->edge, front_camera, g->hallTurn);
+    const int target = turned_path(s, g->edge, edge_target, 0);
 
-    add_action(d, ev, NULL, 0, talk, COUNT(talk), index);
-
-    return !d->bad;
+    dumah_block(s, dumah, &o, DUMAH_SOUL_LEAVES);
+    WORDS(s, ON_PATH(o.soul, ATTR_FRAME, 0), ON_PATH(o.soul, ATTR_PLAYTO, SOUL_CIRCLES_FRAME));
+    dumah_block(s, dumah, &o, DUMAH_SOUL_SOUNDS);
+    WORDS(s, TIMER(SOUL_WAITS), WALKS_TO(id + EDGE), TIMER(TO_EDGE));
+    stage_stand(s, STAGE_RAZIEL, id + EDGE);
+    dumah_block(s, dumah, &o, DUMAH_WIDE_SHOT);
+    WORDS(s, CAMERA(ATTR_SETFOCUS), OBJ(o.soul), SET);
+    dumah_block(s, dumah, &o, DUMAH_CIRCLES);
+    WORDS(s, TIMER(SOUL_CIRCLES_FRAME - 40 - SOUL_WAITS - TO_EDGE));     /* 40 are in the blocks around it */
+    dumah_block(s, dumah, &o, DUMAH_CIRCLES_END);
+    WORDS(s, ON_PATH(o.soul, ATTR_PLAYTO, SOUL_WAY_FRAMES));
+    dumah_block(s, dumah, &o, DUMAH_OPENS_ARMS);
+    WORDS(s, CAMERA(ATTR_SETFOCUS), PLAYER, SET, CAMERA_TARGET(target));        /* the focus goes back to him for the end of the scene */
+    dumah_block(s, dumah, &o, DUMAH_DASH);
+    dumah_block(s, dumah, &o, DUMAH_TAKES_POWER);
+    WORDS(s, VOICE(434), TIMER(100), CAMERA_PATH(pan), CAMERA_TARGET(target), CAMERA_START, GAME, ATTR(ATTR_WAITFORVOICEDONE), END,
+        CAMERA_PATH(front), CAMERA_TARGET(target), CAMERA_START);
+    dumah_block(s, dumah, &o, DUMAH_STANDS);
 }
 
-static int add_end(Drm *d, Drm *dumah, const Side *s, long id)
+static void add_end(Stage *s, Drm *dumah, const Gallery *g, int id)
 {
-    long unit = g32(d, L_UNIT_ID), ev = add_event(d, s->event);
-    int index[SIDE_OBJECTS], n = 0, i, added;
-    short *w;
+    s->soft = 1;
+    stage_event(s, g->event);
+    WORDS(s, STOPS_RAZIEL);
+    stage_stand(s, STAGE_RAZIEL, id + FAR_PLACE);
+    WORDS(s, HOLDS(PRIESTESS_ID));
+    stage_stand(s, PRIESTESS_ID, id + HER_PLACE);
+    WORDS(s, GAME, ATTR(ATTR_SCREENWIPE), 11, -15, END);
 
-    for (i = 0; i < SIDE_INTROS; i++)
-    {
-        index[i] = event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, id + i);
-    }
+    /* she beats on the door by herself, with her cries (uncut_priestess.c), and he comes */
+    end_cut(s, g, KNOCKS);
+    WORDS(s, TIMER(94), WALKS_TO(id + FEET_PLACE), TIMER(6));
+    end_cut(s, g, FEET);
+    WORDS(s, TIMER(60), ORDER(PRIESTESS_PLEAD));
+    end_cut(s, g, PLEADS);
+    WORDS(s, TIMER(85), REPEATS(PRIESTESS_ID, AT_DOOR));
 
-    index[HER] = event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, PRIESTESS_ID);
-    index[HOST] = event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, HOST_ID);
-    index[BLAST] = event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, BLAST_ID);
-    index[SOUNDS] = event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, SOUND_ID);
-    index[FIGHT] = event_object(d, ev, EVENT_ID_EVENT, PRIESTESS_FIGHT_EVENT, unit, 0);
-    index[GATE] = event_object(d, ev, EVENT_ID_EVENT, 1, unit, 0);
-    index[GUARD] = event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, PRIESTESS_GUARD);
+    end_cut(s, g, THE_DOOR);
+    WORDS(s, TIMER(8), WALKS_TO(id + NEAR_PLACE), TIMER(77), WALKS_TO(id + CLOSE_PLACE));
+    end_cut(s, g, OVER_SHOULDER);
+    WORDS(s, TIMER(8), VOICE(331), TIMER(54), PLAYS(PRIESTESS_ID, TURNS), TIMER(50), REPEATS(PRIESTESS_ID, FACES_HIM), TIMER(53));
+    end_cut(s, g, HER_FACE);
+    WORDS(s, TIMER(86), REPEATS(PRIESTESS_ID, STANDS));
+    end_cut(s, g, BOTH);
+    WORDS(s, TIMER(8), VOICE(335), TIMER(4), PLAYS(PRIESTESS_ID, RAISES_FIST), TIMER(72), REPEATS(PRIESTESS_ID, STANDS),
+        TIMER(24), REPEATS(PRIESTESS_ID, HOLDS_HEAD));
+    end_cut(s, g, HE_LISTENS);
+    WORDS(s, TIMER(64));
+    end_cut(s, g, HER_ANSWER);
+    WORDS(s, TIMER(82));
+    end_cut(s, g, HIS_FACE);
+    WORDS(s, TIMER(4), VOICE(176), TIMER(88));
 
-    w = disc_words(dumah, -1, E_ACTIONS, 0, dumah_parts, COUNT(dumah_parts), index, &n);
-    added = add_pieces(d, ev, w, n, end_scene, COUNT(end_scene), index);
-    free(w);
+    stage_stand(s, STAGE_RAZIEL, id + BLOW_PLACE);
+    WORDS(s, PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_ANIMATION), NUM(BLOW_CLIP), SET, PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_START), END);
+    end_cut(s, g, ONE_BLOW);
+    WORDS(s, TIMER(7), DESTROYS(PRIESTESS_ID, FALLS), BECOMES(VARIABLE(FIGHT, 0), PRIESTESS_DIES), TIMER(18));
+    stage_clip(s, STAGE_RAZIEL, 0, 0, 10, ATTR_PLAYLOOP);
+    WORDS(s, TIMER(52));
 
-    return added;
+    s->soft = 0;        /* the cameras of the reward start at once */
+    add_reward(s, dumah, g, id);
+    WORDS(s, TIMER(110), PLAYER, ATTR(ATTR_ENABLEABILITY), NUM(POSSESSION), SET, BECOMES(VARIABLE(FIGHT, 0), PRIESTESS_DEFEATED),
+        BECOMES(VARIABLE(GATE, 0), 1), BECOMES(VARIABLE(GATE, PRIESTESS_DOOR_EXISTS), 1), WORSHIPPERS_COME);
+    WORDS(s, CAMERA(ATTR_SMOOTH), NUM(0), SET, CAMERA(ATTR_RESTOREMODE), END, GAME, ATTR(ATTR_SCREENWIPE), 11, 15, END,
+        PLAYER, ATTR(ATTR_STARTCONTROL), END);
+    ACTION(s);
 }
 
-int priestess_story(Drm *d, Drm *dumah, Bank *bank, const Bank *dumahBank)
+int priestess_story(Stage *s, PriestessShots *shots, Drm *dumah, Bank *bank, const Bank *dumahBank)
 {
-    static const short zero[3] = { 0, 0, 0 }, middle[3] = { 482, 3396, 4600 };
-    long count = g32(d, T(d) + T_NUMINTROS);
-    Intros to = { d, grow_intros(d, ALL_IDS - FIRST_ID - 1 + 2 * PRIESTESS_SHOTS) + count * INTRO_SIZE };
-    int i;
+    static const short middle[3] = { 482, 3396, 4600 }, door[3] = { -1000, 0, 0 };
+    int i, k;
 
-    if (d->bad || !add_sounds(d, SOUND_ID, middle, dumah, reward_marker(dumah), bank, dumahBank))
+    if (!add_sounds(s->d, REWARD_SOUND_ID, middle, dumah, reward_marker(dumah), bank, dumahBank))
     {
         return 0;
     }
 
-    add_object_name(d, "walsoul");
-    add_object_name(d, "comblst");
-    add_object_name(d, "boshost");
+    add_object_name(s->d, "walsoul");
+    add_object_name(s->d, "comblst");
+    add_object_name(s->d, "boshost");
+    stage_put(s, HOST_ID, "boshost", FIRST_NUMBER, middle, 0);
+    stage_put(s, BLAST_ID, "comblst", FIRST_NUMBER, middle, 0);         /* the ring goes out from the circles' middle, as in nighta4 */
 
-    add_place(&to, "boshost", HOST_ID, middle, 0);
-    add_place(&to, "comblst", BLAST_ID, middle, 0);         /* the ring goes out from the circles' middle, as in nighta4 */
-    add_place(&to, "marker", HER_SPOT_ID, her_spot, LOOKS_EAST);
-    add_place(&to, "marker", HER_HEAD_ID, her_head, 0);
-    add_shots(&to, TALK_ID, zero, talk_shot, TALK_SHOTS, 0, 1);
+    s->soft = 1;
+    add_fight_shots(s, shots);
+    add_talk(s);
 
-    for (i = 0; i < SIDES; i++)
+    for (i = 0; i < COUNT(gallery); i++)
     {
-        const Side *s = &side[i];
-        const long id = SIDE_ID + i * SIDE_INTROS;
-        const short flash[3] = { s->edge[0], s->edge[1], (short)(s->edge[2] + FLASH_HEIGHT) };
+        const Gallery *g = &gallery[i];
+        const int id = GALLERY_ID + i * GALLERY_OBJECTS;
+        const short flash[3] = { g->edge[0], g->edge[1], (short)(g->edge[2] + DUMAH_FLASH_HEIGHT) };
+        const short out[3] = { g->edge[0], (short)(g->edge[1] + g->intoHall), g->edge[2] };
         short at[3];
 
-        /* in the order of the enum */
-        add_place(&to, "marker", id + HER_PLACE, s->her, (LOOKS_WEST + s->doorTurn * 1024) & 0xFFF);
-        turn(at, s->her, raziel_place, s->doorTurn);
-        add_place(&to, "marker", id + RAZIEL_PLACE, at, (LOOKS_WEST + s->doorTurn * 1024) & 0xFFF);
-        turn(at, s->her, blow_place, s->doorTurn);
-        add_place(&to, "marker", id + BLOW_PLACE, at, (LOOKS_WEST + s->doorTurn * 1024) & 0xFFF);
-        add_place(&to, "marker", id + EDGE, s->edge, (LOOKS_EAST + s->hallTurn * 1024) & 0xFFF);
-        add_soul(&to, id + SOUL, s);
-        add_place(&to, "comblst", id + FLASH, flash, 0);
-        add_shots(&to, id + END_CAMERA, s->her, end_shot, END_SHOTS, s->doorTurn, s->wideSide);
-        add_path(&to, "campath", id + ORBIT_CAMERA, PATH_FLAG, hall, orbit_camera, COUNT(orbit_camera), s->hallTurn);
-        add_path(&to, "campath", id + DASH_CAMERA, PATH_FLAG, s->edge, dash_camera, COUNT(dash_camera), s->hallTurn);
-        add_path(&to, "campath", id + PAN_CAMERA, PATH_FLAG, s->edge, pan_camera, COUNT(pan_camera), s->hallTurn);
-        add_path(&to, "campath", id + FRONT_CAMERA, PATH_FLAG, s->edge, front_camera, COUNT(front_camera), s->hallTurn);
-        add_path(&to, "campath", id + EDGE_TARGET, PATH_FLAG, s->edge, edge_target, COUNT(edge_target), 0);
+        from_her(g, at, door);
+        stage_put(s, id + HER_PLACE, "marker", FIRST_NUMBER + 2 + i * GALLERY_OBJECTS, g->her, stage_turn(g->her, at));
 
-        if (d->bad || !add_end(d, dumah, s, id))
+        for (k = FAR_PLACE; k <= BLOW_PLACE; k++)
         {
-            return 0;
+            const short away[3] = { distance[k], 0, 0 };
+
+            from_her(g, at, away);
+            stage_put(s, id + k, "marker", FIRST_NUMBER + 2 + i * GALLERY_OBJECTS + k, at, stage_turn(at, g->her));
         }
+
+        stage_put(s, id + EDGE, "marker", FIRST_NUMBER + 2 + i * GALLERY_OBJECTS + EDGE, g->edge, stage_turn(g->edge, out));
+        add_soul(s, id + SOUL, FIRST_NUMBER + i, g);
+        stage_put(s, id + FLASH, "comblst", FIRST_NUMBER + 1 + i, flash, 0);
+        add_end(s, dumah, g, id);
     }
 
-    add_shots(&to, PRIESTESS_CAMERAS, zero, fight_shot, PRIESTESS_SHOTS, 0, 1);
-
-    return add_talk(d);
+    return !s->d->bad;
 }

@@ -507,9 +507,14 @@ file(GLOB_RECURSE PORT_SRCS CONFIGURE_DEPENDS "${PORT_DIR}/src/*.c" "${PORT_DIR}
 file(GLOB_RECURSE PORT_NATIVE_SRCS CONFIGURE_DEPENDS "${PORT_DIR}/src/native/*.c" "${PORT_DIR}/src/native/*.cpp")
 
 # port/shared: settings code the launcher uses as well (plain host code too)
-set(PORT_SHARED_SRCS "${PORT_DIR}/shared/settings.c" "${PORT_DIR}/shared/game_folders.c" "${PORT_DIR}/shared/dc_disc.c" "${PORT_DIR}/shared/proto_disc.c" "${PORT_DIR}/shared/proto_areas.c" "${PORT_DIR}/shared/proto_convert.c" "${PORT_DIR}/shared/pc_disc.c" "${PORT_DIR}/shared/mod_list.c" "${PORT_DIR}/shared/mod_folders.c" "${PORT_DIR}/shared/sr2_disc.c" "${PORT_DIR}/shared/lost_levels.c" "${PORT_DIR}/shared/defiance_level.c")
+set(PORT_SHARED_SRCS "${PORT_DIR}/shared/settings.c" "${PORT_DIR}/shared/game_folders.c" "${PORT_DIR}/shared/dc_disc.c" "${PORT_DIR}/shared/proto_disc.c" "${PORT_DIR}/shared/proto_areas.c" "${PORT_DIR}/shared/proto_convert.c" "${PORT_DIR}/shared/pc_disc.c" "${PORT_DIR}/shared/mod_list.c" "${PORT_DIR}/shared/mod_folders.c" "${PORT_DIR}/shared/sr2_disc.c" "${PORT_DIR}/shared/lost_levels.c" "${PORT_DIR}/shared/subtitle_files.c" "${PORT_DIR}/shared/defiance_level.c")
 list(APPEND PORT_SRCS ${PORT_SHARED_SRCS})
 list(APPEND PORT_NATIVE_SRCS ${PORT_SHARED_SRCS})
+
+# It has words with accents.
+if(MSVC)
+    set_source_files_properties("${PORT_DIR}/src/language.c" PROPERTIES COMPILE_OPTIONS /utf-8)
+endif()
 
 if(_psycross_first_pass)
     set_source_files_properties(${PORT_NATIVE_SRCS} PROPERTIES COMPILE_DEFINITIONS PORT_NATIVE)

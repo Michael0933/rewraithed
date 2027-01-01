@@ -14,14 +14,15 @@
 #include "common.h"
 #include "Game/CAMERA.h"
 #include "Game/GAMEPAD.h"
+#include "Game/LOCAL/LOCALSTR.h"
 #include "Game/MENU/MENU.h"
 #include "Game/MENU/MENUFACE.h"
 #include "Game/PLAYER.h"
 
+#include "game_options.h"
+#include "language.h"
 #include "modern_controls.h"
 #include "settings.h"
-
-#include <stdio.h>
 
 int port_game_step(int value, long *rest);  /* gpu_hooks.c */
 void CAMERA_CenterCamera(Camera *camera);   /* CAMERA.c */
@@ -188,12 +189,10 @@ void port_modern_look(short *rotx, short *rotz)
 
 /* --- the page of the options menu ------------------------------------------- */
 
-/* Applies a choice at once and saves it. Only these four settings of the file
- * change, because the launcher can change the others while the game runs. */
-static void use_controls(void)
+/* Saves a choice and applies it at once. */
+static void set_control(int *setting, int value)
 {
-    static PortSettings file;
-
+    port_option_set(setting, value);
     port_apply_controls();
 
     /* Classic has a digital pad and cannot level the camera. */
@@ -202,19 +201,6 @@ static void use_controls(void)
         readGPBuffer1.dataFormat = PAD_DIGITAL;
         theCamera.extraXRot = 0;
     }
-
-    port_settings_defaults(&file);
-    port_settings_load(&file, port_ini_path());
-
-    file.controls = port_settings.controls;
-    file.cameraSensitivity = port_settings.cameraSensitivity;
-    file.invertCameraX = port_settings.invertCameraX;
-    file.invertAim = port_settings.invertAim;
-
-    if (!port_settings_save(&file, port_ini_path()))
-    {
-        printf("[rewraithed] the controls are not saved: cannot write %s\n", port_ini_path());
-    }
 }
 
 /* setting: the address of a setting with the values 0 and 1 */
@@ -222,13 +208,12 @@ static int do_switch(void *gt, long setting, menu_ctrl_t ctrl)
 {
     (void)gt;
 
-    if ((ctrl != menu_ctrl_left) && (ctrl != menu_ctrl_right) && (ctrl != menu_ctrl_engage))
+    if (!port_option_is_change(ctrl))
     {
         return 0;
     }
 
-    *(int *)setting ^= 1;
-    use_controls();
+    set_control((int *)setting, !*(int *)setting);
 
     return 1;
 }
@@ -249,9 +234,24 @@ static int do_sensitivity(void *gt, long param, menu_ctrl_t ctrl)
 
     if ((sensitivity >= 1) && (sensitivity <= CAMERA_SENSITIVITY_MAX))
     {
-        port_settings.cameraSensitivity = sensitivity;
-        use_controls();
+        set_control(&port_settings.cameraSensitivity, sensitivity);
     }
+
+    return 1;
+}
+
+/* The next set of icons in the hints (button_icons.c), or the one before. */
+static int do_icons(void *gt, long param, menu_ctrl_t ctrl)
+{
+    (void)gt;
+    (void)param;
+
+    if (!port_option_is_change(ctrl))
+    {
+        return 0;
+    }
+
+    port_option_set(&port_settings.buttonIcons, (port_settings.buttonIcons + ((ctrl == menu_ctrl_left) ? ICONS_COUNT - 1 : 1)) % ICONS_COUNT);
 
     return 1;
 }
@@ -261,23 +261,25 @@ static int do_sensitivity(void *gt, long param, menu_ctrl_t ctrl)
 int port_modern_menu(void *gt, int index)
 {
     menu_t *menu = ((GameTracker *)gt)->menu;
-    int modern = (port_settings.controls == CONTROLS_MODERN);
+    int modern = (port_settings.controls == CONTROLS_MODERN), icons = port_settings.buttonIcons;
 
     MENUFACE_ChangeStateRandomly(index);
 
-    menu_item_flags(menu, NULL, 0, 4, "controls");
-    menu_item(menu, do_switch, (long)&port_settings.controls, "layout %s", modern ? "modern" : "classic");
+    menu_item_flags(menu, NULL, 0, 4, port_text(TEXT_CONTROLS));
+    menu_item(menu, do_switch, (long)&port_settings.controls, "%s %s", port_text(TEXT_LAYOUT), port_text(modern ? TEXT_MODERN : TEXT_CLASSIC));
 
     if (modern)
     {
-        menu_item(menu, do_sensitivity, 0, "sensitivity %d", port_settings.cameraSensitivity);
-        menu_item(menu, do_switch, (long)&port_settings.invertCameraX, "invert horizontal %s",
-            port_settings.invertCameraX ? "on" : "off");
+        menu_item(menu, do_sensitivity, 0, "%s %d", port_text(TEXT_SENSITIVITY), port_settings.cameraSensitivity);
+        menu_item(menu, do_switch, (long)&port_settings.invertCameraX, "%s %s",
+            port_text(TEXT_INVERT_X), port_text(port_settings.invertCameraX ? TEXT_ON : TEXT_OFF));
     }
 
-    menu_item(menu, do_switch, (long)&port_settings.invertAim, "invert vertical %s",
-        port_settings.invertAim ? "on" : "off");
-    menu_item(menu, do_pop_menu, 0, "done");
+    menu_item(menu, do_switch, (long)&port_settings.invertAim, "%s %s",
+        port_text(TEXT_INVERT_Y), port_text(port_settings.invertAim ? TEXT_ON : TEXT_OFF));
+    menu_item(menu, do_icons, 0, "%s %s", port_text(TEXT_ICONS),
+        (icons == ICONS_KEYBOARD) ? port_text(TEXT_KEYBOARD) : port_icon_names[icons]);
+    menu_item(menu, do_pop_menu, 0, localstr_get(LOCALSTR_done));
 
     return (index < 0) ? 1 : index;
 }

@@ -13,7 +13,9 @@
 #include "Game/PSX/AADLIB.h"
 #include "Game/PSX/AADVOICE.h"
 #include "Game/RAZIEL/RAZIEL.h"
+#include "event_variable.h"
 #include "settings.h"
+#include "uncut_routes.h"
 #include "../common/check.h"
 #include "../common/quiet_chip.h"
 
@@ -28,13 +30,20 @@ extern MusicLoadInfo musicInfo;
 
 void RAZIEL_StartNewGame();
 void ProcessInteractiveMusic(Instance *instance);
+void port_music_set(int variable, int value);
 
 static int uncut;
 
 int port_has_flag(const char *name) { return uncut && (strcmp(name, "-uncut") == 0); }
 
+/* the Pinnacle's valve, in the room or in the save (event_variable.c) */
+static int way = 1, valve;
+
+int uncut_way_made(UncutWay asked) { CHECK(asked == WAY_PINNACLE); return way; }
+int __wrap_port_event_variable(long unit, int event, int variable) { CHECK((unit == -4743) && (event == 4) && (variable == 0)); return valve; }
+
 /* the music's variables */
-enum { MOOD = 0, PLAY_ON = 3, BEATS = 8, FADE = 11, SKINNER_COUNT = 105, GLYPH_DONE = 114, FORGE_DONE = 116, SOLVED = 120, GLYPH_SEEN = 122, IN_BATTLE = 124, IN_GLYPH, IN_FORGE, END_NOW };
+enum { MOOD = 0, PLAY_ON = 3, BEATS = 8, FADE = 11, SKINNER_COUNT = 105, UNDERWORLD_DONE = 110, SMOKESTACK_DONE, GLYPH_DONE = 114, FORGE_DONE = 116, SOLVED = 120, GLYPH_SEEN = 122, IN_BATTLE = 124, IN_GLYPH, IN_FORGE, END_NOW };
 
 enum { COMBAT = 0x10, FORGE_ROOM = 0x100, GLYPH_ROOM = 0x200, BATTLE_ROOM = 0x400, SHAFT = 0x4000 };
 
@@ -371,19 +380,23 @@ void aadPlayTone(AadToneAtr *toneAtr, unsigned long waveStartAddr, AadProgramAtr
     notes[noteCount++].time = now + 1;
 }
 
-void port_uncut_music_wait(int state) { }
 long port_daylight_music(Level *room) { return room->unitFlags & SHAFT; }
-int port_uncut_music_change(const char *from, const char *to) { (void)from, (void)to; return 0; }
 
 /* --- the game --- */
 
 static Level level;
+static Level *moved_level;      /* it is there instead, or NULL */
 static Instance raziel;
 static char heard[256], playing[16];    /* the themes so far, and the one that plays now */
 static int started[16], themes;         /* when each began, in updates */
 
 Level *STREAM_GetLevelWithID(long id)
 {
+    if (moved_level != NULL)
+    {
+        return moved_level;
+    }
+
     CHECK(id == level.streamUnitID);
 
     return &level;
@@ -933,7 +946,6 @@ static void test_battle(void)
         { "nightb3, Dumah", -27789, 3, 1, 104, { 0, 2, 2 } },
         { "boss2", 6738, 2, 0, 106, { 0, 1, 1 } },
         { "pillars1, Kain", 31442, 1, 4, 109, { 0, 0, 1 } },
-        { "mrlock6, Turel", -10922, 7, 0, 117, { 0, 1, 1 } },
         { "another room", 7008, 1, 0, 105, { 9, 9, 9 } }
     };
     static Event events[3];
@@ -967,6 +979,29 @@ static void test_battle(void)
                 CHECK(aadMem->userVariables[k] == expected);
             }
         }
+    }
+
+    /* mrlock6: event 7 has Turel's scene and event 8 his death. Their order in the file does not count */
+    for (i = 0; i < 12; i++)
+    {
+        static const struct { const char *name; int scene, death, count; } turel[] =
+        {
+            { "Turel, before his scene", 0, 0, 0 }, { "Turel, in his fight", 1, 0, 1 }, { "Turel is dead", 1, 1, 2 },
+            { "Turel is dead, and no scene is known", 0, 1, 2 }, { "Turel, a damaged save", 1, 3, 1 }, { "Turel, no value fits", -1, -1, 9 }
+        };
+        int first = i & 1;
+
+        scenario = turel[i / 2].name;
+        start();
+        level.streamUnitID = raziel.currentStreamUnitID = -10922;
+        level.PuzzleInstances = (EventPointers *)&list;
+        events[first] = (Event){ .eventNumber = 7, .eventVariables = { turel[i / 2].scene, 2, 2, 2, 2 } };
+        events[!first] = (Event){ .eventNumber = 8, .eventVariables = { 2, 2, 2, 2, turel[i / 2].death } };
+        events[2] = (Event){ .eventNumber = 6, .eventVariables = { 2, 2, 2, 2, 2 } };
+        aadMem->userVariables[117] = 9;
+        enter("aa", BATTLE_ROOM);
+        frames(1);
+        CHECK(aadMem->userVariables[117] == turel[i / 2].count);
     }
 
     scenario = "a boss's room without its script";
@@ -1008,12 +1043,12 @@ static void test_battle(void)
     CHECK(is_heard("aa battle") && (aadMem->userVariables[SKINNER_COUNT] == 1));
 }
 
-/* The Abbey's bank remembers one solved forge. With -uncut the Force Glyph's altar has
- * that bank too, so each room says by its script if it is solved. */
+/* The music of an area remembers one solved forge and one solved glyph room. With
+ * -uncut two puzzles have the same bank, so each room says by its script if it is solved. */
 static void test_forge(void)
 {
     enum { NO_CHANGE = 9 };
-    static const struct { const char *name; long unit, flag; int uncut, variable, value, expected; } room[] =
+    static const struct { const char *name; long unit, flag; int uncut, variable, value, expected, glyph, smokestack; } room[] =
     {
         { "the altar, before the glyph", 1006, FORGE_ROOM, 1, 4, 0, 0 },
         { "the altar, with the beams on", 1006, FORGE_ROOM, 1, 4, 1, 0 },
@@ -1022,10 +1057,29 @@ static void test_forge(void)
         { "the Fire Forge, in its scene", 7008, FORGE_ROOM, 1, 0, 1, 1 },
         { "the Fire Forge, he has the fire", 7008, FORGE_ROOM, 1, 0, 2, 1 },
         { "the Water Forge, in its scene", 21429, FORGE_ROOM, 1, 0, 1, 1 },
-        { "a forge without a puzzle", 18356, FORGE_ROOM, 1, 0, 2, 0 },
+        { "the Spirit Forge, before its scene", 3408, FORGE_ROOM, 1, 0, 0, 0 },
+        { "the Spirit Forge, in its scene and after it", 3408, FORGE_ROOM, 1, 0, 1, 1 },
+        { "the Sunlight Forge, before its scene", 18356, FORGE_ROOM, 1, 0, 0, 0 },
+        { "the Sunlight Forge, after its scene", 18356, FORGE_ROOM, 1, 0, 1, 1 },
+        { "the Sound Forge, before its scene", -4755, FORGE_ROOM, 1, 0, 0, 0 },
+        { "the Sound Forge, after its scene", -4755, FORGE_ROOM, 1, 0, 1, 1 },
+        { "the Stone Forge, before its scene", -27782, FORGE_ROOM, 1, 0, 0, 0 },
+        { "the Stone Forge, after its scene", -27782, FORGE_ROOM, 1, 0, 1, 1 },
+        { "a forge without a puzzle", 1, FORGE_ROOM, 1, 0, 2, 0 },
         { "the disc's altar is a glyph's room", 1006, GLYPH_ROOM, 0, 4, 2, NO_CHANGE },
         { "the disc's Fire Forge", 21429, FORGE_ROOM, 0, 0, 2, NO_CHANGE },
-        { "a glyph's room with -uncut", 1006, GLYPH_ROOM, 1, 4, 2, NO_CHANGE }
+        { "a glyph's room with -uncut", 1006, GLYPH_ROOM, 1, 4, 2, NO_CHANGE },
+        { "the Fire Glyph's room, before the glyph", 1480, GLYPH_ROOM, 1, 2, 1, NO_CHANGE, 1 },
+        { "the Fire Glyph's room, he has the glyph", 1480, GLYPH_ROOM, 1, 2, 2, NO_CHANGE, 2 },
+        { "the disc's Fire Glyph", 1480, GLYPH_ROOM, 0, 2, 2, NO_CHANGE },
+        { "the Spirit Glyph's altar, before the sacrifice", -10920, GLYPH_ROOM, 1, 3, 0, NO_CHANGE, 0, 1 },
+        { "the Spirit Glyph's altar, with the glyph on it", -10920, GLYPH_ROOM, 1, 0, 1, NO_CHANGE, 0, 1 },
+        { "the Spirit Glyph's altar, he has the glyph", -10920, GLYPH_ROOM, 1, 3, 1, NO_CHANGE, 0, 2 },
+        { "the Sunlight Glyph's room, in its puzzle", 9100, GLYPH_ROOM, 1, 0, 1, NO_CHANGE, 0, 1 },
+        { "the Sunlight Glyph's room, before the glyph", 9100, GLYPH_ROOM, 1, 0, 2, NO_CHANGE, 0, 1 },
+        { "the Sunlight Glyph's room, he has the glyph", 9100, GLYPH_ROOM, 1, 0, 3, NO_CHANGE, 0, 2 },
+        { "the disc's Sunlight Glyph", 9100, GLYPH_ROOM, 0, 0, 3, NO_CHANGE },
+        { "a damaged save: solved", 9100, GLYPH_ROOM, 1, 0, 4, NO_CHANGE, 0, 2 }
     };
     static Event event;
     static struct { long count; Event *event[1]; } list = { 1, { &event } };
@@ -1040,11 +1094,165 @@ static void test_forge(void)
         level.PuzzleInstances = (EventPointers *)&list;
         event = (Event){ .eventNumber = 1 };
         event.eventVariables[room[i].variable] = room[i].value;
-        aadMem->userVariables[FORGE_DONE] = NO_CHANGE;
+        aadMem->userVariables[FORGE_DONE] = aadMem->userVariables[UNDERWORLD_DONE] = aadMem->userVariables[SMOKESTACK_DONE] = NO_CHANGE;
         enter("aa", room[i].flag);
         frames(1);
         CHECK(aadMem->userVariables[FORGE_DONE] == room[i].expected);
+        CHECK(aadMem->userVariables[UNDERWORLD_DONE] == ((room[i].glyph != 0) ? room[i].glyph - 1 : NO_CHANGE));       /* `glyph` is one more */
+        CHECK(aadMem->userVariables[SMOKESTACK_DONE] == ((room[i].smokestack != 0) ? room[i].smokestack - 1 : NO_CHANGE));
     }
+
+    uncut = 0;
+}
+
+/* The way to the Pinnacle with -uncut: the files of these rooms name Kain's theme, and he hears it from the valve on */
+static void test_pinnacle(void)
+{
+    static const long silent[] = { 80, 81, -4743 };         /* treat13, treat14, cathy56 */
+    static struct { char before[40]; Level level; char name[4]; } copy;
+    int quick, i;
+
+    for (i = 0; i < 2 * COUNT(silent); i++)
+    {
+        const long unit = silent[i / 2];
+
+        quick = i % 2;
+        scenario = "before the valve there is no music in the Pinnacle, on its bridge and before that";
+        start();
+        port_settings.quickMusic = quick;
+        uncut = 1;
+        valve = 0;
+        level.streamUnitID = raziel.currentStreamUnitID = unit;
+        enter("bb", 0);
+        beats(120);
+        CHECK(is_heard("aa room") && (playing[0] == 0));
+
+        scenario = "after it his theme plays within two seconds, with no other music before it";
+        valve = 1;
+        frames(60);
+        CHECK(is_heard("aa room, bb room") && (level.dynamicMusicName != NULL));
+        beats(120);
+        CHECK(strcmp(playing, "bb room") == 0);
+
+        scenario = "a load in such a room, whose file is at another place in the memory";
+        start();
+        port_settings.quickMusic = quick;
+        uncut = 1;
+        copy.level = level;
+        strcpy(copy.name, "bb");
+        copy.level.dynamicMusicName = copy.name;
+        copy.level.streamUnitID = raziel.currentStreamUnitID = unit;
+        moved_level = &copy.level;
+        valve = 0;
+        frames(5);
+        CHECK(copy.level.dynamicMusicName == NULL);
+        valve = 1;
+        frames(1);
+        CHECK(copy.level.dynamicMusicName == copy.name);
+        moved_level = NULL;
+
+        scenario = "without that way the room has its music";
+        start();
+        port_settings.quickMusic = quick;
+        uncut = 1;
+        way = valve = 0;
+        level.streamUnitID = raziel.currentStreamUnitID = unit;
+        enter("bb", 0);
+        frames(5);
+        CHECK(level.dynamicMusicName != NULL);
+        way = 1;
+
+        scenario = "without -uncut nothing hides the music of that room";
+        start();
+        port_settings.quickMusic = quick;
+        uncut = 0;
+        level.streamUnitID = raziel.currentStreamUnitID = unit;
+        enter("bb", 0);
+        frames(5);
+        CHECK(level.dynamicMusicName != NULL);
+
+        scenario = "another room has its music";
+        uncut = 1;
+        level.streamUnitID = raziel.currentStreamUnitID = (unit == -4743) ? -4744 : 79;
+        frames(5);
+        CHECK(level.dynamicMusicName != NULL);
+    }
+
+    scenario = "from one such room to the next, before the valve and after it: each has its own name again";
+    start();
+    uncut = 1;
+    valve = 0;
+    level.streamUnitID = raziel.currentStreamUnitID = 80;
+    enter("bb", 0);
+    frames(1);
+    copy.level.dynamicMusicName = copy.name;
+    copy.level.streamUnitID = raziel.currentStreamUnitID = 81;
+    moved_level = &copy.level;
+    frames(1);
+    CHECK((level.dynamicMusicName == NULL) && (copy.level.dynamicMusicName == NULL));
+    valve = 1;
+    frames(1);
+    CHECK(copy.level.dynamicMusicName == copy.name);
+    moved_level = NULL;
+    raziel.currentStreamUnitID = 80;
+    frames(1);
+    CHECK((level.dynamicMusicName != NULL) && (strncmp(level.dynamicMusicName, "bb", 2) == 0));
+
+    uncut = 0;
+}
+
+/* undrct17: event 3 has the entrance, and event 4 the fight (its step, and the waves so far) */
+static void test_priestess(void)
+{
+    enum { HALL = -29835, PIECE = 102 };
+    static const struct { const char *name; int uncut, entrance, step, wave, mood, piece, plays; } row[] =
+    {
+        { "he comes into the hall", 1, 0, 0, 0, 0, 0, 0 }, { "the gate shuts", 1, 1, 0, 0, 0, 1, 0 }, { "the talk", 1, 1, 2, 0, 3, 1, 3 },
+        { "he sees her first servant", 1, 1, 4, 0, 4, 1, 4 }, { "he can move", 1, 1, 10, 1, 0, 0, 4 }, { "nobody sees him", 1, 1, 5, 1, 3, 0, 4 },
+        { "her last run", 1, 1, 8, 3, 0, 0, 4 }, { "the blow", 1, 1, 11, 3, 0, 0, 0 }, { "she is dead", 1, 1, 9, 3, 3, 0, 3 }, { "without -uncut", 0, 1, 5, 1, 3, 0, 3 }
+    };
+    static Event events[2];
+    static struct { long count; Event *event[2]; } list = { 2, { &events[0], &events[1] } };
+    int i;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        scenario = row[i].name;
+        start();
+        uncut = row[i].uncut;
+        level.streamUnitID = raziel.currentStreamUnitID = HALL;
+        level.PuzzleInstances = (EventPointers *)&list;
+        events[0] = (Event){ .eventNumber = 3, .eventVariables = { row[i].entrance } };
+        events[1] = (Event){ .eventNumber = 4, .eventVariables = { row[i].step, row[i].wave } };
+        enter("aa", 0);
+        frames(1);
+        port_music_set(MOOD, row[i].mood);
+        CHECK((aadMem->userVariables[PIECE] == row[i].piece) && (aadMem->userVariables[MOOD] == row[i].plays));
+    }
+
+    scenario = "the battle music ends with her, and the mood that the game wants comes back";
+    start();
+    uncut = 1;
+    level.streamUnitID = raziel.currentStreamUnitID = HALL;
+    level.PuzzleInstances = (EventPointers *)&list;
+    events[1] = (Event){ .eventNumber = 4, .eventVariables = { 5, 1 } };
+    enter("aa", 0x8);         /* danger: the game sends it one time */
+    frames(2);
+    CHECK(aadMem->userVariables[MOOD] == 4);
+    events[1].eventVariables[0] = 11;
+    frames(1);
+    CHECK(aadMem->userVariables[MOOD] == 3);
+    port_music_set(MOOD, 0);
+    CHECK(aadMem->userVariables[MOOD] == 0);
+
+    scenario = "he goes out of the hall, as after a death";
+    events[1].eventVariables[0] = 5;
+    frames(1);
+    CHECK(aadMem->userVariables[MOOD] == 4);
+    level.streamUnitID = raziel.currentStreamUnitID = 77;
+    frames(1);
+    port_music_set(MOOD, 3);
+    CHECK((aadMem->userVariables[MOOD] == 3) && (aadMem->userVariables[PIECE] == 0));
 
     uncut = 0;
 }
@@ -1066,6 +1274,8 @@ int main(void)
     test_load_game();
     test_battle();
     test_forge();
+    test_pinnacle();
+    test_priestess();
 
     return 0;
 }

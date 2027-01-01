@@ -28,9 +28,6 @@
 #define SOUND_CAST      179     /* the disc's cast with the same sections */
 #define MAX_EVENTS      128
 
-#define MODEL_LIST      0x0C    /* Object */
-#define NUM_SEGMENTS    0x18    /* Model */
-#define KEYLIST_DATA    0x14    /* G2AnimKeylist */
 #define MAX_SECTIONS    16
 #define RING_TRIGGER    8
 
@@ -85,6 +82,14 @@ static long segments(Drm *d)
 int same_skeleton(Drm *a, Drm *b)
 {
     return (segments(a) > 0) && (segments(a) == segments(b));
+}
+
+int event_size(Drm *d, long at)
+{
+    /* `bad` for a place outside the file */
+    g32(d, at);
+
+    return ((at == 0) || d->bad || (d->body[at + FIELD(G2AnimFxHeader, type)] == 0xFF)) ? 0 : (d->body[at] & 0xF0) >> 2;
 }
 
 long copy_keylist(Drm *d, Drm *from, int id)

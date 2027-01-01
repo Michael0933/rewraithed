@@ -10,11 +10,15 @@
 #include "settings.h"
 #include "proto_disc.h"
 #include "lost_levels.h"
+#include "defiance_level.h"
 #include "port/gpu_hooks.h"
 #include "port/pgxp.h"
 #include "port/software.h"
 #include "port/direct3d.h"
 #include "port_options.h"
+#include "button_icons.h"
+#include "language.h"
+#include "subtitles.h"
 
 extern void PsyX_CDFS_Init(const char *imageFileName, int track, int sectorSize);
 
@@ -212,6 +216,9 @@ static void port_start_logging(void)
     }
 }
 
+/* the bindings of the layout in use, for the icons in the hints (button_icons.c) */
+int port_bound_keys[BIND_COUNT], port_bound_pads[BIND_COUNT];
+
 /* Gives the bindings of the layout in use to PsyCross. modern_controls.c calls
  * it again when the player changes the layout. */
 void port_apply_controls(void)
@@ -232,6 +239,7 @@ void port_apply_controls(void)
     {
         *slots[i] = SDL_GetScancodeFromName(layout->keys[i]);
         g_port_alt_keys[i] = SDL_GetScancodeFromName(layout->keys2[i]);
+        port_bound_keys[i] = (*slots[i] > 0) ? *slots[i] : g_port_alt_keys[i];
     }
 
     for (i = 0; i < MOUSE_COUNT; i++)
@@ -262,7 +270,7 @@ void port_apply_controls(void)
                 button = port_joy_button_names[choice];
             printf("[rewraithed] %s = %s\n", port_bind_names[i], button);
 #endif
-            *gc[i] = PsyX_LookupGameControllerMapping(button, *gc[i]);
+            port_bound_pads[i] = *gc[i] = PsyX_LookupGameControllerMapping(button, *gc[i]);
         }
 
         g_port_joystick = port_settings.joystick;
@@ -357,6 +365,9 @@ int main(int argc, char **argv)
         port_start_logging();
     }
 
+    port_language_start();
+    port_subtitles_start();
+
 #ifdef VERSION_JLY14
     /* The cut content goes into the retail game. */
     if (port_has_flag("-uncut"))
@@ -368,7 +379,8 @@ int main(int argc, char **argv)
 #endif
 
     /* -uncut requires the prototypes' discs in the proto folder (proto_disc.h).
-     * It also requires the Lost Levels, which have the Smokestack. */
+     * It also requires the Lost Levels, which have the Smokestack, and the Cathedral
+     * Pinnacle (defiance_level.h): its valve starts the pipes of the whole Cathedral. */
     if (port_has_flag("-uncut"))
     {
         int disc;
@@ -388,6 +400,14 @@ int main(int argc, char **argv)
         if (!lost_levels_ready())
         {
             printf("[rewraithed] -uncut is off, it needs the Lost Levels: Load Lost Levels in the launcher\n");
+            drop_flag("-uncut");
+            argc = port_argc;
+        }
+
+        if (!defiance_converted())
+        {
+            printf("[rewraithed] -uncut is off, it needs the Cathedral Pinnacle, from Defiance Remastered: press Play in "
+                "the launcher\n");
             drop_flag("-uncut");
             argc = port_argc;
         }

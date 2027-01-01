@@ -2,6 +2,7 @@
  * the game's loader. Then the game's music code (SOUND_ProcessMusicLoad) says
  * which music it loads in each. */
 #include "uncut_lost_music.h"
+#include "uncut_routes.h"
 #include "Game/LOAD3D.h"
 #include "Game/SOUND.h"
 #include "Game/STREAM.h"
@@ -112,7 +113,8 @@ static void enter(unsigned char *file, long size, int plane)
     SOUND_ProcessMusicLoad();
 }
 
-/* the unit's music, and the flags that join its own */
+/* the unit's music, and the flags that join its own. A forge has its area's,
+ * and the Fire Forge has Kain's */
 static const char *music_of(const char *path, long *flags)
 {
     *flags = 0;
@@ -129,7 +131,7 @@ static const char *music_of(const char *path, long *flags)
 
     *flags = 0x100;
 
-    return "al";
+    return (strstr(path, "aluka") != NULL) ? "al" : (strstr(path, "cathy") != NULL) ? "wc" : (strstr(path, "forge") != NULL) ? "pl" : "kn";
 }
 
 int main(void)
@@ -149,7 +151,7 @@ int main(void)
     CHECK(loaded[0] == '\0');
     free(file);
 
-    scenario = "each unit plays its area's music";
+    scenario = "each unit plays its music";
     build();
     CHECK(adds == UNITS);
 
@@ -178,6 +180,11 @@ int main(void)
     return 0;
 }
 
+int port_has_flag(const char *name) { return strcmp(name, "-uncut") == 0; }
+
+/* the music hides before the valve of the Pinnacle only on its own way (music_change.c) */
+int uncut_way_made(UncutWay way) { CHECK(way == WAY_PINNACLE); return 0; }
+
 Level *STREAM_GetLevelWithID(long id)
 {
     (void)id;
@@ -196,9 +203,4 @@ int aadLoadDynamicSoundBank(char *sndFileName, char *smpFileName, int dynamicBan
     snprintf(loaded, sizeof(loaded), "%s", sndFileName);
 
     return 0;
-}
-
-void port_uncut_music_wait(int state)
-{
-    (void)state;
 }

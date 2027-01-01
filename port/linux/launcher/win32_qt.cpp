@@ -60,7 +60,7 @@ void post(HWND h, UINT m, WPARAM w, LPARAM l)
         std::lock_guard<std::mutex> lock(queueLock);
         queue.push_back({h, m, w, l});
     }
-    if (auto *d = QAbstractEventDispatcher::instance(qApp->thread()))
+    if (auto *d = qApp ? QAbstractEventDispatcher::instance(qApp->thread()) : nullptr)
     {
         d->wakeUp();
     }
@@ -276,6 +276,7 @@ QWidget *control(HWND h, const std::wstring &cls, const QString &caption, DWORD 
         }
         auto *b = new QPushButton(caption, parent);
         b->setDefault(kind == BS_DEFPUSHBUTTON);
+        b->setAutoDefault(kind != BS_DEFPUSHBUTTON); /* Enter presses the button with the focus, not the default one */
         QObject::connect(b, &QPushButton::clicked, [=] { command(h, BN_CLICKED); });
         return b;
     }
@@ -910,7 +911,7 @@ HINSTANCE ShellExecuteA(HWND, const char *, const char *file, const char *, cons
 }
 PIDLIST_ABSOLUTE SHBrowseForFolderW(const BROWSEINFOW *b)
 {
-    const QString d = QFileDialog::getExistingDirectory(b->hwndOwner->widget, text(b->lpszTitle));
+    const QString d = QFileDialog::getExistingDirectory(IsWindow(b->hwndOwner) ? b->hwndOwner->widget : nullptr, text(b->lpszTitle));
     /* KDE's picker gives a path with a slash at its end */
     return d.isEmpty() ? nullptr : wcsdup(QDir::cleanPath(d).toStdWString().c_str());
 }
@@ -927,6 +928,22 @@ void update_cleanup(void) {}
 void update_sha256(const char *data, DWORD size, char out[65])
 {
     strcpy(out, QCryptographicHash::hash(QByteArrayView(data, size), QCryptographicHash::Sha256).toHex().constData());
+}
+void update_sha256_file(FILE *file, char out[65])
+{
+    QFile f;
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    f.open(file, QIODevice::ReadOnly) && hash.addData(&f);
+    strcpy(out, hash.result().toHex().constData());
+}
+void update_remove_tree(const wchar_t *dir) { QDir(text(dir).replace('\\', '/')).removeRecursively(); }
+const void *editor_plugin(DWORD *size)
+{
+    static QByteArray zip;
+    QFile f(":/rewraithed_editor.zip");
+    zip = f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+    *size = (DWORD)zip.size();
+    return zip.constData();
 }
 int update_can_install(void)
 {

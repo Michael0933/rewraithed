@@ -56,6 +56,7 @@ int port_cd_position(void);
 int port_cd_image_sectors(void);
 const unsigned char *port_mod_sector(int lba);
 void port_mod_patch_sector(int lba, unsigned char *data);
+int port_cd_read_raw(int lba, unsigned char *raw);      /* 2352 bytes */
 int port_cd_read_data(int lba, unsigned char *out);
 void port_movie_present(void);
 

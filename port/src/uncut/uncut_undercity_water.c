@@ -9,7 +9,7 @@
  *    and the game adds the colour of the water to what is behind it.
  *  - The chamber's middle tower gets thinner in the spectral realm, and the water follows it.
  *  - The chamber's water is darker, and equal in both halves. How dark is this port's choice.
- *  - The water of five rooms does not go away near the camera.
+ *  - The water of five rooms does not go away near the camera, and neither do two floors of undrct2 and undrct20.
  *
  * Called from uncut_undercity.c.
  */
@@ -57,7 +57,7 @@ static int raise_water(Drm *d, int groups)
         for (at = (w != NULL) ? find_statement(w, n, 0, rise, COUNT(rise)) : -1; at >= 0;
              at = find_statement(w, n, statement_end(w, n, at), rise, COUNT(rise)))
         {
-            p16(d, ptr(d, code + 4) + (at + COUNT(rise)) * 2, w[at + COUNT(rise)] + 640);
+            p16(d, ptr(d, code + CODE_WORDS) + (at + COUNT(rise)) * 2, w[at + COUNT(rise)] + 640);
             count++;
         }
 
@@ -136,7 +136,7 @@ static int drop_twice(Drm *d)
         }
     }
 
-    for (leaf = ptr(d, tree + 4); (leaf < ptr(d, tree + 8)) && !d->bad; leaf += LEAF_SIZE)
+    for (leaf = ptr(d, tree + TREE_LEAVES); (leaf < ptr(d, tree + TREE_LEAVES_END)) && !d->bad; leaf += LEAF_SIZE)
     {
         for (i = 0; (i < g16(d, leaf + LEAF_COUNT) * 3) && !d->bad; i++)
         {
@@ -150,9 +150,6 @@ static int drop_twice(Drm *d)
     return !d->bad;
 }
 
-/* The water gets `percent` of its light, and its tiles sort where they are. The Lost Levels sort the
- * water of some rooms up to 800 nearer. The game skips a tile that sorts behind the camera
- * (DRAW_DisplayPolytopeList_S). */
 static void change_surface(Drm *d, int percent)
 {
     long vertices = g32(d, T(d) + T_NUMVERTICES), i, v;
@@ -171,12 +168,7 @@ static void change_surface(Drm *d, int percent)
             continue;
         }
 
-        if (kind < 0)       /* TFace.sortPush, the high byte */
-        {
-            p16(d, face + F_FLAGS, kind & 0xFF);
-        }
-
-        if ((percent != 100) && !done[v])
+        if (!done[v])
         {
             get_light(d, v, light);
 
@@ -197,7 +189,9 @@ static void change_surface(Drm *d, int percent)
 #define TOWER_CORNERS   16
 #define THINNER         30      /* percent. The tower's radius is 1920, and 1340 to 1660 in the spectral realm */
 
-/* The two halves of the chamber get the same light at their border. The Lost Levels have 126 and 100 there. */
+/* The two halves of the chamber get the same light at their border. The Lost Levels have 126 and 100 there.
+ * They also sort the water of some rooms, and two floors, up to 800 nearer. The game skips a face that sorts behind
+ * the camera (DRAW_DisplayPolytopeList_S), and it draws such a floor over Raziel's legs. */
 static int fit_surface(Drm *level)
 {
     static const short tower[2] = { 8325, 7030 };
@@ -209,7 +203,12 @@ static int fit_surface(Drm *level)
 
     for (i = 0; i < COUNT(water); i++)
     {
-        change_surface(&level[water[i].room], water[i].percent);
+        if (water[i].percent != 100)
+        {
+            change_surface(&level[water[i].room], water[i].percent);
+        }
+
+        sort_in_place(&level[water[i].room]);
     }
 
     return drop_twice(&level[UNDRCT1]) && (bend_ring(&level[UNDRCT1], 5, tower, TOWER_REACH, THINNER) == TOWER_CORNERS);

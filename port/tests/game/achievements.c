@@ -22,7 +22,7 @@
 #include "Game/STRMLOAD.h"
 #include "Game/VOICEXA.h"
 #include "Game/VRAM.h"
-#include "uncut_daylight.h"
+#include "daylight.h"
 #include "Overlays/wallcr/wallcr.h"
 #include "port/cd_drive.h"
 #include "port/memory_map.h"
@@ -51,6 +51,7 @@ int gamePadControllerOut;
 void GAMELOOP_Process(GameTracker *gameTracker);
 void port_achievement_list_frame(void) { }      /* the port's own list */
 void port_achievement_menu_before_draw(void) { }
+void port_subtitles_draw(void) { }
 void port_achievements_init(void);
 void port_achievements_frame(void);
 unsigned int port_ra_read(unsigned int address, unsigned char *buffer, unsigned int count);

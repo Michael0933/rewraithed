@@ -30,6 +30,7 @@
 #include "Game/STREAM.h"
 #include "Game/VOICEXA.h"
 #include "port_options.h"
+#include "subtitles.h"
 
 unsigned short CINE_Pad(int pad);           /* CINEPSX.c: the pad's buttons, active-low */
 
@@ -53,6 +54,7 @@ static int skip_active;             /* playing out a skipped scene */
 static long skip_frames;
 static unsigned long skip_voice_flag;   /* debugFlags 0x80000 (voices on) before the scene */
 static Uint32 hold_since;           /* when Cross was pressed in this scene, 0 if not held */
+static int skip_held;               /* from a skip until the player has control */
 static int skip_gave_up;            /* this scene ran past SKIP_LIMIT: it plays as it is */
 
 static int skip_all(void)
@@ -122,11 +124,24 @@ static void skip_start(void)
     printf("[rewraithed] cutscene: skipping\n");
 }
 
+/* The player still holds Cross after a skip. Without control the game does not see the pad's buttons (GAMEPAD_Commands).
+ * In the first frame with control it would be a new press, and Raziel would jump. Some scenes give it back a little later. */
+static void note_held(void)
+{
+    if (skip_held)
+    {
+        gameTrackerX.controlCommand[0][0] |= gameTrackerX.controlData[0][0];
+        skip_held = (gameTrackerX.gameFlags & 0x10) != 0;
+    }
+}
+
 static void skip_end(void)
 {
     skip_active = 0;
     hold_since = 0;
     gameTrackerX.debugFlags |= skip_voice_flag;
+    skip_held = 1;
+    note_held();
 
     printf("[rewraithed] cutscene: skipped (%ld updates)\n", skip_frames);
 }
@@ -142,6 +157,7 @@ void GAMELOOP_DisplayFrame(GameTracker *gameTracker)
     port_minimap_update();
 #endif
     port_achievement_menu_before_draw();
+    port_subtitles_draw();
 
     /* the warp gates' swirls drawn behind their frames' edges (warpgate_hooks.c) */
     port_warpgate_push_covers();
@@ -153,6 +169,7 @@ void port_achievements_frame(void);   /* achievements.c */
 
 void GAMELOOP_Process(GameTracker *gameTracker)
 {
+    const long by_clock = gameTrackerX.decoupleGame;
     int i;
 
     port_achievements_frame();
@@ -166,6 +183,7 @@ void GAMELOOP_Process(GameTracker *gameTracker)
         {
             hold_since = 0;
             skip_gave_up = 0;
+            note_held();
             return;
         }
 
@@ -177,8 +195,9 @@ void GAMELOOP_Process(GameTracker *gameTracker)
         skip_start();
     }
 
-    /* the rest of the scene, unseen */
+    /* the rest of the scene, unseen, a full tick (33 ms) an update. By the clock an unseen update has 1 or 2 ms */
     skip_drawing_off = 1;
+    gameTrackerX.decoupleGame = 0;
 
     for (i = 0; (i < SKIP_UPDATES_PER_FRAME) && in_cutscene() && (skip_frames < SKIP_LIMIT); i++)
     {
@@ -187,6 +206,7 @@ void GAMELOOP_Process(GameTracker *gameTracker)
     }
 
     skip_drawing_off = 0;
+    gameTrackerX.decoupleGame = by_clock;
 
     if (!in_cutscene() || (skip_frames >= SKIP_LIMIT))
     {

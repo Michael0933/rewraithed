@@ -8,18 +8,23 @@
  * The Soul Reaver's projectiles follow the same rules for the throw and the
  * wall. Their hit does the blade's damage (REAVER.c).
  *
+ * The plain force has no ripples on its projectile, and no rings close in on the
+ * Reaver while Raziel aims it. The amplified force has both.
+ *
+ * A projectile stops at the bars of undrct12.
+ *
  * Also the end of a projectile that something absorbs (Turel's, and the bolt of
  * Raziel's possession), and the speed of a force field's pulse above 30 FPS.
  *
  * Changes razLaunchForce (RAZLIB.c), MON_DefaultMessageHandler (MONMSG.c) and
  * EVENT_GetTGroupValue (EVENT.c).
  *
- * Called from PhysObGetWeapon, GetPhysObCollisionType and CheckForceCollision
+ * Called from PhysObGetWeapon, GetPhysObCollisionType, CollidePhysicalObject and CheckForceCollision
  * (PHYSOBS.c). Also from MON_DefaultMessageHandler (MONMSG.c), MON_LaunchMonster
  * (MONLIB.c) and MON_ImpactEntry (MONSTER.c), and from FX_StartInstanceEffect,
- * FX_DrawFField (FX.c) and RONINBSS_Message (roninbss.c). All are fixups. Turel
- * (uncut_turel.c), the Priestess (uncut_priestess.c) and the bolt
- * (uncut_possession_bolt.c) call port_uncut_absorb.
+ * FX_DrawFField (FX.c), SoulReaverCharge (REAVER.c) and RONINBSS_Message
+ * (roninbss.c). All are fixups. Turel (uncut_turel_shot.c), the Priestess
+ * (uncut_priestess.c) and the bolt (uncut_possession_bolt.c) call port_uncut_absorb.
  */
 #include "uncut_force.h"
 #include "Game/COLLIDE.h"
@@ -30,8 +35,6 @@
 
 /* An unused MonsterVars.auxFlags bit: the plain force threw this enemy */
 #define FORCE_HARMLESS 0x00800000UL
-
-extern GameTracker gameTrackerX;
 
 int port_hud_ticks(void);             /* gpu_hooks.c */
 
@@ -100,6 +103,11 @@ int port_uncut_force_ripples(Instance *instance)
 {
     return (instance->parent != gameTrackerX.playerInstance) || (CheckPhysObFamily(instance, 7) == 0) ||
            (((evObjectBirthProjectileData *)instance->extraData)->joint != 0) || !port_uncut_force_plain();
+}
+
+int port_uncut_force_stops(const Level *level)
+{
+    return port_has_flag("-uncut") && (_stricmp(level->worldName, "undrct12") == 0);
 }
 
 void port_uncut_absorb(Instance *instance, int time, Instance *Force, int node)

@@ -17,8 +17,8 @@
  * (RazielPost). A loaded game starts with the plain blade, as in the release: the
  * ability alone gives no element.
  *
- * Called from port_uncut_frame (uncut_possession.c), and from SOUND_ProcessMusicLoad
- * (SOUND.c) and EVENT_DoGameAction (EVENT.c) (fixups).
+ * Called from port_uncut_frame (uncut_possession.c), and from EVENT_DoGameAction (EVENT.c)
+ * (fixups).
  */
 #include "common.h"
 #include "Game/GAMELOOP.h"
@@ -32,8 +32,6 @@
 #include "port_options.h"
 
 #include <stdio.h>
-
-extern GameTracker gameTrackerX;
 
 #define ABILITY_REAVER  0x8                 /* Raziel holds the Soul Reaver */
 #define ABILITY_SOUL_REAVER 0x9             /* the debug menu's Soul Reaver ability */
@@ -164,50 +162,6 @@ static const struct
 };
 
 #define FORGES          ((int)(sizeof(forges) / sizeof(forges[0])))
-
-/* huba12's music is aluka47's, "al". Leaving the forge (music variable
- * 126 back to 0), "al" restarts its aluka section, which only ends for a
- * change of music 32 beats (about 19 s) into it: aluka music in huba11 and
- * huba10, or a bar of it. Instead a change away from "al" fades it out and
- * loads the new music, as a plane shift does; the forge stays set (126)
- * while it fades, so the aluka section doesn't start. */
-static int musicLeavingForge;
-
-int port_uncut_music_change(const char *from, const char *to)
-{
-    if (!port_has_flag("-uncut") || (strncmp(from, "al", 2) != 0) || (strncmp(to, "al", 2) == 0))
-    {
-        return 0;
-    }
-
-    printf("[rewraithed] -uncut: the music changes from %s to %s, fading %s out\n", from, to, from);
-
-    musicLeavingForge = 1;
-
-    return 1;
-}
-
-void port_uncut_music_wait(int state)
-{
-    extern AadMemoryStruct *aadMem;
-
-    if (!musicLeavingForge || (aadMem == NULL))
-    {
-        return;
-    }
-
-    if (state == MUSIC_STATE_MAIN_MUSIC_FADEING_OUT)
-    {
-        aadMem->userVariables[126] = 1;
-    }
-    else
-    {
-        /* Raziel's forge modifier is already off: the next music finds it clear */
-        aadMem->userVariables[126] = 0;
-
-        musicLeavingForge = 0;
-    }
-}
 
 long port_uncut_forge_voice(long number)
 {

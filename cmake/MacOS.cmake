@@ -89,7 +89,7 @@ set(BUILD_TESTING OFF)
 add_subdirectory("${LINUX_DIR}/launcher" launcher)
 
 # macos_crt.h for the Linux files, app.c for each program
-foreach(library IN ITEMS winhttp launcher_qt)
+foreach(library IN ITEMS winhttp launcher_qt test_editor)
     target_include_directories(${library} PRIVATE "${MACOS_DIR}/include")
     target_compile_options(${library} PRIVATE
         "$<$<COMPILE_LANGUAGE:C>:SHELL:-include '${MACOS_DIR}/include/port/macos_crt.h'>")

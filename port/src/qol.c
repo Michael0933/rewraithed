@@ -25,6 +25,7 @@
 
 #include "mod_files.h"
 #include "port/terrain_light.h"
+#include "reaver_light.h"
 #include "settings.h"
 
 void PHYSOB_EndLighting(Instance *instance, PhysObLight *pLight);
@@ -403,7 +404,6 @@ void port_qol_frame(void)
 
 enum
 {
-    MATERIAL_REAVER = 2,
     FIRE_REAVER = 6,
     OBJECT_REAVER = 22,             /* objectAccess: sreavr__ */
     PROJECTILE_END_MODE = 0x80000,
@@ -435,7 +435,7 @@ static unsigned long reaver_color(int reaver)
     return (reaver == FIRE_REAVER) ? FIRE_EMBER_COLOR : (&tune->spectralGlowColor)[reaver - 1];
 }
 
-static int brightest_channel(unsigned long color)
+int port_qol_brightest_channel(unsigned long color)
 {
     int r = color & 0xFF;
     int g = (color >> 8) & 0xFF;
@@ -449,7 +449,7 @@ static int brightest_channel(unsigned long color)
 /* Some glows are very dark, so only their hue tints the light. */
 static void set_reaver_light(PhysObLight *table, LightInstance *li, long amplitude, unsigned long color)
 {
-    int brightest = brightest_channel(color);
+    int brightest = port_qol_brightest_channel(color);
 
     PHYSOB_SetLightTable(table, li, (short)amplitude);
     li->r = li->r * (long)(color & 0xFF) / brightest;
@@ -504,8 +504,7 @@ void port_qol_clear_projectile_light(Instance *instance)
     }
 }
 
-/* Returns the reaver that fired the projectile, or 0 for anything else. */
-static int projectile_reaver(const Instance *instance)
+int port_qol_projectile_reaver(const Instance *instance)
 {
     const evObjectBirthProjectileData *projectile = instance->extraData;
 
@@ -522,7 +521,7 @@ void port_qol_reaver_projectile_light(Instance *instance)
 {
     const PhysObData *data = instance->extraData;
     LightInstance *li = &projectile_lights[PROJECTILE_LIGHT];
-    int reaver = projectile_reaver(instance);
+    int reaver = port_qol_projectile_reaver(instance);
 
     if (!port_settings.fireReaverLight || (reaver <= 0))
     {
@@ -588,24 +587,11 @@ static int live_reaver_ember(const FX_PRIM *prim)
 void port_qol_bind_reaver_ember(Instance *instance, FXParticle *emitter)
 {
     const PhysObData *data = instance->extraData;
-    int reaver = projectile_reaver(instance);
+    int reaver = port_qol_projectile_reaver(instance);
 
     if (!port_settings.fireReaverLight || (reaver <= 0))
     {
         return;
-    }
-
-    /* The prototype reavers borrow other reavers' sprites: give them their own
-     * glow at full brightness, and keep the texture's blend bits. */
-    if ((reaver > MATERIAL_REAVER) && (reaver != FIRE_REAVER))
-    {
-        unsigned long color = reaver_color(reaver);
-        int brightest = brightest_channel(color);
-
-        emitter->startColor = (emitter->startColor & 0x3000000) |
-                              ((color & 0xFF) * 255 / brightest) |
-                              ((((color >> 8) & 0xFF) * 255 / brightest) << 8) |
-                              ((((color >> 16) & 0xFF) * 255 / brightest) << 16);
     }
 
     /* Impact sprites that float free. Attached ones have their own callback. */

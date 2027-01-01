@@ -130,9 +130,9 @@ static void write_image(const LinkRoom *room, int rooms, const ImageMove *m, uns
 static long first_entry(const LinkRoom *room, long *end, int *size)
 {
     Drm *d = room->level;
-    long list = room->object ? ptr(d, ptr(d, 0x0C)) + 0x30 : T(d) + T_TEXSTART;
+    long list = room->object ? ptr(d, ptr(d, FIELD(Object, modelList))) + FIELD(Model, startTextures) : T(d) + T_TEXSTART;
 
-    *end = ptr(d, list + 4);
+    *end = ptr(d, list + 4);        /* the next field, in a model and in the terrain */
     *size = room->object ? 16 : ENTRY_SIZE;
 
     return (*end <= d->size) ? ptr(d, list) : 0;
@@ -197,103 +197,97 @@ int move_images(const LinkRoom *room, int rooms, const ImageMove *move, int move
     return ok;
 }
 
-/* --- moving pictures --- */
-
-/* DrMoveAniTexDestInfo */
-#define ANI_TIME        0x1C
-#define PICTURE_W       16
-
-/* The lines of a copy. A part that starts inside the picture can end after its
- * last line, unless each place is a multiple of the part's height. */
-static int copy_lines(const MovingPicture *p)
+/* 1 for an entry with 16 colours whose picture and colours are in the block. Some of the game's are not */
+static int has_colours(const unsigned char *entry, Tex *x)
 {
-    return (p->step % p->part == 0) ? PICTURE_LINES : PICTURE_LINES + p->part - 1;
+    read_tex(entry, x);
+
+    return (((page_of(entry) >> 7) & 3) == 0) && (x->x0 >= 0) && (x->x1 < BLOCK_W) && (x->y1 < BLOCK_H) && (x->clutX >= 0) && (x->clutX < BLOCK_W) && (x->clutY < BLOCK_H);
 }
 
-static int copy_picture(unsigned char *image, const MovingPicture *p)
+/* 1 for one that shows a whole picture of 64 x 64 texels */
+static int whole_picture(const unsigned char *entry, Tex *x)
 {
-    unsigned short *block = block_of(image);
-    int y, x;
+    return has_colours(entry, x) && (x->x1 - x->x0 == 15) && (x->y1 - x->y0 == 63);
+}
 
-    for (y = 0; y < copy_lines(p); y++)
+/* 1 if the 64 x 64 texels at the old place of `m` look as those at its new place, in another block */
+static int same_picture(const unsigned short *block, const unsigned short *other, const ImageMove *m)
+{
+    const unsigned short *clut = block + m->clutY * BLOCK_W + m->clutX, *clut2 = other + m->toClutY * BLOCK_W + m->toClutX;
+    int same = 1, i;
+
+    for (i = 0; same && (i < 64 * 64); i++)
     {
-        for (x = 0; x < PICTURE_W; x++)
+        const int at = i / 64 * BLOCK_W + i % 64 / 4, shift = i % 4 * 4;
+
+        same = (clut[(block[m->y * BLOCK_W + m->x + at] >> shift) & 15] == clut2[(other[m->toY * BLOCK_W + m->toX + at] >> shift) & 15]);
+    }
+
+    return same;
+}
+
+void share_pictures(const LinkRoom *from, const LinkRoom *room)
+{
+    long end, last, size = ENTRY_SIZE, o, r;
+    int step;
+
+    for (o = first_entry(from, &end, &step); (o != 0) && (o + size <= end); o += size)
+    {
+        unsigned char *entry = from->level->body + o;
+        Tex x, there;
+        ImageMove m;
+
+        if (!has_colours(entry, &x) || (x.x1 > (x.x0 | 15)) || (x.y1 > (x.y0 | 63)))      /* more than one picture's place */
         {
-            unsigned short *to = &block[(p->toY + y) * BLOCK_W + p->toX + x];
-
-            if (*to != 0)
-            {
-                return 0;
-            }
-
-            *to = block[(p->y + y % PICTURE_LINES) * BLOCK_W + p->x + x];
+            continue;
         }
+
+        m = (ImageMove){ (short)(x.x0 & ~15), (short)(x.y0 & ~63), 64, 64, 0, (short)x.clutX, (short)x.clutY };
+
+        for (r = first_entry(room, &last, &step); (r != 0) && (r + size <= last); r += size)
+        {
+            if (whole_picture(room->level->body + r, &there))
+            {
+                m.toX = (short)there.x0;
+                m.toY = (short)there.y0;
+                m.toClutX = (short)there.clutX;
+                m.toClutY = (short)there.clutY;
+
+                if (same_picture(block_of(from->image), block_of(room->image), &m))
+                {
+                    move_entry(entry, &m);
+                    break;
+                }
+            }
+        }
+    }
+}
+
+int add_images(const LinkRoom *room, int rooms, const ImageMove *image, int images)
+{
+    int i, from;
+
+    for (i = 0; i < images; i++, image++)
+    {
+        unsigned short *texel;
+
+        for (from = 0; !((image->of >> from) & 1); from++)
+        {
+        }
+
+        texel = read_image(block_of(room[from].image), image);
+
+        if (texel == NULL)
+        {
+            return 0;
+        }
+
+        write_image(room, rooms, image, texel);
+        free(texel);
     }
 
     return 1;
-}
-
-int move_pictures(Drm *d, unsigned char *const *image, int images, const MovingPicture *picture, int pictures)
-{
-    int parts = 0, n = 0, i, k, f;
-    long list;
-
-    for (i = 0; i < pictures; i++)
-    {
-        parts += PICTURE_LINES / picture[i].part;
-
-        for (k = 0; k < images; k++)
-        {
-            if (!copy_picture(image[k], &picture[i]))
-            {
-                return 0;
-            }
-        }
-    }
-
-    if (((list = ptr(d, T(d) + T_ANIMATED)) != 0) && (g32(d, list) != 0))
-    {
-        return 0;       /* it has moving pictures */
-    }
-
-    list = append(d, 4 + parts * 4);
-    p32(d, list, parts);
-    p32(d, T(d) + T_ANIMATED, list);
-    add_reloc(d, T(d) + T_ANIMATED);
-
-    for (i = 0; i < pictures; i++)
-    {
-        const MovingPicture *p = &picture[i];
-        int line, frames = PICTURE_LINES / ((PICTURE_LINES % p->step == 0) ? p->step : 1);
-
-        for (line = 0; line < PICTURE_LINES; line += p->part)
-        {
-            long to = append(d, ANI_SIZE + frames * FRAME_SIZE);
-            const short place[8] = { p->x + BLOCK_W, p->y + line, PICTURE_W, p->part, p->clutX + BLOCK_W, p->clutY, PICTURE_W, 1 };
-
-            for (k = 0; k < 8; k++)
-            {
-                p16(d, to + k * 2, place[k]);
-            }
-
-            p32(d, to + ANI_FRAMES, frames);
-            p32(d, to + ANI_TIME, p->time);
-
-            for (f = 0; f < frames; f++)
-            {
-                p16(d, to + ANI_SIZE + f * FRAME_SIZE, p->toX + BLOCK_W);
-                p16(d, to + ANI_SIZE + f * FRAME_SIZE + 2, p->toY + (line + f * p->step) % PICTURE_LINES);
-                p16(d, to + ANI_SIZE + f * FRAME_SIZE + 4, place[4]);
-                p16(d, to + ANI_SIZE + f * FRAME_SIZE + 6, place[5]);
-            }
-
-            n++;
-            p32(d, list + n * 4, to);
-            add_reloc(d, list + n * 4);
-        }
-    }
-
-    return !d->bad;
 }
 
 void share_images(const LinkRoom *room, const SharedImage *image, int images)
@@ -310,6 +304,63 @@ void share_images(const LinkRoom *room, const SharedImage *image, int images)
             {
                 copy_rect(block_of(room[r].image), image->x, image->y, from, image->x, image->y, image->w, image->h);
                 copy_rect(block_of(room[r].image), image->clutX, image->clutY, from, image->clutX, image->clutY, image->colours, 1);
+            }
+        }
+    }
+}
+
+void copy_tables(const LinkRoom *room, const ClutCopy *table, int tables)
+{
+    int i, r;
+
+    for (i = 0; i < tables; i++, table++)
+    {
+        for (r = 0; (table->rooms >> r) != 0; r++)
+        {
+            if (table->rooms & (1 << r))
+            {
+                unsigned short *block = block_of(room[r].image);
+
+                copy_rect(block, table->clutX, table->clutY, block, table->fromX, table->fromY, 16, 1);
+            }
+        }
+    }
+}
+
+void flat_images(const LinkRoom *room, const SharedImage *image, int images)
+{
+    int i, k, r, c;
+
+    for (i = 0; i < images; i++, image++)
+    {
+        const unsigned short *from = block_of(room[image->from].image);
+        const int texels = image->w * image->h * 4;
+        long sum[3] = { 0, 0, 0 };
+        unsigned short colour = 0;
+
+        for (k = 0; k < texels; k++)
+        {
+            int word = from[(image->y + k / (image->w * 4)) * BLOCK_W + image->x + k % (image->w * 4) / 4];
+            int texel = from[image->clutY * BLOCK_W + image->clutX + ((word >> (k % 4 * 4)) & 15)];
+
+            for (c = 0; c < 3; c++)
+            {
+                sum[c] += (texel >> (c * 5)) & 31;
+            }
+        }
+
+        for (c = 0; c < 3; c++)
+        {
+            colour |= (unsigned short)((sum[c] / texels) << (c * 5));
+        }
+
+        colour = (colour == 0) ? 1 : colour;        /* 0 is no colour at all */
+
+        for (r = 0; (image->rooms >> r) != 0; r++)
+        {
+            for (k = 0; (image->rooms & (1 << r)) && (k < image->colours); k++)
+            {
+                block_of(room[r].image)[image->clutY * BLOCK_W + image->clutX + k] = colour;
             }
         }
     }

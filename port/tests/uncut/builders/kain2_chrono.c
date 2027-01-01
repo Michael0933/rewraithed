@@ -11,17 +11,40 @@
 #include "../common/dumah_scene.h"
 
 /* the game loads the first four. nighta4 is only a file of the builder */
-enum { FIGHT_INDEX, DOOR_INDEX, ELDER_INDEX, ARIEL_INDEX, UNIT_COUNT, DUMAH_INDEX = UNIT_COUNT, IMAGE_COUNT };
+enum { FIGHT_INDEX, DOOR_INDEX, ELDER_INDEX, ARIEL_INDEX, UNIT_COUNT, DUMAH_INDEX = UNIT_COUNT, BELFRY_INDEX, IMAGE_COUNT };
 
 /* the builder's files: the first three are the levels of the same index */
-enum { DUMAH_FILE = 3, SNF_FILE, SMF_FILE, DUMAH_SNF_FILE, DUMAH_SMF_FILE, FILE_COUNT };
+enum { BELFRY_FILE = 3, DUMAH_FILE, SNF_FILE, SMF_FILE, DUMAH_SNF_FILE, DUMAH_SMF_FILE, FILE_COUNT };
 
 static Image images[IMAGE_COUNT];
-static const char *const unit_name[IMAGE_COUNT] = { "chrono1", "chrono18", "under1", "pillars1", "nighta4" };
+static const char *const unit_name[IMAGE_COUNT] = { "chrono1", "chrono18", "under1", "pillars1", "nighta4", "aluka44" };
 static int missing_file = -1;
-static int pillars_made;
+static int pillars_made, lines_fit;
 
 int uncut_way_made(UncutWay way) { return (way == WAY_PILLARS) && pillars_made; }
+
+/* uncut_story_lines.c has a test of its own */
+int story_lines_under1(Drm *d)
+{
+    CHECK(g32(d, L_UNIT_ID) == hash_unit("under1"));
+
+    return lines_fit;
+}
+
+int story_line_aluka44(Drm *d)
+{
+    CHECK(g32(d, L_UNIT_ID) == hash_unit("aluka44"));
+
+    return lines_fit;
+}
+
+int ariel_leaves(Drm *pillars1)
+{
+    (void)pillars1;
+    CHECK(!"called");
+
+    return 0;
+}
 
 /* chrono1's .snf and .smf, then nighta4's */
 static SoundFile sounds[FILE_COUNT - SNF_FILE];
@@ -139,8 +162,8 @@ static void make_hint(void)
     AT(1, PLAYER, ATTR(ATTR_STOPCONTROL), END);
     AT(3, PLAYER, ATTR(ATTR_SETPOSITION), OBJ(0), ATTR(ATTR_POSITION), SET);
     AT(5, PLAYER, ATTR(ATTR_SETROTATION), OBJ(0), ATTR(ATTR_ROTATION), SET);
-    AT(8, CAMERA(ATTR_SPLINE1), OBJ(2), SET);
-    AT(9, CAMERA(ATTR_SPLINE0), OBJ(1), SET);
+    AT(8, CAMERA(ATTR_SPLINE1), OBJ(1), SET);
+    AT(9, CAMERA(ATTR_SPLINE0), OBJ(2), SET);
     AT(10, CAMERA(ATTR_MODE), NUM(5), SET);
     AT(11, TIMER(6));
     AT(12, VOICE(403));
@@ -200,8 +223,8 @@ static void make_elder(int briefing_count)
     objects[1] = object(im, EVENT_ID_INSTANCE, 0, im->unit, ELDER_PATH_ID);
     scene(im, -7, objects, 2, briefing, COUNT(briefing));
     objects[0] = object(im, EVENT_ID_INSTANCE, 0, im->unit, HINT_ID);
-    objects[1] = object(im, EVENT_ID_INSTANCE, 0, im->unit, HINT_CAMERA_ID);
-    objects[2] = object(im, EVENT_ID_INSTANCE, 0, im->unit, HINT_TARGET_ID);
+    objects[1] = object(im, EVENT_ID_INSTANCE, 0, im->unit, HINT_TARGET_ID);
+    objects[2] = object(im, EVENT_ID_INSTANCE, 0, im->unit, HINT_CAMERA_ID);
     make_hint();
     scene(im, -16, objects, 3, long_words, long_count);
     finish(im);
@@ -227,6 +250,8 @@ static void make_images(void)
     make_elder(5);
     make_ariel();
     make_dumah(&images[DUMAH_INDEX], 0xBE, 0);
+    level(&images[BELFRY_INDEX], unit_name[BELFRY_INDEX], 1);
+    finish(&images[BELFRY_INDEX]);
     memset(sounds, 0, sizeof(sounds));
     snf(&sounds[SNF_FILE - SNF_FILE], 800, SHARED_SFX, 0);
     smf(&sounds[SMF_FILE - SNF_FILE], 800, 4, 0x11);
@@ -237,6 +262,7 @@ static void make_images(void)
     smf(&sounds[DUMAH_SMF_FILE - SNF_FILE], SHARED_SFX, 4, 0x55);
     missing_file = -1;
     pillars_made = 0;
+    lines_fit = 1;
 }
 
 /* --- the builder's files --- */
@@ -252,8 +278,8 @@ static int file_number(const char *path)
 {
     static const char *const paths[FILE_COUNT] =
     {
-        UNCUT_KAIN2_CHRONO1, UNCUT_KAIN2_CHRONO18, UNCUT_KAIN2_UNDER1, UNCUT_KAIN2_NIGHTA4,
-        UNCUT_KAIN2_CHRONO1_SNF, UNCUT_KAIN2_CHRONO1_SMF, UNCUT_KAIN2_NIGHTA4_SNF, UNCUT_KAIN2_NIGHTA4_SMF
+        UNCUT_KAIN2_CHRONO1, UNCUT_KAIN2_CHRONO18, UNCUT_KAIN2_UNDER1, UNCUT_KAIN2_ALUKA44, UNCUT_NIGHTA4,
+        UNCUT_KAIN2_CHRONO1_SNF, UNCUT_KAIN2_CHRONO1_SMF, UNCUT_NIGHTA4_SNF, UNCUT_NIGHTA4_SMF
     };
     int i = 0;
 
@@ -277,7 +303,7 @@ static unsigned char *read_file(void *ctx, const char *path, long *size)
     }
     if (i < SNF_FILE)
     {
-        return file_of(&images[(i == DUMAH_FILE) ? DUMAH_INDEX : i], size);
+        return file_of(&images[(i == DUMAH_FILE) ? DUMAH_INDEX : (i == BELFRY_FILE) ? BELFRY_INDEX : i], size);
     }
     *size = sounds[i - SNF_FILE].size;
     file = malloc((size_t)*size);
@@ -350,17 +376,17 @@ static void build_and_start(const char *name)
 
 /* --- what the builder made --- */
 
-#define REFUSAL "the scripts or sounds of chrono1, chrono18, under1 or nighta4 aren't as expected"
+#define REFUSAL "the scripts or sounds of chrono1, chrono18, under1, aluka44 or nighta4 aren't as expected"
 
 static void check_build(void)
 {
     char report[256];
 
-    scenario = "the five files";
+    scenario = "the six files";
     make_images();
-    CHECK(build(report, sizeof(report)) == 1 && added == 5);
+    CHECK(build(report, sizeof(report)) == 1 && added == 6);
     CHECK(strcmp(report, "the Shift at Will scene as chrono1's event -7 with its sounds, the citadel scene in chrono18, "
-                         "the line in under1") == 0);
+                         "the lines in under1 and aluka44") == 0);
 }
 
 /* The new intros, as the game's loader reads them. The soul starts hidden
@@ -563,7 +589,7 @@ static void check_meeting(void)
  * box at the corridor's marker */
 static void check_citadel(void)
 {
-    Event *fight, *door;
+    Event *fight, *door, *elder;
 
     build_and_start("the citadel scene in the corridor");
     fight = find_event(FIGHT_INDEX, 4);
@@ -603,6 +629,29 @@ static void check_citadel(void)
     door->eventVariables[1] = 1;
     run(1);
     CHECK(door->eventVariables[1] == 0 && (levels[DOOR_INDEX]->terrain->BSPTreeArray[1].flags & 0x2));
+
+    build_and_start("he has heard the line on the way out: the Elder God has only the hint");
+    elder = find_event(ELDER_INDEX, 2);
+    elder->eventVariables[1] = 1;       /* the briefing waits since the fight, and under1 is not there yet */
+    asleep = ELDER_INDEX;
+    find_event(FIGHT_INDEX, 4)->eventVariables[3] = 2;
+    raziel.currentStreamUnitID = images[DOOR_INDEX].unit;
+    raziel.position.x = start_place[0];
+    raziel.position.y = start_place[1];
+    raziel.position.z = start_place[2];
+    run(200);
+    CHECK(strstr(trace, "voice 397") != NULL);
+    trace[0] = 0;
+    asleep = -1;
+    elder->eventVariables[0] = 6;
+    run(500);
+    expect("");
+    raziel.currentStreamUnitID = images[ELDER_INDEX].unit;
+    raziel.position.x = hint_place[0];
+    raziel.position.y = hint_place[1];
+    raziel.position.z = hint_place[2];
+    run(300);
+    CHECK(strstr(trace, "voice 397") != NULL);
 }
 
 /* under1: the briefing one time for count 6, the hint at marker 15 on each
@@ -677,6 +726,7 @@ static void check_elder(void)
 /* --- refusals --- */
 
 static void no_file(int file) { missing_file = file; }
+static void other_lines(int fit) { lines_fit = fit; }
 static void first_order(int made) { pillars_made = made; }
 static void other_fight(int entrance) { make_fight(entrance); }
 static void other_door(int start) { make_door(start); }
@@ -718,6 +768,7 @@ static const Refusal refusals[] =
     { "under1 has no event -16", other_hint_event, -15, REFUSAL },
     { "under1 has no briefing of count 5", other_briefing, 4, REFUSAL },
     { "the way into the Pillars, and under1 without the lines for it", first_order, 1, REFUSAL },
+    { "under1 or aluka44 without the lines for the last bosses", other_lines, 0, REFUSAL },
     { "nighta4's scene has Dumah in a block", stranger_in_scene, 1, REFUSAL },
     { "nighta4's marker has no sound data", other_magic, 0, REFUSAL },
     { "chrono1 has -1 sound markers", other_markers, -1, "\\kain2\\area\\chrono\\bin\\chrono1.drm isn't on the disc as expected" },

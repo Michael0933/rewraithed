@@ -10,7 +10,7 @@
  *  - pillars8 and pillars7 are April's, with the retail game's rock and light. The hall's
  *    health upgrade and its scene are behind the hole, in sight from the court.
  *  - pillars6 has April's gap and waterfall. The door to the hall is shut.
- *  - cathy3 has no door for the sword.
+ *  - cathy3 has no door for the sword, and its doorway has walls where the door was.
  *  - tompil1 has April's slab in its doorway until Kain is beaten. Without it, Raziel can
  *    climb out of the fight.
  *  - The story follows (uncut_pillars_story.c).
@@ -24,7 +24,7 @@
 #include "uncut_routes.h"
 #include "uncut_script.h"
 
-enum { PILLARS9, PILLARS8, PILLARS7, PILLARS6, CATHY3, TOMPIL1, CATHY55, PILLARS1, SKINNR9, CLFPIL2, TRAIN12, HUBB1, APRIL_PILLARS6,
+enum { PILLARS9, PILLARS8, PILLARS7, PILLARS6, CATHY3, TOMPIL1, CATHY55, PILLARS1, CLFPIL2, TRAIN12, HUBB1, APRIL_PILLARS6,
        APRIL_TOMPIL1, DISC_PILLARS9, DISC_PILLARS8, DISC_PILLARS6, FILES };
 
 #define HOLE_DOORWAY    18      /* pillars9's, as in April */
@@ -125,14 +125,14 @@ static const SharedImage water[] =
 /* the canyon's stream moves as pillars6's pool does */
 static int take_moving(Drm *d, Drm *from)
 {
-    long list = ptr(from, T(from) + T_ANIMATED), picture = (list != 0) ? ptr(from, list + 4) : 0, own = ptr(d, T(d) + T_ANIMATED);
+    long list = ptr(from, T(from) + T_ANIMATED), picture = (list != 0) ? ptr(from, list + ANI_LIST) : 0, own = ptr(d, T(d) + T_ANIMATED);
 
     if ((picture == 0) || (own == 0) || (g32(from, list) != 1) || (g32(d, own) != 1))
     {
         return 0;
     }
 
-    p32(d, own + 4, copy_in(d, from, picture, ANI_SIZE + g32(from, picture + ANI_FRAMES) * FRAME_SIZE));
+    p32(d, own + ANI_LIST, copy_in(d, from, picture, ANI_SIZE + g32(from, picture + ANI_FRAMES) * FRAME_SIZE));
 
     return !d->bad;
 }
@@ -148,67 +148,24 @@ static void thin_water(Drm *d)
 
     for (i = 0; (i < g32(d, T(d) + T_NUMFACES)) && !d->bad; i++)
     {
-        long face = ptr(d, T(d) + T_FACES) + i * FACE_SIZE, entry = ptr(d, T(d) + T_TEXSTART) + (g16(d, face + F_ENTRY) & 0xFFFF);
+        long face = ptr(d, T(d) + T_FACES) + i * FACE_SIZE;
         Tex x;
+        long entry = drawn_entry(d, face, &x);
 
-        if (!is_drawn(d, face) || (entry + ENTRY_SIZE > d->size))
+        if (entry == 0)
         {
             continue;
         }
 
-        read_tex(d->body + entry, &x);
-
         if ((x.clutX == water[0].clutX) && (x.clutY == water[0].clutY))
         {
-            p16(d, entry + 6, g16(d, entry + 6) & ~BLEND);
+            p16(d, entry + TEX_PAGE, g16(d, entry + TEX_PAGE) & ~BLEND);
         }
         else
         {
             d->body[face + 7] = FARTHER;
         }
     }
-}
-
-#define CLIMB           0x200   /* TextureFT3.attr */
-
-/* Face `i` gets a copy of its texture entry that he can climb. No other face has it. The place of the copy */
-static long climb_entry(Drm *d, long i)
-{
-    long face = ptr(d, T(d) + T_FACES) + i * FACE_SIZE, start = ptr(d, T(d) + T_TEXSTART), end = ptr(d, T(d) + T_TEXEND);
-    long entry = start + (g16(d, face + F_ENTRY) & 0xFFFF);
-
-    if (entry + ENTRY_SIZE > end)
-    {
-        d->bad = 1;
-        return end;
-    }
-
-    insert(d, end, ENTRY_SIZE);
-    memcpy(d->body + end, d->body + entry, d->bad ? 0 : ENTRY_SIZE);
-    p16(d, end + 10, g16(d, end + 10) | CLIMB);
-    p16(d, ptr(d, T(d) + T_FACES) + i * FACE_SIZE + 10, (int)(end - start));
-
-    return end;
-}
-
-/* he can climb the faces in the box, which keep their pictures: how many */
-static int let_climb(Drm *d, const short low[3], const short high[3])
-{
-    long i;
-    int made = 0;
-
-    for (i = 0; (i < g32(d, T(d) + T_NUMFACES)) && !d->bad; i++)
-    {
-        long face = ptr(d, T(d) + T_FACES) + i * FACE_SIZE;
-
-        if (is_drawn(d, face) && face_in_box(d, face, low, high))
-        {
-            climb_entry(d, i);
-            made++;
-        }
-    }
-
-    return made;
 }
 
 /* --- pillars9 --- */
@@ -229,14 +186,13 @@ static const short lowest[3] = { -0x8000, -0x8000, -0x8000 }, highest[3] = { 0x7
 static int rib_wall(Drm *d)
 {
     static const short low[3] = { -6826, WALL_Y, -3800 }, high[3] = { -5545, WALL_Y, -600 };
-    const ImageMove *m = &moves[RIBBED_STONE];
     long i;
     int c, made = 0;
 
     for (i = 0; (i < g32(d, T(d) + T_NUMFACES)) && !d->bad; i++)
     {
-        long face = ptr(d, T(d) + T_FACES) + i * FACE_SIZE, entry;
-        int at[3][3], left, right, down;
+        long face = ptr(d, T(d) + T_FACES) + i * FACE_SIZE;
+        int at[3][3], texel[3][2], left, right, down;
 
         if (!is_drawn(d, face) || !face_in_box(d, face, low, high))
         {
@@ -258,16 +214,13 @@ static int rib_wall(Drm *d)
             left -= (left - low[0]) % TILE;
         }
 
-        entry = climb_entry(d, i);
-
-        for (c = 0; (c < 3) && !d->bad; c++)
+        for (c = 0; c < 3; c++)
         {
-            d->body[entry + c * 4] = (unsigned char)((m->toX & 63) * 4 + 63 - MIN((at[c][0] - left) * 63 / TILE, 63));
-            d->body[entry + c * 4 + 1] = (unsigned char)(m->toY + 62 - (at[c][2] - down) * 62 / TILE);
+            texel[c][0] = 63 - MIN((at[c][0] - left) * 63 / TILE, 63);
+            texel[c][1] = 62 - (at[c][2] - down) * 62 / TILE;
         }
 
-        p16(d, entry + 2, ((m->toClutX + BLOCK_W) >> 4) | (m->toClutY << 6));
-        p16(d, entry + 6, (m->toX + BLOCK_W) >> 6);
+        climb_picture(d, i, &moves[RIBBED_STONE], texel);
         made++;
     }
 
@@ -481,6 +434,23 @@ static int shut_hall(Drm *d, Drm *disc)
 
 #define DOOR_FACES      16      /* of each of the door's two parts */
 
+/* The disc has no walls at the two edges of the door. There the stone of the doorway goes on, from the wall before the
+ * door to the one behind it, in a lower and an upper tile. It is the right half of the picture: that one joins on to both
+ * halves. 1, or 0 */
+static int wall_sides(Drm *d)
+{
+    enum { FARTHER = 15 };      /* as the stone beside it (push_faces) */
+    static const short corner[][3] =
+    {
+        { 9769, -5764, 16640 }, { 10017, -5556, 16640 }, { 9769, -5764, 17280 }, { 10018, -5556, 17280 }, { 9769, -5764, 17920 }, { 10018, -5556, 17920 },
+        { 11083, -6619, 16640 }, { 10875, -6864, 16640 }, { 11083, -6619, 17280 }, { 10875, -6864, 17280 }, { 11083, -6619, 17920 }, { 10875, -6864, 17920 }
+    };
+    static const Quad quad[] = { { { 0, 1, 3, 2 }, 16, 0 }, { { 2, 3, 5, 4 }, 16, 64 }, { { 6, 7, 9, 8 }, 16, 0 }, { { 8, 9, 11, 10 }, 16, 64 } };
+    static const short west[2][3] = { { 9769, -5764, 16640 }, { 10018, -5556, 17920 } }, east[2][3] = { { 10875, -6864, 16640 }, { 11083, -6619, 17920 } };
+
+    return add_quads(d, corner, COUNT(corner), quad, COUNT(quad)) && (push_faces(d, 0, west, FARTHER) == 4) && (push_faces(d, 0, east, FARTHER) == 4);
+}
+
 /* The door for the sword goes. A save has the groups by their places, so they stay, without faces. */
 static int open_cathedral(Drm *d)
 {
@@ -495,7 +465,7 @@ static int open_cathedral(Drm *d)
 
     d->body[ev + E_NUMACTIONS] = DOOR_ACTIONS;
 
-    return 1;
+    return wall_sides(d);       /* the last step: it moves the event */
 }
 
 /* --- tompil1 --- */
@@ -600,7 +570,7 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
         return "the doorway of tompil1 is not as expected";
     }
 
-    if (!pillars_story(&level[SKINNR9], &level[CATHY55], &level[PILLARS1], &level[PILLARS9]))
+    if (!pillars_story(&level[CATHY55], &level[PILLARS1], &level[PILLARS9]))
     {
         return "the story's scripts are not as expected";
     }
@@ -619,7 +589,6 @@ const Route pillars_way_route =
         { "tompil1", NULL, NULL, NEW_LEVEL },
         { "cathy55", NULL, NULL, NEW_LEVEL },
         { "pillars1", NULL, NULL, NEW_LEVEL },
-        { "skinnr9", NULL, NULL, NEW_LEVEL },
         { "clfpil2", NULL, NULL, NEW_BLOCK },
         { "train12", NULL, NULL, NEW_BLOCK },
         { "hubb1", NULL, NULL, READ_LEVEL | READ_BLOCK | MOVE_PICTURES },

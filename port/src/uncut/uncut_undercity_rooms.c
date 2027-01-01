@@ -8,6 +8,11 @@
  *  - The scripts of undrct17's upper doors name switches that the room does
  *    not have. They get those that stand beside the doors.
  *  - A gate that shuts on its block opens again.
+ *  - The gate of undrct5 takes undrct8's block, and undrct12's takes the one behind the bars. The two
+ *    beside the levers go.
+ *  - The levers of undrct5 and undrct12 stand on a step, out of the blocks' way.
+ *  - undrct3's block stands in its alcove again, as in February. The wall round it covers the block.
+ *  - undrct1's lowest lamp comes out of the wall.
  *  - The walls of the chamber (undrct1 and undrct22) go up into the fog, and the doorway
  *    between its two halves goes up with them.
  *  - Raziel can hold the end of undrct1's wooden walkway. It gets an upright face.
@@ -314,9 +319,48 @@ static int open_again(Drm *d)
            edit_script(d, ev, E_CONDITIONS, 0, &edit[1], 1) && edit_script(d, ev, E_CONDITIONS, 1, edit, COUNT(edit));
 }
 
+#define GATE_EVENTS     6       /* the events 1 to 6 are the gate's. The last one shuts it after the puzzle was solved */
+#define GONE_BLOCK5     7448    /* UniqueIDs that no save has */
+#define GONE_BLOCK12    7449
+#define ROOM_REACH      10000   /* more than the rooms are long */
+#define ROOM_HEIGHT     2000    /* undrct12's passage behind the bars is 2560 over the marker, and undrct5's pit 1920 under it */
+
+/* The gate takes block `num` of the room `from`. The Lost Levels have another block near the lever, and it goes. In an
+ * old save that one can have solved the gate. Then the gate stays open: it shuts only for a block that is in
+ * the room at the marker's height, but not on the marker.
+ * Raziel must be in the room too. He can shove undrct5's block in from undrct8, and water that moves while he goes
+ * through a doorway ends at a wrong height (EVENT_ProcessMovingWater). */
+static int take_block(Drm *d, Drm *from, int num, long gone)
+{
+    static const short block[] = { OBJ(2), ATTR(ATTR_POSITION) };
+    static const short away[] =
+    {
+        OBJ(2), ATTR(ATTR_POSITION), ATTR(ATTR_CYLINDER), ROOM_REACH, ROOM_HEIGHT, OBJ(3), ATTR(ATTR_POSITION), AND,
+        PLAYER, ATTR(ATTR_POSITION), ATTR(ATTR_SPHERE), ROOM_REACH, OBJ(3), ATTR(ATTR_POSITION), AND,
+        OBJ(2), ATTR(ATTR_POSITION), OBJ(3), ATTR(ATTR_POSITION), NOT_EQUAL
+    };
+    static const Edit edit = { block, COUNT(block), NULL, 0, away, COUNT(away) };
+    long own = find_intro(d, "pshblk", 0), other = find_intro(from, "pshblk", num), ob = (own != 0) && (other != 0);
+    int event;
+
+    for (event = 1; (event <= GATE_EVENTS) && (ob != 0); event++)
+    {
+        ob = find_object(d, find_event(d, event), EVENT_ID_INSTANCE, O_ID, g32(d, own + I_ID));
+
+        if (ob != 0)
+        {
+            p32(d, ob + O_UNIT, g32(from, L_UNIT_ID));
+            p32(d, ob + O_ID, g32(from, other + I_ID));
+        }
+    }
+
+    return (ob != 0) && edit_script(d, find_event(d, GATE_EVENTS), E_CONDITIONS, 0, &edit, 1) && hide_object(d, "pshblk", 0, gone);
+}
+
 int undercity_scripts(Drm *level)
 {
-    return fit_switches(&level[UNDRCT17]) && open_again(&level[UNDRCT3]) && open_again(&level[UNDRCT5]) && open_again(&level[UNDRCT12]);
+    return fit_switches(&level[UNDRCT17]) && open_again(&level[UNDRCT3]) && open_again(&level[UNDRCT5]) && open_again(&level[UNDRCT12]) &&
+           take_block(&level[UNDRCT5], &level[UNDRCT8], 0, GONE_BLOCK5) && take_block(&level[UNDRCT12], &level[UNDRCT12], 2, GONE_BLOCK12);
 }
 
 /* --- the walls --- */
@@ -351,11 +395,10 @@ static int add_edge(Drm *d)
 /* a face of the bars: it has one of their two pictures, or it stands where they stand */
 static int is_bar(Drm *d, long face)
 {
-    long entry = ptr(d, T(d) + T_TEXSTART) + (g16(d, face + F_ENTRY) & 0xFFFF);
     int k, at[3], out = 0;
     Tex x;
 
-    if (!is_drawn(d, face) || (entry + ENTRY_SIZE > d->size))
+    if (drawn_entry(d, face, &x) == 0)
     {
         return 0;
     }
@@ -365,8 +408,6 @@ static int is_bar(Drm *d, long face)
         face_corner(d, face, k, at);
         out = out || (at[0] > WALL_X);
     }
-
-    read_tex(d->body + entry, &x);
 
     return ((x.clutY == 255) && ((x.clutX == 432) || (x.clutX == 368))) || (out && (abs(normal_z(d, face)) < STEEP));
 }
@@ -467,7 +508,130 @@ static int raise_chamber(Drm *half, Drm *other)
            raise_doorway(half, 99, INTO_FOG) && raise_doorway(other, 98, INTO_FOG + HIGHER);
 }
 
+#define STEP            160     /* the height of undrct3's step, which is a curb's */
+
+/* Two levers stand on the bare floor, in the way of the blocks. They get a step of one tile as undrct3's lever
+ * has it, beside the curb and with the curb's picture. The floor under it stays: in an old save a block can
+ * stand on that tile, and it would fall out of the room. */
+static int raise_levers(Drm *level)
+{
+    /* the corner of the tile with the lowest x and y, the floor, and the side with the curb (as in `side`) */
+    static const struct { int room; short x, y, z; int curb; short pictureX, pictureY; } step[] =
+    {
+        { UNDRCT5, 12800, 23040, -4121, 2, 160, 189 }, { UNDRCT12, 15360, 21760, -6681, 3, 192, 0 }
+    };
+    static const unsigned char side[][4] = { { 1, 3, 5, 7 }, { 0, 2, 3, 1 }, { 2, 4, 5, 3 }, { 4, 6, 7, 5 }, { 6, 0, 1, 7 } };      /* the top, -y, +x, +y, -x */
+    int i, k;
+
+    for (i = 0; i < COUNT(step); i++)
+    {
+        Drm *d = &level[step[i].room];
+        const short low[3] = { step[i].x, step[i].y, step[i].z }, high[3] = { step[i].x + TILE, step[i].y + TILE, step[i].z + STEP };
+        short corner[8][3];
+        Quad quad[COUNT(side)];
+        int quads = 0;
+        long lever;
+
+        for (k = 0; k < COUNT(corner); k++)         /* round the tile, each with the one over it */
+        {
+            corner[k][0] = ((k >= 2) && (k < 6)) ? high[0] : low[0];
+            corner[k][1] = (k >= 4) ? high[1] : low[1];
+            corner[k][2] = (k & 1) ? high[2] : low[2];
+        }
+
+        for (k = 0; k < COUNT(side); k++)
+        {
+            if (k != step[i].curb)
+            {
+                quad[quads++] = (Quad){ { side[k][0], side[k][1], side[k][2], side[k][3] }, step[i].pictureX, step[i].pictureY, 63 };
+            }
+        }
+
+        if (!add_quads(d, corner, COUNT(corner), quad, quads) || ((lever = find_intro(d, "lngswch", 0)) == 0))
+        {
+            return 0;
+        }
+
+        p16(d, lever + I_PLACE + 4, high[2]);
+    }
+
+    return 1;
+}
+
+/* The block of undrct3 stood in an alcove in the wall in February. The Lost Levels shut the alcove and put
+ * the block in the middle of the room. The room still has the alcove's pictures. The light at the back and the
+ * block's place are those of February's room. */
+static int open_alcove(Drm *d, Drm *february)
+{
+    /* the opening, then the back: each from the lowest corner to the highest one */
+    static const short corner[][3] =
+    {
+        { 21119, 6079, -12121 }, { 21119, 6719, -12121 }, { 21119, 6079, -11481 }, { 21119, 6719, -11481 },
+        { 20479, 6079, -12121 }, { 20479, 6719, -12121 }, { 20479, 6079, -11481 }, { 20479, 6719, -11481 }
+    };
+    static const Quad quad[] =
+    {
+        { { 4, 5, 7, 6 }, 208, 63, 63 }, { { 0, 4, 6, 2 }, 208, 63, 63 }, { { 5, 1, 3, 7 }, 208, 63, 63 },       /* the back and the two sides */
+        { { 4, 0, 1, 5 }, 224, 126, 63 }, { { 6, 7, 3, 2 }, 144, 126, 63 }                                     /* the floor and the roof */
+    };
+    long block, before;
+    int k, light[6];
+
+    /* add_quads moves the room's objects, so the block comes after it */
+    if ((drop_faces(d, corner[0], corner[3]) != 2) || !add_quads(d, corner, COUNT(corner), quad, COUNT(quad)) ||
+        ((block = find_intro(d, "pshblk", 0)) == 0) || ((before = find_intro(february, "pshblk", 0)) == 0))
+    {
+        return 0;
+    }
+
+    for (k = 4; k < COUNT(corner); k++)
+    {
+        const long dark = find_corner(february, corner[k]);
+
+        if (dark < 0)
+        {
+            return 0;
+        }
+
+        get_light(february, dark, light);
+        put_light(d, find_corner(d, corner[k]), light);
+    }
+
+    memcpy(d->body + block + I_PLACE, february->body + before + I_PLACE, 3 * sizeof(short));
+
+    return !d->bad && !february->bad;
+}
+
+/* The wall round the alcove is almost as far away as the block, so the game draws the block over it. The wall sorts nearer.
+ * Beside the alcove, -10 would cover Raziel's arm when he slides along it. Over it, -3 would cover the edge of a lamp.
+ * 1, or 0 for another wall. */
+static int cover_block(Drm *d)
+{
+    static const short beside[2][3] = { { 21119, 5439, -12121 }, { 21119, 7360, -11481 } };
+    static const short over[2][3] = { { 21119, 5439, -11481 }, { 21119, 7360, -10841 } };
+
+    return (push_faces(d, 0, beside, -6) == 4) && (push_faces(d, 0, over, -2) == 6);
+}
+
+/* The lamp hangs 279 inside its wall in all builds, and the others 50 to 68. It goes 217 to +y, out of the wall.
+ * 1, or 0 for no such lamp. */
+static int move_lamp(Drm *d)
+{
+    const long lamp = find_intro(d, "lantrn", 0);
+
+    if (lamp == 0)
+    {
+        return 0;
+    }
+
+    p16(d, lamp + I_PLACE + 2, g16(d, lamp + I_PLACE + 2) + 217);
+
+    return 1;
+}
+
 int undercity_walls(Drm *level)
 {
-    return add_edge(&level[UNDRCT1]) && fit_bars(&level[UNDRCT12]) && free_stairs(level) && raise_chamber(&level[UNDRCT1], &level[UNDRCT22]);
+    return raise_levers(level) && open_alcove(&level[UNDRCT3], &level[FEB_UNDRCT3]) && cover_block(&level[UNDRCT3]) &&
+           add_edge(&level[UNDRCT1]) && move_lamp(&level[UNDRCT1]) && fit_bars(&level[UNDRCT12]) && free_stairs(level) &&
+           raise_chamber(&level[UNDRCT1], &level[UNDRCT22]);
 }

@@ -7,6 +7,8 @@
  * GitHub gives the size and the SHA-256 of each file. A download that does not
  * have both is never written to disk.
  *
+ * editor.c downloads Blender with the same tasks.
+ *
  * update_install is in port/linux/launcher/win32_qt.cpp for the other systems.
  * On Windows, its own tar.exe unpacks the zip (_win32.zip, or _debug-win32.zip
  * for a debug build) beside the game. Windows can rename a file in use (the
@@ -62,18 +64,18 @@ static int progress(void *arg, size_t length)
     UpdateTask *task = (UpdateTask *)arg;
     DWORD before = task->got;
 
-    task->got = (DWORD)length;
+    task->got = task->before + (DWORD)length;
 
-    if (!task->stop && ((length >> 18) != (before >> 18)))
+    if (!task->stop && ((task->got >> 18) != (before >> 18)))
     {
         PostMessageW(task->hwnd, WM_APP_UPDATE, 0, 0);
     }
 
-    return !task->stop && (length <= task->limit);
+    return !task->stop && !task->cancel && (task->got <= task->limit);
 }
 
 /* the answer's body into task->data. 0 if it is not whole. */
-static int receive(HINTERNET request, UpdateTask *task)
+static int receive(HINTERNET request, const wchar_t *range, UpdateTask *task)
 {
     DWORD status = 0;
     DWORD statusSize = sizeof(status);
@@ -83,7 +85,8 @@ static int receive(HINTERNET request, UpdateTask *task)
     WinHttpSetProgress(request, progress, task);
 #endif
 
-    if (!WinHttpSendRequest(request, L"Accept: application/vnd.github+json", (DWORD)-1L, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
+    if (!WinHttpSendRequest(request, (range != NULL) ? range : L"Accept: application/vnd.github+json", (DWORD)-1L,
+            WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
         !WinHttpReceiveResponse(request, NULL) ||
         !WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
             &status, &statusSize, WINHTTP_NO_HEADER_INDEX))
@@ -91,7 +94,7 @@ static int receive(HINTERNET request, UpdateTask *task)
         return 0;
     }
 
-    if (status != 200)
+    if (status != (DWORD)((range != NULL) ? 206 : 200))
     {
         if (status == 404)
         {
@@ -136,7 +139,7 @@ static int receive(HINTERNET request, UpdateTask *task)
     }
 }
 
-static int http_get(const char *url, UpdateTask *task)
+int update_get(const char *url, const wchar_t *range, UpdateTask *task)
 {
     URL_COMPONENTSW uc;
     wchar_t wide[256];
@@ -164,7 +167,7 @@ static int http_get(const char *url, UpdateTask *task)
     connect = (session != NULL) ? WinHttpConnect(session, host, uc.nPort, 0) : NULL;
     request = (connect != NULL) ? WinHttpOpenRequest(connect, L"GET", path, NULL, WINHTTP_NO_REFERER,
         WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE) : NULL;
-    ok = (request != NULL) && receive(request, task);
+    ok = (request != NULL) && receive(request, range, task);
 
     if (request != NULL) WinHttpCloseHandle(request);
     if (connect != NULL) WinHttpCloseHandle(connect);
@@ -367,29 +370,31 @@ void update_let_go(UpdateTask *task)
     }
 }
 
-static DWORD WINAPI task_thread(LPVOID param)
+/* the check, or the download of the release */
+static const wchar_t *look_or_download(UpdateTask *task)
 {
-    UpdateTask *task = (UpdateTask *)param;
     int download = task->release.url[0] != '\0';
     const char *url = download ? task->release.url : task->release.nightly ? RELEASES "tags/nightly" : RELEASES "latest";
 
-    if (!http_get(url, task))
+    if (!update_get(url, NULL, task))
     {
-        if (task->error == NULL)
-        {
-            task->error = download ? L"Could not download the update" : L"Could not reach GitHub";
-        }
-    }
-    else if (!download)
-    {
-        update_read(&task->release, task->data);
-        task->error = (task->release.found == UPDATE_FAILED) ? L"GitHub's answer has a fault" : NULL;
-    }
-    else if (!update_verify(&task->release, task->data, task->got))
-    {
-        task->error = L"The download is damaged, so it was not installed";
+        return (task->error != NULL) ? task->error : download ? L"Could not download the update" : L"Could not reach GitHub";
     }
 
+    if (!download)
+    {
+        update_read(&task->release, task->data);
+        return (task->release.found == UPDATE_FAILED) ? L"GitHub's answer has a fault" : NULL;
+    }
+
+    return update_verify(&task->release, task->data, task->got) ? NULL : L"The download is damaged, so it was not installed";
+}
+
+static DWORD WINAPI task_thread(LPVOID param)
+{
+    UpdateTask *task = (UpdateTask *)param;
+
+    task->error = task->work(task);
     InterlockedIncrement(&task->done);
 
     if (!task->stop)
@@ -402,7 +407,7 @@ static DWORD WINAPI task_thread(LPVOID param)
     return 0;
 }
 
-UpdateTask *update_start(HWND hwnd, int nightly, const UpdateRelease *file)
+UpdateTask *update_run(HWND hwnd, const wchar_t *(*work)(UpdateTask *), const UpdateRelease *from)
 {
     UpdateTask *task = (UpdateTask *)calloc(1, sizeof(*task));
     HANDLE thread;
@@ -412,14 +417,14 @@ UpdateTask *update_start(HWND hwnd, int nightly, const UpdateRelease *file)
         return NULL;
     }
 
-    if (file != NULL)
+    if (from != NULL)
     {
-        task->release = *file;
+        task->release = *from;
     }
 
-    task->release.nightly = nightly;
     task->hwnd = hwnd;
-    task->limit = (file != NULL) ? file->size : ANSWER_LIMIT;
+    task->work = work;
+    task->limit = (task->release.size != 0) ? task->release.size : ANSWER_LIMIT;
     task->users = 2;
     thread = CreateThread(NULL, 0, task_thread, task, 0, NULL);
 
@@ -433,23 +438,39 @@ UpdateTask *update_start(HWND hwnd, int nightly, const UpdateRelease *file)
     return task;
 }
 
+UpdateTask *update_start(HWND hwnd, int nightly, const UpdateRelease *file)
+{
+    static UpdateRelease newest;
+
+    newest.nightly = nightly;
+    return update_run(hwnd, look_or_download, (file != NULL) ? file : &newest);
+}
+
 /* --- Windows ---------------------------------------------------------------- */
 
 #ifdef _WIN32
 
-void update_sha256(const char *data, DWORD size, char out[65])
+/* of data, or of file */
+static void sha256(const char *data, DWORD size, FILE *file, char out[65])
 {
+    static char bytes[1 << 16];     /* one file at a time */
     BCRYPT_ALG_HANDLE algorithm = NULL;
     BCRYPT_HASH_HANDLE hash = NULL;
     UCHAR digest[32];
+    int ok;
     int i;
 
     out[0] = '\0';
-
-    if ((BCryptOpenAlgorithmProvider(&algorithm, BCRYPT_SHA256_ALGORITHM, NULL, 0) >= 0) &&
+    ok = (BCryptOpenAlgorithmProvider(&algorithm, BCRYPT_SHA256_ALGORITHM, NULL, 0) >= 0) &&
         (BCryptCreateHash(algorithm, &hash, NULL, 0, NULL, 0, 0) >= 0) &&
-        (BCryptHashData(hash, (PUCHAR)data, size, 0) >= 0) &&
-        (BCryptFinishHash(hash, digest, sizeof(digest), 0) >= 0))
+        (BCryptHashData(hash, (PUCHAR)data, size, 0) >= 0);
+
+    while (ok && (file != NULL) && ((size = (DWORD)fread(bytes, 1, sizeof(bytes), file)) > 0))
+    {
+        ok = BCryptHashData(hash, (PUCHAR)bytes, size, 0) >= 0;
+    }
+
+    if (ok && (BCryptFinishHash(hash, digest, sizeof(digest), 0) >= 0))
     {
         for (i = 0; i < 32; i++)
         {
@@ -459,6 +480,16 @@ void update_sha256(const char *data, DWORD size, char out[65])
 
     if (hash != NULL) BCryptDestroyHash(hash);
     if (algorithm != NULL) BCryptCloseAlgorithmProvider(algorithm, 0);
+}
+
+void update_sha256(const char *data, DWORD size, char out[65])
+{
+    sha256(data, size, NULL, out);
+}
+
+void update_sha256_file(FILE *file, char out[65])
+{
+    sha256(NULL, 0, file, out);
 }
 
 int update_can_install(void)
@@ -503,8 +534,7 @@ static int run_wait(wchar_t *cmdline)
     return code == 0;
 }
 
-/* deletes a folder and what is in it (the unpacked update) */
-static void remove_tree(const wchar_t *dir)
+void update_remove_tree(const wchar_t *dir)
 {
     wchar_t query[MAX_PATH];
     WIN32_FIND_DATAW fd;
@@ -528,7 +558,7 @@ static void remove_tree(const wchar_t *dir)
 
             if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
             {
-                remove_tree(path);
+                update_remove_tree(path);
             }
             else
             {
@@ -651,7 +681,7 @@ int update_replace(const wchar_t *dir, const char *zip, DWORD size, wchar_t *err
     swprintf(work, MAX_PATH, L"%s\\" WORK_FOLDER, dir);
     swprintf(archive, MAX_PATH, L"%s\\update.zip", work);
     swprintf(files, MAX_PATH, L"%s\\files", work);
-    remove_tree(work);
+    update_remove_tree(work);
     CreateDirectoryW(work, NULL);
     CreateDirectoryW(files, NULL);
     f = _wfopen(archive, L"wb");
@@ -680,7 +710,7 @@ int update_replace(const wchar_t *dir, const char *zip, DWORD size, wchar_t *err
     }
 
     ok = ok && replace_files(files, dir, error, errorLen);
-    remove_tree(work);
+    update_remove_tree(work);
 
     return ok;
 }

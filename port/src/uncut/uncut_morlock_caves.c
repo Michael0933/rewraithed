@@ -8,14 +8,16 @@
  *    disc's light, cameras, monsters, objects and birds, and February's long staff. Its
  *    scaffold bends in the spectral realm, as the disc's does.
  *  - mrlock7 and mrlock8 are those of February 16, with their contents. A switch
- *    opens a grate, which shuts behind Raziel. When the Skinner of the sanctuary
- *    comes to the altar, the light kills it, and the Spirit Glyph appears
- *    (uncut_spirit.c). The light hurts Raziel too.
+ *    opens a grate, which shuts behind Raziel. The altar in mrlock8, the
+ *    sanctuary, has its scenes from uncut_spirit_altar.c. Both caves have the
+ *    Smokestack's music (uncut_smokestack.c), so it is there before the altar.
  *  - The sanctuary also has the health upgrade of the disc's mrlock8.
  *  - A wall closes city20's opening to the disc's mrlock7.
  *
  * The canyon beyond mrlock1 and the textures that the rooms show of each
- * other are in uncut_smokestack.c, which calls this file.
+ * other are in uncut_smokestack.c.
+ *
+ * Called from uncut_smokestack.c.
  */
 #include <stdlib.h>
 
@@ -95,62 +97,6 @@ static int show_grate(Drm *d)
 
 /* --- the sanctuary --- */
 
-/* The scene's animation of the Skinner. The disc's list has it at another place. */
-#define FEBRUARY_DEATH  29
-#define DISC_DEATH      28
-
-/* The altar's objects wait out of sight until the scene (event 3). February's
- * script also hides them at each later load, and a glyph that Raziel left there
- * would be gone. So this happens only before the scene (event 1). The light
- * alone stays hidden. */
-static int fit_altar(Drm *d)
-{
-    enum { LOADED, LIGHT, SCENE, PARTS };
-    static const short light_off[] = { DO, OBJ(LIGHT), ATTR(ATTR_HIDE), NUM(1), SET, DONE };
-    static const short before[] = { LOADED_WITH(LOADED, SCENE, 0, AND) }, after[] = { LOADED_WITH(LOADED, SCENE, 1, AND) };
-    long scene = find_event(d, 1), load = find_event(d, 3), unit = g32(d, L_UNIT_ID);
-    int index[PARTS];
-    short condition[COUNT(before)];
-
-    if ((scene == 0) || (load == 0) || (d->body[scene + E_NUMACTIONS] != 1) || (d->body[load + E_NUMACTIONS] != 1))
-    {
-        return 0;
-    }
-
-    index[LOADED] = event_object(d, load, EVENT_ID_SIGNAL, -4, unit, 0);
-    index[LIGHT] = room_object(d, load, "hitme", 0);
-    index[SCENE] = event_object(d, load, EVENT_ID_EVENT, 1, unit, 0);
-    copy_words(condition, before, COUNT(before), index);
-    set_script(d, load, E_CONDITIONS, 0, condition, COUNT(condition));
-    add_action(d, load, after, COUNT(after), light_off, COUNT(light_off), index);
-
-    {
-        const short pose = room_object(d, scene, "skinner", 0);
-        const short old[] = { OBJ(pose), ATTR(ATTR_ANIMATE), ATTR(ATTR_ANIMATION), NUM(FEBRUARY_DEATH), SET };
-        const short death[] = { OBJ(pose), ATTR(ATTR_ANIMATE), ATTR(ATTR_ANIMATION), NUM(DISC_DEATH), SET };
-        const Edit edit = { old, COUNT(old), NULL, 0, death, COUNT(death) };
-
-        return edit_script(d, scene, E_ACTIONS, 0, &edit, 1) && !d->bad;
-    }
-}
-
-/* The scene needs the Skinner alive or dead, but not gone. February's never comes
- * back. This one does when the room is loaded again, as many of the disc's do. */
-static int keep_skinner(Drm *d)
-{
-    static const short again[] = { 9, 0, 0, 0 };    /* INICommand: comes back, end */
-    long it = find_intro(d, "skinner", 0);
-
-    if ((it == 0) || (ptr(d, it + I_DATA) != 0))
-    {
-        return 0;
-    }
-
-    put_data(d, it, again, COUNT(again));
-
-    return !d->bad;
-}
-
 /* The disc's health upgrade is behind the altar. It keeps its UniqueID, so a save
  * that has it already does not get it again. */
 static int add_upgrade(Drm *d, Drm *disc)
@@ -187,7 +133,7 @@ int morlock_caves(Drm *mrlock1, Drm *mrlock7, Drm *mrlock8, Drm *city20, Drm *di
 
     if (!keep_place(mrlock7, disc7, "mrlock7", CAVE7_ID, cave7_objects, COUNT(cave7_objects), 1) ||
         !keep_place(mrlock8, disc8, "mrlock8", CAVE8_ID, cave8_objects, COUNT(cave8_objects), 0) ||
-        !show_grate(mrlock7) || !fit_altar(mrlock8) || !keep_skinner(mrlock8) || !add_upgrade(mrlock8, disc8))
+        !show_grate(mrlock7) || !add_upgrade(mrlock8, disc8))
     {
         return 0;
     }

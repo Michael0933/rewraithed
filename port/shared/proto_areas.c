@@ -157,7 +157,12 @@ static int archive_date(const char *name, char *out, size_t size)
     return 0;
 }
 
-static int run_and_wait(char *commandLine)
+int run_and_wait(char *commandLine)
+{
+    return run_for_code(commandLine) == 0;
+}
+
+int run_for_code(char *commandLine)
 {
     STARTUPINFOA si;
     PROCESS_INFORMATION pi;
@@ -168,7 +173,7 @@ static int run_and_wait(char *commandLine)
 
     if (!CreateProcessA(NULL, commandLine, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi))
     {
-        return 0;
+        return 1;
     }
 
     WaitForSingleObject(pi.hProcess, INFINITE);
@@ -176,7 +181,7 @@ static int run_and_wait(char *commandLine)
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
 
-    return code == 0;
+    return (int)code;
 }
 
 /* Windows' own tar (libarchive) reads .7z and .zip; 7-Zip if it's installed,

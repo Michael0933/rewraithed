@@ -3,7 +3,7 @@
  * SENSES.c, HEALTH.c and RAZLIB.c), the page is uncut_content.c. */
 #include "../../common/check.h"
 #include "uncut_content.h"
-#include "uncut_daylight.h"
+#include "daylight.h"
 #include "uncut_reaver.h"
 #ifdef VERSION_RETAIL
 #include "Game/RAZIEL/RAZIEL.c"
@@ -29,7 +29,8 @@ static MATRIX pose[42];
 static InstanceList nobody;             /* no soul: spirit_glyph.c has them */
 static BSPTree tree;                    /* no ray: imbue_ray.c has them */
 static Terrain terrain = { .BSPTreeArray = &tree, .numBSPTrees = 1 };
-static int uncut, lit, shown;           /* the Reaver's own number (REAVER.c) */
+static ReaverTuneData blade_colors;
+static int uncut, lit, drawn, shown;    /* the Reaver's own number (REAVER.c) */
 
 int port_has_flag(const char *name)
 {
@@ -58,11 +59,22 @@ void INSTANCE_Post(Instance *instance, int message, intptr_t data)
     {
         lit = (message == 0x800100);
     }
+    else if ((instance == &reaver) && ((message == 0x800108) || (message == 0x800109)))
+    {
+        drawn = (message == 0x800108);
+    }
 }
 
 int port_daylight_sun(void)
 {
     return 1;
+}
+
+int port_daylight_always(const Level *room)
+{
+    (void)room;
+
+    return 0;
 }
 
 Level *STREAM_GetLevelWithID(long id)
@@ -94,6 +106,40 @@ void GAMEPAD_Shock0(int speed, int time)
 void ENMYPLAN_InitEnemyPlanPool(void *pool)
 {
     (void)pool;
+}
+
+/* ProcessHealth: his health while he possesses an enemy (possession_health.c), and its picture */
+void port_uncut_raziel_body(Player *player, RazielData *data)
+{
+    CHECK((player == &Raziel) && (data == PlayerData));
+}
+
+/* the lava too (possession_health.c) */
+void port_uncut_lava(Instance *instance, Player *player)
+{
+    CHECK((instance != NULL) && (player == &Raziel));
+}
+
+void FX_Health_Spiral(int number, int current, int max)
+{
+    (void)number;
+    (void)current;
+    (void)max;
+}
+
+/* the start of a scene */
+void port_uncut_cutscene(int on)
+{
+    CHECK(on);
+}
+
+void GAMELOOP_Reset24FPS(void)
+{
+}
+
+long HINT_GetCurrentHint(void)
+{
+    return -1;
 }
 
 /* The page and Raziel's code, as in a frame of play */
@@ -151,7 +197,7 @@ static void start(const char *name, int number)
     raziel = (Instance){ .matrix = pose, .LinkChild = &reaver };
     gameTrackerX.instanceList = &nobody;
     gameTrackerX.gameData.asmData.MorphTime = 1000;
-    reaver = (Instance){ .matrix = &pose[41] };
+    reaver = (Instance){ .matrix = &pose[41], .data = &blade_colors };
     pose[41] = (MATRIX){ .m[2][2] = -4096, .t = { 0, 0, HAND } };  /* he holds the blade down */
     level = (Level){ .terrain = &terrain, .waterZLevel = -32767 };
     lit = 1;
@@ -404,6 +450,124 @@ static void check_load(int number)
     CHECK((Raziel.Abilities & ability) && holds(MATERIAL_BLADE) && marked(0));
 }
 
+/* The amplified Reaver, which the third Kain fight gives. `number` is the blade that he holds when he gets it. */
+static unsigned long blade_color(int number)
+{
+    return (&blade_colors.spectralInnerColor)[number - 1];
+}
+
+static void check_amplified(int number)
+{
+    static const int source[] = { REAVER_SUNLIGHT, REAVER_WATER, REAVER_STONE, REAVER_FIRE, REAVER_SPIRIT, REAVER_SOUND };
+    enum { PLAIN = 0x111111, RED = 0x1222222 };
+    Object object = { .name = "boldasc_" };
+    Instance boulder = { .object = &object };
+    int i;
+
+    for (i = 0; i < 8; i++)
+    {
+        (&blade_colors.spectralInnerColor)[i] = PLAIN;
+    }
+
+    (&blade_colors.spectralInnerColor)[REAVER_SPIRIT - 1] = RED;         /* as on the disc */
+    reaver.data = &blade_colors;
+    port_uncut_reaver_colors(&reaver);                  /* SoulReaverInit */
+    start("the script of the last scene gives the amplified Reaver", number);
+    port_uncut_reaver_colors(&reaver);                  /* a loaded game makes him a new blade of the same object */
+    frames(1);
+    CHECK((blade_color(MATERIAL_BLADE) == PLAIN) && (blade_color(REAVER_SPIRIT) != RED));
+    RazielPost(&raziel, 0x40015, ABILITY_AMPLIFIED_REAVER);
+    frames(2);                                          /* the page follows one frame later */
+    CHECK(lit && holds(MATERIAL_BLADE) && marked(0) && (blade_color(MATERIAL_BLADE) == RED));
+
+    scenario = "a wound does not put the amplified Reaver out";
+    Raziel.playerEventHistory = 0x1000;
+    LoseHealth(4096);
+    Raziel.invincibleTimer = 0;
+    CHECK(Raziel.HitPoints < GetMaxHealth());
+    ProcessHealth(&raziel);
+    DrainHealth(4096);
+    frames(10);
+    CHECK(lit && holds(MATERIAL_BLADE) && (Raziel.Senses.heldClass == 0x1000));
+
+    scenario = "no source gives the amplified Reaver an element";
+    Raziel.Abilities |= 0x3F000;
+    level.waterZLevel = HAND + 1;
+    reaver.LinkSibling = &boulder;
+    frames(10);
+    reaver.LinkSibling = NULL;
+    level.waterZLevel = -32767;
+
+    for (i = 0; i < COUNT(source); i++)
+    {
+        interact = (PhysObInteractProperties){ .conditions = 1 << source[i], .action = source[i], .engageXYDistance = 320, .engageZMinDelta = -128,
+            .engageZMaxDelta = 128, .engageYCone = 60, .engageZCone = 60 };
+        CHECK(!in_reach(0, -300, 100));                 /* he does not hold it there */
+        razReaverImbue(source[i]);
+        CHECK(holds(MATERIAL_BLADE));
+        port_uncut_imbue(source[i]);
+        *page() |= 1 << source[i];
+        frames(10);
+        *page() = 0;
+        CHECK(lit && holds(MATERIAL_BLADE));
+    }
+
+    scenario = "the amplified Reaver lights a torch at any health";
+    interact.conditions = 0x200;
+    CHECK((Raziel.HitPoints < GetMaxHealth()) && in_reach(0, -300, 100));
+
+    scenario = "the amplified Reaver goes into a door for the Reaver at any health";
+    interact.conditions = 1 << REAVER_MATERIAL;
+    interact.auxConditions = 1 << REAVER_FIRE;          /* as srdoor */
+    CHECK((Raziel.HitPoints < GetMaxHealth()) && in_reach(0, -300, 100) && holds(MATERIAL_BLADE));
+    interact.auxConditions = 0;
+
+    scenario = "the spectral blade stays, and the amplified one comes back at any health";
+    enter_realm(2);
+    frames(10);
+    CHECK(lit && holds(SPECTRAL_BLADE));
+    Raziel.CurrentPlane = 1;
+    gameTrackerX.gameData.asmData.MorphType = 0;
+    Raziel.HitPoints = 160000;
+    lit = 0;
+    ProcessHealth(&raziel);
+    frames(10);
+    CHECK(lit && holds(MATERIAL_BLADE) && (blade_color(MATERIAL_BLADE) == RED));
+
+    scenario = "the debug menu takes the amplified Reaver away";
+    Raziel.Abilities &= ~ABILITY_AMPLIFIED_REAVER;
+    frames(1);
+    ProcessHealth(&raziel);
+    CHECK(!lit && (blade_color(MATERIAL_BLADE) == PLAIN));
+}
+
+/* On a wall the game takes his shadow (0x40) and his blade away (SPIDER.c) */
+static void check_scene(int hangs, int gets)
+{
+    start(hangs ? "a scene starts while he hangs on a wall" : "a scene starts while he stands", MATERIAL_BLADE);
+    raziel.flags2 = 0x100 | (hangs ? 0 : 0x40);
+    raziel.matrix = NULL;                               /* no wings */
+    drawn = 0;
+    RazielPost(&raziel, 0x4000E, 1);
+    CHECK((raziel.flags2 == (0x100 | ((hangs && !gets) ? 0 : 0x40))) && (drawn == gets));
+}
+
+/* Without -uncut the ability is one that the game does not know */
+static void check_unknown_ability(void)
+{
+    start("the ability without -uncut", MATERIAL_BLADE);
+    RazielPost(&raziel, 0x40015, ABILITY_AMPLIFIED_REAVER);
+    razReaverImbue(REAVER_FIRE);
+    frames(10);
+    CHECK(holds(REAVER_FIRE));
+    LoseHealth(4096);
+    frames(10);
+    CHECK(!lit && holds(MATERIAL_BLADE));
+    interact = (PhysObInteractProperties){ .conditions = 0x200, .engageXYDistance = 320, .engageZMinDelta = -128, .engageZMaxDelta = 128,
+        .engageYCone = 60, .engageZCone = 60 };
+    CHECK(!in_reach(0, -300, 100));
+}
+
 static void *next_state;
 
 void __wrap_StateSwitchStateData(CharacterState *state, int section, void (*process)(), intptr_t data)
@@ -451,6 +615,8 @@ int main(void)
     check_realm(REAVER_FIRE);
     check_water(REAVER_FIRE);
     check_world();
+    check_unknown_ability();
+    check_scene(1, 0);
     uncut = 1;
 
     for (i = 0; i < COUNT(elements); i++)
@@ -462,8 +628,12 @@ int main(void)
         check_reach(elements[i], elements[i] != REAVER_FIRE);
         check_forge(elements[i], elements[i]);
         check_load(elements[i]);
+        check_amplified(elements[i]);
     }
 
+    check_amplified(MATERIAL_BLADE);
+    check_scene(1, 1);
+    check_scene(0, 0);
     check_aim(0, 0);
     check_aim(0x4, 1);
     check_lifts();

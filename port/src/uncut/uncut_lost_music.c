@@ -6,8 +6,8 @@
  *    so this is a choice.
  *  - The Smokestack: "ml", April's "morlock1", which the retail game plays
  *    around the lighthouse.
- *  - The forges: "al" with the forge's unit flag, as the disc's aluka47. No
- *    other music has a part for that flag.
+ *  - The forges: their area's, and Kain's for the Fire Forge, with the forge's
+ *    unit flag, as the disc's aluka47 has "al" (uncut_forge_music.c).
  *
  * Called from uncut_files.c at start-up.
  */
@@ -30,9 +30,9 @@ static const struct
                          30, 31, 32, 33, 35 } },
     { "mrlock", "ml", 0, { 3, 4, 5, 6, 9, 10, 11, 12, 13 } },
     { "aluka", "al", FLAG_FORGE, { 13 } },
-    { "cathy", "al", FLAG_FORGE, { 44 } },
-    { "forge", "al", FLAG_FORGE, { 6 } },
-    { "huba", "al", FLAG_FORGE, { 12 } },
+    { "cathy", "wc", FLAG_FORGE, { 44 } },
+    { "forge", "pl", FLAG_FORGE, { 6 } },
+    { "huba", "kn", FLAG_FORGE, { 12 } },
 };
 
 void uncut_lost_music(UncutReadFile read, UncutAddFile add)

@@ -10,8 +10,9 @@
 #include "Game/MENU/MENUDEFS.h"
 #include "Game/MENU/MENUFACE.h"
 #include "Game/PLAYER.h"
-#include "../common/check.h"
+#include "../common/menu_page.h"
 
+#include "language.h"
 #include "modern_controls.h"
 #include "settings.h"
 
@@ -326,50 +327,26 @@ static void test_pad(void)
 
 /* --- the options menu --- */
 
-static menu_t menu;
+/* a Remaster in Spanish that has only the word of line 84 */
+int subtitle_files_get(int language) { (void)language; return 1; }
+void port_font_text(char *text) { text[strcspn(text, "\n")] = '\0'; }
 
-/* the lines of the page */
-static const char *lines(void)
+FILE *subtitle_file_strings(int language)
 {
-    static char text[300];
+    FILE *f = tmpfile();
     int i;
 
-    menu_build(&menu);
-    text[0] = '\0';
+    (void)language;
+    CHECK(f != NULL);
 
-    for (i = 1; i < menu.nitems; i++)
+    for (i = 0; i < 84; i++)
     {
-        strcat(strcat(text, (i > 1) ? ", " : ""), menu.items[i].text);
+        fputc('\n', f);
     }
 
-    return text;
-}
-
-#define SHOWS(expected) do { \
-    if (strcmp(lines(), expected) != 0) \
-    { \
-        fprintf(stderr, "%s %s (%d): \"%s\"\n", VARIANT, scenario, __LINE__, lines()); \
-        abort(); \
-    } \
-} while (0)
-
-/* a button on the line that starts with text */
-static void press(const char *text, menu_ctrl_t ctrl)
-{
-    int i;
-
-    menu_build(&menu);
-
-    for (i = 1; i < menu.nitems; i++)
-    {
-        if (strncmp(menu.items[i].text, text, strlen(text)) == 0)
-        {
-            CHECK(menu.items[i].fn(&gameTrackerX, menu.items[i].parameter, ctrl) != 0);
-            return;
-        }
-    }
-
-    CHECK(!"the page has no such line");
+    fputs("teclado\n", f);
+    rewind(f);
+    return f;
 }
 
 static void test_menu(void)
@@ -386,27 +363,27 @@ static void test_menu(void)
     menu = (menu_t){ .opaque = &gameTrackerX, .nmenus = 1 };
     gameTrackerX.menu = &menu;
     menu_push(&menu, options_menu);
-    SHOWS(". 0, . 0, . 0, controls, done");
-    press("controls", menu_ctrl_engage);
-    SHOWS("layout modern, sensitivity 5, invert horizontal off, invert vertical off, done");
+    SHOWS_LINES("sound, controls, game, done");
+    press_line("controls", menu_ctrl_engage);
+    SHOWS_LINES("layout modern, sensitivity 5, invert horizontal off, invert vertical off, button icons auto, done");
 
     scenario = "each line changes its setting";
-    press("sensitivity", menu_ctrl_right);
-    press("invert horizontal", menu_ctrl_left);
-    press("invert vertical", menu_ctrl_engage);
-    SHOWS("layout modern, sensitivity 6, invert horizontal on, invert vertical on, done");
+    press_line("sensitivity", menu_ctrl_right);
+    press_line("invert horizontal", menu_ctrl_left);
+    press_line("invert vertical", menu_ctrl_engage);
+    SHOWS_LINES("layout modern, sensitivity 6, invert horizontal on, invert vertical on, button icons auto, done");
     CHECK(applied == 3);
 
     for (i = 0; i < 12; i++)
     {
-        press("sensitivity", menu_ctrl_right);
+        press_line("sensitivity", menu_ctrl_right);
     }
 
     CHECK(port_settings.cameraSensitivity == 10);
 
     for (i = 0; i < 12; i++)
     {
-        press("sensitivity", menu_ctrl_left);
+        press_line("sensitivity", menu_ctrl_left);
     }
 
     CHECK(port_settings.cameraSensitivity == 1);
@@ -414,8 +391,8 @@ static void test_menu(void)
     scenario = "classic has no camera to set, the camera is level and the pad is digital again";
     readGPBuffer1.dataFormat = 0x73;
     theCamera.extraXRot = 200;
-    press("layout", menu_ctrl_engage);
-    SHOWS("layout classic, invert vertical on, done");
+    press_line("layout", menu_ctrl_engage);
+    SHOWS_LINES("layout classic, invert vertical on, button icons auto, done");
     CHECK((readGPBuffer1.dataFormat == 0x41) && (theCamera.extraXRot == 0));
 
     scenario = "the file has the four settings, and the rest as it was";
@@ -425,9 +402,21 @@ static void test_menu(void)
     CHECK(!file.vsync && (strcmp(file.layouts[CONTROLS_CLASSIC].keys[BIND_CROSS], "J") == 0));
     CHECK(port_settings.vsync);
 
+    scenario = "the icons go round in both directions, and the file has the choice";
+    press_line("button icons", menu_ctrl_left);
+    SHOWS_LINES("layout classic, invert vertical on, button icons keyboard, done");
+    port_settings_defaults(&file);
+    CHECK(port_settings_load(&file, ini) && (file.buttonIcons == ICONS_KEYBOARD));
+    CHECK(port_language_use(LANGUAGE_SPANISH));
+    SHOWS_LINES("esquema clásico, invert vertical on, iconos teclado, done");
+    CHECK(port_language_use(LANGUAGE_ENGLISH));
+    press_line("button icons", menu_ctrl_right);
+    press_line("button icons", menu_ctrl_engage);
+    SHOWS_LINES("layout classic, invert vertical on, button icons playstation, done");
+
     scenario = "back to the options";
-    press("done", menu_ctrl_engage);
-    SHOWS(". 0, . 0, . 0, controls, done");
+    press_line("done", menu_ctrl_engage);
+    SHOWS_LINES("sound, controls, game, done");
 }
 
 int main(void)

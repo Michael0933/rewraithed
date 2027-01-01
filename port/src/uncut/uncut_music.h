@@ -1,0 +1,93 @@
+/*
+ * -uncut: reads the pieces of the discs' music files (uncut_music.c). An area's file gets
+ * more sequences, and its control track a part for them.
+ */
+#ifndef REWRAITHED_UNCUT_MUSIC_H
+#define REWRAITHED_UNCUT_MUSIC_H
+
+#include "common.h"
+#include "Game/PSX/AADLIB.h"
+
+#include "uncut_image.h"    /* UncutReadFile, UncutAddFile */
+
+#define BEAT        480                 /* ticks. All sequences here have this many */
+#define MAX_NOTES   2048                /* more than a piece or a theme has */
+#define FILE_MAX    0x20000             /* more than two of the disc's files and Turel's theme */
+
+/* A music file is a header, tables (programs, tones, waves, the sequences' offsets, the
+ * labels) and the sequences. These places are for one version of each file, so its size and
+ * the sum of its words must fit. Then the file needs no other check. */
+typedef struct
+{
+    const char *name;
+    long size;
+    unsigned long sum;
+    int tones, offsets;                 /* offsets: where that table is, as `tones` */
+    int sequences, labels;
+} MusicFile;
+
+typedef struct MusicPiece
+{
+    MusicFile is;
+    unsigned char *file;
+    AadSequenceHdr *sequence;           /* the piece, with the offsets of its tracks behind it */
+    long length;
+} Piece;
+
+/* loudness: (velocity + 1) * (the channel's volume + 1) */
+typedef struct { long at, length; int channel, note, loudness; } Note;
+typedef struct { Note note[MAX_NOTES]; int count; } Notes;
+typedef struct { unsigned char data[FILE_MAX]; long size; } Out;
+
+/* a sequence that the port writes: its notes, and the loop that it stays in */
+typedef struct { long at; int order, program, note, velocity; } ThemeEvent;
+typedef struct
+{
+    ThemeEvent event[MAX_NOTES * 2 + 2];
+    int events;
+    long loopFrom, loopTo;
+} Theme;
+
+/* where the control track of an area starts the new sequence, and until when it plays */
+typedef struct
+{
+    int waits[4];               /* the labels where the control track waits: calm, danger, combat, and
+                                 * that of Kain's music in rooms with the flag 0x4000. 0: none */
+    int restart;                /* the label that starts the area's sequences */
+    int room;                   /* the variable of the room's flag */
+    int test, variable, value;  /* the theme plays while this is true. Each "solved" flag adds one to the variable */
+    int solved;                 /* 1: after that flag the second new sequence plays until Raziel goes out */
+    int counts;                 /* 1: this part counts the flags before the theme too, as the area's own music does not */
+    int volume;                 /* of the new sequences, or 0 for that of the area's first one */
+} MusicArea;
+
+enum { BATTLE_ROOM = 124, FORGE_ROOM = 126 };       /* MusicArea.room. Or PRIESTESS_MUSIC */
+enum { IF_EQUAL = 57, IF_LESS = 59 };               /* MusicArea.test */
+
+/* one more sequence for an area's file */
+typedef struct { const void *data; long size; } NewSequence;
+
+/* A sequence of the file `name`, which is one of the table's. 0 is the control track. Returns 0 for
+ * a file of another build, or a damaged one. The caller frees p->file. */
+int load_piece(Piece *p, const char *name, int sequence, UncutReadFile read, void *ctx);
+
+/* adds what the piece plays up to the tick `end`, with its loops played out */
+void read_notes(Notes *notes, const Piece *p, long end);
+
+/* the first note at a place stays */
+void add_note(Theme *t, long at, long length, int program, int note, int velocity);
+
+/* The theme as a sequence of one track, in `o`. Each of the programs has a channel. `like` gives the tempo. */
+void write_theme(Out *o, Theme *t, const Piece *like, const unsigned char *program, int programs);
+
+/* the piece has the program `to` where it had `from` */
+void set_program(Piece *p, int from, int to);
+
+/* The area's file with the new sequences: two with area->solved, or one. `control` is its control
+ * track, and so is what comes back. That one is in `o`, and can get more sequences in another. */
+Piece add_sequences(Out *o, const Piece *control, const MusicArea *area, const NewSequence *music);
+
+/* gives the piece's file to `add` */
+void serve_music(const Piece *p, UncutAddFile add, void *ctx);
+
+#endif

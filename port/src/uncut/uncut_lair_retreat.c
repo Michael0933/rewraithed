@@ -7,24 +7,28 @@
  *    (uncut_textures.c). The doorways fit, so no vertex moves.
  *  - The textures that the Retreat's other rooms show of each other.
  *  - Two scenes in lair33, those of the cathedral's shaft (cathy15 event 1).
- *    A gliding Raziel rides up to the ledge, and a falling one glides down.
+ *    A gliding Raziel rides up to the ledge, and a falling one glides down. Both end with the normal camera.
  *  - lair2's fan (event 7) starts with a scene, as the vents of the cathedral
  *    do (cathy8 event 1). lair9's puzzle starts it.
+ *  - lair2 has whole stones (uncut_tiles.c).
+ *  - lair2's doors stand further back in the wall (uncut_lair_doors.c). They have sounds, and the
+ *    levers' cameras go to them at once (uncut_lair_scenes.c).
+ *  - lair2 and three rooms of the Retreat get a fog. In the Lost Levels theirs starts past the distance
+ *    where the game stops drawing a face, so walls appeared at once.
  *  - lair32, lair33 and treat14 have no light in the spectral realm. Theirs follows the
  *    material light in the way that it does in the rooms beside them: this port's choice.
  *  - The door of retreat7 opens (uncut_retreat_door.c).
+ *  - retreat1 has the scene after the third Kain fight (uncut_story_lines.c).
  *
  * The builder reads the cathedral's scenes from the player's disc and puts
  * these rooms' objects in them. The game's script code runs them (EVENT.c).
- * Called from uncut_files.c at start-up.
+ * Called from uncut_routes.c at start-up.
  */
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "uncut_lair_retreat.h"
-#include "uncut_link.h"
-#include "uncut_script.h"
+#include "uncut_routes.h"
 
 #define SHAFT           "lair33"
 #define LEDGE           "retreat6"
@@ -32,7 +36,9 @@
 enum
 {
     LAIR2, LAIR32, LAIR33, RETREAT6, RETREAT7, RETREAT8, TREAT10, RETREAT1, RETREAT2, RETREAT3, RETREAT4, RETREAT5, TREAT11, TREAT12, TREAT13,
-    TREAT14, RETREAT9, ROOMS
+    TREAT14, RETREAT9, ROOMS,
+    CATHY15 = ROOMS, CATHY8, SKINNR14, SKINNR9, SKGATE,     /* the disc's: they give the scenes, and the sounds of the doors */
+    LDOORA, LDOORE, FILES                                   /* lair2's doors */
 };
 
 #define LEVELS          RETREAT9            /* the rooms whose level changes: not the warp gate's, which another gate shows */
@@ -156,9 +162,14 @@ static int add_ride(Drm *d, long ev, Drm *cathy15, int action, const int *index)
         PUT_AT(index[LEDGE_MARKER]),
         TIMER(2)        /* in the tick of STARTCONTROL the place is lost */
     };
+    /* cathy15 leaves the camera far away, and the cathedral's next rooms take it back. The Retreat's
+     * do not, so the ride up ends as the ride down. */
+    const short far_away[] = { CAMERA(ATTR_DISTANCE) }, mode[] = { CAMERA(ATTR_MODE) };
+    const short normal[] = { CAMERA(ATTR_DISTANCE), NUM(1600), SET, CAMERA(ATTR_TILT), NUM(5), SET };
     const Edit up[] =
     {
-        { black, COUNT(black), NULL, 0, fog, COUNT(fog) }, { lands, COUNT(lands), NULL, 0, door, COUNT(door) }, { wait, COUNT(wait), NULL, 0, NULL, 0 }
+        { black, COUNT(black), NULL, 0, fog, COUNT(fog) }, { lands, COUNT(lands), NULL, 0, door, COUNT(door) }, { wait, COUNT(wait), NULL, 0, NULL, 0 },
+        SWAP_TO(far_away, mode, normal)
     };
 
     return add_disc_scene(d, ev, cathy15, 1, action, shaft_parts, COUNT(shaft_parts), index, up, (action == RIDE_UP) ? COUNT(up) : 0);
@@ -407,7 +418,7 @@ static int add_fan_scene(Drm *d, Drm *cathy8)
 
         for (; to < n; from++, to++)
         {
-            p16(d, ptr(d, code + 4) + from * 2, start[to]);
+            p16(d, ptr(d, code + CODE_WORDS) + from * 2, start[to]);
         }
     }
 
@@ -651,16 +662,20 @@ static const SharedImage copies[] =
 
 /* --- the files --- */
 
-/* NULL, or what is not as expected */
-static const char *change_rooms(Drm *level, LinkRoom *room, Drm *cathy15, Drm *cathy8)
+static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
 {
+    /* lair2 has the fog of lair32, and the Retreat's hall that of treat10. The throne room's starts behind the arena. */
+    static const struct { int room, start, end; } fog[] =
+    {
+        { LAIR2, 7000, 10000 }, { RETREAT1, 8671, 11000 }, { RETREAT2, 8671, 11000 }, { RETREAT3, 10000, 11500 }
+    };
     Drm *const shaft[] = { &level[LAIR2], &level[RETREAT6] }, *const gate[] = { &level[TREAT13] };      /* the lit rooms beside them */
     int i;
 
-    for (i = RETREAT6; i < LEVELS; i++)
+    for (i = LAIR2; i <= RETREAT7; i++)
     {
-        room[i].level = &level[i];
-        room[i].some = (i > RETREAT7);      /* `moves` has each image of the first two */
+        room[i].level = (i <= LAIR33) ? NULL : &level[i];       /* the shaft's own pictures stay */
+        room[i].some = 0;                   /* `moves` has each image of retreat6 and retreat7 */
     }
 
     if (!light_like(&level[LAIR32], shaft, COUNT(shaft)) || !light_like(&level[LAIR33], shaft, COUNT(shaft)) ||
@@ -683,133 +698,57 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Drm *cathy15, Drm *c
         return "the doorways are not as expected";
     }
 
-    if (!add_scenes(&level[LAIR33], &level[RETREAT6], cathy15))
+    if (!add_scenes(&level[LAIR33], &level[RETREAT6], &level[CATHY15]))
     {
         return SHAFT " has scenes already, or its triggers or the disc's cathy15 are not as expected";
     }
 
-    if (!add_fan_scene(&level[LAIR2], cathy8))
+    if (!add_fan_scene(&level[LAIR2], &level[CATHY8]))
     {
         return "lair2's fan or the disc's cathy8 is not as expected";
     }
 
-    for (i = LAIR2; i <= LAIR33; i++)
+    if (straighten_tiles(&level[LAIR2], NULL) != 45)
     {
-        name_music(&level[i], "ml");
+        return "the tiles of lair2 are not as expected";
     }
 
-    for (i = RETREAT6; i < LEVELS; i++)
+    for (i = 0; i < COUNT(fog); i++)
     {
-        name_music(&level[i], "kn");
+        set_fog(&level[fog[i].room], fog[i].start, fog[i].end);
     }
 
-    return NULL;
+    if (!lair2_doors(&level[LAIR2]) || !lair2_scenes(&level[LAIR2], &sounds[LAIR2], &sounds[SKINNR9]) ||
+        !take_sounds(&level[LDOORA], &level[SKGATE]) || !take_sounds(&level[LDOORE], &level[SKGATE]))
+    {
+        return "the doors of lair2 are not as expected";
+    }
+
+    for (i = LAIR2; i < LEVELS; i++)
+    {
+        name_music(&level[i], (i <= LAIR33) ? "ml" : "kn");
+    }
+
+    if (!retreat_door(&level[RETREAT7], &level[SKINNR14], &sounds[SKINNR14], &sounds[RETREAT7]))
+    {
+        return "retreat7's door or the disc's skinnr14 is not as expected";
+    }
+
+    return story_line(&level[RETREAT1], AFTER_KAIN3) ? NULL : "retreat1 has no place for the scene after the third Kain fight";
 }
 
-static int load_room(UncutReadFile read, void *ctx, const char *unit, Drm *d)
+#define ROOM(name)      { name, NULL, LOST, NEW_LEVEL | NEW_BLOCK }
+
+const Route lair_retreat_route =
 {
-    char path[64];
-    unsigned char *file;
-    long size;
-    int loaded;
-
-    area_path(unit, "drm", path, sizeof(path));
-    file = read(ctx, path, &size);
-    loaded = (file != NULL) && level_load(d, file, size);
-    free(file);
-
-    return loaded;
-}
-
-int uncut_lair_retreat(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t reportSize)
-{
-    static const char *const name[ROOMS] =
     {
-        "lair2", "lair32", SHAFT, LEDGE, "retreat7", "retreat8", "treat10", "retreat1", "retreat2", "retreat3", "retreat4", "retreat5", "treat11",
-        "treat12", "treat13", "treat14", "retreat9"
-    };
-    const char *why = NULL;
-    Drm level[LEVELS], cathy15 = { 0 }, cathy8 = { 0 }, skinnr14 = { 0 };
-    Bank wall = { NULL }, door = { NULL };
-    LinkRoom room[ROOMS] = { { NULL, NULL } };
-    unsigned char *out[LEVELS] = { NULL };
-    long size[LEVELS], n;
-    char path[64];
-    int i;
-
-    memset(level, 0, sizeof(level));
-
-    for (i = 0; i < ROOMS; i++)
-    {
-        area_path(name[i], "crm", path, sizeof(path));
-        room[i].image = read(ctx, path, &n);
-        why = ((room[i].image != NULL) && (n == CRM_SIZE)) ? why : "a room's file is missing or not as expected";
-
-        if ((i < LEVELS) && !load_room(read, ctx, name[i], &level[i]))
-        {
-            why = "a room's file is missing or not as expected";
-        }
-    }
-
-    if (!load_room(read, ctx, "cathy15", &cathy15) || !load_room(read, ctx, "cathy8", &cathy8) ||
-        !load_room(read, ctx, "skinnr14", &skinnr14))
-    {
-        why = "the disc's cathy15, cathy8 or skinnr14 is missing or not as expected";
-    }
-
-    wall.snf = read_unit_file(read, ctx, "skinnr14", "snf", &wall.snfSize);
-    wall.smf = read_unit_file(read, ctx, "skinnr14", "smf", &wall.smfSize);
-    why = (why == NULL) ? change_rooms(level, room, &cathy15, &cathy8) : why;
-
-    if ((why == NULL) && !retreat_door(&level[RETREAT7], &skinnr14, &wall, &door))
-    {
-        why = "retreat7's door or the disc's skinnr14 is not as expected";
-    }
-
-    drm_free(&cathy15);
-    drm_free(&cathy8);
-    drm_free(&skinnr14);
-    free(wall.snf);
-    free(wall.smf);
-
-    for (i = 0; (why == NULL) && (i < LEVELS); i++)
-    {
-        why = (!level[i].bad && ((out[i] = drm_save(&level[i], &size[i])) != NULL)) ? NULL : "a room is not as expected";
-    }
-
-    for (i = 0; i < ROOMS; i++)
-    {
-        if ((why == NULL) && (i > LAIR32))      /* the first two keep their blocks */
-        {
-            area_path(name[i], "crm", path, sizeof(path));
-            add(ctx, path, room[i].image, CRM_SIZE);
-        }
-
-        free(room[i].image);
-
-        if (i < LEVELS)
-        {
-            if (why == NULL)
-            {
-                area_path(name[i], "drm", path, sizeof(path));
-                add(ctx, path, out[i], size[i]);
-            }
-
-            free(out[i]);
-            drm_free(&level[i]);
-        }
-    }
-
-    if (why == NULL)
-    {
-        add_unit_file(add, ctx, "retreat7", "snf", door.snf, door.snfSize);
-        add_unit_file(add, ctx, "retreat7", "smf", door.smf, door.smfSize);
-    }
-
-    free(door.snf);
-    free(door.smf);
-    snprintf(report, reportSize, "%s", (why == NULL) ?
-        "two doorways, the ride up and the way down, lair2's fan, retreat7's door (placeholder: it opens when he comes near)" : why);
-
-    return why == NULL;
-}
+        { "lair2", NULL, LOST, NEW_LEVEL | READ_BLOCK | NEW_SOUNDS }, { "lair32", NULL, LOST, NEW_LEVEL | READ_BLOCK }, ROOM(SHAFT), ROOM(LEDGE),
+        { "retreat7", NULL, LOST, NEW_LEVEL | NEW_BLOCK | NEW_SOUNDS }, ROOM("retreat8"), ROOM("treat10"), ROOM("retreat1"), ROOM("retreat2"),
+        ROOM("retreat3"), ROOM("retreat4"), ROOM("retreat5"), ROOM("treat11"), ROOM("treat12"), ROOM("treat13"), ROOM("treat14"),
+        { "retreat9", NULL, LOST, NEW_BLOCK },
+        { "cathy15", NULL, NULL, READ_LEVEL }, { "cathy8", NULL, NULL, READ_LEVEL }, { "skinnr14", NULL, NULL, READ_LEVEL | READ_SOUNDS },
+        { "skinnr9", NULL, NULL, READ_SOUNDS }, { "skgate", "skgate", NULL, READ_LEVEL },
+        { "ldoora", "ldoora", NULL, NEW_LEVEL }, { "ldoore", "ldoore", NULL, NEW_LEVEL }
+    },
+    FILES, change_rooms
+};

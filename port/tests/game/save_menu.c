@@ -21,6 +21,7 @@
 #include "Game/SOUND.h"
 #include "Game/STREAM.h"
 #include "../common/check.h"
+#include "daylight.h"
 
 #include <string.h>
 #include <sys/stat.h>
@@ -28,6 +29,7 @@
 
 enum { CARD = 0x20000, BLOCK = 0x2000, FRAME = 128, BLOCKS = 15, FREE = 0xA0, FIRST = 0x51, MIDDLE = 0x52, LAST = 0x53 };
 enum { SAVE = 0, LOAD = 1 };
+enum { RETAIL = SAVE_NOT_UNCUT >> SAVE_MINUTE_SHIFT };      /* with the minute of a retail save */
 
 #define RETAIL_ID   "BASLUS-00708"
 #define DEFAULT     "memcard1.mcd"
@@ -41,7 +43,7 @@ void SAVE_Init_psx(GameTracker *gt);
 
 GameTracker gameTrackerX;
 static int started;                 /* the game plays: a new one, or the save */
-static int uncut, minute;           /* the minute of the day, which only -uncut saves */
+static int uncut, minute;           /* the minute of the day, in a save with the day and night cycle */
 static char named[100];             /* -memcard1, or empty */
 static char folder[] = "/tmp/save_menu.XXXXXX";
 
@@ -51,7 +53,7 @@ void port_exe_folder(char *out, size_t size) { snprintf(out, size, "%s", folder)
 
 GameTracker *GAMELOOP_GetGT(void) { return &gameTrackerX; }
 void MAIN_StartGame(void) { started = 1; }
-language_t localstr_get_language(void) { return language_english; }
+language_t localstr_get_language(void) { CHECK(!"a name of a save has no language"); return language_english; }
 
 /* the lines of a menu that the test reads. The others have a dot */
 char *localstr_get(localstr_t id)
@@ -103,7 +105,7 @@ void SOUND_SetMusicVolume(int newVol) { (void)newVol; }
 void SOUND_SetVoiceVolume(int newVol) { (void)newVol; }
 
 void port_daylight_restore(void) { }
-void port_daylight_save(void) { GlobalSave->flags |= minute << 4; }
+void port_daylight_save(void) { GlobalSave->flags |= minute << SAVE_MINUTE_SHIFT; }
 
 /* --- the card files, read and written without the port's code --- */
 
@@ -501,7 +503,7 @@ static void test_apart(void)
     LISTS(LOAD, "started");
 }
 
-/* A card from before, when both had the same name. Each save has its minute, 0: retail */
+/* A card from before, when both had the same name. Each save has its minute. 0: retail without the cycle */
 static void old_card(int a, int b, int c)
 {
     int minutes[] = { a, b, c };
@@ -526,6 +528,8 @@ static void test_move(void)
         { "the first save is from -uncut", { 33, 0, 0 }, "a new back", "b c new back" },
         { "the first and the last minute of the day", { 1, 0, 1439 }, "a c new back", "b new back" },
         { "all are from -uncut", { 700, 800, 900 }, "a b c new back", "started" },
+        { "retail saves with the time of day", { RETAIL | 700, 800, RETAIL }, "b new back", "a c new back" },
+        { "retail saves with the first and the last minute", { RETAIL | 1, RETAIL | 1439, 1 }, "c new back", "a b new back" },
         { "none is from -uncut", { 0, 0, 0 }, "started", "a b c new back" },
         { "a card without saves", { -1, -1, -1 }, "started", "started" }
     };
@@ -550,7 +554,7 @@ static void test_move(void)
 
         for (j = 0; (j < 3) && (row[i].minutes[j] >= 0); j++)
         {
-            int fromUncut = row[i].minutes[j] > 0;
+            int fromUncut = (row[i].minutes[j] > 0) && (row[i].minutes[j] < RETAIL);
             const unsigned char *there = fromUncut ? moved : card;
             char letter[] = { (char)('a' + j), '\0' };
 

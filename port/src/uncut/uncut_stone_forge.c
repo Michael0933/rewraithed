@@ -10,12 +10,14 @@
  *  - The scene starts as the other forges' do (fit_forge_scene). It gives the Stone
  *    Reaver (uncut_content.c).
  *  - The forge's source of the element (mstone) is there too (uncut_reaver.c).
+ *  - The hall has the forge's music (uncut_forge_music.c).
  *
  * Called from uncut_oracle_route.c, which has the pictures.
  */
 #include <stdlib.h>
 #include <string.h>
 
+#include "uncut_forges.h"
 #include "uncut_routes.h"
 #include "uncut_script.h"
 
@@ -44,13 +46,13 @@ enum { STEP = 1, TREAD = 2, STONE = 4, LIGHT = 8 };
 
 static int is_light(Drm *d, long face)
 {
-    return (g16(d, face + F_ENTRY) != -1) && (g16(d, ptr(d, T(d) + T_TEXSTART) + (g16(d, face + F_ENTRY) & 0xFFFF) + 10) & PASS_THROUGH);
+    return (g16(d, face + F_ENTRY) != -1) && (g16(d, ptr(d, T(d) + T_TEXSTART) + (g16(d, face + F_ENTRY) & 0xFFFF) + TEX_FLAGS) & PASS_THROUGH);
 }
 
 /* only the parts `keep` stay in the room */
 static void keep_altar(Drm *d, int keep)
 {
-    long tree = find_tree(d, 0), leaf = ptr(d, tree + 4), end = ptr(d, tree + 8);
+    long tree = find_tree(d, 0), leaf = ptr(d, tree + TREE_LEAVES), end = ptr(d, tree + TREE_LEAVES_END);
     int i;
 
     for (; (leaf < end) && !d->bad; leaf += LEAF_SIZE)
@@ -212,7 +214,7 @@ static int add_scene_objects(Drm *d, Drm *altar)
     }
 
     /* the camera looks at one place, but its path also has sizes, which copy_intro does not take */
-    p32(altar, target + 8, 0);
+    p32(altar, target + FIELD(MultiSpline, scaling), 0);
 
     if (!copy_objects(d, altar, object, COUNT(object), altar_shift))
     {
@@ -268,5 +270,7 @@ static int add_scenes(Drm *d, Drm *altar)
 
 int stone_forge(Drm *d, Drm *altar, Drm *back)
 {
+    p32(d, L_UNIT_FLAGS, g32(d, L_UNIT_FLAGS) | FLAG_FORGE);
+
     return add_scene_objects(d, altar) && add_scenes(d, altar) && add_altar(d, altar, back);
 }

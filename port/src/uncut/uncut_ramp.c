@@ -89,10 +89,17 @@ static int line_hits(Instance *block, int what, SVECTOR *from, SVECTOR *to, SVEC
     return hit.type;
 }
 
-/* from this place to the middle of the tile, on one axis. The grid is whole tiles from the block's intro. */
-static int to_middle(int place, int intro)
+/* A place on the block's grid of whole tiles: its intro, which goes away with the room that the block comes
+ * from. Then it is where the block is, as only a ramp puts a block beside its grid. */
+static Position grid_place(const Instance *block)
 {
-    return ((intro - place) % TILE + TILE + TILE / 2) % TILE - TILE / 2;
+    return (block->intro != NULL) ? block->intro->position : block->position;
+}
+
+/* from this place to the middle of the tile, on one axis. `grid` is from grid_place. */
+static int to_middle(int place, int grid)
+{
+    return ((grid - place) % TILE + TILE + TILE / 2) % TILE - TILE / 2;
 }
 
 /* The floor of the tile that is `ahead` units in front of the block's tile, for its way. The
@@ -101,8 +108,9 @@ static int to_middle(int place, int intro)
 static int floor_kind(Instance *block, const PhysObData *Data, int ahead, int *height)
 {
     static const int place[4][2] = { { STEP, 0 }, { -STEP, 0 }, { 0, STEP }, { 0, -STEP } };
-    int x = block->position.x + to_middle(block->position.x, block->intro->position.x);
-    int y = block->position.y + to_middle(block->position.y, block->intro->position.y);
+    const Position grid = grid_place(block);
+    int x = block->position.x + to_middle(block->position.x, grid.x);
+    int y = block->position.y + to_middle(block->position.y, grid.y);
     int z[4], i, rise, lean, steps = 1;
 
     *height = block->position.z;
@@ -135,7 +143,7 @@ static int floor_kind(Instance *block, const PhysObData *Data, int ahead, int *h
 
     /* The game would put a block on the first steps. A block over its first floor is from an old save, where stairs
      * were a ramp. It must be able to come back. */
-    if (steps && (rise > SLOP) && !(Data->Mode & (MODE_TILTED | MODE_RAMP)) && (block->position.z < block->intro->position.z + TILE / 2))
+    if (steps && (rise > SLOP) && !(Data->Mode & (MODE_TILTED | MODE_RAMP)) && (block->position.z < grid.z + TILE / 2))
     {
         return ACROSS;
     }
@@ -230,15 +238,15 @@ int port_uncut_ramp_reach(Instance *block)
 }
 
 /* A save does not have the clip, so a loaded block can be anywhere on its way. It goes
- * to the normal place below on the ramp, whole tiles from the block's intro. Where the
+ * to the normal place below on the ramp, whole tiles from grid_place. Where the
  * ramp ends there, it is on a level floor. `up` is 1 or -1, as the ramp goes up or down in
  * front of the block. Returns the kind of the floor there. */
 static int put_on_ramp(Instance *block, PhysObData *Data, int up, int *height)
 {
     int x = up * Data->xForce, y = up * Data->yForce, kind;
 
-    Data->px = (short)(block->intro->position.x - x * TILT_OFFSET);
-    Data->py = (short)(block->intro->position.y - y * TILT_OFFSET);
+    Data->px = (short)(grid_place(block).x - x * TILT_OFFSET);
+    Data->py = (short)(grid_place(block).y - y * TILT_OFFSET);
     Data->pz = block->position.z;
     block->position.x -= x * BELOW;
     block->position.y -= y * BELOW;
@@ -285,7 +293,7 @@ void port_uncut_ramp_slide(Instance *block)
     else
     {
         Data->Mode &= ~MODE_RESTS;
-        grid = block->intro->position;
+        grid = grid_place(block);
         grid.z = height;
         up = 0;
     }

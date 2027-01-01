@@ -3,8 +3,7 @@
 
 /* The list of the port's achievements in the pause and main menus (port/src/achievement_menu.c) */
 
-/* the entry's text, in the language of the disc, and its menu (a menu_fn_t) */
-char *port_achievement_menu_name(void);
+/* its menu (a menu_fn_t) */
 int port_achievement_menu(void *gt, int index);
 
 /* before each frame is drawn (cutscene_hooks.c) */

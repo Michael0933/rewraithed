@@ -60,6 +60,9 @@ Level *STREAM_GetLevelWithID(long id)
     return &level;
 }
 
+static int hitType = 3, steepness;       /* of a pillar or a wall */
+static Level *hitLevel = &level;
+
 void COLLIDE_PointAndWorld(PCollideInfo *info, Level *in)
 {
     SVECTOR *from = info->oldPoint, *to = info->newPoint;
@@ -86,7 +89,10 @@ void COLLIDE_PointAndWorld(PCollideInfo *info, Level *in)
 
         if ((in_pillar(x, y) != 0) || (in_wall(x, y) != 0))
         {
-            info->type = 3;
+            info->type = hitType;
+            info->segment = 2;
+            info->inst = (Instance *)hitLevel;
+            info->wNormal.vz = steepness;
             return;
         }
     }
@@ -110,9 +116,39 @@ static int is(const Position *at, int x, int y, int z)
 #define GOES(way, x, y, z, toX, toY, toZ, atX, atY, atZ) \
     assert((route(x, y, z, toX, toY, toZ, &next) == (way)) && is(&next, atX, atY, atZ))
 
+/* A wall behind a thrown Turel: its terrain group. An object is none, a face on which he can
+ * stand is none, and one of another loaded level has no group here. */
+static void test_wall(void)
+{
+    static BSPTree trees[3];
+    static Terrain terrain = {.BSPTreeArray = trees};
+    Terrain *old = level.terrain;
+    Position from = {-3000, 0, 0}, to = {-1000, 0, 0};     /* through the pillar */
+    Position beside = {-3000, 900, 0};
+    static Level next;
+
+    level.terrain = &terrain;
+    assert(port_uncut_turel_wall(&level, &from, &to) == &trees[2]);
+    steepness = 3199;
+    assert(port_uncut_turel_wall(&level, &from, &to) == &trees[2]);
+    steepness = 3200;
+    assert(port_uncut_turel_wall(&level, &from, &to) == NULL);
+    steepness = 0;
+    hitType = 2;
+    assert(port_uncut_turel_wall(&level, &from, &to) == NULL);
+    hitType = 3;
+    hitLevel = &next;
+    assert(port_uncut_turel_wall(&level, &from, &to) == NULL);
+    hitLevel = &level;
+    assert(port_uncut_turel_wall(&level, &from, &beside) == NULL);
+    level.terrain = old;
+}
+
 int main(void)
 {
     Position next;
+
+    test_wall();
 
     /* one floor, and up the ramp: straight to Raziel */
     GOES(TUREL_WAY, -500, 0, 0, 800, 100, 0, 800, 100, 0);

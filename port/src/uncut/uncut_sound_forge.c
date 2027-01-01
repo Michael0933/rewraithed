@@ -7,6 +7,8 @@
  *    from it to the doorway. Raziel glides to it from the ledge beside cathy40.
  *  - cathy43 and cathy44 are April's. The passage has iron bars, which he can phase
  *    through in the spectral realm. Two of its doorways lead to rooms that are gone.
+ *  - cathy43's floor and walls do not cover the forge or Raziel's legs, and its near walls do not
+ *    vanish. They have the drawing order of February 16.
  *  - The forge has its scripts in April, but not three of the scene's objects. They
  *    are February 16's, as is the bell (uncut_sound_bell.c). The scene gives the Sound
  *    Reaver (uncut_content.c), and Raziel strikes the bell at its end.
@@ -17,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "uncut_forges.h"
 #include "uncut_routes.h"
 #include "uncut_script.h"
 
@@ -216,7 +219,6 @@ static int add_objects(Drm *d, Drm *february)
 #define LUNGE           60      /* the frames of the scene's own clip */
 #define HIT             24      /* frames from the start of the strike until the arm is in front */
 #define SEEN            5       /* of them, until the game tells that he uses msound */
-#define SCENE_TIME      330     /* the last wait of fit_forge_scene, for the voice */
 
 /* A stroke of the bell in cathy40 becomes an event of the forge. It has the shock of the pad
  * and the bell's two sounds, which come from a marker at the new bell. 1, or 0. */
@@ -231,7 +233,7 @@ static int add_ring(Drm *d, Drm *beside, const Bank *besideSounds, Bank *sounds)
     short *w = disc_words(beside, 1, E_ACTIONS, 0, bell, COUNT(bell), index, &n);
 
     added = (g32(beside, L_SOUNDS) == 1) && add_pieces(d, ring, w, n, stroke, COUNT(stroke), index) && bank_seed(sounds, besideSounds) &&
-        add_sounds(d, SOUND_ID, place, beside, g32(beside, ptr(beside, L_SOUNDS + 4) + 4), sounds, besideSounds);
+        add_sounds(d, SOUND_ID, place, beside, g32(beside, ptr(beside, L_SOUND_LIST) + SFXMKR_ID), sounds, besideSounds);
     free(w);
 
     return added;
@@ -241,7 +243,7 @@ static int add_ring(Drm *d, Drm *beside, const Bank *besideSounds, Bank *sounds)
  * (msound), and it rings. It rings too when he strikes there later. 1, or 0. */
 static int add_strike(Drm *d)
 {
-    static const short wait[] = { TIMER(SCENE_TIME) };
+    static const short wait[] = { TIMER(FORGE_TIME) };
     static const short struck[] = { IF, OBJ(0), ATTR(ATTR_INTERACTED), NUM(1), AND, ENDIF }, answer[] = { DO, TIMER(HIT - SEEN), CALL(1), DONE };
     const long unit = g32(d, L_UNIT_ID), msound = find_intro(d, "msound", 0), source = g32(d, msound + I_ID), scene = find_event(d, -1), later = add_event(d, LATER_STRIKE);
     const short host = (short)event_object(d, scene, EVENT_ID_INSTANCE, 0, unit, source), ring = (short)event_object(d, scene, EVENT_ID_EVENT, RING, unit, 0);
@@ -250,7 +252,7 @@ static int add_strike(Drm *d)
     {
         TIMER(LUNGE), PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_HOSTINSTANCE), OBJ(host), SET, PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_ANIMATION), NUM(0), SET,
         PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_INTERPFRAMES), NUM(5), SET, PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_FRAME), NUM(0), SET,
-        PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_START), END, TIMER(HIT), CALL(ring), TIMER(SCENE_TIME - LUNGE - HIT)
+        PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_START), END, TIMER(HIT), CALL(ring), TIMER(FORGE_TIME - LUNGE - HIT)
     };
     const Edit edit = { wait, COUNT(wait), NULL, 0, strike, COUNT(strike) };
 
@@ -353,6 +355,8 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
         return "the light of cathy43 is not as expected";
     }
 
+    sort_in_place(passage_room);        /* before the tower gets a part of it */
+
     if (!copy_stretch(&level[CATHY42], passage_room))
     {
         return "the passage of cathy43 is not as expected";
@@ -374,7 +378,7 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
 
     p32(forge, L_UNIT_FLAGS, g32(forge, L_UNIT_FLAGS) | FLAG_FORGE);
 
-    if (!add_objects(forge, &level[FEBRUARY_CATHY44]) || !renumber_intros(passage_room, FIRST_ID + OBJECTS) || !fit_forge_scene(forge, ABILITY) || !add_strike(forge))
+    if (!add_objects(forge, &level[FEBRUARY_CATHY44]) || !renumber_intros(passage_room, FIRST_ID + OBJECTS) || !fit_forge_scene(forge, ABILITY) || !widen_forge_place(forge) || !add_strike(forge))
     {
         return "the contents of cathy44 are not as expected";
     }
@@ -392,7 +396,7 @@ const Route sound_forge_route =
     {
         { "cathy42", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
         { "cathy43", NULL, APRIL, NEW_LEVEL | NEW_BLOCK, "wc" },
-        { "cathy44", NULL, APRIL, NEW_LEVEL | NEW_BLOCK | NEW_SOUNDS, "al" },
+        { "cathy44", NULL, APRIL, NEW_LEVEL | NEW_BLOCK | NEW_SOUNDS, "wc" },
         { "cathy40", NULL, NULL, READ_LEVEL | READ_SOUNDS | NEW_BLOCK },
         { "cathy45", NULL, NULL, NEW_BLOCK },
         { "cathy44", NULL, FEBRUARY_16, READ_LEVEL },

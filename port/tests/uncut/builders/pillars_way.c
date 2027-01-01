@@ -11,9 +11,9 @@
 
 static int story;       /* what the story's scripts answer */
 
-int pillars_story(Drm *skinnr9, Drm *cathy55, Drm *pillars1, Drm *pillars9)
+int pillars_story(Drm *cathy55, Drm *pillars1, Drm *pillars9)
 {
-    CHECK((skinnr9 == &level[SKINNR9]) && (cathy55 == &level[CATHY55]) && (pillars1 == &level[PILLARS1]) && (pillars9 == &level[PILLARS9]));
+    CHECK((cathy55 == &level[CATHY55]) && (pillars1 == &level[PILLARS1]) && (pillars9 == &level[PILLARS9]));
 
     return story;
 }
@@ -86,10 +86,21 @@ static const Piece4 april_piece[] =
     FLOORS(30000, 0, 0), FLOORS(30000, 200, 0), FLOORS(30000, 400, 0), FLOORS(30000, 600, 0)
 };
 
-/* cathy3's door is groups 1 and 2 */
+/* cathy3's door is groups 1 and 2. The disc has the sides of its doorway before it (FAR) and behind it, next to the
+ * hall (NEAR), each in two heights. */
+enum { WEST_NEAR = 1, WEST_FAR = WEST_NEAR + 2, EAST_NEAR = WEST_FAR + 2, EAST_FAR = EAST_NEAR + 2, FIRST_LEAF_PIECE = EAST_FAR + 2 };
+#define LOW_SIDE(x0, y0, x1, y1)    { UPRIGHT(x0, y0, x1, y1, 16640, 17280), 0, NULL }
+#define HIGH_SIDE(x0, y0, x1, y1)   { UPRIGHT(x0, y0, x1, y1, 17280, 17920), 0, NULL }
 #define DOOR(x)         { UPRIGHT(x, 0, (x) + 100, 0, 0, 100), 0, NULL }
 #define DOOR_HALF(x)    DOOR(x), DOOR((x) + 100), DOOR((x) + 200), DOOR((x) + 300), DOOR((x) + 400), DOOR((x) + 500), DOOR((x) + 600), DOOR((x) + 700)
-static const Piece4 cathedral_piece[] = { FLOOR(0, 0, 0), DOOR_HALF(1000), DOOR_HALF(3000) };
+static const Piece4 cathedral_piece[] =
+{
+    FLOOR(0, 0, 0),
+    { { { 10017, -5556, 16640 }, { 10266, -5347, 16640 }, { 10266, -5347, 17280 }, { 10018, -5556, 17280 } }, 0, NULL }, HIGH_SIDE(10018, -5556, 10266, -5347),
+    LOW_SIDE(9285, -6170, 9769, -5764), HIGH_SIDE(9285, -6170, 9769, -5764),
+    LOW_SIDE(11291, -6373, 11083, -6619), HIGH_SIDE(11291, -6373, 11083, -6619), LOW_SIDE(10875, -6864, 10469, -7354), HIGH_SIDE(10875, -6864, 10469, -7354),
+    DOOR_HALF(1000), DOOR_HALF(3000)
+};
 
 #define TOMB            { UPRIGHT(-5285, -3539, -4493, -4504, 3199, 4215), TOMB_DOORWAY, "pillars1,10" }
 static const Piece4 tomb_piece[] = { FLOOR(-4500, -5000, 3199), TOMB };
@@ -117,7 +128,6 @@ static const SmallRoom plan[FILES] =
     [TOMPIL1] = { "tompil1", 0, tomb_piece, COUNT(tomb_piece), NULL, 0, 1, 1 },
     [CATHY55] = { "cathy55", 0, one_piece, 1, NULL, 0, 0, 0 },
     [PILLARS1] = { "pillars1", 0, fight_piece, COUNT(fight_piece), NULL, 0, 0, 0 },
-    [SKINNR9] = { "skinnr9", 0, one_piece, 1, NULL, 0, 0, 0 },
     [HUBB1] = { "hubb1", 0, one_piece, 1, NULL, 0, 0, 0 },
     [APRIL_PILLARS6] = { "pillars6", 0, april_piece, COUNT(april_piece), NULL, 0, 0, 0 },
     [APRIL_TOMPIL1] = { "tompil1", 0, slab_piece, COUNT(slab_piece), NULL, 0, 1, 0 },
@@ -125,21 +135,6 @@ static const SmallRoom plan[FILES] =
     [DISC_PILLARS8] = { "pillars8", 0, one_piece, 1, hall_object, COUNT(hall_object), 3, 0 },
     [DISC_PILLARS6] = { "pillars6", 0, yard_piece, COUNT(yard_piece), NULL, 0, 2, 0 }
 };
-
-/* the pieces from `piece` on leave the first group for the group `id` */
-static void give_group(int file, int id, int piece, int pieces)
-{
-    static const int box[6] = { 0 };
-    Drm *d = &level[file];
-    long first = ptr(d, T(d) + T_TREES);
-
-    if (g16(d, ptr(d, first + 4) + 0xC) > piece * 2)
-    {
-        p16(d, ptr(d, first + 4) + 0xC, piece * 2);
-    }
-
-    put_tree(d, id, piece * 2, pieces * 2, box, 0, id);
-}
 
 /* `row` of the picture table is on the piece */
 static void show_picture(int file, int piece, int row)
@@ -208,6 +203,9 @@ static void hall_script(Drm *d)
 #define OWN_WORD        (100 * BLOCK_W + BLOCK_W - 1)   /* no picture is there */
 #define POOL_WORD       (100 * BLOCK_W + 130)           /* the pool's picture is there, which shows its frames */
 
+/* the stone of cathy3's doorway: its left half and its right half, each in two heights */
+static const Picture stone[4] = { { 320, 192, 64, 64, 0, 416, 213, 0 }, { 384, 64, 64, 64, 0, 416, 218, 0 }, { 16, 0, 64, 64, 0, 432, 243, 0 }, { 16, 64, 64, 64, 0, 432, 242, 0 } };
+
 static void make_rooms(void)
 {
     static const Picture rock = { 320, 192, 64, 64, 0, 432, 254, 0 };       /* the wall behind the rock shows it (widen_wall) */
@@ -242,12 +240,19 @@ static void make_rooms(void)
 
     put_picture(entry_at(&level[PILLARS9], BESIDE), &rock, 64);
 
+    for (i = 0; i < 8; i++)     /* a side has the left half and then the right one, as he sees it from the passage */
+    {
+        const int left = (i / 2 == 1) || (i / 2 == 2);
+
+        put_picture(entry_at(&level[CATHY3], WEST_NEAR + i), &stone[(left ? 0 : 2) + i % 2], 64);
+    }
+
     give_group(PILLARS9, 1, TORCH_PIECE, COURT_DRAWN - TORCH_PIECE);
     give_group(PILLARS6, 2, HANGING_DOOR, 1);
     give_group(PILLARS6, 1, FAR_WALL, 0);
     give_group(DISC_PILLARS6, 2, HANGING_DOOR, 1);
-    give_group(CATHY3, 1, 1, 8);
-    give_group(CATHY3, 2, 9, 8);
+    give_group(CATHY3, 1, FIRST_LEAF_PIECE, 8);
+    give_group(CATHY3, 2, FIRST_LEAF_PIECE + 8, 8);
     give_group(APRIL_TOMPIL1, 1, 1, 2);
     group = find_tree(tomb, 1);
     p32(tomb, group + 8, ptr(tomb, group + 4));     /* the retail game's group has no leaf at all */
@@ -417,6 +422,7 @@ static void test_canyon(void)
     scenario = "the stream is clear, and so is the waterfall, which ends at the pool";
     check_water(d, &canyon_piece[STREAM], &canyon_piece[BANK]);
     check_water(yard, &fall, &april_piece[ROCK]);
+    CHECK((signal_face(d, CANYON_DOORWAY) != 0) && (d->body[signal_face(d, CANYON_DOORWAY) + 7] == 0));     /* a trigger has no place in the order */
 
     scenario = "the stream moves as the pool does";
     CHECK((g32(d, list) == 1) && (g32(d, picture + ANI_FRAMES) == 2) && (g16(d, picture + ANI_SIZE) == 70) && (g16(d, picture + ANI_SIZE + FRAME_SIZE) == 71));
@@ -505,6 +511,43 @@ static void test_yard(void)
     CHECK(d->body[find_event(d, 1) + 4] == 10);
 }
 
+/* Without the door he sees the sides of the doorway. On each one the stone goes on from the disc's wall on the left to
+ * that on the right. It has the corners of both, so their light too, and it shows the right half of the picture. */
+static void test_sides(void)
+{
+    static const struct { int left, right; } gap[] = { { WEST_FAR, WEST_NEAR }, { WEST_FAR + 1, WEST_NEAR + 1 }, { EAST_NEAR, EAST_FAR }, { EAST_NEAR + 1, EAST_FAR + 1 } };
+    Drm *d = &level[CATHY3];
+    int i, half, k;
+
+    scenario = "the sides of cathy3's doorway are closed where the door was";
+    CHECK((group_faces(d, 0) == (FIRST_LEAF_PIECE + COUNT(gap)) * 2) && (g32(d, T(d) + T_NUMVERTICES) == COUNT(cathedral_piece) * 4));
+
+    for (i = 0; i < COUNT(gap); i++)
+    {
+        const Piece4 *left = &cathedral_piece[gap[i].left], *right = &cathedral_piece[gap[i].right];
+        Piece4 tile = *left;
+        Tex shown, expected;
+
+        for (k = 0; k < 3; k++)
+        {
+            tile.at[0][k] = left->at[1][k];
+            tile.at[1][k] = right->at[0][k];
+            tile.at[2][k] = right->at[3][k];
+            tile.at[3][k] = left->at[2][k];
+        }
+
+        for (half = 0; half < 2; half++)
+        {
+            const long face = face_of(d, &tile, half);
+
+            read_tex(entry_of_face(d, face), &shown);
+            read_tex(entry_of_face(d, face_of(d, right, half)), &expected);
+            CHECK((shown.x0 == expected.x0) && (shown.y0 == expected.y0) && (shown.clutX == expected.clutX) && (shown.clutY == expected.clutY));
+            CHECK(push_of(d, face) == 15);      /* drawn as late as the disc's stone beside the door */
+        }
+    }
+}
+
 static void test_doors(void)
 {
     Drm *d = &level[CATHY3], *tomb = &level[TOMPIL1];
@@ -580,6 +623,7 @@ static void no_hunter(void) { rename_object(PILLARS7, "Hunter", 3); }
 static void dark_court(void) { cut_pointer(&level[PILLARS9], T(&level[PILLARS9]) + T_MORPHCOLOR); }
 static void other_leaf(void) { p16(&level[CATHY3], ptr(&level[CATHY3], find_tree(&level[CATHY3], 2) + 4) + 0xC, 14); }
 static void other_door_script(void) { level[CATHY3].body[find_event(&level[CATHY3], 1) + 4] = 6; }
+static void other_stone(void) { for (int i = 0; i < 8; i++) { entry_at(&level[CATHY3], WEST_NEAR + i)[9]--; } }
 static void no_sword_door(void) { rename_object(CATHY3, "srdoor", 1); }
 static void no_slab(void) { p16(&level[APRIL_TOMPIL1], find_tree(&level[APRIL_TOMPIL1], 1) + 0x1A, 5); }
 static void no_tomb_event(void) { p16(&level[TOMPIL1], find_event(&level[TOMPIL1], 1), 5); }
@@ -602,7 +646,7 @@ static void test_refusals(void)
         { "a yard without the hall's door", no_door, "north door" }, { "a yard with another fight", other_fight, "north door" },
         { "a hall without the scene", no_scene, "canyon" }, { "a hall without a marker", no_marker, "canyon" }, { "a canyon without the Hunter", no_hunter, "canyon" }, { "a canyon with another lip", other_lip, "canyon" },
         { "a sword door with other faces", other_leaf, "cathy3" }, { "a sword door with another script", other_door_script, "cathy3" },
-        { "a cathy3 without the sword's door", no_sword_door, "cathy3" }, { "a tomb without April's slab", no_slab, "tompil1" },
+        { "a cathy3 without the sword's door", no_sword_door, "cathy3" }, { "a cathy3 with another stone", other_stone, "cathy3" }, { "a tomb without April's slab", no_slab, "tompil1" },
         { "a tomb without the slab's group", no_tomb_group, "tompil1" }, { "a tomb without its event", no_tomb_event, "tompil1" },
         { "a tomb without light", dark_tomb, "tompil1" }, { "a fight without the tomb's doorway", no_fight_doorway, "tompil1" },
         { "other scripts of the story", no_story, "story" }
@@ -629,6 +673,7 @@ int main(void)
     test_tunnel();
     test_yard();
     test_doors();
+    test_sides();
     test_pictures();
     test_refusals();
     free_rooms();

@@ -22,7 +22,7 @@
 short gEndGameNow;                  /* GAMELOOP.c */
 GlobalSaveTracker *GlobalSave;      /* SAVEINFO.c */
 
-enum { EFFECTS = 16 };
+enum { EFFECTS = 32 };
 
 /* an instance of the scripts, by its intro */
 typedef struct { int unit; long id; } Prop;
@@ -39,12 +39,17 @@ static ObjectEffect effects[EFFECTS];
 static G2AnimKeylist *no_keylist;
 static InstanceList instance_list;
 static SplineDef spline_def;
+static int spline_frame;        /* what the scripts read as the frame of each path */
 static int asleep = -1;         /* a unit whose events do not run */
 static int voice_frames;
 static int waited;
 static int place[3];            /* the last SetPositionData */
 static const char *(*place_note)(void);     /* what a test adds to the line of a new position */
-static char trace[8192];
+#ifndef TRACE_SIZE
+#define TRACE_SIZE  8192
+#endif
+static char trace[TRACE_SIZE];
+static uintptr_t (*answer_of)(Instance *instance, int query);     /* what an object answers. NULL: nothing */
 
 /* one line of the trace, after the frames that passed since the last one */
 static void note(const char *format, ...)
@@ -118,6 +123,10 @@ static const char *sound_of(SoundInstance *soundInst)
     CHECK(!"a sound of no marker");
     return NULL;
 }
+
+/* what the scripts have done: the prop is not there, or the trace has the line */
+static inline int hidden(int prop) { return (props[prop].flags & 0x800) != 0; }
+static inline int heard(const char *line) { return strstr(trace, line) != NULL; }
 
 static Intro *find_intro(int unit, long id)
 {
@@ -275,6 +284,14 @@ static void run(int frames)
     }
 }
 
+/* the game does this when it has loaded the room */
+static void room_loads(int unit)
+{
+    levels[unit]->startUnitLoadedSignal->flags |= 1;
+    run(1);
+    levels[unit]->startUnitLoadedSignal->flags &= ~1;
+}
+
 static void expect(const char *expected)
 {
     if (strcmp(trace, expected) != 0)
@@ -328,6 +345,9 @@ static void free_units(void)
         free(old_buffers[u]);
     }
 }
+
+/* of the camera (CAMERA.c), for the tests that link it: no wider lens */
+int port_kain3_lens(int retail) { return retail; }
 
 /* --- the game's functions the event code calls --- */
 
@@ -447,6 +467,19 @@ __attribute((weak)) void CAMERA_Adjust_distance(Camera *camera, long dist)
     note("camera distance %ld", dist);
 }
 
+/* in degrees, as a script has them: the game turns them round */
+__attribute((weak)) void CAMERA_Adjust_tilt(Camera *camera, long tilt)
+{
+    CHECK(camera == &theCamera);
+    note("camera tilt %ld", 360 - (tilt * 360 + 4095) / 4096);
+}
+
+__attribute((weak)) void CAMERA_Adjust_rotation(Camera *camera, long rotation)
+{
+    CHECK(camera == &theCamera);
+    note("camera rotation %ld", 360 - (rotation * 360 + 4095) / 4096);
+}
+
 __attribute((weak)) void CAMERA_SetInstanceFocus(Camera *camera, Instance *instance)
 {
     (void)camera;
@@ -463,6 +496,15 @@ __attribute((weak)) void CAMERA_RestoreMode(Camera *camera)
 {
     (void)camera;
     note("camera restore");
+}
+
+/* what CAMERA.c needs: two variables of DEBUG.c, and the room's fog */
+__attribute((weak)) long cameraMode;
+__attribute((weak)) long playerCameraMode;
+
+__attribute((weak)) void LIGHT_CalcDQPTable(Level *level)
+{
+    (void)level;
 }
 
 void LOAD_PlayXA(int number)
@@ -527,8 +569,14 @@ intptr_t SetAnimationInstanceSwitchData(Instance *instance, int anim, int frame,
 
 intptr_t SetActionPlayHostAnimationData(Instance *instance, Instance *host, int newAnim, int newFrame, int frames, int mode)
 {
-    CHECK(instance == &raziel && frames == 0);
-    note("host animation raziel %s %d frame %d mode %d", name_of(host), newAnim, newFrame, mode);
+    char actor[32], blend[16] = "";
+
+    snprintf(actor, sizeof(actor), "%s", name_of(instance));
+    if (frames != 0)
+    {
+        snprintf(blend, sizeof(blend), " frames %d", frames);
+    }
+    note("host animation %s %s %d frame %d mode %d%s", actor, name_of(host), newAnim, newFrame, mode, blend);
     return 0;
 }
 
@@ -559,7 +607,7 @@ int SCRIPT_GetSplineFrameNumber(Instance *instance, SplineDef *splineDef)
 {
     (void)instance;
     (void)splineDef;
-    return 0;
+    return spline_frame;
 }
 
 /* the doors have no keys in the test's levels */
@@ -575,11 +623,33 @@ short SCRIPTCountFramesInSpline(Instance *instance)
     return frames;
 }
 
+static int raziel_plane;        /* 1: the material realm */
+
 uintptr_t INSTANCE_Query(Instance *Inst, int Query)
 {
-    (void)Inst;
-    (void)Query;
+    if (answer_of != NULL)
+    {
+        return answer_of(Inst, Query);
+    }
+    return ((Inst == &raziel) && (Query == queryPlane)) ? raziel_plane : 0;
+}
+
+/* .MATERIAL and .SPECTRAL: Raziel does not shift now */
+__attribute((weak)) int STREAM_IsMorphInProgress(void)
+{
     return 0;
+}
+
+/* .DESTROY 0 on an intro whose object is gone */
+__attribute((weak)) void SAVE_SetDeadDeadBit(int uniqueID, long set)
+{
+    note("dead %d %ld", uniqueID, set);
+}
+
+/* .DESTROY 0 */
+__attribute((weak)) void SAVE_UndestroyInstance(Instance *instance)
+{
+    note("whole %s", name_of(instance));
 }
 
 intptr_t SetPositionData(int x, int y, int z)
@@ -588,6 +658,21 @@ intptr_t SetPositionData(int x, int y, int z)
     place[1] = y;
     place[2] = z;
     return 0;
+}
+
+/* the numbers of the sacrifice (uncut_spirit.h). The game has its own below them */
+int port_uncut_spirit_script(Instance *instance, long number)
+{
+    CHECK((instance != NULL) && (number <= 270));
+
+    if (number < 265)
+    {
+        return 0;
+    }
+
+    note("spirit %s %ld", name_of(instance), number);
+
+    return 1;
 }
 
 long port_uncut_forge_voice(long number)
@@ -611,8 +696,6 @@ UNUSED_VALUE(MATRIX *RotMatrixZYX(SVECTOR *r, MATRIX *m))
 UNUSED(void G2Quat_Slerp_VM(long ratio, G2Quat *quatA, G2Quat *quatB, G2Quat *quatOut, int spin))
 UNUSED(void G2Quat_ToEuler(G2Quat *quat, G2EulerAngles *euler, int order))
 UNUSED(void CAMERA_Adjust_roll(long roll_degrees, int frames))
-UNUSED(void CAMERA_Adjust_rotation(Camera *camera, long rotation))
-UNUSED(void CAMERA_Adjust_tilt(Camera *camera, long tilt))
 UNUSED(void CINE_PlayIngame(int number))
 UNUSED(void COLLIDE_HandleSignal(Instance *instance, Signal *signal, long numSignals, int dontForceDoSignal))
 UNUSED(void COLLIDE_UpdateAllTransforms(Instance *instance, SVECTOR *offset))
@@ -621,22 +704,21 @@ UNUSED(void FONT_FontPrintCentered(char *text, long y))
 UNUSED_VALUE(int FONT_GetStringWidth(char *str))
 UNUSED(void FX_Start_Rain(int percent))
 UNUSED(void FX_Start_Snow(int percent))
-UNUSED_VALUE(int GAMELOOP_GetTimeOfDay(void))
+UNUSED_VALUE(int port_daylight_script(void))
 UNUSED(void GAMELOOP_SetGameTime(long timeOfDay))
 UNUSED_VALUE(char *localstr_get(localstr_t id))
 UNUSED_VALUE(int PHYSOBS_CheckObjectAxisAlignment(MATRIX *m0, MATRIX *m1, SVector *axis))
 UNUSED(void SAVE_DeleteSavedEvent(long areaID, long eventNumber))
+#ifndef SAVED_EVENTS                /* a test that has its own save defines it */
 UNUSED_VALUE(void *SAVE_GetSavedBlock(long saveType, long extraSize))
 UNUSED_VALUE(SavedBasic *SAVE_GetSavedEvent(long areaID, long eventNumber))
+#endif
 UNUSED_VALUE(SavedBasic *SAVE_GetSavedNextEvent(long areaID, SavedBasic *curSave))
-UNUSED(void SAVE_SetDeadDeadBit(int uniqueID, long set))
-UNUSED(void SAVE_UndestroyInstance(Instance *instance))
 UNUSED_VALUE(intptr_t SetMonsterAlarmData(Instance *sender, Position *position, int type))
 UNUSED_VALUE(intptr_t SetObjectData(int x, int y, int PathNumber, Instance *Force, int node))
 UNUSED_VALUE(MultiSignal *SIGNAL_FindSignal(Level *level, long id))
 UNUSED(void SOUND_ResetMusicModifier(long modifier))
 UNUSED(void SOUND_SetVoiceVolume(int newVolume))
-UNUSED_VALUE(int STREAM_IsMorphInProgress(void))
 UNUSED(void VM_ProcessVMObjectSetColor_S(Level *level, VMObject *vmobject))
 UNUSED(void VM_VMObjectSetTable(Level *level, VMObject *vmobject, int table))
 UNUSED_VALUE(Instance *INSTANCE_FindWithName(long areaID, char *instanceName, Instance *startInstance))

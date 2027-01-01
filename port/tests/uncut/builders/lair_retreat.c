@@ -8,6 +8,7 @@
  * paths (SPLINE.c) and runs the scripts (EVENT.c). The stubs write what the
  * scripts do into a trace. */
 #include "../../../src/uncut/uncut_lair_retreat.c"
+#include "../common/fog.h"
 #include "../common/image_moves.h"
 #include "uncut_link.h"
 #include "../common/level_image.h"
@@ -41,7 +42,7 @@ typedef struct
     long size;
 } File;
 
-enum { CATHY15, CATHY8, SKINNR14, DISC_ROOMS, SKINNR14_SNF = DISC_ROOMS, SKINNR14_SMF, DISC_FILES };
+enum { IN_CATHY15, IN_CATHY8, IN_SKINNR14, DISC_ROOMS, IN_SKINNR14_SNF = DISC_ROOMS, IN_SKINNR14_SMF, DISC_FILES };
 
 static const char *const disc_path[DISC_FILES] =
 {
@@ -58,6 +59,7 @@ static Drm rooms[LEVELS], disc[DISC_ROOMS];      /* the body and its pointers, a
 static unsigned short blocks[ROOMS][BLOCK_H][BLOCK_W];
 static File built[ROOMS][KINDS];
 static int added, missing, cut;         /* a file that is not there, one that ends early */
+static int silent, objects;             /* the disc's gate has no sounds. How many objects were served */
 
 static void point_at(Drm *d, long at, long target)
 {
@@ -405,7 +407,7 @@ enum { STONE = 2312, STONE_SFX = 61, GRIND_SFX = 62 };
 
 static void make_stone(void)
 {
-    Drm *d = &disc[SKINNR14];
+    Drm *d = &disc[IN_SKINNR14];
     long marker = append(d, SFXMKR_SIZE), sounds = append(d, 4 + 2 * 16);
 
     p32(d, L_SOUNDS, 1);
@@ -441,7 +443,8 @@ static void make_disc_rooms(void)
     static const short up_do[] =
     {
         DO, FLOOR(F1, 0), MOVE_TO(M2), PATH(S1, ATTR_PLAYTO, 77), TIMER(15), FLOOR(F2, 0), FILM(C200, C201), MOVE_TO(M4),
-        PATH(S2, ATTR_PLAYTO, 44), TIMER(3), FLOOR(F1, 1), FLOOR(F2, 1), MOVE_TO(M5), TIMER(9), PATH(S1, ATTR_FRAME, 1), VARIABLE(SELF, 4), NUM(1), SET, DONE
+        PATH(S2, ATTR_PLAYTO, 44), TIMER(3), FLOOR(F1, 1), FLOOR(F2, 1), MOVE_TO(M5), TIMER(9), PATH(S1, ATTR_FRAME, 1), VARIABLE(SELF, 4), NUM(1), SET,
+        CAMERA(ATTR_SMOOTH), NUM(60), SET, CAMERA(ATTR_DISTANCE), NUM(3700), SET, CAMERA(ATTR_TILT), NUM(12), SET, CAMERA(ATTR_MODE), NUM(13), SET, DONE
     };
     static const short down_if[] = { IF, OBJ(DOWN), ATTR(ATTR_CROSSED), NUM(1), AND, ENDIF };
     static const short down_do[] = { DO, FLOOR(F3, 0), MOVE_TO(M6), PATH(S3, ATTR_FRAME, 5), TIMER(4), FILM(C7, C6), MOVE_TO(M7), DONE };
@@ -467,8 +470,8 @@ static void make_disc_rooms(void)
         point_at(&disc[i], offsetof(Level, terrain), append(&disc[i], sizeof(Terrain)));
         p32(&disc[i], offsetof(Level, streamUnitID), 100 + i);
     }
-    make_event(&disc[CATHY15], 1, shaft, COUNT(shaft), rides, COUNT(rides));
-    make_event(&disc[CATHY8], 1, hall, COUNT(hall), opening, COUNT(opening));
+    make_event(&disc[IN_CATHY15], 1, shaft, COUNT(shaft), rides, COUNT(rides));
+    make_event(&disc[IN_CATHY8], 1, hall, COUNT(hall), opening, COUNT(opening));
     make_stone();
 }
 
@@ -517,12 +520,52 @@ static void make_blocks(void)
     }
 }
 
+static int lair2_tiles;
+
+/* uncut_tiles.c has a test of its own. Here only lair2 goes through it, and it says how many tiles were repaired. */
+int straighten_tiles(Drm *d, Drm *like)
+{
+    CHECK((like == NULL) && (g32(d, L_UNIT_ID) == hash_unit("lair2")));
+
+    return lair2_tiles;
+}
+
+/* uncut_lair_doors.c and uncut_lair_scenes.c have tests of their own too */
+static int lair2_door, lair2_levers;
+
+int lair2_doors(Drm *d)
+{
+    CHECK(g32(d, L_UNIT_ID) == hash_unit("lair2"));
+
+    return lair2_door;
+}
+
+int lair2_scenes(Drm *d, Bank *sounds, const Bank *disc)
+{
+    CHECK((g32(d, L_UNIT_ID) == hash_unit("lair2")) && (disc->snf[0x14] == get16(stone[0].data + 0x14)));
+
+    return bank_seed(sounds, disc) && lair2_levers;
+}
+
+/* so has uncut_story_lines.c */
+static int summit_line;
+
+int story_line(Drm *d, StoryBoss boss)
+{
+    CHECK((g32(d, L_UNIT_ID) == hash_unit("retreat1")) && (boss == AFTER_KAIN3));
+
+    return summit_line;
+}
+
 static void make_images(void)
 {
     static const Shape doors[LEVELS] = { [LAIR33] = { { 74, 76, 52 }, 1 }, [RETREAT6] = { { 75, 77 } } };
     int room;
 
     missing = cut = -1;
+    silent = 0;
+    lair2_tiles = 45;
+    lair2_door = lair2_levers = summit_line = 1;
     make_pictures();
     for (room = 0; room < LEVELS; room++)
     {
@@ -557,7 +600,26 @@ static int room_of(const char *path, int *image)
     return room;
 }
 
-static unsigned char *read_file(void *ctx, const char *path, long *size)
+/* skgate, ldoora and ldoore: an object with two sounds */
+static unsigned char *gate_file(long *size)
+{
+    unsigned char *file;
+    Drm d = { 0 };
+    long at;
+
+    append(&d, sizeof(Object));
+    at = append(&d, 36);
+    point_at(&d, offsetof(Object, soundData), at);
+    p32(&d, at, silent ? 0 : 0x02EFBE);
+    p16(&d, at + 4, 0x0101);
+    p16(&d, at + 20, 0x0101);
+    file = drm_save(&d, size);
+    drm_free(&d);
+    return file;
+}
+
+/* the rooms are the Lost Levels', and the others the disc's */
+static unsigned char *read_file(void *ctx, const char *build, const char *path, long *size)
 {
     int image, room, i;
     unsigned char *file;
@@ -567,6 +629,7 @@ static unsigned char *read_file(void *ctx, const char *path, long *size)
     {
         if (strcmp(path, disc_path[i]) == 0)
         {
+            CHECK(build == NULL);
             if (missing == ROOMS * 2 + i)
             {
                 return NULL;
@@ -575,10 +638,21 @@ static unsigned char *read_file(void *ctx, const char *path, long *size)
             {
                 return drm_save(&disc[i], size);
             }
-            *size = stone[i - SKINNR14_SNF].size;
-            return memcpy(malloc((size_t)*size), stone[i - SKINNR14_SNF].data, (size_t)*size);
+            *size = stone[i - IN_SKINNR14_SNF].size;
+            return memcpy(malloc((size_t)*size), stone[i - IN_SKINNR14_SNF].data, (size_t)*size);
         }
     }
+    if (strncmp(path, "\\kain2\\object\\", 14) == 0)
+    {
+        return gate_file(size);
+    }
+    if (strncmp(path, "\\kain2\\area\\skinnr\\bin\\skinnr9.", 31) == 0)
+    {
+        i = (path[33] == 'm');          /* .snf or .smf */
+        *size = stone[i].size;
+        return memcpy(malloc((size_t)*size), stone[i].data, (size_t)*size);
+    }
+    CHECK((build != NULL) && (strcmp(build, LOST) == 0));
     room = room_of(path, &image);
     if (missing == room * 2 + image)
     {
@@ -596,9 +670,15 @@ static unsigned char *read_file(void *ctx, const char *path, long *size)
 
 static void add_file(void *ctx, const char *path, const unsigned char *data, long size)
 {
-    int image, room = room_of(path, &image);
+    int image, room;
 
     CHECK(ctx == built);
+    if (strncmp(path, "\\kain2\\object\\ldoor", 19) == 0)
+    {
+        objects++;
+        return;
+    }
+    room = room_of(path, &image);
     free(built[room][image].file);
     built[room][image].file = malloc((size_t)size);
     memcpy(built[room][image].file, data, (size_t)size);
@@ -608,8 +688,8 @@ static void add_file(void *ctx, const char *path, const unsigned char *data, lon
 
 static int build(char *report, size_t size)
 {
-    added = 0;
-    return uncut_lair_retreat(read_file, add_file, built, report, size);
+    added = objects = 0;
+    return uncut_way(WAY_RETREAT, read_file, add_file, built, report, size);
 }
 
 /* --- the game around the rooms --- */
@@ -792,7 +872,11 @@ static void check_ride(void)
            "wait 6\n"
            "position raziel 4428 -1040 3873 floors 000\n"
            "wait 2\n"
-           "spline spldum#1 frame 1\n");
+           "spline spldum#1 frame 1\n"
+           "camera smooth 60\n"         /* no room of the Retreat takes a far camera back */
+           "camera distance 1600\n"
+           "camera tilt 5\n"
+           "camera mode 13\n");
     CHECK(raziel.currentStreamUnitID == levels[RETREAT6]->streamUnitID);
     CHECK((levels[RETREAT6]->fogFar == 11000) && (levels[RETREAT6]->fogNear == 8671));
     cross(400, 5);
@@ -1001,6 +1085,17 @@ static void check_image(int room, int index, const unsigned char *before, unsign
     }
 }
 
+/* The game draws no face that is 12288 away. The fog must end before that. */
+static void check_fogs(void)
+{
+    start_game("the far walls are behind a fog, in both realms");
+    check_fog(levels[LAIR2], 7000, 10000);
+    check_fog(levels[RETREAT1], 8671, 11000);
+    check_fog(levels[RETREAT2], 8671, 11000);
+    check_fog(levels[RETREAT3], 10000, 11500);
+    check_fog(levels[RETREAT4], 0, 0);          /* its own stays, which is empty here */
+}
+
 static void check_textures(void)
 {
     start_game("the textures and the music");
@@ -1054,14 +1149,29 @@ static void other_image(int room) { rooms[room].body[textures_of(room) + 2] ^= 1
 static void other_depth(int bits) { rooms[RETREAT7].body[textures_of(RETREAT7) + 6] ^= bits; }
 static void own_event(int room) { point_at(&rooms[room], offsetof(Level, PuzzleInstances), append(&rooms[room], 4)); }
 static void own_group(int id) { p16(&rooms[LAIR33], g32(&rooms[LAIR33], g32(&rooms[LAIR33], 0) + T_TREES) + 0x1A, id); }
-static void other_ride(int letter) { disc[CATHY15].body[intros_of(CATHY15)] = letter; }
-static void other_opening(int letter) { disc[CATHY8].body[intros_of(CATHY8) + INTRO_SIZE] = letter; }
-static void other_unit(int id) { p32(&disc[CATHY8], g32(&disc[CATHY8], g32(&disc[CATHY8], event_of(&disc[CATHY8]) + offsetof(Event, instanceList))) + 4, id); }
-static void fewer_actions(int actions) { disc[CATHY8].body[event_of(&disc[CATHY8]) + 4] = actions; }
+static void other_ride(int letter) { disc[IN_CATHY15].body[intros_of(IN_CATHY15)] = letter; }
+/* a ride that ends without this statement of the camera */
+static void other_end(int attribute)
+{
+    static const short distance[] = { CAMERA(ATTR_DISTANCE), 12, 3700 }, mode[] = { CAMERA(ATTR_MODE), 12, 13 };
+    const short *words = (attribute == ATTR_DISTANCE) ? distance : mode;
+    Drm *d = &disc[IN_CATHY15];
+    long at = 0;
+
+    while ((at + (long)sizeof(distance) < d->size) && (memcmp(d->body + at, words, sizeof(distance)) != 0))
+    {
+        at += 2;
+    }
+    CHECK(at + (long)sizeof(distance) < d->size);
+    p16(d, at + 4 * 2, ATTR_SMOOTH);
+}
+static void other_opening(int letter) { disc[IN_CATHY8].body[intros_of(IN_CATHY8) + INTRO_SIZE] = letter; }
+static void other_unit(int id) { p32(&disc[IN_CATHY8], g32(&disc[IN_CATHY8], g32(&disc[IN_CATHY8], event_of(&disc[IN_CATHY8]) + offsetof(Event, instanceList))) + 4, id); }
+static void fewer_actions(int actions) { disc[IN_CATHY8].body[event_of(&disc[IN_CATHY8]) + 4] = actions; }
 static void no_objects(int room) { p32(&rooms[room], offsetof(Level, objectNameList), 0); }
 static void more_objects(int count) { p32(&rooms[LAIR2], g32(&rooms[LAIR2], 0) + offsetof(Terrain, numIntros), count); }
 static void lost_objects(int past) { p32(&rooms[LAIR2], offsetof(Level, objectNameList), rooms[LAIR2].size + past); }
-static void more_events(int count) { p32(&disc[CATHY8], g32(&disc[CATHY8], offsetof(Level, PuzzleInstances)), count); }
+static void more_events(int count) { p32(&disc[IN_CATHY8], g32(&disc[IN_CATHY8], offsetof(Level, PuzzleInstances)), count); }
 static void one_colour(int room)
 {
     Drm *d = &rooms[room];
@@ -1076,23 +1186,28 @@ static void one_colour(int room)
 static void less_door(int face) { put_corner(&rooms[RETREAT7], face, 0, 100); }
 static void more_door(int face) { for (int c = 0; c < 3; c++) { put_corner(&rooms[RETREAT7], face, c, c); } }
 static void no_signal(int room) { p32(&rooms[room], offsetof(Level, startUnitLoadedSignal), 0); }
-static void other_stone(int id) { p32(&disc[SKINNR14], g32(&disc[SKINNR14], L_SOUNDS + 4) + 4, id); }
+static void other_stone(int id) { p32(&disc[IN_SKINNR14], g32(&disc[IN_SKINNR14], L_SOUNDS + 4) + 4, id); }
 
+static void other_tiles(int count) { lair2_tiles = count; }
+static void other_leaf(int ok) { lair2_door = ok; }
+static void other_lever(int ok) { lair2_levers = ok; }
+static void other_line(int ok) { summit_line = ok; }
+static void no_gate(int object) { silent = object; }
 static void other_fan(int number) { p16(&rooms[LAIR2], event_of(&rooms[LAIR2]), number); }
 
-#define NO_ROOM     "a room's file is missing or not as expected"
+#define NO_FILE(room)   room " is missing or not as expected"
 #define NO_DOORWAY  "the doorways are not as expected"
 #define NO_IMAGE    "the textures are not as expected"
 #define NO_RIDE     "lair33 has scenes already, or its triggers or the disc's cathy15 are not as expected"
 #define NO_FAN      "lair2's fan or the disc's cathy8 is not as expected"
-#define NO_DISC     "the disc's cathy15, cathy8 or skinnr14 is missing or not as expected"
+#define NO_LEAF     "the doors of lair2 are not as expected"
 #define NO_DOOR     "retreat7's door or the disc's skinnr14 is not as expected"
 
 static const Refusal refusals[] =
 {
-    { "no retreat7", no_file, RETREAT7 * 2, NO_ROOM },
-    { "no textures of treat10", no_file, TREAT10 * 2 + 1, NO_ROOM },
-    { "textures of retreat8 that end early", short_textures, RETREAT8, NO_ROOM },
+    { "no retreat7", no_file, RETREAT7 * 2, NO_FILE("retreat7") },
+    { "no textures of treat10", no_file, TREAT10 * 2 + 1, NO_FILE("treat10") },
+    { "textures of retreat8 that end early", short_textures, RETREAT8, NO_FILE("retreat8") },
     { "another doorway in lair33", other_doorway, 78, NO_DOORWAY },
     { "another trigger in retreat6", other_trigger, 78, NO_DOORWAY },
     { "another image in retreat7", other_image, RETREAT7, NO_IMAGE },
@@ -1101,23 +1216,30 @@ static const Refusal refusals[] =
     { "an event in lair33", own_event, LAIR33, NO_RIDE },
     { "a terrain group 2 in lair33", own_group, 2, NO_RIDE },
     { "no event 7 in lair2", other_fan, 8, NO_FAN },
-    { "no cathy8", no_file, ROOMS * 2 + CATHY8, NO_DISC },
+    { "lair2 has one turned tile more", other_tiles, 46, "the tiles of lair2 are not as expected" },
+    { "another door in lair2", other_leaf, 0, NO_LEAF },
+    { "another scene of lair2's levers", other_lever, 0, NO_LEAF },
+    { "no place for the scene in retreat1", other_line, 0, "retreat1 has no place for the scene after the third Kain fight" },
+    { "a gate without sounds", no_gate, 1, NO_LEAF },
+    { "no cathy8", no_file, ROOMS * 2 + IN_CATHY8, NO_FILE("cathy8") },
     { "another object in cathy15's scene", other_ride, 'x', NO_RIDE },
+    { "no distance at the end of cathy15's scene", other_end, ATTR_DISTANCE, NO_RIDE },
+    { "no mode at the end of cathy15's scene", other_end, ATTR_MODE, NO_RIDE },
     { "another camera in cathy8's scene", other_opening, 'x', NO_FAN },
     { "another unit's event in cathy8's scene", other_unit, 7, NO_FAN },
     { "fewer actions in cathy8", fewer_actions, 3, NO_FAN },
-    { "more objects than bytes in lair2", more_objects, 100000, NO_ROOM },
-    { "lair2's object list is outside the file", lost_objects, 4, NO_ROOM },
-    { "more events than bytes in cathy8", more_events, 0x7FFFFFFF, NO_DISC },
+    { "more objects than bytes in lair2", more_objects, 100000, NO_FILE("lair2") },
+    { "lair2's object list is outside the file", lost_objects, 4, NO_FILE("lair2") },
+    { "more events than bytes in cathy8", more_events, 0x7FFFFFFF, NO_FILE("cathy8") },
     { "a treat13 of one colour", one_colour, TREAT13, "the light of lair32, lair33 or treat14 is not as expected" },
-    { "no object list in lair33", no_objects, LAIR33, "a room is not as expected" },
+    { "no object list in lair33", no_objects, LAIR33, "lair33 is not as expected" },
     { "a door of 16 faces", less_door, DOOR_FACE, NO_DOOR },
     { "a door of 18 faces", more_door, DOOR_FACE + DOOR_FACES, NO_DOOR },
     { "an event in retreat7", own_event, RETREAT7, NO_DOOR },
     { "no signal when retreat7 loads", no_signal, RETREAT7, NO_DOOR },
-    { "no skinnr14", no_file, ROOMS * 2 + SKINNR14, NO_DISC },
-    { "no sfx list of skinnr14", no_file, ROOMS * 2 + SKINNR14_SNF, NO_DOOR },
-    { "no sfx of skinnr14", no_file, ROOMS * 2 + SKINNR14_SMF, NO_DOOR },
+    { "no skinnr14", no_file, ROOMS * 2 + IN_SKINNR14, NO_FILE("skinnr14") },
+    { "no sfx list of skinnr14", no_file, ROOMS * 2 + IN_SKINNR14_SNF, NO_FILE("skinnr14") },
+    { "no sfx of skinnr14", no_file, ROOMS * 2 + IN_SKINNR14_SMF, NO_FILE("skinnr14") },
     { "another sound marker in skinnr14", other_stone, 2313, NO_DOOR },
 };
 
@@ -1127,8 +1249,8 @@ int main(void)
 
     scenario = "the report";
     make_images();
-    CHECK((build(report, sizeof(report)) == 1) && (strcmp(report, "two doorways, the ride up and the way down, lair2's fan, retreat7's door (placeholder: it opens when he comes near)") == 0));
-    CHECK(added == LEVELS + ROOMS - 2 + 2);     /* lair2 and lair32 keep their blocks, and retreat7 has sounds */
+    CHECK((build(report, sizeof(report)) == 1) && (strcmp(report, "two doorways, the ride up and the way down, lair2's fan, and retreat7's door") == 0));
+    CHECK((added == LEVELS + ROOMS - 2 + 4) && (objects == 2));      /* lair2 and lair32 keep their blocks. lair2 and retreat7 have sounds */
     check_link();
     check_triggers();
     check_paths();
@@ -1141,6 +1263,7 @@ int main(void)
     load_door(0);
     check_door_sounds();
     check_textures();
+    check_fogs();
     check_light();
     for (int i = 0; i < COUNT(refusals); i++)
     {

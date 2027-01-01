@@ -9,6 +9,7 @@
  *  - April's hall has niches where four of the legs end. Those legs go on to the back of them.
  *  - The hall's floor ends at the step, and the step's top ends at the bowl. Raziel can walk
  *    up to the bell.
+ *  - The bowl is smaller, as the Spirit Forge's (uncut_spirit_forge.c).
  *
  * Called from uncut_sound_forge.c, which has the pictures.
  */
@@ -17,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "uncut_forges.h"
 #include "uncut_routes.h"
 
 #define FLOOR           10955   /* April's. February's is up to 6 higher */
@@ -163,8 +165,8 @@ static void show_picture(Drm *d, const char *part, long face, const BellPart *p,
         d->body[entry + k * 4 + 1] = (unsigned char)(picture->toY + rint(fmax(0, fmin(62, uv[1]))));
     }
 
-    p16(d, entry + 2, ((picture->toClutX + BLOCK_W) >> 4) | (picture->toClutY << 6));
-    p16(d, entry + 6, (picture->toX + BLOCK_W) >> 6);
+    p16(d, entry + TEX_CLUT, ((picture->toClutX + BLOCK_W) >> 4) | (picture->toClutY << 6));
+    p16(d, entry + TEX_PAGE, (picture->toX + BLOCK_W) >> 6);
     p16(d, face + F_ENTRY, (int)(entry - ptr(d, T(d) + T_TEXSTART)));
 }
 
@@ -174,7 +176,7 @@ static int keep_bell(Drm *d, char *part, const ImageMove *picture)
     long tree = find_tree(d, 0), leaf, entry = ptr(d, T(d) + T_TEXSTART);
     int faces[COUNT(parts)] = { 0 }, all = 1, i, k, p;
 
-    for (leaf = ptr(d, tree + 4); (leaf < ptr(d, tree + 8)) && !d->bad; leaf += LEAF_SIZE)
+    for (leaf = ptr(d, tree + TREE_LEAVES); (leaf < ptr(d, tree + TREE_LEAVES_END)) && !d->bad; leaf += LEAF_SIZE)
     {
         for (i = g16(d, leaf + LEAF_COUNT) - 1; (i >= 0) && !d->bad; i--)
         {
@@ -197,7 +199,7 @@ static int keep_bell(Drm *d, char *part, const ImageMove *picture)
         }
     }
 
-    for (leaf = ptr(d, tree + 4); (leaf < ptr(d, tree + 8)) && !d->bad; leaf += LEAF_SIZE)
+    for (leaf = ptr(d, tree + TREE_LEAVES); (leaf < ptr(d, tree + TREE_LEAVES_END)) && !d->bad; leaf += LEAF_SIZE)
     {
         for (i = 0; (i < g16(d, leaf + LEAF_COUNT)) && (entry + ENTRY_SIZE <= ptr(d, T(d) + T_TEXEND)); i++, entry += ENTRY_SIZE)
         {
@@ -320,6 +322,7 @@ static void light_bell(Drm *d, const char *part, Drm *hall)
 #define BOWL_FOOT       11111
 #define BOWL_RIM        11211
 #define BOWL_FLOOR      11222
+#define BOWL_TOP        11300
 #define WIDER           100
 #define LOWER           20
 #define GAP             8       /* between the bowl's floor and its side, which goes on under it. He falls into it */
@@ -327,6 +330,7 @@ static void light_bell(Drm *d, const char *part, Drm *hall)
 /* The slope from the step to the floor goes on under the floor, just as steep */
 #define DEEP            10
 #define FURTHER         1.027
+#define EDGE            0.985   /* where a thing comes out of the floor under it */
 
 /* April's hall has a pillar where the two legs in the middle end, and niches for the others.
  * Those go on to the back of the niche, which has its own direction. The angles are from the
@@ -334,44 +338,6 @@ static void light_bell(Drm *d, const char *part, Drm *hall)
 #define INTO_PILLAR     15
 #define INTO_NICHE      330
 static const struct { int most; double way, further; } ends[] = { { 20, 0, INTO_PILLAR }, { 45, 23, INTO_NICHE }, { 180, 64, INTO_NICHE } };
-
-/* what stands on a floor: its corners there, in their order round the axis */
-typedef struct
-{
-    short corner[OUTLINE_CORNERS][2];
-    double turn[OUTLINE_CORNERS];
-    int corners;
-} Outline;
-
-static void add_corner(Drm *d, Outline *o, int x, int y)
-{
-    double turn = atan2(y, x);
-    int i;
-
-    for (i = 0; i < o->corners; i++)
-    {
-        if (fabs(o->turn[i] - turn) < 0.01)
-        {
-            return;
-        }
-    }
-
-    if (i == OUTLINE_CORNERS)
-    {
-        d->bad = 1;
-        return;
-    }
-
-    for (o->corners++; (i > 0) && (o->turn[i - 1] > turn); i--)
-    {
-        o->turn[i] = o->turn[i - 1];
-        memcpy(o->corner[i], o->corner[i - 1], sizeof(o->corner[0]));
-    }
-
-    o->turn[i] = turn;
-    o->corner[i][0] = (short)(BELL_X + x * 0.985);      /* where it comes out of the floor */
-    o->corner[i][1] = (short)(BELL_Y + y * 0.985);
-}
 
 /* The corner goes away from the axis, `times` as far and by `more` */
 static void move_out(Drm *d, long corner, double times, double more)
@@ -383,7 +349,7 @@ static void move_out(Drm *d, long corner, double times, double more)
     p16(d, corner + 2, BELL_Y + (int)rint(y * times));
 }
 
-static void fit_shape(Drm *d, const char *part, Outline *step, Outline *bowl)
+static void fit_shape(Drm *d, const char *part)
 {
     long v, corner = ptr(d, T(d) + T_VERTICES);
     int i;
@@ -416,7 +382,6 @@ static void fit_shape(Drm *d, const char *part, Outline *step, Outline *bowl)
         else if (z < FOOT)
         {
             move_out(d, corner, FURTHER, WIDER);
-            add_corner(d, step, g16(d, corner) - BELL_X, g16(d, corner + 2) - BELL_Y);
         }
         else if (z == STEP_FOOT)
         {
@@ -426,15 +391,11 @@ static void fit_shape(Drm *d, const char *part, Outline *step, Outline *bowl)
         {
             p16(d, corner + 4, BOWL_RIM - LOWER);
         }
-        else if ((z == BOWL_FLOOR) && (r > 200))
+        else if ((z == BOWL_FLOOR) && (r > 150))
         {
             move_out(d, corner, 1, GAP);
         }
-        else if ((z == BOWL_FOOT) && (r > 400))     /* the outer one */
-        {
-            add_corner(d, bowl, x, y);
-        }
-        else if (z == BOWL_FOOT)
+        else if ((z == BOWL_FOOT) && (r < 300))     /* the inner one */
         {
             p16(d, corner + 4, BOWL_FLOOR - 3);
         }
@@ -446,20 +407,24 @@ static const short disc_low[3] = { -3760, 29340, FLOOR - 5 }, disc_high[3] = { -
 
 int sound_bell(Drm *forge, Drm *february, const ImageMove *picture)
 {
-    static const short all[3] = { 0 };
+    static const short all[3] = { 0 }, axis[2] = { BELL_X, BELL_Y }, near[2] = { 140, BOWL_FOOT }, far[2] = { 540, BOWL_TOP };
     static const int same[3] = { 0 };
     char *part = (char *)calloc(0x10000, 1);        /* of each corner */
-    Outline step = { .corners = 0 }, bowl = { .corners = 0 };
+    short step[OUTLINE_CORNERS + 1][2], bowl[OUTLINE_CORNERS + 1][2];
+    int corners[2] = { 0, 0 };
     int done = (part != NULL) && (g32(february, T(february) + T_NUMVERTICES) <= 0x10000) && keep_bell(february, part, picture);
 
     if (done)
     {
         light_bell(february, part, forge);
-        fit_shape(february, part, &step, &bowl);
+        pull_ring(february, axis, near, far, BOWL_PERCENT);
+        fit_shape(february, part);
+        corners[0] = find_outline(february, axis, FLOOR - DEEP, WALL, EDGE, step);
+        corners[1] = find_outline(february, axis, BOWL_FOOT, WALL, EDGE, bowl);
     }
 
     free(part);
 
     return done && !february->bad && take_group(forge, february, 0, all, all, same) && (drop_faces(forge, disc_low, disc_high) > 0) &&
-        cut_floor(forge, february, step.corner, step.corners, FLOOR) && cut_floor(forge, february, bowl.corner, bowl.corners, BELL_STEP);
+        cut_floor(forge, february, step, corners[0], FLOOR) && cut_floor(forge, february, bowl, corners[1], BELL_STEP);
 }

@@ -6,10 +6,12 @@
  * in the February 16, 1999 prototype. Its green ring starts 6400 units away
  * and closes in on him. The first sweep strikes each monster and human
  * inside it. A victim flashes green, writhes and screams, then falls at the first
- * AGONY loop point, as in the February 4, 1999 prototype. When the ring passes a
- * victim, its soul flies to Raziel. The soul of a victim of the Spirit Reaver
- * (uncut_reaver.c) flies into the blade. So does a free soul that the blade touches
- * (uncut_imbue.c).
+ * AGONY loop point, as in the February 4, 1999 prototype. A human falls at once, as
+ * from the Fire Glyph. When the ring passes a victim, its soul flies to Raziel.
+ * The soul of a victim of the Spirit Reaver (uncut_reaver.c) flies into the blade.
+ * So does a free soul that the blade touches (uncut_imbue.c). A boss answers the
+ * glyph in his own code, and gives no soul. The scripts of the Spirit Glyph's altar
+ * and the Spirit Forge use the death and the flight too (port_uncut_spirit_script).
  *
  * Fixups call in from GLYPH.c (the menu and the ring), SENSES.c (the pickup)
  * and RAZIEL.c (the cast). MONMSG.c, MON_GeneralDeath and ALUKA_GeneralDeath (in
@@ -20,6 +22,7 @@
  */
 #include "uncut_spirit.h"
 #include "uncut_reaver.h"
+#include "Game/FX.h"
 #include "Game/G2/ANMG2ILF.h"
 #include "Game/G2/INSTNCG2.h"
 #include "Game/INSTANCE.h"
@@ -30,6 +33,7 @@
 #include "Game/SAVEINFO.h"
 #include "Game/SOUND.h"
 #include "Game/STATE.h"
+#include "Game/STREAM.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -158,6 +162,7 @@ enum
 #define SPIRIT_COLLECTED 0x04000000UL
 #define SPIRIT_FLIGHT    0x02000000UL
 #define SPIRIT_SCREAMED  0x01000000UL
+#define SPIRIT_KEPT      0x00100000UL  /* the soul waits for a script */
 #define SPIRIT_TOUCHED   0x00400000UL  /* the soul gives the blade its element */
 
 static struct
@@ -168,11 +173,6 @@ static struct
     int feedback;
 } cast;
 
-static int in_material(void)
-{
-    return gameTrackerX.gameData.asmData.MorphType == 0 && gameTrackerX.gameData.asmData.MorphTime == 1000;
-}
-
 /* Milliseconds since the trigger, or -1 when no Spirit cast is live. */
 static int spirit_time(void)
 {
@@ -180,7 +180,7 @@ static int spirit_time(void)
     unsigned long elapsed = gameTrackerX.currentMaterialTime - cast.start;
 
     if (cast.player_id == 0 || player == NULL || player->instanceID != cast.player_id ||
-        !spirit_enabled() || !in_material() || elapsed > SPIRIT_END_TIME)
+        !spirit_enabled() || !port_uncut_in_material() || elapsed > SPIRIT_END_TIME)
     {
         return -1;
     }
@@ -256,6 +256,13 @@ static int spirit_human(const Instance *instance)
 
 static void release_soul(Instance *instance, unsigned long serial, int elapsed);
 
+static int is_dying(const Instance *instance)
+{
+    return (((const MonsterVars *)instance->extraData)->mvFlags & 0x200) || instance->currentMainState == MONSTER_STATE_GENERALDEATH ||
+           instance->currentMainState == MONSTER_STATE_DEAD || instance->currentMainState == MONSTER_STATE_IMPALEDEATH ||
+           instance->currentMainState == MONSTER_STATE_TERRAINIMPALEDEATH;
+}
+
 /* The ring's 0x80008 to a monster or human. A strike starts its death state.
  * An extraction births its linked soul, which flies to Raziel. */
 void port_uncut_spirit_hit(Instance *instance, long data)
@@ -270,10 +277,7 @@ void port_uncut_spirit_hit(Instance *instance, long data)
         return;
     }
 
-    if (!(mv->mvFlags & 0x200) && instance->currentMainState != MONSTER_STATE_GENERALDEATH &&
-        instance->currentMainState != MONSTER_STATE_DEAD &&
-        instance->currentMainState != MONSTER_STATE_IMPALEDEATH &&
-        instance->currentMainState != MONSTER_STATE_TERRAINIMPALEDEATH)
+    if (!is_dying(instance))
     {
         hit.sender = gameTrackerX.playerInstance;
         /* The Sunlight Glyph's flash (MONMSG.c, 0x80006) in green. No blood,
@@ -379,6 +383,95 @@ void port_uncut_spirit_touch(Instance *soul)
     }
 }
 
+/* A ring from `radius` that closes on the place, 14 units in each tick. The rings of the shared effects, which a
+ * script can start, are too large for a camera near the altar. */
+static void close_ring(const Position *place, int radius, short tilt_x, short tilt_y)
+{
+    SVECTOR tilt = { tilt_x, tilt_y, 0, 0 };
+    MATRIX turn = { 0 };
+
+    RotMatrix(&tilt, &turn);
+    FX_DoBlastRing(NULL, (SVector *)place, &turn, -1, radius, 0, 240, 12, 24, -14 * 4096, 0, 0, 14, 28, 0x40FF40, 0, 0, -1, 1);
+}
+
+int port_uncut_spirit_script(Instance *instance, long number)
+{
+    MonsterVars *mv = (MonsterVars *)instance->extraData;
+    const MonsterAttributes *attributes = (const MonsterAttributes *)instance->data;
+
+    if (!port_has_flag("-uncut"))
+    {
+        return 0;
+    }
+
+    switch (number)
+    {
+    case SPIRIT_DEATH:
+        if (!is_dying(instance))
+        {
+            MON_MonsterGlow(instance, PORT_SPIRIT_COLOR, -1, 0, 0);
+
+            mv->soulJuice = 0;
+            mv->damageType = 0x800;
+            MON_SwitchState(instance, MONSTER_STATE_GENERALDEATH);
+        }
+
+        return 1;
+    case SPIRIT_WAITS:
+        if ((mv->auxFlags & SPIRIT_KEPT) && !(instance->flags2 & 0x8000000))
+        {
+            return 1;
+        }
+
+        /* a soul of a room starts in the spectral realm, also after a load (SOUL_Init) */
+        instance->flags2 &= ~0x8000000;
+        MORPH_SetupInstanceFlags(instance);
+        MON_TurnOffBodySpheres(instance);
+
+        /* The room can have hidden it in the spectral realm. That pauses its process
+         * (message 0x40013), and .UNHIDE does not reach it in the material realm. */
+        mv->mvFlags &= ~0x80000;
+
+        /* The state in which something draws a soul in. Here nothing does
+         * (port_uncut_spirit_soul), so it does not wander or fade. */
+        mv->auxFlags |= SPIRIT_KEPT;
+        MON_SwitchState(instance, MONSTER_STATE_GRABBED);
+        return 1;
+    case SPIRIT_TO_BLADE:
+        mv->auxFlags &= ~SPIRIT_KEPT;
+
+        if (port_uncut_lit_blade() != NULL)
+        {
+            start_flight(instance, 0, 0);
+        }
+        else
+        {
+            MON_KillMonster(instance);
+        }
+
+        return 1;
+    case SPIRIT_GONE:
+        if (!(mv->auxFlags & (SPIRIT_KEPT | SPIRIT_FLIGHT)))
+        {
+            MON_KillMonster(instance);
+        }
+
+        return 1;
+    case SPIRIT_PRAYS:
+        /* His own idle clip starts first. Then a human's is that of HUMAN_Idle near a Raziel whom he reveres.
+         * The third idle clip of the Skinner is a crouch. */
+        MON_SwitchStateDoEntry(instance, MONSTER_STATE_IDLE);
+        MON_PlayAnimID(instance, spirit_human(instance) ? attributes->auxAnimList[0] : attributes->idleList[2].anim, 2);
+        return 1;
+    case SPIRIT_RINGS:
+        close_ring(&instance->position, 330, -260, 220);
+        close_ring(&instance->position, 420, 330, -120);
+        return 1;
+    }
+
+    return 0;
+}
+
 int port_uncut_spirit_body_collected(Instance *instance)
 {
     return (((MonsterVars *)instance->extraData)->auxFlags & SPIRIT_COLLECTED) != 0;
@@ -464,6 +557,12 @@ void port_uncut_spirit_dying(Instance *instance)
     {
         return;
     }
+    else if (spirit_human(instance) && (instance->flags2 & 0x10) && (spirit_time() >= 0))
+    {
+        /* His fall ends before the ring closes. He gives his soul now, as HUMAN_DeadEntry
+         * would leave an ordinary one for the spectral realm. */
+        release_soul(instance, cast.serial, spirit_time());
+    }
 
     if (mv->auxFlags & SPIRIT_SCREAMED)
     {
@@ -507,7 +606,7 @@ static short spirit_advance_axis(short from, short to, int step, int remaining)
 #define BLADE_SOUL_TIME   700
 #define BLADE_SOUL_HEIGHT 200  /* along the blade, from Raziel's hand */
 
-const Instance *port_uncut_lit_blade(void)
+Instance *port_uncut_blade(void)
 {
     Instance *held = (gameTrackerX.playerInstance != NULL) ? gameTrackerX.playerInstance->LinkChild : NULL;
 
@@ -516,7 +615,14 @@ const Instance *port_uncut_lit_blade(void)
         held = held->LinkSibling;
     }
 
-    return (held != NULL && held->matrix != NULL && in_material() && (INSTANCE_Query(held, queryReaverStatus) & 1)) ? held : NULL;
+    return held;
+}
+
+const Instance *port_uncut_lit_blade(void)
+{
+    Instance *blade = port_uncut_blade();
+
+    return (blade != NULL && blade->matrix != NULL && port_uncut_in_material() && (INSTANCE_Query(blade, queryReaverStatus) & 1)) ? blade : NULL;
 }
 
 int port_uncut_spirit_soul(Instance *instance)
@@ -535,6 +641,12 @@ int port_uncut_spirit_soul(Instance *instance)
      * engine's suction. */
     if (!(mv->auxFlags & SPIRIT_FLIGHT))
     {
+        if (mv->auxFlags & SPIRIT_KEPT)
+        {
+            PurgeMessageQueue(&mv->messageQueue);
+            return 1;
+        }
+
         return 0;
     }
 

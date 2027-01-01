@@ -10,10 +10,10 @@
  * and under1. The reward scene is Dumah's (nighta4 event -1) with one soul,
  * the time portal and the door. The scene and its sounds come from nighta4 on
  * the player's disc. The citadel scene and the Elder God's come from under1.
- * The meeting with Kain starts at "Eternity is relentless".
+ * The meeting with Kain starts later in his speech, as in the April prototype.
  *
  * With the first way into the Pillars, under1 also has the lines for that order
- * (uncut_pillars_story.c).
+ * (uncut_pillars_story.c). under1 and aluka44 get the lines for the last bosses (uncut_story_lines.c).
  *
  * Called from uncut_files.c at start-up, after the ways.
  */
@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "uncut_dumah_reward.h"
 #include "uncut_kain2.h"
 #include "uncut_routes.h"
 #include "uncut_script.h"
@@ -30,18 +31,13 @@
 #define ELDER_UNIT      "under1"
 #define ARIEL_UNIT      "pillars1"
 
-/* lost_levels.c, NEW_UNIQUE_ID: 6450 to 6467 are taken (uncut_sunlight_forge.c, uncut_huba16.c).
+/* lost_levels.c, NEW_UNIQUE_ID: 6450 to 6467 are taken (uncut_sunlight_forge.c, uncut_cathedral_reed.c).
  * The six cameras of kain2_fight have the IDs from CAMERA_ID. */
 enum
 {
     SOUL_ID = 6468, FLASH_ID, STAND_ID, BLAST_ID, HOST_ID, CAMERA_ID, SOUND_ID = CAMERA_ID + 6,
     SPOT_ID, SPOT_CAMERA_ID
 };
-
-/* nighta4 has its flash prop 54 over Raziel's marker and the last key of its
- * souls 339 over it */
-#define FLASH_HEIGHT    54
-#define SOUL_HEIGHT     339
 
 #define VOICE_SHIFT     430     /* ELDMSC01 */
 #define VOICE_CITADEL   397     /* ELDMSC04 */
@@ -56,10 +52,9 @@ static long intro_id(Drm *d, const char *name, int num)
 
 /* --- chrono1: the meeting, the reward scene --- */
 
-/* The meeting starts at "Eternity is relentless" (voice 477), as in the
- * April prototype. The cut removes retail's four Retreat lines (voices 393
- * to 215) with their camera cuts and timers. Raziel's pose and Kain's look
- * stay, because the later shots need them. */
+/* The meeting starts at voice 477, as in the April prototype. The cut removes
+ * retail's four Retreat lines (voices 393 to 215) with their camera cuts and
+ * timers. Raziel's pose and Kain's look stay, because the later shots need them. */
 static int cut_meeting(Drm *d, long ev)
 {
     static const short first[] = { GAME, ATTR(ATTR_VOICEPLAY), NUM(393) };
@@ -68,7 +63,7 @@ static int cut_meeting(Drm *d, long ev)
     static const short look[] = { 1, ANY, ATTR(ATTR_LOOKAT) };
     static const short last[] = { GAME, ATTR(ATTR_VOICEPLAY), NUM(215) };
     static const short wait[] = { GAME, ATTR(ATTR_WAITFORVOICEDONE) };
-    long code = ptr(d, ptr(d, ev + E_ACTIONS)), data = ptr(d, code + 4);
+    long code = ptr(d, ptr(d, ev + E_ACTIONS)), data = ptr(d, code + CODE_WORDS);
     int n, a, b, c, e, f, g, i, out = 0;
     short *w = (ev != 0) ? script_words(d, code, &n) : NULL;
 
@@ -121,8 +116,6 @@ static int retarget_call(Drm *d, long ev, int from, int to)
 /* Places are from marker#101. Event -4 plays Raziel's run there, so he stops
  * in the time portal's alcove: STAND, where the scene puts him. */
 #define STAND           546, -1380
-#define ORBIT_END       204     /* the frame of the last circle key */
-#define DASH_END        254
 
 /* The shape of nighta4's walsoul#1 (15 keys, 250 frames): out of the portal,
  * two circles over the room's shaft, then 50 frames to Raziel. */
@@ -133,7 +126,7 @@ static const PathKey soul_path[] =
     { 14, { 4735, -34, 1535 } }, { 14, { 4440, -1402, 1580 } }, { 14, { 3107, -1831, 1625 } },
     { 14, { 2069, -890, 1670 } }, { 14, { 2365, 478, 1715 } }, { 14, { 3698, 906, 1760 } },
     { 14, { 4735, -34, 1805 } }, { 14, { 4440, -1402, 1850 } }, { 50, { 3107, -1831, 1895 } },
-    { 0, { STAND, SOUL_HEIGHT } }
+    { 0, { STAND, DUMAH_SOUL_HEIGHT } }
 };
 
 /* The cameras, made for this room in the proportions of nighta4's. The
@@ -157,15 +150,7 @@ enum
     DOOR_A, DOOR_B, DOOR_GROUP, BRIEFING, ARIEL, REWARD_OBJECTS
 };
 
-/* the objects of nighta4's scene. It has four souls, and the last one's part
- * is the soul here. */
-static const Part dumah_parts[] =
-{
-    { EVENT_ID_INSTANCE, "walsoul", 4, SOUL, 0 }, { EVENT_ID_INSTANCE, "comblst", 1, BLAST, 0 },
-    { EVENT_ID_INSTANCE, "comblst", 2, FLASH, 0 }, { EVENT_ID_INSTANCE, "boshost", 0, HOST, 0 },
-    { EVENT_ID_INSTANCE, "campath", 36, ORBIT_CAMERA, 0 }, { EVENT_ID_INSTANCE, "campath", 38, DASH_CAMERA, 0 },
-    { EVENT_ID_INSTANCE, NULL, 0, SOUNDS, 0 }
-};
+static const Part dumah_parts[] = { DUMAH_PARTS(SOUL, BLAST, FLASH, HOST, ORBIT_CAMERA, DASH_CAMERA, SOUNDS) };
 
 /* the time portal's terrain group is a wall that the level does not draw */
 static const short reward_portal[] =
@@ -179,14 +164,14 @@ static const short reward_portal[] =
 static const short reward_circles[] =
 {
     OBJ(SOUL), ATTR(ATTR_SPLINE), ATTR(ATTR_FRAME), NUM(0), SET,
-    OBJ(SOUL), ATTR(ATTR_SPLINE), ATTR(ATTR_PLAYTO), NUM(ORBIT_END), SET
+    OBJ(SOUL), ATTR(ATTR_SPLINE), ATTR(ATTR_PLAYTO), NUM(SOUL_CIRCLES_FRAME), SET
 };
 
 /* Raziel turns to the circles */
 static const short reward_turn[] = { TIMER(40), PLAYER, ATTR(ATTR_SETROTATION), OBJ(STAND_MARKER), ATTR(ATTR_ROTATION), SET };
 static const short reward_watch[] = { CAMERA(ATTR_SETFOCUS), OBJ(SOUL), SET };
-static const short reward_wait[] = { TIMER(ORBIT_END - 80) };
-static const short reward_dash[] = { OBJ(SOUL), ATTR(ATTR_SPLINE), ATTR(ATTR_PLAYTO), NUM(DASH_END), SET };
+static const short reward_wait[] = { TIMER(SOUL_CIRCLES_FRAME - 80) };
+static const short reward_dash[] = { OBJ(SOUL), ATTR(ATTR_SPLINE), ATTR(ATTR_PLAYTO), NUM(SOUL_WAY_FRAMES), SET };
 static const short reward_raziel[] = { CAMERA(ATTR_SETFOCUS), PLAYER, SET };
 
 /* the Elder God, and the last two shots of Raziel */
@@ -228,19 +213,15 @@ static const short reward_door[] =
 /* the reward scene, with the blocks of nighta4's event -1 */
 static const Piece reward[] =
 {
-    /* a soul leaves */
-    { OWN(reward_portal), 145, ATTR_PAD_SHOCK, 149, ATTR_STARTEFFECT },
-    { OWN(reward_circles), 151, ATTR_SOUND, 152, ATTR_SOUND },
-    /* the wide shot of the circles */
-    { OWN(reward_turn), 182, ATTR_SMOOTH, 183, ATTR_SPLINE0 },
-    { OWN(reward_watch), 185, ATTR_MODE, 188, ATTR_SOUND },
-    /* the dash, and Raziel opens his arms */
-    { OWN(reward_wait), 190, ATTR_STARTEFFECT, 195, ATTR_STARTEFFECT },
-    { OWN(reward_dash), 200, ATTR_HOSTINSTANCE, 206, ATTR_SPLINE0 },
-    { OWN(reward_raziel), 208, ATTR_MODE, 214, ATTR_TIMER },
-    /* the soul arrives, the flash, and Raziel takes the power */
-    { NO_OWN, 218, ATTR_HIDE, 239, ATTR_TIMER },
-    { OWN(reward_voice), 243, ATTR_ANIMATION, 252, ATTR_PLAYLOOP },
+    { OWN(reward_portal), DUMAH_SOUL_LEAVES },
+    { OWN(reward_circles), DUMAH_SOUL_SOUNDS },
+    { OWN(reward_turn), DUMAH_WIDE_SHOT },
+    { OWN(reward_watch), DUMAH_CIRCLES },
+    { OWN(reward_wait), DUMAH_CIRCLES_END },
+    { OWN(reward_dash), DUMAH_OPENS_ARMS },
+    { OWN(reward_raziel), DUMAH_DASH },
+    { NO_OWN, DUMAH_TAKES_POWER },
+    { OWN(reward_voice), DUMAH_STANDS },
     { OWN(reward_door), 0, 0, 0, 0 }
 };
 
@@ -287,7 +268,7 @@ static int kain2_fight(Drm *d, Drm *door, Drm *dumah, Bank *bank, const Bank *du
         { DOOR_CAMERA, 214, 1, door_camera, COUNT(door_camera) }, { DOOR_TARGET, 215, 1, door_target, COUNT(door_target) }
     };
     static const int prop[] = { SOUL, FLASH, STAND_MARKER, BLAST, HOST };  /* SOUL_ID to HOST_ID */
-    static const short stand[3] = { STAND, 0 }, flash[3] = { STAND, FLASH_HEIGHT }, blast[3] = { 3402, -462, 1650 };
+    static const short stand[3] = { STAND, 0 }, flash[3] = { STAND, DUMAH_FLASH_HEIGHT }, blast[3] = { 3402, -462, 1650 };
     long unit = hash_unit(FIGHT_UNIT), doorUnit = hash_unit(DOOR_UNIT), ev, intros, count, it, id;
     long portalCamera = intro_id(d, "campath", 17), portalTarget = intro_id(d, "campath", 35);
     long raziel = find_intro(d, "marker", 101), entrance = find_intro(d, "marker", 1), doorEvent = find_event(door, 1);
@@ -312,10 +293,11 @@ static int kain2_fight(Drm *d, Drm *door, Drm *dumah, Bank *bank, const Bank *du
         return 0;
     }
 
+    intro_place(d, raziel, base[0]);
+    intro_place(d, entrance, base[1]);
+
     for (i = 0; i < 3; i++)
     {
-        base[0][i] = (short)g16(d, raziel + I_PLACE + i * 2);
-        base[1][i] = (short)g16(d, entrance + I_PLACE + i * 2);
         at[0][i] = (short)(base[0][i] + stand[i]);
         at[1][i] = (short)(base[0][i] + flash[i]);
         at[2][i] = (short)(base[0][i] + blast[i]);
@@ -350,8 +332,7 @@ static int kain2_fight(Drm *d, Drm *door, Drm *dumah, Bank *bank, const Bank *du
 
     for (k = 0; k < COUNT(camera); k++)
     {
-        put_path(d, it += INTRO_SIZE, "campath", camera[k].num, CAMERA_ID + k, base[camera[k].base], camera[k].key, camera[k].count);
-        p32(d, it + I_FLAGS, 0x10000);     /* as each campath of the disc */
+        put_camera(d, it += INTRO_SIZE, camera[k].num, CAMERA_ID + k, base[camera[k].base], camera[k].key, camera[k].count);
         index[camera[k].slot] = event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, CAMERA_ID + k);
     }
 
@@ -380,7 +361,7 @@ static int kain2_fight(Drm *d, Drm *door, Drm *dumah, Bank *bank, const Bank *du
 
 /* --- chrono18: the citadel line, as a scene in the corridor --- */
 
-enum { DOOR_EVENT, FIGHT_EVENT, SPOT, CITADEL_SCENE };
+enum { DOOR_EVENT, FIGHT_EVENT, SPOT, CITADEL_SCENE, COUNTERS, DOOR_OBJECTS };
 enum { SCENE_SPOT, SCENE_CAMERA, SCENE_TARGET };
 
 /* the camera and its target from raziel#0, where the corridor is highest */
@@ -395,7 +376,8 @@ static const short citadel_if[] =
     OBJ(SPOT), ATTR(ATTR_POSITION), ATTR(ATTR_BOX), 900, 900, 600, PLAYER, ATTR(ATTR_POSITION), AND, ENDIF
 };
 
-static const short citadel_do[] = { DO, TIMER(1), CALL(CITADEL_SCENE), VARIABLE(DOOR_EVENT, 0), NUM(1), SET, DONE };
+/* The briefing in under1 does not say the line again, as after each boss of the disc */
+static const short citadel_do[] = { DO, TIMER(1), CALL(CITADEL_SCENE), VARIABLE(DOOR_EVENT, 0), NUM(1), SET, VARIABLE(COUNTERS, 1), NUM(0), SET, DONE };
 
 /* the hint of the Elder God in under1 (event -16) has the form of the scene */
 static const Part hint_parts[] =
@@ -417,7 +399,7 @@ static const Piece citadel_scene[] =
 static int kain2_door(Drm *d, Drm *elder)
 {
     long unit = hash_unit(DOOR_UNIT), ev = find_event(d, 1), start = find_intro(d, "raziel", 0), count, it, scene;
-    int index[4], i, n = 0, added;
+    int index[DOOR_OBJECTS], i, n = 0, added;
     short base[3], *w;
 
     if ((ev == 0) || (start == 0) || (g32(d, L_UNIT_ID) != unit) || (find_event(d, -1) != 0))
@@ -425,11 +407,7 @@ static int kain2_door(Drm *d, Drm *elder)
         return 0;
     }
 
-    for (i = 0; i < 3; i++)
-    {
-        base[i] = (short)g16(d, start + I_PLACE + i * 2);
-    }
-
+    intro_place(d, start, base);
     count = g32(d, T(d) + T_NUMINTROS);
     it = grow_intros(d, 3) + count * INTRO_SIZE;
     scene = add_event(d, -1);
@@ -442,10 +420,8 @@ static int kain2_door(Drm *d, Drm *elder)
     /* Raziel looks along the corridor, to the camera */
     put_intro(d, it, "marker", 3, SPOT_ID, base);
     p16(d, it + I_TURN, 1739);
-    put_path(d, it += INTRO_SIZE, "campath", 1, SPOT_CAMERA_ID, base, citadel_camera, COUNT(citadel_camera));
-    p32(d, it + I_FLAGS, 0x10000);
-    put_path(d, it += INTRO_SIZE, "campath", 2, SPOT_CAMERA_ID + 1, base, citadel_target, COUNT(citadel_target));
-    p32(d, it + I_FLAGS, 0x10000);
+    put_camera(d, it += INTRO_SIZE, 1, SPOT_CAMERA_ID, base, citadel_camera, COUNT(citadel_camera));
+    put_camera(d, it += INTRO_SIZE, 2, SPOT_CAMERA_ID + 1, base, citadel_target, COUNT(citadel_target));
 
     for (i = 0; i < 3; i++)
     {
@@ -460,6 +436,7 @@ static int kain2_door(Drm *d, Drm *elder)
     index[FIGHT_EVENT] = event_object(d, ev, EVENT_ID_EVENT, 4, hash_unit(FIGHT_UNIT), 0);
     index[SPOT] = event_object(d, ev, EVENT_ID_INSTANCE, 0, unit, SPOT_ID);
     index[CITADEL_SCENE] = event_object(d, ev, EVENT_ID_EVENT, -1, unit, 0);
+    index[COUNTERS] = event_object(d, ev, EVENT_ID_EVENT, 2, hash_unit(ELDER_UNIT), 0);
     add_action(d, ev, citadel_if, COUNT(citadel_if), citadel_do, COUNT(citadel_do), index);
 
     return added && !d->bad;
@@ -471,7 +448,7 @@ static int kain2_elder(Drm *d)
 {
     static const short count5[] = { VARIABLE(ANY, 0), NUM(5) };
     long ev = find_event(d, 2);     /* it has the counters */
-    const short count6[] = { VARIABLE((short)event_object(d, ev, EVENT_ID_EVENT, 2, hash_unit(ELDER_UNIT), 0), 0), NUM(6), AND };
+    const short count6[] = { VARIABLE(unit_event(d, ev, ELDER_UNIT, 2), 0), NUM(6), AND };
     const Edit next = { count5, COUNT(count5), NULL, 0, count6, COUNT(count6) };
 
     /* events -7 and -16 are the briefing and the hint of count 5 */
@@ -483,13 +460,13 @@ static int kain2_elder(Drm *d)
 
 int uncut_kain2(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t reportSize)
 {
-    enum { FIGHT, DOOR, ELDER, DUMAH, LEVELS, SNF = LEVELS, SMF, DUMAH_SNF, DUMAH_SMF, FILES };
+    enum { FIGHT, DOOR, ELDER, BELFRY, DUMAH, LEVELS, SNF = LEVELS, SMF, DUMAH_SNF, DUMAH_SMF, FILES };
     static const char *const path[FILES] =
     {
-        UNCUT_KAIN2_CHRONO1, UNCUT_KAIN2_CHRONO18, UNCUT_KAIN2_UNDER1, UNCUT_KAIN2_NIGHTA4,
-        UNCUT_KAIN2_CHRONO1_SNF, UNCUT_KAIN2_CHRONO1_SMF, UNCUT_KAIN2_NIGHTA4_SNF, UNCUT_KAIN2_NIGHTA4_SMF
+        UNCUT_KAIN2_CHRONO1, UNCUT_KAIN2_CHRONO18, UNCUT_KAIN2_UNDER1, UNCUT_KAIN2_ALUKA44, UNCUT_NIGHTA4,
+        UNCUT_KAIN2_CHRONO1_SNF, UNCUT_KAIN2_CHRONO1_SMF, UNCUT_NIGHTA4_SNF, UNCUT_NIGHTA4_SMF
     };
-    unsigned char *in[FILES], *out[DUMAH] = { NULL, NULL, NULL };
+    unsigned char *in[FILES], *out[DUMAH] = { NULL };
     long size[FILES], outSize[DUMAH];
     Drm d[LEVELS];
     Bank bank, dumah;
@@ -521,13 +498,13 @@ int uncut_kain2(UncutReadFile read, UncutAddFile add, void *ctx, char *report, s
 
     /* the first two read chrono18 and under1 as the disc has them */
     ok = kain2_fight(&d[FIGHT], &d[DOOR], &d[DUMAH], &bank, &dumah) && kain2_door(&d[DOOR], &d[ELDER]) && kain2_elder(&d[ELDER]) &&
-        (!uncut_way_made(WAY_PILLARS) || first_order_under1(&d[ELDER]));
+        (!uncut_way_made(WAY_PILLARS) || first_order_under1(&d[ELDER])) && story_lines_under1(&d[ELDER]) && story_line_aluka44(&d[BELFRY]);
     in[SNF] = bank.snf;
     in[SMF] = bank.smf;
 
     if (!ok)
     {
-        snprintf(report, reportSize, "the scripts or sounds of chrono1, chrono18, under1 or nighta4 aren't as expected");
+        snprintf(report, reportSize, "the scripts or sounds of chrono1, chrono18, under1, aluka44 or nighta4 aren't as expected");
         goto done;
     }
 
@@ -548,7 +525,7 @@ int uncut_kain2(UncutReadFile read, UncutAddFile add, void *ctx, char *report, s
 
     add(ctx, path[SNF], bank.snf, bank.snfSize);
     add(ctx, path[SMF], bank.smf, bank.smfSize);
-    snprintf(report, reportSize, "the Shift at Will scene as chrono1's event -7 with its sounds, the citadel scene in chrono18, the line in under1");
+    snprintf(report, reportSize, "the Shift at Will scene as chrono1's event -7 with its sounds, the citadel scene in chrono18, the lines in under1 and aluka44");
 
 done:
     for (i = 0; i < FILES; i++)

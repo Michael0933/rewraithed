@@ -10,6 +10,8 @@ While the [decompilation](https://github.com/fmil95/soul-re) that this port is b
 
 The **1999-07-14** prototype build requires your own dump of the prototype. The [Android builds](#android) use the US PlayStation retail disc.
 
+The **Uncut** mode requires the US PlayStation retail disc, your own dumps of the **1999-02-04**, **1999-02-16**, **1999-04-14** and **1999-05-12** prototypes, and your own copies of *Soul Reaver 1 & 2 Remastered* and *Legacy of Kain: Defiance Remastered*. The **subtitles**, and the menus in French, German, Italian and Spanish, only require *Soul Reaver 1 & 2 Remastered*. The lines that only Uncut plays need their subtitles in a separate download.
+
 # Building
 
 ## Requirements
@@ -152,22 +154,5 @@ python tools/build_android.py --ds --install
 The APK contains no game data. On first launch, tap **Choose disc image** and select your own US PlayStation Soul Reaver disc image in raw `.bin` or `.img` format (2352-byte sectors). Allow about 700 MB of free space for the local copy.
 
 See [Android setup and controls](port/android/README.md) and [optional Uncut setup](port/android/UNCUT.md).
-
-</details>
-
-# Releasing
-
-<details>
-<summary>Steps</summary>
-
-A nightly needs no work: the *Release* workflow makes one each day when `main` changed. Its tag moves, so use `git fetch --tags --force`.
-
-For a stable release:
-
-1. Raise `REWRAITHED_VERSION` in `CMakeLists.txt` above the latest release, and push it.
-2. In *Actions > Release > Run workflow*, choose the branch and the channel `stable`. It makes a draft with the files for all systems.
-3. Open the draft in *Releases*, write the notes and press *Publish release*. Only then do players get it.
-
-When GitHub has no Mac, a nightly goes out without the macOS file. A stable release waits for it: use *Re-run failed jobs* later. Keep *Immutable releases* off in the settings of the repository, or the nightly can't be replaced.
 
 </details>

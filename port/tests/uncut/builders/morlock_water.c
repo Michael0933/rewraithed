@@ -3,6 +3,7 @@
  * that the builder looks for. The built room goes through the game's loader, its
  * scripts run in EVENT.c, and SAVEINFO.c saves and restores it in the game's
  * order (STREAM_FinishLoad). */
+#include "uncut_february_water.h"
 #include "uncut_routes.h"
 #include "../../common/check.h"
 #include "../common/small_room.h"
@@ -18,7 +19,7 @@
 
 #include <stdarg.h>
 
-enum { LOW = 1000, HIGH = 2600, RISE = 1450, FRAMES = 250, WAIT = 30 }; /* the scene waits for less than the move */
+enum { LOW = 1000, HIGH = 2600, RISE = 1450, LIFT = 340, FRAMES = 250, WAIT = 30 }; /* the scene waits for less than the move */
 enum { ON = 0x1, ENABLED = 0x2, TURNING_ON = 0x4, TURNING_OFF = 0x8 };  /* a switch's status */
 enum { GROUPS = 5, FLOOR = 5780 };                                      /* the crank in the Lost Levels is lower */
 
@@ -105,19 +106,43 @@ static void add_event_of(int number, const short *condition, int conditionWords,
 
 /* nighta5: a marker with two sounds of one sfx, and their bank */
 static Drm donor;
-static unsigned char blocks[WATER_ROOMS][CRM_SIZE], snf[0x18], smf[0x10 + 0x18 + 16];
+static unsigned char block[CRM_SIZE], snf[0x18], smf[0x10 + 0x18 + 16];
 static const Bank donorBank = { snf, smf, sizeof(snf), sizeof(smf) };
 static Bank bank;
 
 static const Piece4 piece[] =
 {
-    { { { 0, 0, 0 }, { 100, 0, 0 }, { 100, 0, 100 }, { 0, 0, 100 } }, 0, NULL }, { { { 200, 0, 0 }, { 300, 0, 0 }, { 300, 0, 100 }, { 200, 0, 100 } }, 0, NULL },
-    { { { 400, 0, 0 }, { 500, 0, 0 }, { 500, 0, 100 }, { 400, 0, 100 } }, 0, NULL }
+    { { { 0, 0, 0 }, { 100, 0, 0 }, { 100, 0, 100 }, { 0, 0, 100 } }, 0, NULL }, { { { 0, 50, 0 }, { 100, 50, 0 }, { 100, 50, 100 }, { 0, 50, 100 } }, 0, NULL },
+    { { { 200, 0, 0 }, { 300, 0, 0 }, { 300, 0, 100 }, { 200, 0, 100 } }, 0, NULL },
+    { { { 400, 0, 0 }, { 500, 0, 0 }, { 500, 0, 100 }, { 400, 0, 100 } }, 0, NULL },
+    /* the low water's corners at its edge, as they are in the Lost Levels, in the order of the edge */
+    { { { -881, 22098, 2123 }, { -626, 21336, 2123 }, { -255, 20623, 2123 }, { 222, 19977, 2123 } }, 0, NULL },
+    { { { 795, 19414, 2123 }, { 1449, 18947, 2123 }, { 2168, 18589, 2123 }, { 2935, 18347, 2123 } }, 0, NULL },
+    { { { -2285, 26205, 2123 }, { -1678, 26409, 2123 }, { -1072, 26612, 2123 }, { -465, 26815, 2123 } }, 0, NULL },
+    /* where it ends before the corner: inside, and three corners with foam. Then the ends of the gap */
+    { { { -3684, 24249, 2123 }, { -4312, 24026, 2118 }, { -3964, 24734, 2118 }, { -3574, 25433, 2123 } }, 0, NULL },
+    { { { -3000, 23000, 2123 }, { -4543, 23269, 2123 }, { -2913, 25982, 2123 }, { -2500, 24000, 2123 } }, 0, NULL },
+    /* the raised water: one right tile, two with other pictures */
+    { { { 0, 23000, 3860 }, { 640, 23000, 3860 }, { 640, 23640, 3860 }, { 0, 23640, 3860 } }, 0, NULL },
+    { { { -901, 24608, 3860 }, { 1280, 23000, 3860 }, { 1280, 23640, 3860 }, { 640, 23640, 3860 } }, 0, NULL },
+    { { { 1280, 23000, 3860 }, { 1920, 23000, 3860 }, { 1920, 23640, 3860 }, { 1280, 23640, 3860 } }, 0, NULL },
+    /* the ledge */
+    { { { -1020, 23813, 3860 }, { -413, 24016, 3860 }, { -294, 24811, 3860 }, { -901, 24608, 3860 } }, 0, NULL }
 };
+enum { P_FALL, P_FALL2, P_FOAM, P_SOLID, P_EDGE, P_INSIDE = 7, P_GAP, P_RAISED, P_ODD, P_LEDGE = 12 };      /* places in the list */
+#define WATER_PAGE      0x28
+#define WATER_CLUT      0x3FE0
 
-static unsigned short *texel(int k, int x, int y)
+#define LINES           63      /* of a picture of the water */
+
+static unsigned short *texel(int x, int y)
 {
-    return (unsigned short *)(blocks[k] + CRM_HEADER) + y * BLOCK_W + x;
+    return (unsigned short *)(block + CRM_HEADER) + y * BLOCK_W + x;
+}
+
+static long face_of(int i, int k)
+{
+    return ptr(&room, T(&room) + T_FACES) + (i * 2 + k) * FACE_SIZE;
 }
 
 static void make_donor(void)
@@ -149,48 +174,82 @@ static void make_donor(void)
     smf[0x10 + 0x14] = 16;
 }
 
+/* the texture entry of the piece's first face */
+static long entry_of(int i)
+{
+    return ptr(&room, T(&room) + T_TEXSTART) + (g16(&room, ptr(&room, T(&room) + T_FACES) + i * 2 * FACE_SIZE + 10) & 0xFFFF);
+}
+
 /* A script of event `event` has attribute `to` in place of `from`. */
 static void make_room(int event, int from, int to)
 {
     static const SmallRoom plan = { "mrlock4", 0, piece, COUNT(piece), object, COUNT(object), GROUPS, 0 };
     static const int box[6] = { 0, 0, 0, 500, 100, 100 };
+    long list;
     int i, y;
 
     drm_free(&room);
     small_room(&room, &plan);
 
-    for (i = 3; i <= 5; i++)        /* groups 3, 4 and 5 have one piece each */
+    for (i = 0; i <= 5; i++)
     {
-        put_tree(&room, i, (i - 3) * 2, 2, box, 0, i);
+        static const short first[6] = { P_LEDGE, P_EDGE, P_RAISED, P_FALL, P_FOAM, P_SOLID }, pieces[6] = { 1, 5, 3, 2, 1, 1 };
+
+        put_tree(&room, i, first[i] * 2, pieces[i] * 2, box, 0, i);
     }
+
+    for (i = P_EDGE; i <= P_RAISED; i++)
+    {
+        p16(&room, entry_of(i) + 2, WATER_CLUT);
+        p16(&room, entry_of(i) + 6, WATER_PAGE);
+
+        for (y = 0; y < 12; y += (y % 4) ? 3 : 1)
+        {
+            room.body[entry_of(i) + y] = (room.body[entry_of(i) + y] != 0) ? 62 : 0;
+        }
+    }
+
+    for (y = 0; y < 12; y += (y % 4) ? 3 : 1)       /* the other pictures are elsewhere in the page */
+    {
+        room.body[entry_of(P_FOAM) + y] += 64;
+        room.body[entry_of(P_ODD + 1) + y] += 64;
+    }
+
+    p16(&room, entry_of(P_ODD + 1) + 2, 77);
+    p16(&room, ptr(&room, T(&room) + T_FACES) + P_ODD * 2 * FACE_SIZE + 10, P_FOAM * ENTRY_SIZE);         /* the foam shows it too */
+    p16(&room, ptr(&room, T(&room) + T_FACES) + (P_ODD * 2 + 1) * FACE_SIZE + 10, P_FOAM * ENTRY_SIZE);
+    p16(&room, entry_of(P_FOAM) + 2, 78);
+    /* the fall again, not clear: it has an entry and corners of the fall, as in the Lost Levels */
+    p16(&room, face_of(P_FALL, 1) + F_ENTRY, P_SOLID * ENTRY_SIZE);
+    memcpy(room.body + face_of(P_SOLID, 0), room.body + face_of(P_FALL2, 0), 6);
+    list = append(&room, MORPH_SIZE + 2);
+    p16(&room, list + 6, -1);
+    point_at(&room, T(&room) + T_MORPHDIFF, list);
+    point_at(&room, T(&room) + T_MORPHNORMALS, append(&room, COUNT(piece) * 2 * 2));
+    point_at(&room, T(&room) + T_MORPHCOLOR, append(&room, COUNT(piece) * 4 * 2));
 
     add_event(&room, 1);        /* the camera's, whose variable is the puzzle's */
     add_event_of(4, turned, COUNT(turned), scene, COUNT(scene), (event == 4) ? from : 0, to);
     add_event_of(3, pulled, COUNT(pulled), unlock, COUNT(unlock), (event == 3) ? from : 0, to);
     add_event_of(2, loaded, COUNT(loaded), lock, COUNT(lock), (event == 2) ? from : 0, to);
     make_donor();
-    memset(blocks, 0, sizeof(blocks));
+    memset(block, 0, sizeof(block));
 
-    for (i = 0; i < WATER_ROOMS; i++)
+    for (y = 0; y < LINES; y++)
     {
-        for (y = 0; y < PICTURE_LINES; y++)
-        {
-            *texel(i, 0, y) = (unsigned short)(1000 + y);
-            *texel(i, 16, y) = (unsigned short)(2000 + y);
-            *texel(i, 47, y) = (unsigned short)(3000 + y);
-        }
+        *texel(0, y) = (unsigned short)(1000 + y);
+        *texel(16, y) = (unsigned short)(2000 + y);
+        *texel(47, y) = (unsigned short)(3000 + y);
     }
 }
 
 static int build(void)
 {
-    unsigned char *const image[WATER_ROOMS] = { blocks[0], blocks[1], blocks[2] };
-
     free(bank.snf);
     free(bank.smf);
     memset(&bank, 0, sizeof(bank));
 
-    return morlock_water(&room, image, &bank, &donor, &donorBank) && !room.bad;
+    return morlock_water(&room, &bank, &donor, &donorBank) && !room.bad;
 }
 
 /* --- the game --- */
@@ -365,10 +424,17 @@ static int groups(void)
     return shown;
 }
 
+/* how high the low water's surface is over its place in the file */
+static int surface(void)
+{
+    return level->terrain->BSPTreeArray[1].globalOffset.z;
+}
+
 static void check_state(int state)
 {
     CHECK(variable() == state);
-    CHECK(level->waterZLevel == ((state == 3) ? HIGH : LOW));
+    CHECK(level->waterZLevel == ((state == 3) ? HIGH : LOW + LIFT));
+    CHECK((state == 3) || (surface() == LIFT));
     CHECK(groups() == ((state == 3) ? 1 << 2 : 1 << 1));
     CHECK(status[0] == ((state == 2) ? ENABLED : 0));
     CHECK(status[1] == ((state == 1) ? (ON | ENABLED) : 0));
@@ -403,90 +469,192 @@ static void test_places(void)
     CHECK((g32(&room, L_SOUNDS) == 1) && (g32(&room, ptr(&room, L_SOUNDS + 4) + 4) == 6608) && bank_has(&bank, 285));
 }
 
-/* the colour and code of a corner of the group's face, or its texture page */
-static unsigned long corner_of(int group, int corner)
-{
-    long face = ptr(&room, ptr(&room, ptr(&room, T(&room) + T_TREES) + group * TREE_SIZE + 4) + 8);
-
-    return (corner < 0) ? (unsigned long)g16(&room, ptr(&room, T(&room) + T_TEXSTART) + g16(&room, face + 10) + 6) :
-        (unsigned long)g32(&room, ptr(&room, T(&room) + T_VERTICES) + g16(&room, face + corner * 2) * VERTEX_SIZE + 8);
-}
-
 static void test_look(void)
 {
-    int k;
+    int i, k, light[6];
 
     scenario = "the fall is clear, and its foot has less light";
     make_room(0, 0, 0);
 
-    for (k = 0; k < 4 * 3; k++)
+    for (k = 0; k < g32(&room, T(&room) + T_NUMVERTICES); k++)
     {
         p32(&room, ptr(&room, T(&room) + T_VERTICES) + k * VERTEX_SIZE + 8, 0x34506070);
     }
 
     CHECK(build());
 
-    for (k = 0; k < 3; k++)
+    for (i = 0; i < 6; i++)
     {
-        CHECK(corner_of(3, k) == 0x36506070);
-        CHECK(corner_of(4, k) == 0x34141414);
-        CHECK(corner_of(5, k) == 0x34506070);
-    }
+        const long face = (i < 4) ? face_of(P_FALL + i / 2, i % 2) : face_of(P_FOAM, i - 4);
 
-    CHECK((corner_of(3, -1) == 0x20) && (corner_of(4, -1) == 0));
+        CHECK((i >= 4) || (g16(&room, ptr(&room, T(&room) + T_TEXSTART) + g16(&room, face + F_ENTRY) + 6) == 0x20));
+
+        for (k = 0; k < 3; k++)     /* a near face is drawn in parts, and they take their look from other corners than the first */
+        {
+            const int corner = g16(&room, face + k * 2);
+            const long at = ptr(&room, T(&room) + T_VERTICES) + corner * VERTEX_SIZE;
+
+            CHECK(g32(&room, at + 8) == ((i < 4) ? 0x36506070 : 0x34141414));
+            get_light(&room, corner, light);
+            CHECK((i < 4) || ((light[0] == 20) && ((g16(&room, at + 6) & 0x7FFF) == 0x0842)));    /* also after a shift of realm */
+        }
+    }
 }
 
-/* The game's own code moves the pictures (PIPE3D_AnimateTerrainTextures), in
- * the block of each room that shows them. */
+/* the light of the room's corner at that place in both realms, or -1 for no such corner */
+static long light_at(int x, int y, int z)
+{
+    long v;
+    int light[6];
+
+    for (v = 0; v < g32(&room, T(&room) + T_NUMVERTICES); v++)
+    {
+        const long at = ptr(&room, T(&room) + T_VERTICES) + v * VERTEX_SIZE;
+
+        if ((g16(&room, at) == x) && (g16(&room, at + 2) == y) && (g16(&room, at + 4) == z))
+        {
+            get_light(&room, v, light);
+            return light[0] * 1000 + light[3];
+        }
+    }
+
+    return -1;
+}
+
+static void test_edges(void)
+{
+    static const int foam[4] = { 200, 200, 200, 200 }, inside[4] = { 90, 200, 200, 200 };
+    long face, tree, leaf, m;
+    int above = 0, below = 0, i, k, light[6] = { 0 };
+
+    scenario = "the low water goes up to the walls";
+    make_room(0, 0, 0);
+
+    for (i = 0; i < 8; i++)
+    {
+        light[0] = (i < 4) ? inside[i] : foam[i - 4];
+        light[3] = (i == 0) ? 7 : 20;
+
+        if (i == 5)
+        {
+            light[0] = light[3] = 0;            /* at the wall */
+        }
+
+        put_light(&room, P_INSIDE * 4 + i, light);
+    }
+
+    p16(&room, ptr(&room, T(&room) + T_FACES) + P_EDGE * 2 * FACE_SIZE + F_FLAGS, 0x1234 & ~0xC0);
+    CHECK(build());
+    CHECK((light_at(-881, 22098, 2123) == -1) && (light_at(-881 + 45, 22098 + 11, 2123) == 0) && (light_at(-465, 26815, 2123) == -1));
+    CHECK((light_at(-4312, 24026, 2118) == 90007) && (light_at(-3964, 24734, 2118) == 90007) && (light_at(-3574, 25433, 2123) == 90007));      /* no foam */
+    CHECK((light_at(-2913, 25982, 2123) == 200020) && (light_at(-5137, 24081, 2118) == 0) && (light_at(-3520, 25899, 2123) == 0));
+
+    /* the new faces are the group's last leaf. Each is there from above and from below */
+    tree = find_tree(&room, 1);
+    leaf = ptr(&room, tree + 8) - LEAF_SIZE;
+    CHECK(ptr(&room, tree + 8) - ptr(&room, tree + 4) == 2 * LEAF_SIZE);
+
+    for (i = 0, face = ptr(&room, leaf + LEAF_FACES); i < g16(&room, leaf + LEAF_COUNT); i++, face += FACE_SIZE)
+    {
+        const long entry = ptr(&room, T(&room) + T_TEXSTART) + (g16(&room, face + F_ENTRY) & 0xFFFF);
+        int at[3][3];
+        double n[3];
+
+        for (k = 0; k < 3; k++)
+        {
+            corner(&room, face, k, at[k]);
+        }
+
+        corners_normal(at, n);
+        above += (n[2] > 0);
+        below += (n[2] < 0);
+        CHECK((g16(&room, entry + 2) == WATER_CLUT) && (g16(&room, entry + 6) == WATER_PAGE) && (g16(&room, face + F_FLAGS) == (0x1234 & ~0xC0)));
+    }
+
+    CHECK((above == 10) && (below == 10));
+
+    scenario = "the raised water has one picture, and the foam keeps its own";
+
+    for (i = P_RAISED * 2; i < (P_ODD + 2) * 2; i++)
+    {
+        const long entry = ptr(&room, T(&room) + T_TEXSTART) + (g16(&room, ptr(&room, T(&room) + T_FACES) + i * FACE_SIZE + F_ENTRY) & 0xFFFF);
+
+        CHECK((g16(&room, entry + 2) == WATER_CLUT) && (g16(&room, entry + 6) == WATER_PAGE));
+        CHECK((room.body[entry] == 0) && (room.body[entry + 1] == 62) && (room.body[entry + 4] == 62) && (room.body[entry + 8] == 62) && (room.body[entry + 9] == 0));
+    }
+
+    CHECK((g16(&room, entry_of(P_FOAM) + 2) == 78) && (room.body[entry_of(P_FOAM) + 1] == 127));
+
+    scenario = "the ledge is lower in the spectral realm only, and the water at its corner is not";
+    m = ptr(&room, T(&room) + T_MORPHDIFF);
+
+    for (i = 0; i < 2; i++, m += MORPH_SIZE)
+    {
+        CHECK((g16(&room, m + 6) == P_LEDGE * 4 + i * 3) && (g16(&room, m) == 0) && (g16(&room, m + 2) == 0) && (g16(&room, m + 4) <= -260) && (g16(&room, m + 4) >= -320));
+        CHECK(light_at(piece[P_LEDGE].at[i * 3][0], piece[P_LEDGE].at[i * 3][1], 3860) >= 0);
+    }
+
+    CHECK(g16(&room, m + 6) == -1);
+}
+
+/* The game's own code moves the pictures (PIPE3D_AnimateTerrainTextures). */
 static void test_pictures(void)
 {
+    static const struct { int column, first, frames; } moves[] = { { 0, 1000, 70 }, { 16, 2000, 32 }, { 47, 3000, 32 } };
     static unsigned long pool[4096], ot[3072];
-    static const int first[3] = { 2000, 3000, 1000 }, column[3] = { 16, 47, 0 };
+    static unsigned char before[sizeof(block)];
     PrimPool prims;
     long frame;
-    int k, y, i;
+    int i, y;
 
-    scenario = "the pictures move";
+    scenario = "the pictures move as in February";
     make_room(0, 0, 0);
-    CHECK(build());
+    CHECK(build() && february_pictures(block));
+    memcpy(before, block, sizeof(block));
     load_room();
 
-    for (k = 0; k < WATER_ROOMS; k++)
+    for (frame = 0; frame < 2400; frame++)
     {
-        for (frame = 0; frame < 126; frame++)
+        unsigned long *prim;
+
+        memset(&prims, 0, sizeof(prims));
+        prims.nextPrim = pool;
+        prims.lastPrim = pool + COUNT(pool) - 1;
+        PIPE3D_AnimateTerrainTextures(level->terrain->aniList, frame, &prims, (unsigned long **)ot);
+
+        for (prim = pool; prim < prims.nextPrim; prim += 6)
         {
-            unsigned long *prim;
+            RECT16 *to = (RECT16 *)&prim[4];
+            short *from = (short *)&prim[3];
 
-            memset(&prims, 0, sizeof(prims));
-            prims.nextPrim = pool;
-            prims.lastPrim = pool + COUNT(pool) - 1;
-            PIPE3D_AnimateTerrainTextures(level->terrain->aniList, frame, &prims, (unsigned long **)ot);
-
-            for (prim = pool; prim < prims.nextPrim; prim += 6)
+            for (y = 0; y < to->h; y++)
             {
-                RECT16 *to = (RECT16 *)&prim[4];
-                short *from = (short *)&prim[3];
-
-                for (y = 0; y < to->h; y++)
-                {
-                    memmove(texel(k, to->x - BLOCK_W, to->y + y), texel(k, from[0] - BLOCK_W, from[1] + y), (size_t)to->w * 2);
-                }
-            }
-
-            for (i = 0; i < 3; i++)
-            {
-                int moved = (i < 2) ? frame * 3 : frame / 2;
-
-                for (y = 0; y < PICTURE_LINES; y++)
-                {
-                    CHECK(*texel(k, column[i], y) == first[i] + (moved + y) % PICTURE_LINES);
-                }
+                memmove(texel(to->x - BLOCK_W, to->y + y), texel(from[0] - BLOCK_W, from[1] + y), (size_t)to->w * 2);
             }
         }
 
-        level->terrain->aniList = NULL;
-        load_room();
+        for (i = 0; i < COUNT(moves); i++)
+        {
+            for (y = 0; y < LINES; y++)
+            {
+                CHECK(*texel(moves[i].column, y) == moves[i].first + (y + frame * 63 / moves[i].frames) % 63);
+            }
+        }
     }
+
+    scenario = "nothing else moves";
+
+    for (i = 0; i < BLOCK_W * BLOCK_H; i++)
+    {
+        const int x = i % BLOCK_W, line = i / BLOCK_W;
+
+        if ((line >= LINES) || (x >= 48))
+        {
+            CHECK(*texel(x, line) == ((unsigned short *)(before + CRM_HEADER))[i]);
+        }
+    }
+
+    level->terrain->aniList = NULL;
 }
 
 static const char leverTrace[] =
@@ -545,7 +713,7 @@ static void test_puzzle(void)
     trace[0] = '\0';
     tick = 0;
     run(492);
-    CHECK((variable() == 3) && (control == 0) && (level->waterZLevel != HIGH));
+    CHECK((variable() == 3) && (control == 0) && (level->waterZLevel == LOW + RISE) && (surface() == RISE));     /* where the Lost Levels' move ends */
     run(40);
     CHECK(control == 1);
     check_trace(crankTrace);
@@ -606,13 +774,13 @@ static void test_refusals(void)
     point_at(&room, find_intro(&room, "morlock", 1) + 0x30, append(&room, 4));
     CHECK(!build());
 
-    for (i = 0; i < 4; i++)
+    for (i = 0; i < 5; i++)
     {
-        static const char *const name[] = { "mmcrank", "morlock", "lngswch", "campath" };
+        static const char *const name[] = { "mmcrank", "morlock", "lngswch", "marker", "campath" };
 
         scenario = name[i];         /* the room has none with its number */
         make_room(0, 0, 0);
-        p32(&room, find_intro(&room, name[i], (i == 3) ? 3 : 1) + 0x10, 9);
+        p32(&room, find_intro(&room, name[i], (i == 4) ? 3 : 1) + 0x10, 9);
         CHECK(!build());
     }
 
@@ -620,6 +788,36 @@ static void test_refusals(void)
     make_room(0, 0, 0);
     cut_pointer(&room, find_intro(&room, "campath", 1) + 0x38);
     CHECK(!build());
+
+    scenario = "no low water";
+    make_room(0, 0, 0);
+    p16(&room, ptr(&room, T(&room) + T_TREES) + 1 * TREE_SIZE + 0x1A, 9);
+    CHECK(!build());
+
+    scenario = "no raised water";
+    make_room(0, 0, 0);
+    p16(&room, find_tree(&room, 2) + TREE_ID, 9);
+    CHECK(!build());
+
+    scenario = "the raised water has fewer odd faces, or more";
+    make_room(0, 0, 0);
+    p16(&room, entry_of(P_ODD + 1) + 2, WATER_CLUT);
+    p16(&room, entry_of(P_ODD + 1) + 6, WATER_PAGE);
+    CHECK(!build());
+    make_room(0, 0, 0);
+    p16(&room, ptr(&room, T(&room) + T_FACES) + (P_RAISED * 2 + 1) * FACE_SIZE + F_ENTRY, (P_ODD + 1) * ENTRY_SIZE);
+    CHECK(!build());
+
+    for (i = 0; i < 16; i++)
+    {
+        /* the 12 of the edge, the light inside, the first one at the wall, and the ledge's two */
+        static const short other[4] = { P_INSIDE * 4, P_GAP * 4 + 1, P_LEDGE * 4, P_LEDGE * 4 + 3 };
+
+        scenario = "a corner of the water or of the ledge is somewhere else";
+        make_room(0, 0, 0);
+        p16(&room, ptr(&room, T(&room) + T_VERTICES) + ((i < 12) ? P_EDGE * 4 + i : other[i - 12]) * VERTEX_SIZE, 9000);
+        CHECK(!build());
+    }
 
     scenario = "no fall";
     make_room(0, 0, 0);
@@ -632,17 +830,19 @@ static void test_refusals(void)
     append(&room, 0x12000);     /* the place that it seems to name is in the room */
     CHECK(!build());
 
-    for (i = 0; i < WATER_ROOMS; i++)
+    for (i = 0; i < 12; i++)
     {
-        scenario = "a room has a picture at a copy's place";
+        /* the first and the last word of a copy's place, and what is beside it */
+        static const struct { int x, y, fits; } place[] =
+        {
+            { 256, 189, 0 }, { 287, 242, 0 }, { 320, 242, 0 }, { 351, 189, 0 }, { 352, 189, 0 }, { 399, 242, 0 }, { 288, 200, 1 },
+            { 256, 188, 1 }, { 287, 243, 1 }, { 319, 200, 1 }, { 400, 200, 1 }, { 351, 188, 1 }
+        };
+
+        scenario = "a block has a picture at a copy's place";
         make_room(0, 0, 0);
-        *texel(i, 480 + 15, 141 + 82) = 1;
-        CHECK(!build());
-        *texel(i, 480 + 15, 141 + 82) = 0;
-        *texel(i, 480 + 15, 141 + 83) = 1;      /* the line after it */
-        make_room(0, 0, 0);
-        *texel(i, 480 + 15, 141 + 83) = 1;
-        CHECK(build());
+        *texel(place[i].x, place[i].y) = 1;
+        CHECK(february_pictures(block) == place[i].fits);
     }
 
     scenario = "the room has moving pictures";
@@ -688,6 +888,7 @@ int main(void)
 
     test_places();
     test_look();
+    test_edges();
     test_edits();
     test_puzzle();
     test_pictures();

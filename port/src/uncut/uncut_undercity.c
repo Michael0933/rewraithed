@@ -10,7 +10,7 @@
  *    leads there. That room and the one before it (undrct24) give the camera
  *    back at the doorways where nothing else does.
  *  - Its two scenes have the numbers that the disc gives their voices and
- *    animations.
+ *    animations. They play at night only.
  *  - It also has the disc's enemies, villagers, soul and flags.
  *  - The rooms next to it get its textures, and it gets theirs (uncut_textures.c).
  *  - The February prototype's pipe (city12 and city16) leads from the cistern
@@ -35,7 +35,8 @@
  *  - The walkways of undrct1 and undrct22 have February's railing.
  *  - The Undercity's own rooms get their repairs in uncut_undercity_rooms.c, and their
  *    water in uncut_undercity_water.c.
- *  - undrct17 has the Priestess' fight (uncut_priestess_scene.c).
+ *  - undrct17 has the Priestess' fight (uncut_priestess_scene.c), and city9 the scene after it (uncut_story_lines.c).
+ *    The way behind the hall has its looks and its last door (uncut_under_priestess.c).
  *
  * Called from uncut_routes.c.
  */
@@ -114,7 +115,7 @@ static int fit_script(Drm *d, long code)
 
         for (; i < end; i++)
         {
-            p16(d, ptr(d, code + 4) + 2 * to++, w[i]);
+            p16(d, ptr(d, code + CODE_WORDS) + 2 * to++, w[i]);
         }
     }
 
@@ -146,6 +147,33 @@ static int fit_scenes(Drm *d)
         }
 
         if (played != 1)
+        {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+/* The scenes speak of the night, but no build tests the hour. So the events 1 and 2, which start
+ * the scenes -1 and -2, wait until it is 19:00 to 06:00.
+ * April's street has no enemies in the scenes. Here a worshipper would strike Raziel, who cannot
+ * move, so all monsters stop as in most scenes of the disc. */
+static int night_scenes(Drm *d)
+{
+    static const short end[] = { ENDIF }, night[] = { GAME, ATTR(ATTR_TIMEOFDAY), NUM(4), AND, ENDIF };
+    static const short start[] = { DO }, stops[] = { DO, GAME, ATTR(ATTR_STOPALLMONSTERCONTROL), END };
+    static const short control[] = { PLAYER, ATTR(ATTR_STARTCONTROL), END };
+    static const short goes_on[] = { GAME, ATTR(ATTR_STARTALLMONSTERCONTROL), END, PLAYER, ATTR(ATTR_STARTCONTROL), END };
+    static const Edit waits = SWAP(end, night), first = SWAP(start, stops), last = SWAP(control, goes_on);
+    int n;
+
+    for (n = 1; n <= 2; n++)
+    {
+        long scene = find_event(d, -n);
+
+        if (!edit_script(d, find_event(d, n), E_CONDITIONS, 0, &waits, 1) || !edit_script(d, scene, E_ACTIONS, 0, &first, 1) ||
+            !edit_script(d, scene, E_ACTIONS, d->body[scene + E_NUMACTIONS] - 1, &last, 1))
         {
             return 0;
         }
@@ -322,7 +350,7 @@ static long add_arch(Drm *d)
  * that is in its leaf, or it leaves the leaf. Returns 1, or 0 for another wall. */
 static int open_wall(Drm *d)
 {
-    long first = add_arch(d), trees = ptr(d, T(d) + T_TREES), leaf = ptr(d, trees + 4), end = ptr(d, trees + 8);
+    long first = add_arch(d), trees = ptr(d, T(d) + T_TREES), leaf = ptr(d, trees + TREE_LEAVES), end = ptr(d, trees + TREE_LEAVES_END);
     int placed[CORNERS] = { 0 }, made = 0, i, c, k;
 
     for (; (leaf < end) && !d->bad; leaf += LEAF_SIZE)
@@ -401,9 +429,9 @@ static int turn_roof(Drm *d)
         {
             entry = ptr(d, T(d) + T_TEXSTART) + (g16(d, face + F_ENTRY) & 0xFFFF);
             turn_face(d, face);
-            corners = g16(d, entry + 4);
-            p16(d, entry + 4, g16(d, entry + 8));
-            p16(d, entry + 8, corners);
+            corners = g16(d, entry + TEX_CORNER2);
+            p16(d, entry + TEX_CORNER2, g16(d, entry + TEX_CORNER3));
+            p16(d, entry + TEX_CORNER3, corners);
 
             return !d->bad;
         }
@@ -489,7 +517,7 @@ static void add_spectral_lists(Drm *d)
     add_reloc(d, T(d) + T_MORPHCOLOR);
     p32(d, T(d) + T_MORPHDIFF, moves);
     add_reloc(d, T(d) + T_MORPHDIFF);
-    p16(d, moves + 6, -1);
+    p16(d, moves + MORPH_CORNER, -1);
 }
 
 /* The two rooms are one way, and their places are in the same coordinates. */
@@ -568,10 +596,11 @@ static int bend_rooms(Drm *level)
 /* --- the fog --- */
 
 /* The game does not draw a room two doorways away. In these rooms a doorway to one room shows a doorway to
- * another one, with only the background's colour behind it. The fog ends before the nearest such pair. */
+ * another one, with only the background's colour behind it. The fog ends before the nearest such pair.
+ * undrct12 has no fog in the Lost Levels, and gets that of undrct11. */
 static void hide_far_doorways(Drm *level)
 {
-    static const struct { int room, end; } fog[] = { { UNDRCT8, 7000 }, { UNDRCT10, 5700 }, { UNDRCT21, 7000 } };
+    static const struct { int room, end; } fog[] = { { UNDRCT8, 7000 }, { UNDRCT10, 5700 }, { UNDRCT12, 7000 }, { UNDRCT21, 7000 } };
     int i;
 
     for (i = 0; i < COUNT(fog); i++)
@@ -707,7 +736,7 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
 
     if (!undercity_walls(level))
     {
-        return "the main chamber's walls, undrct12's bars or the stairs are not as expected";
+        return "the walls of the main chamber or the alcove, the lamp, the levers' steps, undrct12's bars or the stairs are not as expected";
     }
 
     if (!set_camera(&level[UNDRCT24], find_event(&level[UNDRCT24], 1), 10, release, COUNT(release)) ||
@@ -730,7 +759,7 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
         }
     }
 
-    if (!fit_scenes(&level[CITY9]))
+    if (!fit_scenes(&level[CITY9]) || !night_scenes(&level[CITY9]))
     {
         return "the scenes of April's city9 are not as expected";
     }
@@ -747,12 +776,19 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
         return "the disc's city9 is not as expected";
     }
 
+    citadel_objects(&level[CITY9]);
+
     /* A save has the groups of terrain by their places in the list
      * (SAVE_UpdateLevelWithSave). The disc's city9 has two between April's first
      * one and its last. */
     add_empty_groups(&level[CITY9], 0, 2);
 
-    return NULL;
+    if (!story_line(&level[CITY9], AFTER_PRIESTESS))
+    {
+        return "city9 has no place for the scene after the Priestess";
+    }
+
+    return under_priestess(level, room, sounds, &level[FEB_UNDRCT22]);
 }
 
 const Route undercity_route =
@@ -776,13 +812,13 @@ const Route undercity_route =
         { "undrct12", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
         { "undrct15", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
         { "undrct16", NULL, NULL, NEW_BLOCK },
-        { "undrct17", NULL, NULL, NEW_LEVEL | READ_BLOCK | NEW_SOUNDS },
+        { "undrct17", NULL, NULL, NEW_LEVEL | NEW_BLOCK | NEW_SOUNDS },
         { "undrct20", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
         { "undrct21", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
         { "undrct22", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
         { "undrct23", NULL, NULL, READ_LEVEL | READ_BLOCK },
-        { "undrct24", NULL, NULL, NEW_LEVEL },
-        { "undrct25", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
+        { "undrct24", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
+        { "undrct25", NULL, NULL, NEW_LEVEL | NEW_BLOCK | NEW_SOUNDS },
         { "undrct26", NULL, NULL, NEW_BLOCK },
         { "city9", NULL, NULL, READ_LEVEL },
         { "undrct1", NULL, FEBRUARY_16, READ_LEVEL | READ_BLOCK | MOVE_PICTURES },
@@ -790,7 +826,8 @@ const Route undercity_route =
         { "undrct11", NULL, FEBRUARY_16, READ_LEVEL },
         { "undrct22", NULL, FEBRUARY_16, READ_LEVEL | READ_BLOCK | MOVE_PICTURES },
         { "huba4", NULL, NULL, READ_LEVEL | READ_SOUNDS },
-        { "nighta4", NULL, NULL, READ_LEVEL | READ_SOUNDS }
+        { "nighta4", NULL, NULL, READ_LEVEL | READ_SOUNDS },
+        { "undrct3", NULL, FEBRUARY_16, READ_LEVEL }
     },
     UNDERCITY_FILES, change_rooms
 };

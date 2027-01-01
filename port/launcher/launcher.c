@@ -26,6 +26,7 @@
 #include "earlier.h"
 #include "lost_levels.h"
 #include "mods_window.h"
+#include "editor.h"
 #include "update_window.h"
 #include "find_folder.h"
 #include "game_folders.h"
@@ -398,8 +399,8 @@ static void build_ui(HWND hwnd)
     lbl = label(hwnd, L"Level Editor", 24, 444, 96);
     control(hwnd, L"BUTTON", L"Open Rewraithed Editor", BS_PUSHBUTTON | WS_TABSTOP, 124, 444, 176, 26, ID_EDITOR);
     option_tip(hwnd, lbl, ID_EDITOR, 0,
-        L"Opens Rewraithed Editor, the level editor (built on Blender), to edit the game's areas and play them. "
-        L"It is a download of its own: unzip it into the game's folder.");
+        L"Opens Rewraithed Editor, the level editor (it runs on Blender), to edit the game's areas and play them. "
+        L"The first time, it downloads Blender from blender.org, or you choose the folder of your own.");
 
     /* --- right: game --- */
     control(hwnd, L"BUTTON", L"Game", BS_GROUPBOX, 324, 18, 316, 470, 0);
@@ -955,40 +956,6 @@ static const wchar_t *game_exe_name(void)
     return (settings.gameVersion == GAME_RETAIL) ? L"rewraithed.exe" : L"rewraithed-jly14.exe";
 }
 
-/* Level Editor: rewraithed-editor.exe next to the launcher starts it (and
- * says so if the editor's folder isn't there) */
-static void open_editor(void)
-{
-    wchar_t exe[MAX_PATH];
-    wchar_t dir[MAX_PATH];
-    wchar_t *slash;
-    STARTUPINFOW si;
-    PROCESS_INFORMATION pi;
-
-    GetModuleFileNameW(NULL, dir, MAX_PATH);
-    slash = wcsrchr(dir, L'\\');
-
-    if (slash != NULL)
-    {
-        *slash = L'\0';
-    }
-
-    swprintf(exe, MAX_PATH, L"%s\\rewraithed-editor.exe", dir);
-    memset(&si, 0, sizeof(si));
-    si.cb = sizeof(si);
-
-    if (!CreateProcessW(exe, NULL, NULL, NULL, FALSE, 0, NULL, dir, &si, &pi))
-    {
-        MessageBoxW(main_window, L"Rewraithed Editor isn't installed. It is a download of its own: unzip it into the "
-            L"game's folder, so that rewraithed-editor.exe and its editor folder sit next to the launcher.",
-            L"Level Editor", MB_ICONINFORMATION);
-        return;
-    }
-
-    CloseHandle(pi.hThread);
-    CloseHandle(pi.hProcess);
-}
-
 /* find_folder's check for the discs of -uncut. It writes what is missing to `message`. */
 static int uncut_discs_found(void *message)
 {
@@ -1014,7 +981,12 @@ static int uncut_discs_found(void *message)
     /* play() asks for these after the discs */
     if (!lost_levels_ready())
     {
-        wcscat(text, L"\u2022 the Lost Levels, from Soul Reaver 1 & 2 Remastered (the next step)\n");
+        wcscat(text, L"\u2022 the Lost Levels, from Soul Reaver 1 & 2 Remastered (asked for next)\n");
+    }
+
+    if (!defiance_level_known())
+    {
+        wcscat(text, L"\u2022 the Cathedral Pinnacle, from Defiance Remastered (asked for next)\n");
     }
 
     wcscat(text, L"\nEach prototype is your own disc image (its .cue and .bin, or a .bin or .img alone), in a folder with "
@@ -1121,7 +1093,8 @@ static int play(void)
         }
     }
 
-    /* -uncut requires the retail game, the prototypes' discs and the Lost Levels (port/src/pc_main.c) */
+    /* -uncut requires the retail game, the prototypes' discs, the Lost Levels and the Cathedral Pinnacle
+     * (port/src/pc_main.c) */
     if (parameter_given("-uncut") && (settings.gameVersion == GAME_JULY14))
     {
         MessageBoxW(main_window, L"-uncut needs the Retail version of the game. Choose Retail as Game Version, or remove "
@@ -1154,6 +1127,14 @@ static int play(void)
         {
             return 0;
         }
+
+        /* before the Lost Levels, whose conversion takes minutes. The Pinnacle's own needs them ready. */
+        if (!defiance_level_find(main_window, L"Cathedral Pinnacle",
+            L"-uncut needs the Cathedral Pinnacle. It comes from Legacy of Kain: Defiance Remastered, which wasn't "
+            L"found in Steam's libraries.\n\nChoose the folder it is installed in?"))
+        {
+            return 0;
+        }
     }
 
     if (parameter_given("-uncut") && !lost_levels_ready())
@@ -1171,6 +1152,11 @@ static int play(void)
         {
             return 0;
         }
+    }
+
+    if (parameter_given("-uncut") && !defiance_level_convert(main_window, L"Cathedral Pinnacle"))
+    {
+        return 0;
     }
 
     GetModuleFileNameW(NULL, dir, MAX_PATH);
@@ -1285,6 +1271,7 @@ static LRESULT CALLBACK main_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     if (msg == WM_APP_UPDATE)
     {
         update_alert(hwnd);
+        editor_news();
         return 0;
     }
 
@@ -1426,7 +1413,7 @@ static LRESULT CALLBACK main_proc_options(HWND hwnd, UINT msg, WPARAM wp, LPARAM
             joystick_dialog(hwnd, &settings, ui_font, dpi);
             return 0;
         case ID_QOLS:
-            qols_dialog(hwnd, &settings, ui_font, dpi);
+            qols_dialog(hwnd, &settings, parameter_given("-uncut"), ui_font, dpi);
             return 0;
         case ID_ACHIEVEMENTS:
             ra_dialog(hwnd, &settings, ui_font, dpi);
@@ -1452,10 +1439,10 @@ static LRESULT CALLBACK main_proc_options(HWND hwnd, UINT msg, WPARAM wp, LPARAM
             }
             return 0;
         case ID_EDITOR:
-            open_editor();
+            editor_button(hwnd, GetDlgItem(hwnd, ID_EDITOR), &settings, ui_font, dpi);
             return 0;
         case ID_PLAY:
-            if (play())
+            if (play() && !editor_beside_game())
             {
                 DestroyWindow(hwnd);
             }
@@ -1541,6 +1528,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show)
     }
 
     update_let_go(update_task);
+    editor_close();
 
     return 0;
 }

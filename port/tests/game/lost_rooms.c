@@ -15,17 +15,17 @@
 #include "achievement_pictures.h"
 #include "native/uncut_map_files.h"
 #include "uncut_boss_music.h"
+#include "uncut_forge_music.h"
 #include "uncut_forges.h"
 #include "uncut_glyphs.h"
-#include "uncut_huba16.h"
 #include "uncut_ids.h"
 #include "uncut_kain2.h"
-#include "uncut_lair_retreat.h"
 #include "uncut_lost_music.h"
 #include "uncut_monster_clip.h"
 #include "uncut_priestess_object.h"
 #include "uncut_ramp_clips.h"
 #include "uncut_reaver_icons.h"
+#include "uncut_pipe_views.h"
 #include "uncut_routes.h"
 #include "uncut_spirit_cast.h"
 #include "uncut_turel_scene.h"
@@ -37,69 +37,98 @@
 
 #define MRLOCK  "\\kain2\\area\\mrlock\\bin\\"
 
-enum { SECTOR = 2048, BIGFILE = 40, SECTORS = 64, HEAD = 4, ENTRY = 16 };
+enum { SECTOR = 2048, BIGFILE = 40, SECTORS = 80, HEAD = 4, ENTRY = 16 };
 
 /* the first byte of a file says where it comes from */
-enum { NOWHERE = '-', DISC = 'd', LOST_FOLDER = 'l', EDIT = 'e', UNCUT = 'u', SUNLIGHT = 's', MODS = 'm', BUILT = 'b' };
+enum
+{
+    NOWHERE = '-', DISC = 'd', LOST_FOLDER = 'l', EDIT = 'e', UNCUT = 'u', SUNLIGHT = 's', VISION = 'v', MODS = 'm', BUILT = 'b', FIGHT = 'f', HUNT = 'h',
+    BRIDGE = 'p', MUSIC = 'n', DOOR = 'a', REED = 'r'
+};
 
 /* the builders in the order of their calls: the first file for a path is the one that the game gets */
-#define FORGES          "fire-forge sunlight-forge "
-#define DISC_WAYS       "pillars smokestack sound-glyph sunlight-glyph force-glyph sound-forge "
+#define FORGES          "sunlight-forge water-forge "
+#define DISC_WAYS       "pillars smokestack sound-glyph sunlight-glyph force-glyph sound-forge cathedral reed "
 #define TUREL           "turel priestess "
-#define UNDERCITY       "undercity spirit-forge "
-#define PROTO_FILES     "boss-music cast worshipper icons ramps "
+#define UNDERCITY       "undercity citadel spirit-forge fire-forge pinnacle last-rush "
+#define PROTO_FILES     "boss-music forge-music cast worshipper icons ramps "
+
+#define NO_FIGHT        2
+#define NO_PINNACLE     3
 
 static const struct
 {
     const char *what, *areas;
-    int lostReady, uncut, discs, made;      /* the prototypes' discs are there, the builders make their files */
+    int lostReady, uncut, discs, made;      /* the prototypes' discs are there, the builders make their files. NO_FIGHT, NO_PINNACLE: all but that one */
     const char *builders;
 } starts[] =
 {
     { "the game", "", 1, 0, 1, 1, "" },
-    { "-uncut", "", 1, 1, 1, 1, FORGES "huba16 " DISC_WAYS "kain2 " TUREL "retreat " UNDERCITY "lost-music maps " PROTO_FILES },
-    { "-uncut without the Lost Levels", "", 0, 1, 1, 1, "fire-forge huba16 " DISC_WAYS "kain2 maps " PROTO_FILES },
+    { "-uncut", "", 1, 1, 1, 1, FORGES DISC_WAYS "kain2 " TUREL "retreat pipe-views " UNDERCITY "kain3 seal lost-music maps " PROTO_FILES },
+    { "-uncut without the Lost Levels", "", 0, 1, 1, 1, DISC_WAYS "kain2 maps " PROTO_FILES },
     { "the Lost Levels", "lost", 1, 0, 1, 1, "" },
-    { "the Lost Levels with -uncut", "lost", 1, 1, 1, 1, TUREL "retreat " UNDERCITY "lost-music " PROTO_FILES },
+    { "the Lost Levels with -uncut", "lost", 1, 1, 1, 1, TUREL "retreat " UNDERCITY "kain3 seal lost-music " PROTO_FILES },
     { "-uncut, no builder can make its files", "", 1, 1, 1, 0,
-        FORGES "huba16 " DISC_WAYS "kain2 " TUREL "retreat " UNDERCITY "lost-music maps " PROTO_FILES },
-    { "-uncut without the prototypes", "", 1, 1, 0, 1, FORGES "huba16 kain2 " TUREL "retreat lost-music maps " },
-    { "April's areas with -uncut", APRIL, 1, 1, 1, 1, TUREL "retreat lost-music " PROTO_FILES },
+        FORGES DISC_WAYS "kain2 " TUREL "retreat pipe-views " UNDERCITY "kain3 lost-music maps " PROTO_FILES },
+    { "-uncut without the prototypes", "", 1, 1, 0, 1, FORGES "kain2 " TUREL "retreat pipe-views citadel last-rush kain3 seal lost-music maps forge-music " },
+    { "April's areas with -uncut", APRIL, 1, 1, 1, 1, TUREL "retreat kain3 seal lost-music " PROTO_FILES },
+    { "-uncut, the third Kain fight is refused", "", 1, 1, 1, NO_FIGHT,
+        FORGES DISC_WAYS "kain2 " TUREL "retreat pipe-views " UNDERCITY "kain3 lost-music maps " PROTO_FILES },
+    { "-uncut, the Pinnacle is refused", "", 1, 1, 1, NO_PINNACLE,
+        FORGES DISC_WAYS "kain2 " TUREL "retreat pipe-views " UNDERCITY "kain3 seal lost-music maps " PROTO_FILES },
 };
 
 #define FIRST_FILE      "\\kain2\\object\\first\\first.drm"
 #define LOST_FILE       "\\kain2\\object\\second\\second.drm"
 #define THEME_FILE      "\\kain2\\object\\third\\third.drm"
+#define BRIDGE_FILE     "\\kain2\\area\\treat\\bin\\treat14.drm"
+#define NEST_FILE       "\\kain2\\area\\cathy\\bin\\cathy55.drm"
+#define DOOR_FILE       "\\kain2\\area\\treat\\bin\\treat11.drm"
+#define REED_ROOM(file) "\\kain2\\area\\cathy\\bin\\" file     /* what the reed changes after the pipes */
 #define LAST_FILE       "\\kain2\\object\\last\\last.drm"
+#define WAITS           "\\kain2\\area\\retreat\\bin\\retreat3.drm"
+#define WAITS_TOO       "\\kain2\\area\\retreat\\bin\\retreat6.drm"
 
 static const struct
 {
     const char *what, *path;
     int onDisc;
-    const char *folders;        /* the folders that have it: LOST_FOLDER, EDIT, UNCUT, SUNLIGHT, MODS */
+    const char *folders;        /* the folders that have it: LOST_FOLDER, EDIT, UNCUT, SUNLIGHT, VISION, MODS */
     char from[COUNT(starts) + 1];       /* where the game gets it, for each start */
 } cases[] =
 {
-    { "a room that the disc lacks", MRLOCK "mrlock12.drm", 0, "l", "-l-lllll" },
-    { "a room that the disc has", MRLOCK "mrlock1.drm", 1, "l", "dddddddd" },
-    { "the pictures of a room that the disc has", MRLOCK "mrlock1.crm", 1, "l", "dddddddd" },
-    { "a starting place that the disc also has", "\\kain2\\area\\city\\bin\\city4.drm", 1, "l", "dddllddd" },
-    { "an object", "\\kain2\\object\\grate\\grate.drm", 0, "l", "-l-lllll" },
-    { "the player's edit of a room that the disc has", MRLOCK "mrlock2.drm", 1, "le", "dddeeddd" },
-    { "a room of the disc that -uncut changes", "\\kain2\\area\\aluka\\bin\\aluka47.drm", 1, "u", "dudduuuu" },
-    { "a room of the disc in the mods folder", MRLOCK "mrlock7.drm", 1, "lm", "mmmmmmmm" },
-    { "the Lost Levels' forge, whose pictures move for -uncut", "\\kain2\\area\\forge\\bin\\forge6.drm", 0, "ls", "-l-lllll" },
-    { "a file of the builders that come first", FIRST_FILE, 0, "ulem", "mbbebubb" },
-    { "a file of the Lost Levels' builders", LOST_FILE, 0, "lem", "mbmebebb" },
-    { "a theme that the player has too", THEME_FILE, 0, "m", "mmmmmmmm" },
-    { "an object of April that the player has too", UNCUT_MORLOCK_DRM, 0, "m", "mmmmmmmm" },
-    { "an object of April", LAST_FILE, 0, "", "-bb-b--b" },
-    { "a room that lends its directory", "\\kain2\\area\\pillars\\bin\\pillars6.drm", 1, "", "dddddddd" },
-    { "a room that lends it to two rooms", "\\kain2\\area\\nightb\\bin\\nightb11.drm", 1, "", "dddddddd" },
-    { "the room that lends it to the Sound Glyph's", "\\kain2\\area\\soundg\\bin\\soundg3.drm", 1, "", "dddddddd" },
-    { "the room that lends it to the Sunlight Glyph's", "\\kain2\\area\\cathy\\bin\\cathy72.drm", 1, "", "dddddddd" },
-    { "the room that lends it to the Sound Forge's", "\\kain2\\area\\cathy\\bin\\cathy42.drm", 1, "", "dddddddd" },
-    { "the room that lends it to the Undercity's", "\\kain2\\area\\city\\bin\\city11.drm", 1, "", "dddddddd" },
+    { "a room that the disc lacks", MRLOCK "mrlock12.drm", 0, "l", "-l-lllllll" },
+    { "a room that the disc has", MRLOCK "mrlock1.drm", 1, "l", "dddddddddd" },
+    { "the pictures of a room that the disc has", MRLOCK "mrlock1.crm", 1, "l", "dddddddddd" },
+    { "a starting place that the disc also has", "\\kain2\\area\\city\\bin\\city4.drm", 1, "l", "dddllddddd" },
+    { "an object", "\\kain2\\object\\grate\\grate.drm", 0, "l", "-l-lllllll" },
+    { "the player's edit of a room that the disc has", MRLOCK "mrlock2.drm", 1, "le", "dddeeddddd" },
+    { "a room of the disc that -uncut changes", "\\kain2\\area\\aluka\\bin\\aluka47.drm", 1, "u", "dudduuuuuu" },
+    { "a room of the disc in the mods folder", MRLOCK "mrlock7.drm", 1, "lm", "mmmmmmmmmm" },
+    { "the Lost Levels' forge, whose pictures move for -uncut", "\\kain2\\area\\forge\\bin\\forge6.drm", 0, "ls", "-l-lllllll" },
+    { "a vision, which is only for a builder", "\\kain2\\area\\movie\\bin\\movie4.drm", 0, "v", "----------" },
+    { "a file of the builders that come first", FIRST_FILE, 0, "ulem", "mbbebubbbb" },
+    { "a file of the Lost Levels' builders", LOST_FILE, 0, "lem", "mbmebebbbb" },
+    { "a room of the Retreat that the third Kain fight changes", WAITS, 0, "l", "-f-lflffbf" },
+    { "a room that waits for the fight, which leaves it", WAITS_TOO, 0, "l", "-b-lblbbbb" },
+    { "the room of the door that opens after the fight. Without the fight it has no door", DOOR_FILE, 0, "l", "-a-lalaaba" },
+    { "a theme that the player has too", THEME_FILE, 0, "m", "mmmmmmmmmm" },
+    { "an object of April that the player has too", UNCUT_MORLOCK_DRM, 0, "m", "mmmmmmmmmm" },
+    { "an object of April", LAST_FILE, 0, "", "-bb-b--bbb" },
+    { "a room that lends its directory", "\\kain2\\area\\pillars\\bin\\pillars6.drm", 1, "", "dddddddddd" },
+    { "a room that lends it to two rooms", "\\kain2\\area\\nightb\\bin\\nightb11.drm", 1, "", "dddddddddd" },
+    { "the room that lends it to the Sound Glyph's", "\\kain2\\area\\soundg\\bin\\soundg3.drm", 1, "", "dddddddddd" },
+    { "the room that lends it to the Sunlight Glyph's", "\\kain2\\area\\cathy\\bin\\cathy72.drm", 1, "", "dddddddddd" },
+    { "the room that lends it to the Sound Forge's", "\\kain2\\area\\cathy\\bin\\cathy42.drm", 1, "", "dddddddddd" },
+    { "the room that lends it to the Undercity's", "\\kain2\\area\\city\\bin\\city11.drm", 1, "", "dddddddddd" },
+    { "the bridge, which the way over it changes after another builder", BRIDGE_FILE, 0, "l", "-p-lpnbbpb" },
+    { "Zephon's room, which it changes too", NEST_FILE, 1, "m", "mpbmpmmmpb" },
+    { "the reed's room, which has the ring before that", REED_ROOM("cathy65.drm"), 1, "", "drrdddddrr" },
+    { "its pictures", REED_ROOM("cathy65.crm"), 1, "", "drrdddddrr" },
+    { "the fans' room, which has a pipe before that, and vampires after it", REED_ROOM("cathy19.drm"), 1, "", "dhrdhdhdhh" },
+    { "a room with a pipe and with vampires", REED_ROOM("cathy38.drm"), 1, "", "dhbdhdhdhh" },
+    { "the fans' pictures", REED_ROOM("cathy19.crm"), 1, "", "drrdddddrr" },
+    { "the pictures of a room that shows both", REED_ROOM("cathy21.crm"), 1, "", "drrdddddrr" },
 };
 
 /* the new rooms, whose directory each one borrows, and the builder that makes them */
@@ -108,7 +137,8 @@ static const struct { const char *unit, *source, *builder; } borrowed[] =
     { "huba12", "aluka47", "fire-forge" }, { "pillars7", "pillars6", "pillars" }, { "adda1", "nightb11", "smokestack" },
     { "adda2", "nightb11", "smokestack" }, { "soundg1", "soundg3", "sound-glyph" }, { "soundg2", "soundg3", "sound-glyph" },
     { "train10", "cathy72", "sunlight-glyph" }, { "fill5", "cathy72", "sunlight-glyph" }, { "cathy43", "cathy42", "sound-forge" },
-    { "cathy44", "cathy42", "sound-forge" }, { "city12", "city11", "undercity" }, { "city16", "city11", "undercity" }
+    { "cathy44", "cathy42", "sound-forge" }, { "city12", "city11", "undercity" }, { "city16", "city11", "undercity" },
+    { "cathy56", "cathy55", "pinnacle" }, { "cathy63", "cathy55", "pinnacle" }, { "view1", "cathy55", "pipe-views" }, { "view7", "cathy55", "pipe-views" }
 };
 
 /* the sheet of the glyphs' icons: a row of 32 bytes for half a row of texels or a palette */
@@ -243,7 +273,7 @@ unsigned char *proto_disc_read(const char *image, const char *path, long *size)
 
 /* --- the builders --- */
 
-static char called[400], reports[400];
+static char called[600], reports[600];
 
 /* where a reader that looks in the places of `order` finds file `i` */
 static int found_in(const char *order, int i)
@@ -268,6 +298,13 @@ static int origin(unsigned char *data)
     return from;
 }
 
+static int makes(const char *name)
+{
+    int made = starts[now].made;
+
+    return (made > 1) ? (strcmp(name, (made == NO_FIGHT) ? "kain3" : "pinnacle") != 0) : made;
+}
+
 /* `adds` is the file that it makes. Each file that it can ask for comes from the first place in `order` that has it */
 static int build(const char *name, UncutReadFile read, const char *order, UncutAddFile add, const char *adds, void *ctx,
     char *report, size_t size)
@@ -285,18 +322,18 @@ static int build(const char *name, UncutReadFile read, const char *order, UncutA
         CHECK(origin(read(ctx, cases[i].path, &length)) == found_in(order, i));
     }
 
-    if (starts[now].made && (add != NULL))
+    if (makes(name) && (add != NULL))
     {
         add(ctx, adds, mark, sizeof(mark));
     }
 
     if (report != NULL)
     {
-        snprintf(report, size, "%s %s", name, starts[now].made ? "made" : "refused");
+        snprintf(report, size, "%s %s", name, makes(name) ? "made" : "refused");
         strcat(strcat(reports, report), "\n");
     }
 
-    return starts[now].made;
+    return makes(name);
 }
 
 #define BUILDER(function, name, order, adds) \
@@ -305,36 +342,109 @@ static int build(const char *name, UncutReadFile read, const char *order, UncutA
         return build(name, read, order, add, adds, ctx, report, size); \
     }
 
-BUILDER(uncut_fire_forge, "fire-forge", "d", FIRST_FILE)
 BUILDER(uncut_sunlight_forge, "sunlight-forge", "sd", FIRST_FILE)
-BUILDER(uncut_huba16, "huba16", "d", FIRST_FILE)
+BUILDER(uncut_water_forge, "water-forge", "u", FIRST_FILE)
 BUILDER(uncut_kain2, "kain2", "d", FIRST_FILE)
 BUILDER(uncut_turel_scene, "turel", "ld", FIRST_FILE)
 BUILDER(uncut_priestess_object, "priestess", "ld", FIRST_FILE)
-BUILDER(uncut_lair_retreat, "retreat", "eld", LOST_FILE)
+BUILDER(uncut_forge_music, "forge-music", "d", THEME_FILE)
 
-void uncut_lost_music(UncutReadFile read, UncutAddFile add) { build("lost-music", read, "el", add, LOST_FILE, NULL, NULL, 0); }
+static void add_mark(UncutAddFile add, const char *path, int from, void *ctx)
+{
+    const unsigned char mark[] = { (unsigned char)from };
+
+    add(ctx, path, mark, sizeof(mark));
+}
+
+/* it also names the music of the bridge, which counts when the way to the Retreat did not make that room */
+void uncut_lost_music(UncutReadFile read, UncutAddFile add)
+{
+    build("lost-music", read, "el", add, LOST_FILE, NULL, NULL, 0);
+    add_mark(add, BRIDGE_FILE, MUSIC, NULL);
+}
+
+static int waiting[COUNT(cases)];       /* what the ways made of a file that waits for the last of them */
+
+static int views_made;
+
+/* it reads the rooms with the changes of the ways before */
+int uncut_pipe_views(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t size)
+{
+    int i;
+
+    for (i = 0; i < COUNT(cases); i++)
+    {
+        int built = starts[now].made && ((strcmp(cases[i].path, FIRST_FILE) == 0) || (strcmp(cases[i].path, LOST_FILE) == 0));
+        long length;
+
+        CHECK(origin(read(ctx, cases[i].path, &length)) == (waiting[i] ? waiting[i] : built ? BUILT : found_in("ud", i)));
+    }
+
+    return views_made = build("pipe-views", NULL, "", add, LOST_FILE, ctx, report, size);
+}
+
+int pipe_views_made(void) { return views_made; }
+void pipe_view_name(int room, char *name, size_t size) { snprintf(name, size, "view%d", room + 1); }
+
+static int ways_made[UNCUT_WAYS];
+
+int uncut_way_made(UncutWay way)
+{
+    return ways_made[way];
+}
 
 int uncut_way(UncutWay way, RouteRead read, UncutAddFile add, void *ctx, char *report, size_t size)
 {
     static const char *const name[UNCUT_WAYS] =
     {
-        [WAY_SMOKESTACK] = "smokestack", [WAY_UNDERCITY] = "undercity", [WAY_SPIRIT_FORGE] = "spirit-forge",
+        [WAY_SMOKESTACK] = "smokestack", [WAY_UNDERCITY] = "undercity", [WAY_CITADEL] = "citadel", [WAY_SPIRIT_FORGE] = "spirit-forge", [WAY_FIRE_FORGE] = "fire-forge",
         [WAY_SOUND_GLYPH] = "sound-glyph", [WAY_SUNLIGHT_GLYPH] = "sunlight-glyph", [WAY_FORCE_GLYPH] = "force-glyph",
-        [WAY_SOUND_FORGE] = "sound-forge", [WAY_PILLARS] = "pillars"
+        [WAY_SOUND_FORGE] = "sound-forge", [WAY_PILLARS] = "pillars", [WAY_RETREAT] = "retreat", [WAY_KAIN3] = "kain3", [WAY_RETREAT_SEAL] = "seal",
+        [WAY_CATHEDRAL] = "cathedral", [WAY_REED] = "reed", [WAY_PINNACLE] = "pinnacle", [WAY_LAST_RUSH] = "last-rush"
     };
-    int i, made = build(name[way], NULL, "", add, ((way == WAY_UNDERCITY) || (way == WAY_SPIRIT_FORGE)) ? LOST_FILE : FIRST_FILE,
-        ctx, report, size);
+    /* the files that wait until all ways have run, and what each way makes of them */
+    static const struct { UncutWay way; const char *path; int from; } changes[] =
+    {
+        { WAY_PILLARS, NEST_FILE, BUILT }, { WAY_RETREAT, WAITS, BUILT }, { WAY_RETREAT, WAITS_TOO, BUILT }, { WAY_RETREAT, BRIDGE_FILE, BUILT }, { WAY_RETREAT, DOOR_FILE, BUILT },
+        { WAY_KAIN3, WAITS, FIGHT }, { WAY_RETREAT_SEAL, DOOR_FILE, DOOR }, { WAY_PINNACLE, BRIDGE_FILE, BRIDGE }, { WAY_PINNACLE, NEST_FILE, BRIDGE },
+        { WAY_CATHEDRAL, REED_ROOM("cathy65.drm"), BUILT }, { WAY_CATHEDRAL, REED_ROOM("cathy65.crm"), BUILT }, { WAY_CATHEDRAL, REED_ROOM("cathy19.drm"), BUILT },
+        { WAY_CATHEDRAL, REED_ROOM("cathy19.crm"), BUILT }, { WAY_CATHEDRAL, REED_ROOM("cathy21.crm"), BUILT },
+        { WAY_REED, REED_ROOM("cathy65.drm"), REED }, { WAY_REED, REED_ROOM("cathy65.crm"), REED }, { WAY_REED, REED_ROOM("cathy19.drm"), REED },
+        { WAY_REED, REED_ROOM("cathy19.crm"), REED }, { WAY_REED, REED_ROOM("cathy21.crm"), REED },
+        { WAY_CATHEDRAL, REED_ROOM("cathy38.drm"), BUILT }, { WAY_LAST_RUSH, REED_ROOM("cathy38.drm"), HUNT }, { WAY_LAST_RUSH, REED_ROOM("cathy19.drm"), HUNT }
+    };
+    int alone = (way == WAY_RETREAT) || (way == WAY_KAIN3) || (way == WAY_RETREAT_SEAL) || (way == WAY_CITADEL) || (way == WAY_LAST_RUSH);
+    int lost = alone || (way == WAY_UNDERCITY) || (way == WAY_SPIRIT_FORGE) || (way == WAY_FIRE_FORGE) || (way == WAY_PINNACLE);
+    int i, k, made = build(name[way], NULL, "", add, lost ? LOST_FILE : FIRST_FILE, ctx, report, size);
 
     for (i = 0; i < COUNT(cases); i++)
     {
         const char *path = cases[i].path;
         long length;
 
-        CHECK(origin(read(ctx, NULL, path, &length)) == found_in("del", i));
-        CHECK(origin(read(ctx, LOST, path, &length)) == found_in("el", i));
-        CHECK(origin(read(ctx, APRIL, path, &length)) == '0' + PROTO_DISC_APRIL);
-        CHECK(origin(read(ctx, FEBRUARY, path, &length)) == '0' + PROTO_DISC_FEBRUARY);
+        CHECK(origin(read(ctx, NULL, path, &length)) == (waiting[i] ? waiting[i] : found_in("delv", i)));
+        CHECK(origin(read(ctx, LOST, path, &length)) == found_in("elv", i));
+
+        if (!alone)         /* those five start without the prototypes' discs */
+        {
+            CHECK(origin(read(ctx, APRIL, path, &length)) == '0' + PROTO_DISC_APRIL);
+            CHECK(origin(read(ctx, FEBRUARY, path, &length)) == '0' + PROTO_DISC_FEBRUARY);
+        }
+    }
+
+    ways_made[way] = made;
+
+    for (i = 0; made && (i < COUNT(changes)); i++)
+    {
+        if (changes[i].way == way)
+        {
+            add_mark(add, changes[i].path, changes[i].from, ctx);
+
+            for (k = 0; k < COUNT(cases); k++)
+            {
+                waiting[k] = (strcmp(cases[k].path, changes[i].path) == 0) ? changes[i].from : waiting[k];
+            }
+        }
     }
 
     return made;
@@ -408,7 +518,7 @@ int port_achievement_pictures(UncutReadFile readMain, UncutReadFile readApril, v
 static const char *folder_of(int from)
 {
     return (from == LOST_FOLDER) ? "lost" : (from == EDIT) ? "lost/mods" : (from == UNCUT) ? "lost/uncut" :
-        (from == SUNLIGHT) ? "lost/sunlight" : "mods";
+        (from == SUNLIGHT) ? "lost/sunlight" : (from == VISION) ? "lost/movie" : "mods";
 }
 
 static void make_folder(void)
@@ -425,7 +535,7 @@ static void make_folder(void)
         for (from = cases[i].folders; *from != '\0'; from++)
         {
             snprintf(file, sizeof(file), "%s/%s%s", root, folder_of(*from),
-                (*from == SUNLIGHT) ? strrchr(cases[i].path, '\\') : cases[i].path);
+                ((*from == SUNLIGHT) || (*from == VISION)) ? strrchr(cases[i].path, '\\') : cases[i].path);
 
             for (c = file; *c != '\0'; c++)
             {
@@ -511,13 +621,26 @@ static void check_icon(int changed)
 /* each report is the end of one line of -uncut in the log */
 static void check_log(const char *file)
 {
+    static const char *const waits[] =
+    {
+        "-uncut's ways between the areas replaces " WAITS, "-uncut's ways between the areas replaces " WAITS_TOO,
+        "-uncut's ways between the areas replaces " BRIDGE_FILE, "-uncut's ways between the areas replaces " DOOR_FILE
+    };
     static char text[60000];
     char *report, *line, *next;
+    int i;
     FILE *f = fopen(file, "rb");
 
     CHECK(f != NULL);
     text[fread(text, 1, sizeof(text) - 1, f)] = '\0';
     fclose(f);
+
+    for (i = 0; i < COUNT(waits); i++)
+    {
+        line = strstr(text, waits[i]);
+        CHECK((line != NULL) == (strstr(starts[now].builders, "retreat") && starts[now].made));
+        CHECK((line == NULL) || (strstr(line + 1, waits[i]) == NULL));      /* it goes to the game one time */
+    }
 
     for (report = strtok_r(reports, "\n", &next); report != NULL; report = strtok_r(NULL, "\n", &next))
     {
@@ -556,6 +679,8 @@ static int start(void)
         faults++;
     }
 
+    CHECK(loaded_from("\\movie\\movie4.drm") == NOWHERE);        /* a vision by its place in the lost folder */
+
     for (i = 0; i < COUNT(cases); i++)
     {
         int expected = cases[i].from[now], from = loaded_from(cases[i].path);
@@ -569,7 +694,7 @@ static int start(void)
 
     for (i = 0; i < COUNT(borrowed); i++)
     {
-        int expected = starts[now].made && (strstr(starts[now].builders, borrowed[i].builder) != NULL);
+        int expected = makes(borrowed[i].builder) && (strstr(starts[now].builders, borrowed[i].builder) != NULL);
 
         CHECK(borrows(borrowed[i].unit, borrowed[i].source) == expected);
     }

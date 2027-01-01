@@ -32,10 +32,16 @@ static const Piece4 april_piece[] =
     QUAD(1571, -22730, 0, 1806, -23459, 0, 2381, -22871, 0, 2136, -22088, 0)
 };
 
-/* The tunnel starts 7984, 33347 and 1320 from the tomb. Its bend is 2440 inside. */
+/* The tunnel starts 7984, 33347 and 1320 from the tomb. Its first stretch ends 1920 inside. NOOK is beside that end, in the
+ * box round the stretch. BEND starts at the end, 22 outside the doorway. */
+#define STONES(y)       FLOOR(10300, y, 1320), FLOOR(10450, y, 1320), FLOOR(10600, y, 1320), FLOOR(10750, y, 1320), FLOOR(10900, y, 1320), \
+    FLOOR(11050, y, 1320), FLOOR(11200, y, 1320)
+enum { NOOK = 24, BEND, TUNNEL_PIECES = BEND + 2 };
 static const Piece4 tunnel1_piece[] =
 {
-    QUAD(9790, 9888, 1320, 11200, 8700, 1320, 11900, 9500, 1320, 10365, 10476, 1320), FLOOR(14000, 9000, 1320),
+    QUAD(9790, 9888, 1320, 10495, 9294, 1320, 11132, 9988, 1320, 10365, 10476, 1320), QUAD(10495, 9294, 1320, 10847, 8997, 1320, 11516, 9744, 1320, 11132, 9988, 1320),
+    QUAD(10847, 8997, 1320, 11200, 8700, 1320, 11900, 9500, 1320, 11516, 9744, 1320), STONES(9300), STONES(9450), STONES(9600),
+    FLOOR(11780, 8720, 1320), { UPRIGHT(12311, 9780, 13000, 9200, 1960, 2600), 0, NULL }, FLOOR(14000, 9000, 1320),
     { UPRIGHT(10888, 11123, 9790, 9888, 1320, 2601), 31, "tompil3,30" }, { UPRIGHT(15700, 11300, 17200, 11300, 1343, 2623), 32, "soundg2,33" }
 };
 static const Piece4 tunnel2_piece[] =
@@ -62,6 +68,7 @@ static const Piece4 april_hall_piece[] =
 };
 static const Piece4 disc_hall_piece[] = { HALL(2959, -22138, -11160), FLOOR(959, -2138, POOL_Z + 1 - 11160) };
 
+static const SmallObject tunnel_object[] = { { "raziel", 1, 2672, { 10500, 9900, 1340 }, 0 } };
 static const SmallObject start_object[] = { { "raziel", 1, 2673, { 1, 2, 3 }, 0 } };
 static const SmallObject april_hall_object[] = { { "raziel", 0, 3528, { -2703, 18712, 9914 }, 0 } };
 static const SmallObject disc_hall_object[] =
@@ -77,7 +84,7 @@ static const Piece4 glyph_piece[] = { FLOOR(0, 0, 0) };
 static const SmallRoom plan[FILES] =
 {
     [TOMPIL3] = { "tompil3", 0, tomb_piece, COUNT(tomb_piece), NULL, 0, 0, 0 },
-    [SOUNDG1] = { "soundg1", 0, tunnel1_piece, COUNT(tunnel1_piece), start_object, 1, 0, 0 },
+    [SOUNDG1] = { "soundg1", 0, tunnel1_piece, COUNT(tunnel1_piece), tunnel_object, 1, 0, 0 },
     [SOUNDG2] = { "soundg2", 0, tunnel2_piece, COUNT(tunnel2_piece), start_object, 1, 0, 0 },
     [SOUNDG3] = { "soundg3", 0, shaft_piece, COUNT(shaft_piece), shaft_object, COUNT(shaft_object), 0, 0 },
     [SOUNDG4] = { "soundg4", 0, glyph_piece, COUNT(glyph_piece), glyph_object, COUNT(glyph_object), 0, 0 },
@@ -89,7 +96,9 @@ static const SmallRoom plan[FILES] =
 static void make_rooms(void)
 {
     static const Picture stone = { 0, 0, 64, 64, 0, 432, 0, 0 };
-    Drm *tomb = &level[TOMPIL3], *hall = &level[CATHY52];
+    /* a corner at the stretch's end and one of the bend move in the spectral realm */
+    static const short bends[] = { 7, 8, 9, BEND * 4, 12311, 9780, 1960, 5, 6, 7, BEND * 4 + 1, 13000, 9200, 1960, 0, 0, 0, -1, 0, 0, 0 };
+    Drm *tomb = &level[TOMPIL3], *tunnel = &level[SOUNDG1], *hall = &level[CATHY52];
     long door, moving;
     int i;
 
@@ -129,6 +138,14 @@ static void make_rooms(void)
         put_picture(entry_at(&level[SOUNDG3], 1), &rock, 64);
     }
 
+    moving = append(tunnel, sizeof(bends));
+    point_at(tunnel, T(tunnel) + T_MORPHDIFF, moving);
+
+    for (i = 0; i < COUNT(bends); i++)
+    {
+        p16(tunnel, moving + i * 2, bends[i]);
+    }
+
     moving = append(hall, 8);
     p32(hall, moving, 1);
     point_at(hall, T(hall) + T_ANIMATED, moving);
@@ -137,6 +154,7 @@ static void make_rooms(void)
     p32(tomb, offsetof(Level, fogFar), 5000 << 16 | 10000);
     p32(tomb, offsetof(Level, specturalColorR), 0x111213);
     p32(&level[SOUNDG3], offsetof(Level, specturalColorR), 0x212223);
+    p32(&level[SOUNDG1], offsetof(Level, unitFlags), 0x2 | 0x4);     /* April's is outdoors */
     add_object_name(&level[SOUNDG1], "healthu");      /* the disc does not have April's objects */
     add_object_name(&level[SOUNDG2], "healthu");
 
@@ -199,11 +217,105 @@ static void test_tomb(void)
     }
 
     scenario = "the tomb has the tunnel's first stretch, up to the bend";
-    CHECK(faces_in(d, all_low, all_high) == 2 + 2);
-    CHECK(g32(&level[SOUNDG1], offsetof(Level, fogFar)) == (5000 << 16 | 10000));     /* both show it, so with one fog */
+    CHECK(faces_in(d, all_low, all_high) == 2 + NOOK * 2);
+    CHECK(g32(&level[SOUNDG1], offsetof(Level, fogFar)) == (5000 << 16 | 10000));     /* one fog, or a line shows where the two rooms meet */
 
     scenario = "each room of the tunnel has the spectral colour of the room beside it";
     CHECK((g32(&level[SOUNDG1], offsetof(Level, specturalColorR)) == 0x111213) && (g32(&level[SOUNDG2], offsetof(Level, specturalColorR)) == 0x212223));
+}
+
+static const int to_tomb_room[3] = { -7984, -33347, -1320 };        /* from soundg1 to its place at tompil3 */
+
+/* how many drawn faces of the first group have the same three places as the face at `face` of `from`, which is at to_tomb_room */
+static int twins_of(Drm *d, Drm *from, long face)
+{
+    long tree = ptr(d, T(d) + T_TREES), leaf;
+    int found = 0, i, c, k;
+
+    for (leaf = ptr(d, tree + 4); leaf < ptr(d, tree + 8); leaf += LEAF_SIZE)
+    {
+        for (i = 0; i < g16(d, leaf + 0xC); i++)
+        {
+            int same = 1;
+
+            for (c = 0; c < 3; c++)
+            {
+                int at[3], other[3];
+
+                corner(d, ptr(d, leaf + 8) + i * FACE_SIZE, c, at);
+                corner(from, face, c, other);
+
+                for (k = 0; k < 3; k++)
+                {
+                    same = same && (at[k] == other[k] + to_tomb_room[k]);
+                }
+            }
+
+            found += same;
+        }
+    }
+
+    return found;
+}
+
+static void test_stretch(void)
+{
+    static const short low[3] = { 9000, 8000, 1000 }, high[3] = { 15000, 12000, 3000 }, nook_low[3] = { 11780, 8720, 1320 }, nook_high[3] = { 11880, 8820, 1320 };
+    /* the doorway of the plan, moved to the stretch's end */
+    static const int end[2][3] = { { 11191, 8575, 1325 }, { 12289, 9810, 2606 } };
+    Drm *d = &level[TOMPIL3], *tunnel = &level[SOUNDG1];
+    long tree = ptr(tunnel, T(tunnel) + T_TREES), leaf, at, door, other;
+    int i, k, twins = 0;
+
+    scenario = "no face of the tunnel is also in the tomb: one is dark at night, and the other one is not";
+
+    for (leaf = ptr(tunnel, tree + 4); leaf < ptr(tunnel, tree + 8); leaf += LEAF_SIZE)
+    {
+        for (i = 0; i < g16(tunnel, leaf + 0xC); i++)
+        {
+            twins += twins_of(d, tunnel, ptr(tunnel, leaf + 8) + i * FACE_SIZE);
+        }
+    }
+
+    CHECK(twins == 0);
+
+    scenario = "the tunnel keeps the bend, also what is beside the end of the stretch";
+    CHECK((faces_in(tunnel, low, high) == (TUNNEL_PIECES - NOOK) * 2) && (faces_in(tunnel, nook_low, nook_high) == 2));
+
+    scenario = "the doorway is at the end of the stretch, with one shape on both sides";
+    CHECK(leads(d, TOMB_DOORWAY, "soundg1,31") && leads(tunnel, 31, "tompil3,30"));
+    door = signal_face(d, TOMB_DOORWAY);
+    other = signal_face(tunnel, 31);
+
+    for (i = 0; i < 6; i++)
+    {
+        int here[3], there[3];
+
+        corner(d, door + (i / 3) * FACE_SIZE, i % 3, here);
+        corner(tunnel, other + (i / 3) * FACE_SIZE, (3 - i % 3) % 3, there);
+
+        for (k = 0; k < 3; k++)
+        {
+            CHECK((here[k] == there[k] + to_tomb_room[k]) && ((there[k] == end[0][k]) || (there[k] == end[1][k])));
+        }
+    }
+
+    for (k = 0; k < 6; k++)
+    {
+        long off = ((k < 3) ? P_LOW : P_HIGH) + k % 3 * 2;
+
+        CHECK(g16(tunnel, portal_to(tunnel, "tompil3") + off) == end[k / 3][k % 3]);
+        CHECK(g16(d, portal_to(d, "soundg1") + off) == end[k / 3][k % 3] + to_tomb_room[k % 3]);
+    }
+
+    scenario = "the corners at the doorway do not move in the spectral realm, and those of the bend do";
+    at = ptr(tunnel, T(tunnel) + T_MORPHDIFF);
+    CHECK((g16(tunnel, at) == 0) && (g16(tunnel, at + 2) == 0) && (g16(tunnel, at + 4) == 0) && (g16(tunnel, at + 6) == BEND * 4));
+    CHECK((g16(tunnel, at + 14) == 5) && (g16(tunnel, at + 16) == 6) && (g16(tunnel, at + 18) == 7));
+
+    scenario = "the tunnel's start is behind its doorway";
+    at = find_intro(tunnel, "raziel", 1);
+    CHECK((at != 0) && ((g16(tunnel, at + 0x20) - 11191) * 1401 - (g16(tunnel, at + 0x22) - 8575) * 1313 > 0) && (g16(tunnel, at + 0x24) > 1325));
 }
 
 static void test_tunnel(void)
@@ -213,6 +325,9 @@ static void test_tunnel(void)
     scenario = "the tunnel leads to the shaft and back";
     /* April's other doorways have the right names already */
     CHECK(leads(&level[SOUNDG2], 34, "soundg3,90") && leads(&level[SOUNDG3], SHAFT_DOORWAY, "soundg2,34"));
+
+    scenario = "soundg1 is indoors, so it keeps its light at night";
+    CHECK(g32(&level[SOUNDG1], offsetof(Level, unitFlags)) == 0x4);
 
     scenario = "its rooms have a start with a number of their own, and load no objects";
 
@@ -344,6 +459,8 @@ static void no_slant(void) { move_corner(SOUNDG2, 3, 20397); p16(&level[SOUNDG2]
 static void other_opening(void) { move_corner(SOUNDG3, 1, -9850); }
 static void no_shaft(void) { other_number(SOUNDG3, SHAFT_DOORWAY); }
 static void no_portal(void) { rename_object(SOUNDG4, "portal", 1); }
+static void other_stretch(void) { move_corner(SOUNDG1, 1, 14000); }
+static void no_tunnel_start(void) { rename_object(SOUNDG1, "raziel", 1); }
 static void no_start(void) { cut_pointer(&level[SOUNDG2], T(&level[SOUNDG2]) + 0x0C); }
 static void other_pool(void) { move_corner(CATHY52, POOL + 2, -9000); }
 static void still_pool(void) { cut_pointer(&level[CATHY52], T(&level[CATHY52]) + T_ANIMATED); }
@@ -360,7 +477,8 @@ static void test_refusals(void)
     {
         { "a tomb without all of the rock", no_rock, "doorway of tompil3" }, { "a tomb whose trigger has a signal", signal_there, "doorway of tompil3" },
         { "a tomb with another wall", other_wall, "frame of tompil3" }, { "an April tomb without a picture", no_frame, "textures" },
-        { "a tunnel without light", dark_tunnel, "light of tompil3" },
+        { "a tunnel without light", dark_tunnel, "light of tompil3" }, { "a tunnel with another first stretch", other_stretch, "first stretch" },
+        { "a tunnel without its start marker", no_tunnel_start, "first stretch" },
         { "a room whose list of pictures ends at an odd place", odd_end, "frame of tompil3" }, { "a shaft with another doorway", no_shaft, "soundg3" },
         { "a shaft without the picture of its rock", no_rock_there, "opening of soundg3" },
         { "a tunnel without its slanted corners", no_slant, "opening of soundg3" }, { "a shaft with another opening", other_opening, "opening of soundg3" },
@@ -385,6 +503,7 @@ static void test_refusals(void)
 int main(void)
 {
     test_tomb();
+    test_stretch();
     test_tunnel();
     test_mouth();
     test_portals();

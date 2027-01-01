@@ -1,5 +1,5 @@
 /*
- * -uncut: ways between rooms as in the prototypes, in eight groups:
+ * -uncut: ways between rooms as in the prototypes, in seventeen groups:
  *
  *  - The snow canyon leads to the Smokestack (uncut_smokestack.c), with two
  *    caves beside it (uncut_morlock_caves.c). The Smokestack has light in the
@@ -12,12 +12,22 @@
  *  - The Human Citadel leads to the Undercity (uncut_undercity.c). In the
  *    retail game nothing does.
  *  - The Spirit Forge is in the Human Citadel (uncut_spirit_forge.c).
+ *  - The Fire Forge is behind huba11, in place of the dead end huba18 (uncut_fire_forge.c).
  *  - The tomb at the Pillars leads to the Sound Glyph (uncut_sound_way.c).
  *  - The bars in the road from the Underworld lead to the Sunlight Glyph
  *    (uncut_sunlight_way.c).
  *  - A pipe in the Drowned Abbey leads to the Force Glyph (uncut_force_altar.c).
  *  - The web tower in the Cathedral leads to the Sound Forge (uncut_sound_forge.c).
  *  - A canyon leads into the Pillars, and Zephon comes before Kain (uncut_pillars_way.c).
+ *  - The Smokestack leads up to Kain's Retreat (uncut_lair_retreat.c).
+ *  - The Human Citadel can have worshippers at night (uncut_citadel_night.c).
+ *  - Kain waits in the Retreat for the third fight (uncut_kain3.c).
+ *  - A door on the way from there to the bridge is shut until he is beaten (uncut_retreat_seal.c).
+ *  - The big pipes of the Cathedral are open again, with webs in them (uncut_cathedral_pipes.c).
+ *  - The great reed is in the ring round its fans (uncut_cathedral_reed.c).
+ *  - The bridge behind Kain's Retreat leads to the Cathedral's Pinnacle. Its pipes open the way
+ *    down behind Zephon (uncut_pinnacle.c).
+ *  - Vampires hunt Raziel on that way, from the valve to the organ (uncut_last_rush.c).
  *
  * This file reads the rooms of a group and lets its ways change them in memory.
  * It serves them when nothing is wrong. A fault in one group leaves the others.
@@ -163,12 +173,41 @@ static const struct
     [WAY_SMOKESTACK] = { { &oracle_route, &smokestack_route, &lair_light_route }, "the canyon leads to the Smokestack, and Dumah's area to the Oracle's Cave" },
     [WAY_UNDERCITY] = { { &undercity_route }, "through the cistern and the pipe, and out by April's city9" },
     [WAY_SPIRIT_FORGE] = { { &spirit_forge_route }, "city4 is the Spirit Forge" },
+    [WAY_FIRE_FORGE] = { { &fire_forge_route }, "huba12 is the Fire Forge" },
     [WAY_SOUND_GLYPH] = { { &sound_way_route }, "the tomb at the Pillars leads to the Sound Glyph" },
     [WAY_SUNLIGHT_GLYPH] = { { &sunlight_way_route }, "the bars in train9 lead to the Sunlight Glyph" },
     [WAY_FORCE_GLYPH] = { { &force_altar_route }, "the pipe behind aluka7 leads to the Force Glyph" },
     [WAY_SOUND_FORGE] = { { &sound_forge_route }, "the tower cathy42 leads to the Sound Forge" },
-    [WAY_PILLARS] = { { &pillars_way_route }, "the hole over pillars9 leads into the Pillars, and Zephon comes before Kain" }
+    [WAY_PILLARS] = { { &pillars_way_route }, "the hole over pillars9 leads into the Pillars, and Zephon comes before Kain" },
+    [WAY_CITADEL] = { { &citadel_route }, "worshippers in the Human Citadel at night" },
+    [WAY_RETREAT] = { { &lair_retreat_route }, "two doorways, the ride up and the way down, lair2's fan, and retreat7's door" },
+    [WAY_KAIN3] = { { &kain3_route }, "the third Kain fight, in the Retreat" },
+    [WAY_RETREAT_SEAL] = { { &retreat_seal_route }, "a door before the bridge opens for the Reaver after the third Kain fight" },
+    [WAY_CATHEDRAL] = { { &cathedral_route }, "the sounding pipes of the Cathedral are open, with webs" },
+    [WAY_REED] = { { &cathedral_reed_route }, "the reed in cathy65 opens a column" },
+    [WAY_PINNACLE] = { { &pinnacle_route }, "the bridge behind Kain's Retreat leads to the Cathedral's Pinnacle, and down behind Zephon" },
+    [WAY_LAST_RUSH] = { { &last_rush_route }, "vampires of all clans hunt Raziel until the organ of the Pinnacle sounds" }
 };
+
+/* the blocks that the ways before way `r` have changed */
+static void take_blocks(const Route *const *route, RouteLoad *load, int r)
+{
+    int i, q, k;
+
+    for (i = 0; i < route[r]->files; i++)
+    {
+        for (q = 0; (q < r) && (route[r]->file[i].parts & EARLIER_BLOCK); q++)
+        {
+            for (k = 0; k < route[q]->files; k++)
+            {
+                if ((route[q]->file[k].parts & NEW_BLOCK) && (strcmp(route[q]->file[k].name, route[r]->file[i].name) == 0))
+                {
+                    load[r].room[i].image = load[q].room[k].image;
+                }
+            }
+        }
+    }
+}
 
 static int made[UNCUT_WAYS];
 
@@ -202,6 +241,7 @@ int uncut_way(UncutWay way, RouteRead read, UncutAddFile add, void *ctx, char *r
     for (r = 0; (why == NULL) && (r < routes); r++)
     {
         name = "";
+        take_blocks(route, load, r);
         why = route[r]->change(load[r].level, load[r].room, load[r].sounds);
 
         for (i = 0; (why == NULL) && (i < route[r]->files); i++)

@@ -7,20 +7,20 @@
 #include "common.h"
 #include "achievement_list.h"
 #include "achievement_menu.h"
+#include "language.h"
+#include "settings.h"
+#include "subtitle_files.h"
 #include "Game/FONT.h"
 #include "Game/GAMELOOP.h"
 #include "Game/LOCAL/LOCALSTR.h"
 #include "Game/MENU/MENU.h"
 #include "Game/MENU/MENUDEFS.h"
 #include "../common/achievement_start.h"
+#include "../common/letters.h"
 
 enum { UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, TRIANGLE = 0x10, CROSS = 0x80 };
 enum { MAIN = 4, PAUSED = 6, SCREEN = 8 };
-enum { BRIGHT = 128, HEADING = 102, DULL = 79, GOLD = 160, ANY = -1 };     /* the chosen row is bright */
-
-extern FontPos fontPos[];
-extern char charMap[][3];
-extern unsigned char fontTransTable[128];
+enum { BRIGHT = 128, HEADING = 102, DULL = 79, GOLD = 160 };     /* the chosen row is bright */
 
 int main_menu(void *gt, int index);
 
@@ -32,14 +32,15 @@ static PrimPool pool;
 static unsigned long *table[4];
 static long command[2][5];
 static int sounds, boxes, redraws;
-static language_t language;
 
 void port_osd_draw(void) { }
 unsigned long SndPlay(unsigned int sample) { (void)sample; return ++sounds; }
 void MENUFACE_ChangeStateRandomly(int index) { (void)index; }
 void GAMEPAD_DisplayControllerStatus(int ypos) { (void)ypos; }
 void GAMELOOP_Set_Pause_Redraw(void) { redraws++; }
-language_t localstr_get_language(void) { return language; }
+language_t localstr_get_language(void) { return port_language(); }
+int subtitle_files_get(int language) { (void)language; return 1; }
+FILE *subtitle_file_strings(int language) { (void)language; return NULL; }
 
 char *localstr_get(localstr_t id)
 {
@@ -75,12 +76,9 @@ void DRAW_TranslucentQuad(short x0, short y0, short x1, short y1, short x2, shor
 
 /* --- one frame, and what it draws --- */
 
-typedef struct { int part, x0, y0, x1, y1, bright; } Letter;
-
-static Letter letter[1000];
 static struct { int x0, y0, x1, y1, u, v, bright; } picture[20];
 static struct { int x0, y0, x1, y1; } block[20];
-static int letters, pictures, blocks;
+static int pictures, blocks;
 
 static void read_polygons(void)
 {
@@ -107,16 +105,7 @@ static void read_polygons(void)
         }
         else
         {
-            int part = 0;
-
-            CHECK(p->code == 0x2C);
-
-            while ((abs((signed char)fontPos[part].x) != p->u0) || (abs((signed char)fontPos[part].y) != p->v0))
-            {
-                part++;
-            }
-
-            letter[letters++] = (Letter){ part, p->x0, p->y0, p->x3, p->y3, p->r0 };
+            read_letter(p);
         }
 
         at += getlen(p) + 1;
@@ -143,50 +132,6 @@ static void press(int key)
 {
     frame(key, key);
     frame(0, 0);
-}
-
-/* Where is this text in the picture, with letters of this brightness? 0: nowhere, 2: it is the
- * last one that was drawn. It compares the places in the font's texture, as 0 and o have the
- * same one */
-static int shows(const char *text, int bright)
-{
-    const FontPos *part[200], *drawn[COUNT(letter)];
-    int count = 0, all = 0, i, k;
-
-    for (; *text != '\0'; text++)
-    {
-        const char *map = charMap[fontTransTable[tolower(*text)]];
-
-        for (i = 0; (*text != ' ') && (i < 3); i++)
-        {
-            if ((signed char)map[i] >= 0)
-            {
-                part[count++] = &fontPos[(int)map[i]];
-            }
-        }
-    }
-
-    for (i = 0; i < letters; i++)
-    {
-        if ((bright == ANY) || (letter[i].bright == bright))
-        {
-            drawn[all++] = &fontPos[letter[i].part];
-        }
-    }
-
-    for (i = 0; i + count <= all; i++)
-    {
-        for (k = 0; (k < count) && (drawn[i + k]->x == part[k]->x) && (drawn[i + k]->y == part[k]->y); k++)
-        {
-        }
-
-        if (k == count)
-        {
-            return (i + count == all) ? 2 : 1;
-        }
-    }
-
-    return 0;
 }
 
 /* a frame of the game: what comes before its drawing, then the HUD */
@@ -675,10 +620,13 @@ static void tells_why(int mode)
 
 static void languages(int mode)
 {
-    for (language = 0; language < language_num_states; language++)
+    int language;
+
+    for (language = 0; language < LANGUAGE_COUNT; language++)
     {
         int i, end = 0;
 
+        CHECK(port_language_use(language));
         open_list(mode);
         check_fits(mode);
 
@@ -688,11 +636,11 @@ static void languages(int mode)
         }
 
         /* the count is right of it, on the same line */
-        CHECK((i >= (int)strlen(port_achievement_menu_name())) && (letter[i].bright == GOLD) && (letter[i].y1 > letter[0].y0) && (letter[i].x0 > end));
+        CHECK((i >= (int)strlen(port_text(TEXT_ACHIEVEMENTS))) && (letter[i].bright == GOLD) && (letter[i].y1 > letter[0].y0) && (letter[i].x0 > end));
     }
 
     /* the French one has a grave accent over its e */
-    language = language_french;
+    CHECK(port_language_use(LANGUAGE_FRENCH));
     open_list(mode);
     CHECK((letters > 7) && (letter[5].y1 <= letter[4].y0 + 1) && (letter[5].x0 >= letter[4].x0 - 1));
 }
