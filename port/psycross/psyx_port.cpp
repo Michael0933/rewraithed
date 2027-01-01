@@ -27,6 +27,7 @@
 #include "PsyX/PsyX_render.h"
 
 #include "port/software.h"
+#include "port/minimap.h"
 #include "port/textures.h"
 
 extern SDL_Window *g_window;   /* PsyX_render.cpp */
@@ -35,6 +36,9 @@ void GR_CopyRGBAFramebufferToVRAM(unsigned int *src, int x, int y, int w, int h,
 extern unsigned short vram[VRAM_WIDTH * VRAM_HEIGHT];   /* PsyX_render.cpp: VRAM as the CPU keeps it */
 
 extern "C" {
+
+const unsigned int *port_minimap_pixels;
+float port_minimap_scale = 1.0f;
 
 /* The game's window brought to the front and given the keyboard, once it
  * is made: started from the launcher, it would otherwise open behind
@@ -480,7 +484,7 @@ static void keep_shown_frame(void)
     {
         glBindTexture(GL_TEXTURE_2D, shownTex);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-        /* drawn back at its own size (draw_shown_frame) */
+        /* drawn back at its own size (draw_textured_quad) */
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -505,15 +509,18 @@ static void keep_shown_frame(void)
 /* A multisampled window can't be blitted into: the kept frame is drawn
  * into it as a textured quad instead, at full resolution. (The VRAM way,
  * at PSX resolution, smeared it more with each frame the effect drew over
- * it.) Returns 0 if the shader can't be made. */
-static int draw_shown_frame(void)
+ * it.) The minimap uses the same quad in a smaller viewport, with alpha.
+ * Returns 0 if the shader can't be made. */
+static int draw_textured_quad(bool map)
 {
+    static GLuint mapTexture;
     static GLuint program;
     static GLuint vao;
     static GLuint vbo;
     static int ready;
     GLint oldProgram, oldVao, oldTexture, oldActive, oldBuffer, viewport[4];
     GLboolean blend, depth, scissor, stencil, cull;
+    GLint srcRGB, dstRGB, srcAlpha, dstAlpha, eqRGB, eqAlpha;
 
     if (ready == 0)
     {
@@ -531,9 +538,11 @@ static int draw_shown_frame(void)
             "in vec2 v_uv;\n"
             "out vec4 o_color;\n"
             "uniform sampler2D u_tex;\n"
+            "uniform bool u_opaque;\n"
             "void main()\n"
             "{\n"
-            "    o_color = vec4(texture(u_tex, v_uv).rgb, 1.0);\n"
+            "    o_color = texture(u_tex, v_uv);\n"
+            "    if (u_opaque) o_color.a = 1.0;\n"
             "}\n";
         static const float quad[] = { -1, -1, 1, -1, -1, 1, 1, 1 };
         GLuint vs = glCreateShader(GL_VERTEX_SHADER);
@@ -603,10 +612,42 @@ static int draw_shown_frame(void)
     glViewport(g_portViewX, g_portViewY, g_portViewW, g_portViewH);
     glUseProgram(program);
     glUniform1i(glGetUniformLocation(program, "u_tex"), 0);
-    glBindTexture(GL_TEXTURE_2D, shownTex);
+    glUniform1i(glGetUniformLocation(program, "u_opaque"), !map);
+    if (map)
+    {
+        int size = port_minimap_size(g_portViewW, g_portViewH), inset = g_portViewH / 36;
+        glViewport(g_portViewX + inset, g_portViewY + inset, size, size);
+        glGetIntegerv(GL_BLEND_SRC_RGB, &srcRGB);
+        glGetIntegerv(GL_BLEND_DST_RGB, &dstRGB);
+        glGetIntegerv(GL_BLEND_SRC_ALPHA, &srcAlpha);
+        glGetIntegerv(GL_BLEND_DST_ALPHA, &dstAlpha);
+        glGetIntegerv(GL_BLEND_EQUATION_RGB, &eqRGB);
+        glGetIntegerv(GL_BLEND_EQUATION_ALPHA, &eqAlpha);
+        glEnable(GL_BLEND);
+        glBlendEquation(GL_FUNC_ADD);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        if (!mapTexture)
+        {
+            glGenTextures(1, &mapTexture);
+            glBindTexture(GL_TEXTURE_2D, mapTexture);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, MAP_SIZE, MAP_SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        }
+        glBindTexture(GL_TEXTURE_2D, mapTexture);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, MAP_SIZE, MAP_SIZE, GL_RGBA, GL_UNSIGNED_BYTE, port_minimap_pixels);
+    }
+    else
+        glBindTexture(GL_TEXTURE_2D, shownTex);
     glBindVertexArray(vao);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 
+    if (map)
+    {
+        glBlendFuncSeparate(srcRGB, dstRGB, srcAlpha, dstAlpha);
+        glBlendEquationSeparate(eqRGB, eqAlpha);
+        glDisable(GL_BLEND);
+    }
     glUseProgram(oldProgram);
     glBindVertexArray(oldVao);
     glBindBuffer(GL_ARRAY_BUFFER, oldBuffer);
@@ -654,7 +695,7 @@ int PsyX_PortRestoreShownFrame(void)
     if (samples > 1)
     {
         /* into the window (still bound for drawing) */
-        int drawn = draw_shown_frame();
+        int drawn = draw_textured_quad(false);
 
         glBindFramebuffer(GL_READ_FRAMEBUFFER, readFbo);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, drawFbo);
@@ -1220,6 +1261,7 @@ void PsyX_PortAfterSwap(void)
     double refresh = 1000.0 / 60.0;
     SDL_DisplayMode mode;
 
+    port_minimap_pixels = NULL;
     feedback_new_frame();
 
     if (enabled < 0)
@@ -1297,6 +1339,11 @@ void PsyX_PortBeforeSwap(void)
         g_port_keep_frame = 0;
         keep_shown_frame();
     }
+
+#ifdef _WIN32
+    /* Composite after keeping the clean frame, before the F12 readback. */
+    if (port_minimap_pixels) draw_textured_quad(true);
+#endif
 
     if (!screenshotPending)
     {

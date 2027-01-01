@@ -66,6 +66,7 @@ static const ControlLayout default_layouts[CONTROLS_COUNT] = {
 };
 
 /* The Modern layout has sections of its own, such as [Modern Keys]. */
+static const char *const map_names[MAP_ACTIONS] = { "Minimap", "ExpandMap", "ZoomIn", "ZoomOut" };
 static const char *const layout_prefixes[CONTROLS_COUNT] = { "", "Modern " };
 
 const char *const port_joy_button_names[JOY_BUTTON_COUNT] = {
@@ -88,6 +89,7 @@ void port_settings_defaults(PortSettings *s)
 
     /* fullscreen at the desktop's own resolution and refresh rate */
     s->display = DISPLAY_FULLSCREEN;
+    s->minimapCollectibles = 1;
     s->width = 1280;
     s->height = 960;
     s->refresh = 0;
@@ -136,6 +138,13 @@ void port_settings_defaults(PortSettings *s)
 
     s->controls = CONTROLS_MODERN;
     memcpy(s->layouts, default_layouts, sizeof(s->layouts));
+    for (int i = 0; i < CONTROLS_COUNT; i++)
+    {
+        strcpy(s->layouts[i].mapKeys[MAP_TOGGLE], "M");
+        strcpy(s->layouts[i].mapKeys[MAP_EXPAND], "G");
+        strcpy(s->layouts[i].mapKeys[MAP_ZOOM_IN], "=");
+        strcpy(s->layouts[i].mapKeys[MAP_ZOOM_OUT], "-");
+    }
     s->joystick = 1;
     s->cameraSensitivity = 5;
 }
@@ -190,6 +199,7 @@ int port_settings_load(PortSettings *s, const char *path)
 {
     char line[600];
     char section[32] = "";
+    int modernToggle = 0;
     const char *modern = layout_prefixes[CONTROLS_MODERN];
     ControlLayout *layout = &s->layouts[CONTROLS_CLASSIC];
     FILE *f = fopen(path, "r");
@@ -349,6 +359,17 @@ int port_settings_load(PortSettings *s, const char *path)
 
         if (_stricmp(section, "Keys") == 0)
         {
+            for (i = 0; i < MAP_ACTIONS; i++)
+            {
+                if (_stricmp(key, map_names[i]) != 0) continue;
+                snprintf(layout->mapKeys[i], sizeof(layout->mapKeys[i]), "%s", value);
+                /* Migrate the original shared toggle unless Modern has its own binding. */
+                if (i == MAP_TOGGLE)
+                {
+                    if (layout == &s->layouts[CONTROLS_MODERN]) modernToggle = 1;
+                    else if (!modernToggle) strcpy(s->layouts[CONTROLS_MODERN].mapKeys[i], layout->mapKeys[i]);
+                }
+            }
             for (i = 0; i < BIND_COUNT; i++)
             {
                 if (_stricmp(key, port_bind_names[i]) == 0)
@@ -400,6 +421,8 @@ int port_settings_load(PortSettings *s, const char *path)
         else if (_stricmp(key, "Renderer") == 0)        s->renderer = (_stricmp(value, "Software") == 0) ? RENDERER_SOFTWARE :
                 (_stricmp(value, "Direct3D11") == 0) ? RENDERER_DIRECT3D : RENDERER_OPENGL;
         else if (_stricmp(key, "VSync") == 0)           s->vsync = yes(value);
+        else if (_stricmp(key, "Minimap") == 0)         s->minimap = yes(value);
+        else if (_stricmp(key, "MinimapCollectibles") == 0) s->minimapCollectibles = yes(value);
         else if (_stricmp(key, "Pillarboxing") == 0)    s->pillarbox = yes(value);
         else if (_stricmp(key, "DisableLetterboxing") == 0) s->noLetterbox = yes(value);
         else if (_stricmp(key, "FireReaverLight") == 0) s->fireReaverLight = yes(value);
@@ -517,6 +540,8 @@ int port_settings_save(const PortSettings *s, const char *path)
     fprintf(f, "Renderer=%s\n", (s->renderer == RENDERER_SOFTWARE) ? "Software" :
         (s->renderer == RENDERER_DIRECT3D) ? "Direct3D11" : "OpenGL");
     fprintf(f, "VSync=%s\n", s->vsync ? "Yes" : "No");
+    fprintf(f, "Minimap=%s\n", s->minimap ? "Yes" : "No");
+    fprintf(f, "MinimapCollectibles=%s\n", s->minimapCollectibles ? "Yes" : "No");
     fprintf(f, "Pillarboxing=%s\n", s->pillarbox ? "Yes" : "No");
     fprintf(f, "DisableLetterboxing=%s\n", s->noLetterbox ? "Yes" : "No");
     fprintf(f, "UnderworldChargers=%s\n", s->underChargers ? "Yes" : "No");
@@ -592,6 +617,8 @@ int port_settings_save(const PortSettings *s, const char *path)
         int j;
 
         fprintf(f, "\n[%sKeys]\n", layout_prefixes[i]);
+        for (j = 0; j < MAP_ACTIONS; j++)
+            fprintf(f, "%s=%s\n", map_names[j], layout->mapKeys[j]);
         save_names(f, layout->keys);
 
         fprintf(f, "\n[%sAlternate Keys]\n", layout_prefixes[i]);

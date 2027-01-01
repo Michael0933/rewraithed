@@ -43,6 +43,14 @@ static const struct
       L"The new area's music starts after about 4 to 9 seconds, not 14 to 19. The old music ends at its "
       L"next bar, and the transition piece is shorter. The areas' own music stays the same.",
       offsetof(PortSettings, quickMusic) },
+#ifdef _WIN32
+    { L"Enable minimap",
+      L"Shows the minimap at the start of each game. Choose its toggle key in Keyboard and Mouse.",
+      offsetof(PortSettings, minimap) },
+    { L"Show collectibles on minimap",
+      L"Marks uncollected health pieces, Eldritch energy upgrades and glyphs when the minimap is enabled.",
+      offsetof(PortSettings, minimapCollectibles) },
+#endif
     { L"Day/Night Cycle",
       L"The world gets dark at night, with night music, and the sun burns vampires by day only. "
       L"With -uncut in Parameters this option has a value of its own. Also in the game: Options, Game.",

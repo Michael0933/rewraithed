@@ -41,9 +41,15 @@ public class MainActivity extends GameActivity {
         nativeSetenv("APPIMAGE", files.getAbsolutePath() + "/Rewraithed");
         nativeSetenv("HOME", files.getAbsolutePath());
         nativeSetenv("REWRAITHED_CONTROLS", Integer.toString(ControlMenu.options(this)));
-        PadBindings bindings = ControlMenu.bindings(this);
+        // Both profiles are available when switching layouts in the pause menu.
+        exportBindings(false, 0);
+        exportBindings(true, PadBindings.ACTION.length);
+    }
+
+    private void exportBindings(boolean modern, int offset) {
+        PadBindings bindings = new PadBindings(ControlMenu.preferences(this), modern);
         for (int action = 0; action < PadBindings.ACTION.length; ++action)
-            nativeSetenv("REWRAITHED_BIND_" + action, Integer.toString(bindings.get(action)));
+            nativeSetenv("REWRAITHED_BIND_" + (offset + action), Integer.toString(bindings.get(action)));
     }
 
     /** Options for the game: adb shell am start -n org.rewraithed/.MainActivity --es args "-area city2" */

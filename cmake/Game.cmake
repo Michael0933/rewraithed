@@ -527,6 +527,10 @@ if(_psycross_first_pass)
         "${RCHEEVOS_DIR}/src")
 endif()
 
+if(WIN32)
+    list(APPEND PORT_SRCS "${PORT_DIR}/map/room_map.c" "${PORT_DIR}/map/minimap.c" "${PORT_DIR}/map/minimap_input.c")
+endif()
+
 add_executable(${GAME_TARGET} ${GAME_SRCS} ${OVERLAY_SRCS} ${PORT_SRCS} ${GAME_ASM_OUTPUTS})
 
 # the exe's icon (art/rewraithed.ico, by MsULTIMATEMAX), which SDL also gives the window

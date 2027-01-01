@@ -18,26 +18,60 @@ final class PadBindings {
             KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_DPAD_UP,
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT};
     private static final int[] ORIGINAL = {13,14,15,16, 1,2,3,4, 5,7,6,8, 11,12};
+    private static final int[] ORIGINAL_MODERN = {13,14,15,16, 1,2,3,4, 7,8,6,8, 11,12};
     private static final int[] THOR = {13,14,15,16, 2,1,4,3, 7,5,8,6, 11,12};
+    private static final int[] THOR_MODERN = {13,14,15,16, 2,1,4,3, 7,6,8,6, 11,12};
+    static final int LOOK_RIGHT = 9, LOOK_LEFT = 11;
     private final SharedPreferences store;
+    private final boolean modern;
     private final int[] mapping = new int[ACTION.length];
 
     PadBindings(SharedPreferences preferences) {
-        store = preferences;
-        int[] defaults = BuildConfig.DUAL_SCREEN ? THOR : ORIGINAL;
-        for (int i = 0; i < mapping.length; ++i)
-            mapping[i] = store.getInt("button." + i, defaults[i]);
+        this(preferences, false);
     }
+
+    PadBindings(SharedPreferences preferences, boolean modern) {
+        store = preferences;
+        this.modern = modern;
+        int[] defaults = defaults(BuildConfig.DUAL_SCREEN, modern);
+        String prefix = prefix();
+        for (int i = 0; i < mapping.length; ++i)
+            mapping[i] = store.getInt(prefix + i, defaults[i]);
+        if (modern) mapping[LOOK_LEFT] = mapping[LOOK_RIGHT];
+    }
+
+    private static int[] defaults(boolean thor, boolean modern) {
+        return thor ? (modern ? THOR_MODERN : THOR) : (modern ? ORIGINAL_MODERN : ORIGINAL);
+    }
+
+    private String prefix() { return modern ? "modern.button." : "button."; }
+
+    static String actionName(int action, boolean modern) {
+        return modern && action == LOOK_RIGHT ? "Look around" : ACTION[action];
+    }
+
+    boolean isModern() { return modern; }
 
     int get(int action) { return mapping[action]; }
 
     void reset(boolean thor) {
-        System.arraycopy(thor ? THOR : ORIGINAL, 0, mapping, 0, mapping.length);
+        System.arraycopy(defaults(thor, modern), 0, mapping, 0, mapping.length);
         save();
     }
 
     void bind(int action, int button) {
         // Match the desktop launcher. A button already in use trades places.
+        if (modern && (action == LOOK_RIGHT || action == LOOK_LEFT)) {
+            int previous = mapping[LOOK_RIGHT];
+            if (button != 0) {
+                for (int i = 0; i < mapping.length; ++i)
+                    if (i != LOOK_RIGHT && i != LOOK_LEFT && mapping[i] == button) mapping[i] = previous;
+            }
+            mapping[LOOK_RIGHT] = button;
+            mapping[LOOK_LEFT] = button;
+            save();
+            return;
+        }
         if (button != 0) {
             for (int i = 0; i < mapping.length; ++i)
                 if (mapping[i] == button) mapping[i] = mapping[action];
@@ -48,7 +82,8 @@ final class PadBindings {
 
     private void save() {
         SharedPreferences.Editor editor = store.edit();
-        for (int i = 0; i < mapping.length; ++i) editor.putInt("button." + i, mapping[i]);
+        String prefix = prefix();
+        for (int i = 0; i < mapping.length; ++i) editor.putInt(prefix + i, mapping[i]);
         editor.apply();
     }
 

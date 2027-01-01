@@ -11,6 +11,8 @@ import android.view.ScaleGestureDetector;
 /** Local terrain survey. North is world +Y. See room_map.c for the snapshot format. */
 final class RoomMap extends CompanionPage {
     private static native int[] readGeometry(boolean request);
+    interface GeometrySource { int[] read(boolean request); }
+    private final GeometrySource geometry;
     private static final float CX = 250, CY = 250, TOP = 50, BOTTOM = 460;
     private static final int LOW = 0xff1d4346, FLOOR = 0xff29625c, HIGH = 0xff426e65;
     private final Runnable close;
@@ -19,6 +21,18 @@ final class RoomMap extends CompanionPage {
     private final Layer adjacent = new Layer(0xff1a292b), low = new Layer(LOW);
     private final Layer floor = new Layer(FLOOR), high = new Layer(HIGH);
     private final Path arrow = new Path();
+    // Packed local x, y, z and type after the live player fields (panel_state.h).
+    private static final int PICKUP_COUNT = 41, PICKUPS = 42, MAX_PICKUPS = 32;
+    static final int TIME_OF_DAY = PICKUPS + 4 * MAX_PICKUPS;
+    static final int HUMAN_OPINION = TIME_OF_DAY + 1;
+    static final int PLAYER_WORDS = HUMAN_OPINION + 1;
+    private static final String[] PICKUP_NAMES = {
+        "Health piece", "Eldritch energy upgrade", "Force Glyph", "Stone Glyph",
+        "Sound Glyph", "Water Glyph", "Fire Glyph", "Sunlight Glyph", null, "Spirit Glyph"
+    };
+    private final int[] pickups = new int[MAX_PICKUPS * 4];
+    private int pickupCount, playerZ, selectedPickup = -1;
+    private final Path heart = new Path(), crystal = new Path(), star = new Path();
     private int[] data;
     private String[] exits = new String[0];
     private String hint = "";
@@ -61,8 +75,29 @@ final class RoomMap extends CompanionPage {
     }
 
     RoomMap(Context context, Runnable close) {
+        this(context, close, RoomMap::readGeometry);
+    }
+
+    RoomMap(Context context, Runnable close, GeometrySource geometry) {
         super(context, 545);
+        this.geometry = geometry;
         this.close = close;
+        heart.moveTo(0, 7);
+        heart.cubicTo(-17, -4, -5, -12, 0, -5);
+        heart.cubicTo(5, -12, 17, -4, 0, 7);
+        heart.close();
+        crystal.moveTo(0, -9);
+        crystal.lineTo(5, 0);
+        crystal.lineTo(0, 9);
+        crystal.lineTo(-5, 0);
+        crystal.close();
+        for (int i = 0; i < 8; ++i) {
+            double angle = i * Math.PI / 4;
+            float radius = i % 2 == 0 ? 9 : 4;
+            float x = radius * (float)Math.cos(angle), y = radius * (float)Math.sin(angle);
+            if (i == 0) star.moveTo(x, y); else star.lineTo(x, y);
+        }
+        star.close();
         arrow.moveTo(0, 10);
         arrow.lineTo(-7, -8);
         arrow.lineTo(0, -5);
@@ -82,6 +117,8 @@ final class RoomMap extends CompanionPage {
         data = null;
         follow = true;
         slice = false;
+        pickupCount = 0;
+        selectedPickup = -1;
         selected = -1;
         invalidate();
     }
@@ -99,11 +136,25 @@ final class RoomMap extends CompanionPage {
             realm = state[0];
             generation = state[23];
             data = null;
+            selectedPickup = -1;
             trailSize = trailHead = 0;
             selected = -1;
         }
         streams = state[40];
         boolean moved = px != state[36] || py != state[37] || facing != state[39];
+        // The player can collect a pickup without moving or changing rooms.
+        int count = state[PICKUP_COUNT];
+        boolean newPickups = count != pickupCount;
+        for (int i = 0; i < count * 4 && !newPickups; ++i)
+            newPickups = pickups[i] != state[PICKUPS + i];
+        if (newPickups) {
+            pickupCount = count;
+            System.arraycopy(state, PICKUPS, pickups, 0, count * 4);
+            selectedPickup = -1;
+        }
+        moved |= newPickups || (count > 0 && playerZ != state[38]);
+        playerZ = state[38];
+        if (selectedPickup >= 0 && !atHeight(selectedPickup)) selectedPickup = -1;
         px = state[36];
         py = state[37];
         facing = state[39];
@@ -118,7 +169,7 @@ final class RoomMap extends CompanionPage {
         if (request) waiting = true;
         boolean rebuild = Math.abs(state[38] - altitude) > 500;
         if (waiting) {
-            int[] next = readGeometry(request);
+            int[] next = geometry.read(request);
             if (next != null && (next[0] != room || next[1] != realm || next[2] != generation)) {
                 // A stream change can land between the two native reads.
                 streams = 0;
@@ -175,7 +226,7 @@ final class RoomMap extends CompanionPage {
         centerX = px;
         centerY = py;
         zoom = fit * 1.35f;
-        selected = -1;
+        selected = selectedPickup = -1;
         invalidate();
     }
 
@@ -196,7 +247,7 @@ final class RoomMap extends CompanionPage {
         centerX = homeX; centerY = homeY;
         zoom = fit;
         follow = false;
-        selected = -1;
+        selected = selectedPickup = -1;
     }
 
     private void buildPaths() {
@@ -284,10 +335,11 @@ final class RoomMap extends CompanionPage {
                 if (follow) {
                     centerX = px; centerY = py;
                     zoom = Math.max(zoom, fit * 1.35f);
-                    selected = -1;
+                    selected = selectedPickup = -1;
                 }
             } else if (x < 427) {
                 slice = !slice;
+                selectedPickup = -1;
                 buildPaths();
             } else magnify(1.5f, CX, CY);
         } else if (y >= TOP && y <= BOTTOM) {
@@ -298,7 +350,14 @@ final class RoomMap extends CompanionPage {
                 double d = Math.hypot(sx(data[at]) - x, sy(data[at+1]) - y);
                 if (d < nearest) { nearest = d; found = i; }
             }
-            selected = found == selected ? -1 : found;
+            int pickup = -1;
+            for (int i = 0; i < pickupCount; ++i) {
+                if (!atHeight(i)) continue;
+                double d = Math.hypot(sx(pickups[4*i]) - x, sy(pickups[4*i+1]) - y);
+                if (d <= nearest) { nearest = d; pickup = i; }
+            }
+            selectedPickup = pickup == selectedPickup ? -1 : pickup;
+            selected = pickup >= 0 || found == selected ? -1 : found;
         }
         invalidate();
     }
@@ -316,6 +375,39 @@ final class RoomMap extends CompanionPage {
         ink.setColor(0xffffffff);
         c.drawVertices(Canvas.VertexMode.TRIANGLES, layer.size * 2, layer.vertices, 0,
                 null, 0, layer.colors, 0, null, 0, 0, ink);
+    }
+
+    private boolean atHeight(int i) {
+        return !slice || Math.abs(pickups[4*i+2] - playerZ) <= 1500;
+    }
+
+    private void drawPickups(Canvas c) {
+        for (int i = 0; i < pickupCount; ++i) {
+            if (!atHeight(i)) continue;
+            int type = pickups[i*4+3], dz = pickups[i*4+2] - playerZ;
+            int color = type == 0 ? 0xffff717d : type == 1 ? 0xff67dbff : 0xffed9bff;
+            c.save();
+            c.translate(sx(pickups[4*i]), sy(pickups[4*i+1]));
+            ink.setStyle(Paint.Style.FILL);
+            ink.setColor(i == selectedPickup ? PAPER : 0x6606171a);
+            c.drawCircle(0, 0, 13, ink);
+            ink.setColor(0xff09171d);
+            c.drawCircle(0, 0, 11, ink);
+            ink.setColor(color);
+            c.drawPath(type == 0 ? heart : type == 1 ? crystal : star, ink);
+            ink.setColor(0xffefffff);
+            c.drawCircle(type == 0 ? -4 : 0, type == 0 ? -3 : -1, 1.5f, ink);
+            if (Math.abs(dz) > 1200) {
+                float sign = dz > 0 ? -1 : 1;
+                for (int pass = 0; pass < 2; ++pass) {
+                    ink.setColor(pass == 0 ? DARK : GOLD);
+                    ink.setStrokeWidth(pass == 0 ? 5 : 2);
+                    c.drawLine(-5, sign*14, 0, sign*18, ink);
+                    c.drawLine(0, sign*18, 5, sign*14, ink);
+                }
+            }
+            c.restore();
+        }
     }
 
     private void survey(Canvas c, float top, float bottom) {
@@ -372,6 +464,7 @@ final class RoomMap extends CompanionPage {
                 ink.setStyle(Paint.Style.FILL);
             }
         }
+        drawPickups(c);
         c.save();
         c.translate(sx(px), sy(py));
         c.rotate(-facing * 360f / 4096);
@@ -424,15 +517,20 @@ final class RoomMap extends CompanionPage {
         line(c, 5, TOP, 495, TOP, LINE);
         line(c, 5, BOTTOM, 495, BOTTOM, LINE);
         if (data != null) {
-            String caption = hint;
-            if (selected >= 0) {
+            String caption = pickupCount == 0 ? hint : "Tap a collectible or passage for details";
+            if (selectedPickup >= 0) {
+                int at = 4 * selectedPickup;
+                int dz = pickups[at+2] - playerZ;
+                caption = PICKUP_NAMES[pickups[at+3]] + (dz > 1200 ? "   \u2191  Above" :
+                        dz < -1200 ? "   \u2193  Below" : "");
+            } else if (selected >= 0) {
                 int height = data[7 + selected*7] - altitude;
                 caption = "Exit to " + exits[selected] + (height > 1800 ? "   \u2191  Above" :
                         height < -1800 ? "   \u2193  Below" : "");
             }
             ink.setColor(0xe5101b1b);
             c.drawRect(5, 460, 495, 495, ink);
-            text(c, caption, CX, 483, 15, selected >= 0 ? GOLD : MUTED, TITLE);
+            text(c, caption, CX, 483, 15, selected >= 0 || selectedPickup >= 0 ? GOLD : MUTED, TITLE);
         }
         control(c, 5, 70, "\u2212", false);
         control(c, 78, 167, "Fit", false);

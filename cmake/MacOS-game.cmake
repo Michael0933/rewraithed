@@ -62,12 +62,13 @@ function(inner_targets)
     if(REWRAITHED_ANDROID_GAME)
         target_sources(rewraithed PRIVATE "${PORT_DIR}/android/src/controls.c")
         if(REWRAITHED_ANDROID_DS)
-            target_sources(rewraithed PRIVATE "${PORT_DIR}/android/src/companion.c" "${PORT_DIR}/android/src/room_map.c")
+            target_sources(rewraithed PRIVATE "${PORT_DIR}/android/src/companion.c" "${PORT_DIR}/android/src/room_map.c"
+                "${PORT_DIR}/map/room_map.c")
             set_source_files_properties("${PORT_DIR}/src/debug_player.c" PROPERTIES COMPILE_DEFINITIONS PORT_ANDROID_PANEL)
         else()
             set_property(SOURCE "${PORT_DIR}/psycross/psyx_port.cpp" APPEND PROPERTY COMPILE_DEFINITIONS PORT_ANDROID_TOUCH)
         endif()
-        set_source_files_properties("${PORT_DIR}/src/pc_main.c" PROPERTIES COMPILE_DEFINITIONS PORT_ANDROID_CONTROLS)
+        set_source_files_properties("${PORT_DIR}/src/pc_main.c" "${PORT_DIR}/src/modern_controls.c" PROPERTIES COMPILE_DEFINITIONS PORT_ANDROID_CONTROLS)
     endif()
     # Media Foundation and WASAPI, then glad.c, which inside_gl.c replaces
     set_source_files_properties("${PORT_DIR}/src/native/mpeg2_decoder.c" "${PORT_DIR}/src/native/wasapi_exclusive.cpp"

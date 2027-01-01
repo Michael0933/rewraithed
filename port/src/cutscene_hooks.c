@@ -23,6 +23,7 @@
 #include <SDL.h>
 
 #include "common.h"
+#include "port/minimap.h"
 #include "achievement_list.h"
 #include "achievement_menu.h"
 #include "Game/CAMERA.h"
@@ -152,6 +153,9 @@ void GAMELOOP_DisplayFrame(GameTracker *gameTracker)
         return;
     }
 
+#ifdef _WIN32
+    port_minimap_update();
+#endif
     port_achievement_menu_before_draw();
     port_subtitles_draw();
 

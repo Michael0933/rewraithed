@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds the Android app: build-android/rewraithed.apk (arm64, debug-signed).
 
-  build_android.py [--ds] [--abi x86_64] [--config Release] [--install] [-D NAME=VALUE ...]
+  build_android.py [--ds] [--test] [--abi x86_64] [--config Release] [--install] [-D NAME=VALUE ...]
 
 Needs CMake 3.24, Ninja, Python, the Android SDK with an NDK, JDK 17 or later and Gradle 8.7 or later.
 The SDK comes from ANDROID_HOME, Java from JAVA_HOME; both default to Android Studio's.
@@ -55,7 +55,9 @@ def main():
     parser.add_argument('--config', default='Release', choices=['Debug', 'Release', 'RelWithDebInfo'])
     parser.add_argument('--abi', default='arm64-v8a', choices=['arm64-v8a', 'x86_64'])
     parser.add_argument('--build', type=Path)
+    parser.add_argument('--ndk-version', help='use this installed SDK/ndk version instead of the newest')
     parser.add_argument('--ds', action='store_true', help='build Rewraithed DS')
+    parser.add_argument('--test', action='store_true', help='run Android unit tests for the selected APK')
     parser.add_argument('--install', action='store_true', help='install on the connected device')
     parser.add_argument('-D', dest='defines', action='append', default=[], metavar='NAME=VALUE')
     args = parser.parse_args()
@@ -64,7 +66,8 @@ def main():
     local = Path(os.environ.get('LOCALAPPDATA', ''))
     sdk = first('Android SDK (ANDROID_HOME)', [os.environ.get('ANDROID_HOME'), local / 'Android/Sdk' if WINDOWS
         else None, Path.home() / 'Library/Android/sdk', Path.home() / 'Android/Sdk'])
-    ndk = first('Android NDK', newest((sdk / 'ndk').glob('*')))
+    versions = sdk / 'ndk'
+    ndk = first('Android NDK', [versions / args.ndk_version] if args.ndk_version else newest(versions.glob('*')))
     java = first('JDK (JAVA_HOME)', [os.environ.get('JAVA_HOME'), 'C:/Program Files/Android/Android Studio/jbr',
         '/Applications/Android Studio.app/Contents/jbr/Contents/Home', '/opt/android-studio/jbr'])
     name = 'gradle.bat' if WINDOWS else 'gradle'
@@ -91,7 +94,7 @@ def main():
     run(gradle, '-p', ROOT / 'port/android', '--project-cache-dir', build / 'gradle/cache', '--no-daemon', '--quiet',
         f'-Pwork={build.as_posix()}', f'-Psdl={sdl.as_posix()}', f'-Pversion_name={version}',
         f'-PdualScreen={str(args.ds).lower()}', ':app:assembleDebug',
-        env=environment)
+        *([':app:testDebugUnitTest'] if args.test else []), env=environment)
     apk = build / ('rewraithed-ds.apk' if args.ds else 'rewraithed.apk')
     shutil.copy2(build / 'gradle/app/outputs/apk/debug/app-debug.apk', apk)
     print(f'{apk} ({apk.stat().st_size / 1e6:.1f} MB)')

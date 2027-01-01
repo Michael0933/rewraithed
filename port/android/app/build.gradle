@@ -26,6 +26,13 @@ android {
         jniLibs.srcDirs = ["${project.property('work')}/jniLibs"]
         res.srcDirs += "${project.property('work')}/res"
     }
+    sourceSets.test.java.srcDir(dualScreen ? 'src/testDs/java' : 'src/testMobile/java')
+    testOptions {
+        unitTests.includeAndroidResources = true
+        unitTests.all {
+            systemProperty 'robolectric.dependency.repo.url', System.getenv('ROBOLECTRIC_REPO') ?: 'https://repo.maven.apache.org/maven2'
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_11
         targetCompatibility JavaVersion.VERSION_11
@@ -34,4 +41,9 @@ android {
         abortOnError false
         checkReleaseBuilds false
     }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
 }

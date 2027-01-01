@@ -22,7 +22,7 @@ final class SoulStatus extends CompanionPage {
     private String energy = "", health = "";
     private float life, magic;
     Runnable shift;
-    private boolean shiftReady, showPercentage;
+    private boolean shiftReady, showPercentage, showEnergy;
     final CompanionPage energyView;
 
     void showPercentage(boolean visible) {
@@ -63,6 +63,7 @@ final class SoulStatus extends CompanionPage {
             @Override void tap(float x, float y) { }
         };
         energyView.setClickable(false);
+        energyView.setVisibility(INVISIBLE);
         pen.setFilterBitmap(true);
         pen.setTextAlign(Paint.Align.CENTER);
         // The game adds a green glowing circle over a full Spectral or any Material spiral.
@@ -70,8 +71,17 @@ final class SoulStatus extends CompanionPage {
         glow.setShader(new RadialGradient(76, 78, 70, 0x99008000, 0x00008000, Shader.TileMode.CLAMP));
     }
 
+    static boolean hasEldritchEnergy(int[] values) {
+        return values[0] != 0 && (values[6] != 0 || values[35] != 0);
+    }
+
     void update(int[] values) {
-        energyView.invalidate();
+        boolean hasEldritch = hasEldritchEnergy(values);
+        if (showEnergy != hasEldritch) {
+            showEnergy = hasEldritch;
+            energyView.setVisibility(showEnergy ? VISIBLE : INVISIBLE);
+        }
+        if (showEnergy) energyView.invalidate();
         shiftReady = values[0] == 2 && (values[12] & 64) != 0;
         // Realm, health, max health, mana, max mana.
         int i = 0;
@@ -163,6 +173,7 @@ final class SoulStatus extends CompanionPage {
     }
 
     private void drawEnergy(Canvas c) {
+        if (!showEnergy) return;
         c.save();
         c.translate(55, 28);
         c.scale(.47f, .47f);

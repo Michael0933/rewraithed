@@ -464,7 +464,11 @@ static void build_ui(HWND hwnd)
     control(hwnd, L"BUTTON", L"Keyboard and Mouse", BS_PUSHBUTTON | WS_TABSTOP, 404, y, 128, 26, ID_CONTROLS);
     control(hwnd, L"BUTTON", L"Joystick", BS_PUSHBUTTON | WS_TABSTOP, 540, y, 88, 26, ID_JOYSTICK);
     tooltip(hwnd, GetDlgItem(hwnd, ID_JOYSTICK), L"Turn the joystick (a game controller) on or off, and choose its button for each action. The left stick also moves.");
-    option_tip(hwnd, lbl, ID_CONTROLS, 0, L"Change the keys for each action, with an alternate key for each (the arrow keys also move), and the mouse buttons for attacking, telekinesis and aiming.");
+    option_tip(hwnd, lbl, ID_CONTROLS, 0,
+#ifdef _WIN32
+        L"Choose keys to show, resize and zoom the minimap. "
+#endif
+        L"Change the keys for each action, with an alternate key for each (the arrow keys also move), and the mouse buttons for attacking, telekinesis and aiming.");
     y += 36;
     lbl = label(hwnd, L"Achievements", 336, y, 82);
     control(hwnd, L"BUTTON", L"Log-in to RetroAchievements", BS_PUSHBUTTON | WS_TABSTOP, 422, y, 206, 26, ID_ACHIEVEMENTS);
@@ -472,7 +476,11 @@ static void build_ui(HWND hwnd)
         L"They are off with the July 14 prototype, Earlier Areas or Lost Levels, an Area to start in, any Parameters, "
         L"the debug menu, and once a cheat code is entered.");
     control(hwnd, L"BUTTON", L"QoLs", BS_PUSHBUTTON | WS_TABSTOP, 488, 496, 64, 26, ID_QOLS);
+#ifdef _WIN32
+    tooltip(hwnd, GetDlgItem(hwnd, ID_QOLS), L"Enable the minimap and other quality-of-life improvements.");
+#else
     tooltip(hwnd, GetDlgItem(hwnd, ID_QOLS), L"Quality-of-life options, such as keeping the enemies of the block puzzles from coming back.");
+#endif
     control(hwnd, L"BUTTON", L"Mods", BS_PUSHBUTTON | WS_TABSTOP, 560, 496, 80, 26, ID_MODS);
     tooltip(hwnd, GetDlgItem(hwnd, ID_MODS), L"Optional changes to the game, from the mods folder next to it.");
 

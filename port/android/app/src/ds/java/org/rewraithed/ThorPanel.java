@@ -35,18 +35,20 @@ final class ThorPanel extends Presentation {
     private static native long frameCount();
     private static native String readPlayer(int[] state);
     static native void selectGlyph(int index);
-    private final int[] player = new int[41];
+    private final int[] player = new int[RoomMap.PLAYER_WORDS];
     private RoomMap map;
-    private TextView place;
+    private TextView place, clockView, reputationView;
     private SoulStatus status;
     private final Journey journey;
     private GlyphWheel wheel;
     private Atlas atlas;
-    private LinearLayout game, video;
+    private LinearLayout game, video, worldInfo;
     private LinearLayout logActions;
+    private CheckBox showTime, showReputation;
+    private Button returnToGame;
     private ReaverView reaver;
     private RelicFrame root;
-    private int lastBlade = -2;
+    private int lastBlade = -2, lastTimeOfDay = Integer.MIN_VALUE, lastOpinion = Integer.MIN_VALUE;
     private volatile boolean logVisible;
     private final File folder;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -78,7 +80,8 @@ final class ThorPanel extends Presentation {
         header.setGravity(Gravity.CENTER_VERTICAL);
         reaver = new ReaverView(getContext());
 
-        Button returnToGame = new Button(getContext());
+        returnToGame = new Button(getContext());
+        returnToGame.setAllCaps(false);
         returnToGame.setTextSize(12);
         returnToGame.setTypeface(Typeface.SERIF, Typeface.BOLD);
         returnToGame.setTextColor(0xffebce92);
@@ -92,6 +95,7 @@ final class ThorPanel extends Presentation {
         returnToGame.setText("Back to game");
         returnToGame.setOnClickListener(v -> showLogs(false));
         header.addView(metrics, new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(returnToGame);
         metrics.setGravity(Gravity.CENTER);
         place = new TextView(getContext());
         place.setTypeface(Typeface.SERIF, Typeface.BOLD);
@@ -114,6 +118,24 @@ final class ThorPanel extends Presentation {
         LinearLayout right = new LinearLayout(getContext());
         right.setOrientation(LinearLayout.VERTICAL);
         right.addView(header);
+        worldInfo = new LinearLayout(getContext());
+        worldInfo.setGravity(Gravity.CENTER_VERTICAL);
+        worldInfo.setPadding(inset / 2, 0, inset / 2, inset / 4);
+        clockView = new TextView(getContext());
+        clockView.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        clockView.setTextSize(12);
+        clockView.setTextColor(CompanionPage.GOLD);
+        clockView.setGravity(Gravity.START);
+        clockView.setMaxLines(1);
+        reputationView = new TextView(getContext());
+        reputationView.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        reputationView.setTextSize(12);
+        reputationView.setTextColor(CompanionPage.PAPER);
+        reputationView.setGravity(Gravity.END);
+        reputationView.setMaxLines(1);
+        worldInfo.addView(clockView, new LinearLayout.LayoutParams(0, -2, 1));
+        worldInfo.addView(reputationView, new LinearLayout.LayoutParams(0, -2, 1));
+        right.addView(worldInfo);
         body.addView(right, new LinearLayout.LayoutParams(0, -1, 63));
         root.addView(body, new LinearLayout.LayoutParams(-1, 0, 340));
         root.addView(reaver, new LinearLayout.LayoutParams(-1, 0, 73));
@@ -121,6 +143,9 @@ final class ThorPanel extends Presentation {
         status = new SoulStatus(getContext());
         wheel = new GlyphWheel(getContext(), status);
         status.shift = wheel::shift;
+        // Center the spiral in the space above the wheel's visible rim.
+        status.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) ->
+                v.setTranslationY((b - t) * 0.075f));
         left.addView(status, new LinearLayout.LayoutParams(-1, 0, 157));
         left.addView(wheel, new LinearLayout.LayoutParams(-1, 0, 210));
 
@@ -149,21 +174,32 @@ final class ThorPanel extends Presentation {
         right.addView(video);
         logActions = new LinearLayout(getContext());
         android.content.SharedPreferences prefs = getContext().getSharedPreferences("thor_panel", Context.MODE_PRIVATE);
-        CheckBox percentage = new CheckBox(getContext());
-        percentage.setText("Health %");
-        percentage.setTextColor(CompanionPage.PAPER);
-        percentage.setButtonTintList(ColorStateList.valueOf(CompanionPage.MINT));
-        percentage.setChecked(prefs.getBoolean("health_percentage", false));
+        if (prefs.contains("world_info")) {
+            boolean both = prefs.getBoolean("world_info", false);
+            prefs.edit().putBoolean("time_of_day", both).putBoolean("human_reputation", both)
+                    .remove("world_info").apply();
+        }
+        CheckBox percentage = addToggle("Health %", "health_percentage", 1);
         status.showPercentage(percentage.isChecked());
-        percentage.setOnCheckedChangeListener((button, checked) -> {
-            status.showPercentage(checked);
-            prefs.edit().putBoolean("health_percentage", checked).apply();
-        });
-        logActions.addView(percentage, new LinearLayout.LayoutParams(0, -2, 1));
-        logActions.addView(returnToGame, new LinearLayout.LayoutParams(0, -1, 1));
+        percentage.setOnCheckedChangeListener((button, checked) -> status.showPercentage(checked));
+        showTime = addToggle("Time", "time_of_day", 0.8f);
+        showReputation = addToggle("Human reputation", "human_reputation", 1.65f);
         right.addView(logActions);
 
         setContentView(root);
+    }
+
+    private CheckBox addToggle(String label, String key, float weight) {
+        android.content.SharedPreferences prefs = getContext().getSharedPreferences("thor_panel", Context.MODE_PRIVATE);
+        CheckBox toggle = new CheckBox(getContext());
+        toggle.setText(label);
+        toggle.setTextSize(12);
+        toggle.setTextColor(CompanionPage.PAPER);
+        toggle.setButtonTintList(ColorStateList.valueOf(CompanionPage.MINT));
+        toggle.setChecked(prefs.getBoolean(key, false));
+        toggle.setOnClickListener(v -> prefs.edit().putBoolean(key, toggle.isChecked()).apply());
+        logActions.addView(toggle, new LinearLayout.LayoutParams(0, -2, weight));
+        return toggle;
     }
 
     private void showMap(boolean open) {
@@ -175,10 +211,15 @@ final class ThorPanel extends Presentation {
     private void showLogs(boolean logs) {
         logVisible = logs;
         logActions.setVisibility(logs ? View.VISIBLE : View.GONE);
+        returnToGame.setVisibility(logs ? View.VISIBLE : View.GONE);
         game.setVisibility(logs ? View.GONE : View.VISIBLE);
         output.setVisibility(logs ? View.VISIBLE : View.GONE);
         video.setVisibility(logs ? View.VISIBLE : View.GONE);
         place.setVisibility(logs ? View.GONE : View.VISIBLE);
+        clockView.setVisibility(showTime.isChecked() ? View.VISIBLE : View.GONE);
+        reputationView.setVisibility(showReputation.isChecked() ? View.VISIBLE : View.GONE);
+        worldInfo.setVisibility(!logs && (showTime.isChecked() || showReputation.isChecked())
+                ? View.VISIBLE : View.GONE);
         metrics.setVisibility(logs ? View.VISIBLE : View.GONE);
     }
 
@@ -202,12 +243,72 @@ final class ThorPanel extends Presentation {
             wheel.update(player);
             reaver.combat(player);
             if (!logVisible) {
+                if (worldInfo.getVisibility() == View.VISIBLE) updateWorldInfo();
                 if (map.update(player) && atlas.isShown()) atlas.invalidate();
                 atlas.collectibles(player[33], player[34], player[35]);
             }
             ui.postDelayed(this, logVisible || player[0] == 0 ? 100 : 33);
         }
     };
+
+    static String formatTimeOfDay(int timeOfDay) {
+        if (timeOfDay < 0) return "";
+        int hour = (timeOfDay / 100) % 24;
+        int minute = Math.abs(timeOfDay % 100) % 60;
+        String phase;
+        String symbol;
+        if (timeOfDay >= 601 && timeOfDay < 700) {
+            phase = "Dawn";
+            symbol = "\u2600";
+        } else if (timeOfDay >= 700 && timeOfDay < 1800) {
+            phase = "Day";
+            symbol = "\u2600";
+        } else if (timeOfDay >= 1800 && timeOfDay < 1900) {
+            phase = "Dusk";
+            symbol = "\u263d";
+        } else {
+            phase = "Night";
+            symbol = "\u263d";
+        }
+        return String.format(Locale.US, "%s %02d:%02d  %s", symbol, hour, minute, phase);
+    }
+
+    static int timeOfDayColor(int timeOfDay) {
+        if (timeOfDay >= 601 && timeOfDay < 1800) return 0xfff0cc7a;
+        if (timeOfDay >= 1800 && timeOfDay < 1900) return 0xffe89c68;
+        return 0xff9ac4e8;
+    }
+
+    static String formatHumanOpinion(int opinion) {
+        if (opinion > 0) return String.format(Locale.US, "Humans: Worship (+%d)", opinion);
+        if (opinion < 0) return String.format(Locale.US, "Humans: Hostile (%d)", opinion);
+        return "Humans: Neutral (0)";
+    }
+
+    static int humanOpinionColor(int opinion) {
+        if (opinion > 0) return CompanionPage.MINT;
+        if (opinion < 0) return 0xffff8a75;
+        return CompanionPage.PAPER;
+    }
+
+    private void updateWorldInfo() {
+        int timeOfDay = player[0] == 0 ? -1 : player[RoomMap.TIME_OF_DAY];
+        if (showTime.isChecked() && timeOfDay != lastTimeOfDay) {
+            lastTimeOfDay = timeOfDay;
+            clockView.setText(formatTimeOfDay(timeOfDay));
+            clockView.setTextColor(timeOfDayColor(timeOfDay));
+        }
+        int opinion = player[0] == 0 ? Integer.MIN_VALUE : player[RoomMap.HUMAN_OPINION];
+        if (showReputation.isChecked() && opinion != lastOpinion) {
+            lastOpinion = opinion;
+            if (opinion == Integer.MIN_VALUE) {
+                reputationView.setText("");
+            } else {
+                reputationView.setText(formatHumanOpinion(opinion));
+                reputationView.setTextColor(humanOpinionColor(opinion));
+            }
+        }
+    }
 
     private void addKey(LinearLayout row, String label, int key) {
         Button button = new Button(getContext());
