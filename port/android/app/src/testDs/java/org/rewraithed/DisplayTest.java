@@ -2,6 +2,9 @@ package org.rewraithed;
 
 import android.hardware.display.DisplayManager;
 import android.view.Display;
+import android.view.View;
+import android.widget.CheckBox;
+import android.widget.LinearLayout;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -9,6 +12,8 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowDisplayManager;
+import org.robolectric.util.ReflectionHelpers;
+import org.robolectric.util.ReflectionHelpers.ClassParameter;
 
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
@@ -16,6 +21,64 @@ import static org.robolectric.Shadows.shadowOf;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
 public class DisplayTest {
+    @Test public void timeAndReputationAreOptInAndSurvivePanelRecreation() {
+        int id = ShadowDisplayManager.addDisplay("w1240dp-h1080dp");
+        try {
+            android.app.Application context = RuntimeEnvironment.getApplication();
+            Display display = context.getSystemService(DisplayManager.class).getDisplay(id);
+            ThorPanel panel = new ThorPanel(context, display, new Journey());
+            panel.create();
+            View info = ReflectionHelpers.getField(panel, "worldInfo");
+            LinearLayout actions = ReflectionHelpers.getField(panel, "logActions");
+            CheckBox health = (CheckBox) actions.getChildAt(0);
+            CheckBox time = (CheckBox) actions.getChildAt(1);
+            CheckBox reputation = (CheckBox) actions.getChildAt(2);
+            showLogs(panel, false);
+            assertEquals(View.GONE, info.getVisibility());
+            showLogs(panel, true);
+            time.performClick();
+            assertFalse(health.isChecked());
+            assertEquals(View.GONE, info.getVisibility());
+            showLogs(panel, false);
+            assertEquals(View.VISIBLE, info.getVisibility());
+            assertWorldLabels(panel, View.VISIBLE, View.GONE);
+            showLogs(panel, true);
+            reputation.performClick();
+            showLogs(panel, false);
+            assertWorldLabels(panel, View.VISIBLE, View.VISIBLE);
+            showLogs(panel, true);
+            time.performClick();
+            showLogs(panel, false);
+            assertWorldLabels(panel, View.GONE, View.VISIBLE);
+
+            panel = new ThorPanel(context, display, new Journey());
+            panel.create();
+            info = ReflectionHelpers.getField(panel, "worldInfo");
+            time = ReflectionHelpers.getField(panel, "showTime");
+            reputation = ReflectionHelpers.getField(panel, "showReputation");
+            assertFalse(time.isChecked());
+            assertTrue(reputation.isChecked());
+            showLogs(panel, true);
+            assertEquals(View.GONE, info.getVisibility());
+            reputation.performClick();
+            showLogs(panel, false);
+            assertEquals(View.GONE, info.getVisibility());
+        } finally {
+            ShadowDisplayManager.removeDisplay(id);
+        }
+    }
+
+    private static void assertWorldLabels(ThorPanel panel, int time, int reputation) {
+        View clock = ReflectionHelpers.getField(panel, "clockView");
+        View humans = ReflectionHelpers.getField(panel, "reputationView");
+        assertEquals(time, clock.getVisibility());
+        assertEquals(reputation, humans.getVisibility());
+    }
+
+    private static void showLogs(ThorPanel panel, boolean logs) {
+        ReflectionHelpers.callInstanceMethod(panel, "showLogs", ClassParameter.from(boolean.class, logs));
+    }
+
     @Test public void onlyActiveSecondaryThorScreenGetsThePanel() {
         DisplayManager manager = RuntimeEnvironment.getApplication().getSystemService(DisplayManager.class);
         int id = ShadowDisplayManager.addDisplay("w1240dp-h1080dp");

@@ -44,6 +44,8 @@ final class ThorPanel extends Presentation {
     private Atlas atlas;
     private LinearLayout game, video, worldInfo;
     private LinearLayout logActions;
+    private CheckBox showTime, showReputation;
+    private Button returnToGame;
     private ReaverView reaver;
     private RelicFrame root;
     private int lastBlade = -2, lastTimeOfDay = Integer.MIN_VALUE, lastOpinion = Integer.MIN_VALUE;
@@ -78,7 +80,8 @@ final class ThorPanel extends Presentation {
         header.setGravity(Gravity.CENTER_VERTICAL);
         reaver = new ReaverView(getContext());
 
-        Button returnToGame = new Button(getContext());
+        returnToGame = new Button(getContext());
+        returnToGame.setAllCaps(false);
         returnToGame.setTextSize(12);
         returnToGame.setTypeface(Typeface.SERIF, Typeface.BOLD);
         returnToGame.setTextColor(0xffebce92);
@@ -92,6 +95,7 @@ final class ThorPanel extends Presentation {
         returnToGame.setText("Back to game");
         returnToGame.setOnClickListener(v -> showLogs(false));
         header.addView(metrics, new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(returnToGame);
         metrics.setGravity(Gravity.CENTER);
         place = new TextView(getContext());
         place.setTypeface(Typeface.SERIF, Typeface.BOLD);
@@ -170,21 +174,32 @@ final class ThorPanel extends Presentation {
         right.addView(video);
         logActions = new LinearLayout(getContext());
         android.content.SharedPreferences prefs = getContext().getSharedPreferences("thor_panel", Context.MODE_PRIVATE);
-        CheckBox percentage = new CheckBox(getContext());
-        percentage.setText("Health %");
-        percentage.setTextColor(CompanionPage.PAPER);
-        percentage.setButtonTintList(ColorStateList.valueOf(CompanionPage.MINT));
-        percentage.setChecked(prefs.getBoolean("health_percentage", false));
+        if (prefs.contains("world_info")) {
+            boolean both = prefs.getBoolean("world_info", false);
+            prefs.edit().putBoolean("time_of_day", both).putBoolean("human_reputation", both)
+                    .remove("world_info").apply();
+        }
+        CheckBox percentage = addToggle("Health %", "health_percentage", 1);
         status.showPercentage(percentage.isChecked());
-        percentage.setOnCheckedChangeListener((button, checked) -> {
-            status.showPercentage(checked);
-            prefs.edit().putBoolean("health_percentage", checked).apply();
-        });
-        logActions.addView(percentage, new LinearLayout.LayoutParams(0, -2, 1));
-        logActions.addView(returnToGame, new LinearLayout.LayoutParams(0, -1, 1));
+        percentage.setOnCheckedChangeListener((button, checked) -> status.showPercentage(checked));
+        showTime = addToggle("Time", "time_of_day", 0.8f);
+        showReputation = addToggle("Human reputation", "human_reputation", 1.65f);
         right.addView(logActions);
 
         setContentView(root);
+    }
+
+    private CheckBox addToggle(String label, String key, float weight) {
+        android.content.SharedPreferences prefs = getContext().getSharedPreferences("thor_panel", Context.MODE_PRIVATE);
+        CheckBox toggle = new CheckBox(getContext());
+        toggle.setText(label);
+        toggle.setTextSize(12);
+        toggle.setTextColor(CompanionPage.PAPER);
+        toggle.setButtonTintList(ColorStateList.valueOf(CompanionPage.MINT));
+        toggle.setChecked(prefs.getBoolean(key, false));
+        toggle.setOnClickListener(v -> prefs.edit().putBoolean(key, toggle.isChecked()).apply());
+        logActions.addView(toggle, new LinearLayout.LayoutParams(0, -2, weight));
+        return toggle;
     }
 
     private void showMap(boolean open) {
@@ -196,11 +211,15 @@ final class ThorPanel extends Presentation {
     private void showLogs(boolean logs) {
         logVisible = logs;
         logActions.setVisibility(logs ? View.VISIBLE : View.GONE);
+        returnToGame.setVisibility(logs ? View.VISIBLE : View.GONE);
         game.setVisibility(logs ? View.GONE : View.VISIBLE);
         output.setVisibility(logs ? View.VISIBLE : View.GONE);
         video.setVisibility(logs ? View.VISIBLE : View.GONE);
         place.setVisibility(logs ? View.GONE : View.VISIBLE);
-        worldInfo.setVisibility(logs ? View.GONE : View.VISIBLE);
+        clockView.setVisibility(showTime.isChecked() ? View.VISIBLE : View.GONE);
+        reputationView.setVisibility(showReputation.isChecked() ? View.VISIBLE : View.GONE);
+        worldInfo.setVisibility(!logs && (showTime.isChecked() || showReputation.isChecked())
+                ? View.VISIBLE : View.GONE);
         metrics.setVisibility(logs ? View.VISIBLE : View.GONE);
     }
 
@@ -223,8 +242,8 @@ final class ThorPanel extends Presentation {
             status.update(player);
             wheel.update(player);
             reaver.combat(player);
-            updateWorldInfo();
             if (!logVisible) {
+                if (worldInfo.getVisibility() == View.VISIBLE) updateWorldInfo();
                 if (map.update(player) && atlas.isShown()) atlas.invalidate();
                 atlas.collectibles(player[33], player[34], player[35]);
             }
@@ -274,13 +293,13 @@ final class ThorPanel extends Presentation {
 
     private void updateWorldInfo() {
         int timeOfDay = player[0] == 0 ? -1 : player[RoomMap.TIME_OF_DAY];
-        if (timeOfDay != lastTimeOfDay) {
+        if (showTime.isChecked() && timeOfDay != lastTimeOfDay) {
             lastTimeOfDay = timeOfDay;
             clockView.setText(formatTimeOfDay(timeOfDay));
             clockView.setTextColor(timeOfDayColor(timeOfDay));
         }
         int opinion = player[0] == 0 ? Integer.MIN_VALUE : player[RoomMap.HUMAN_OPINION];
-        if (opinion != lastOpinion) {
+        if (showReputation.isChecked() && opinion != lastOpinion) {
             lastOpinion = opinion;
             if (opinion == Integer.MIN_VALUE) {
                 reputationView.setText("");
