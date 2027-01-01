@@ -2,15 +2,16 @@
  * QoLs window: Yes/No options that change the game's own behaviour for
  * convenience. Each one is read by the game (port/src/qol.c,
  * port/src/music_change.c for the music, port/src/daylight.c for day and night,
- * and port/src/subtitles.c). Two rows are lists: the language of the game's
- * texts (port/src/language.c) and the buttons in its hints
- * (port/src/button_icons.c).
+ * and port/src/subtitles.c). Three rows are lists: the language of the voices
+ * (port/src/voices.c), that of the texts (port/src/language.c) and the buttons
+ * in the hints (port/src/button_icons.c).
  */
 #include <stddef.h>
 #include <string.h>
 
 #include "qols.h"
 #include "subtitle_files.h"
+#include "voice_files.h"
 
 #include <commctrl.h>
 
@@ -62,7 +63,7 @@ static const struct
 };
 
 /* two for each row, Yes and then No */
-enum { ID_ROWS = 500, ID_LANGUAGE = 550, ID_ICONS, ID_OK = 560, ID_CANCEL };
+enum { ID_ROWS = 500, ID_VOICES = 550, ID_LANGUAGE, ID_ICONS, ID_OK = 560, ID_CANCEL };
 
 /* the rows with a list, below the options */
 static const struct
@@ -72,10 +73,14 @@ static const struct
     int id;
 } lists[] =
 {
-    { L"Language of the game's texts",
-      L"The language of the game's subtitles, menus and hints. The voices and the movies stay in English. "
-      L"The texts come from your Soul Reaver 1 & 2 Remastered: without that game in Steam's libraries, "
-      L"there is only English. Also in the game: Options, Game.", ID_LANGUAGE },
+    { L"Voice Language",
+      L"The language of the voices and of the intro movie. They come from your Soul Reaver 1 & 2 Remastered: "
+      L"without that game in Steam's libraries, there is only English. The game copies them one time, at its "
+      L"next start (about 37 MB). Also in the game: Options, Sound.", ID_VOICES },
+    { L"Text Language",
+      L"The language of the game's subtitles, menus and hints. The texts come from your Soul Reaver 1 & 2 "
+      L"Remastered: without that game in Steam's libraries, there is only English. "
+      L"Also in the game: Options, Game.", ID_LANGUAGE },
     { L"Button icons in the hints",
       L"The buttons that the game's hints show. Automatic: those of the pad or keyboard that you used last. "
       L"The other choices always show that set, with your own bindings. Also in the game: Options, Controls.",
@@ -94,9 +99,9 @@ typedef struct
 {
     PortSettings work;
     int uncut;              /* the day and night cycle has a value of its own with -uncut */
-    int language;
+    int language;           /* the one that the list of the texts shows */
     HWND checks[QOLS_ROWS][2];
-    int languages[LANGUAGE_COUNT];      /* those with texts, in the order of the list */
+    int voices[LANGUAGE_COUNT], texts[LANGUAGE_COUNT];      /* the languages of the two lists, in their order */
     int done;               /* 1 OK, -1 cancel */
 } QolsState;
 
@@ -144,9 +149,13 @@ static LRESULT CALLBACK qols_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             *value(&qs->work, (id - ID_ROWS) / 2) = ((id - ID_ROWS) % 2 == 0);
             show_all();
         }
+        else if ((id == ID_VOICES) && (HIWORD(wp) == CBN_SELCHANGE))
+        {
+            qs->work.voices = qs->voices[SendMessageW((HWND)lp, CB_GETCURSEL, 0, 0)];
+        }
         else if ((id == ID_LANGUAGE) && (HIWORD(wp) == CBN_SELCHANGE))
         {
-            qs->work.language = qs->language = qs->languages[SendMessageW((HWND)lp, CB_GETCURSEL, 0, 0)];
+            qs->work.language = qs->language = qs->texts[SendMessageW((HWND)lp, CB_GETCURSEL, 0, 0)];
             show_all();
         }
         else if ((id == ID_ICONS) && (HIWORD(wp) == CBN_SELCHANGE))
@@ -172,17 +181,17 @@ static LRESULT CALLBACK qols_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
-/* The list has the languages with texts. English is always there, and is chosen when the player's own is not. */
-static void fill_languages(HWND list)
+/* Fills a list with the languages that have files, and returns the one it shows. English is always there, and is
+ * shown when the wanted one is not. */
+static int fill_languages(HWND list, int languages[LANGUAGE_COUNT], int wanted, int (*found)(int language))
 {
-    int wanted = (qs->work.language == LANGUAGE_AUTO) ? subtitle_files_language() : qs->work.language;
-    int count = 0, i;
+    int shown = LANGUAGE_ENGLISH, count = 0, i;
 
     for (i = 0; i < LANGUAGE_COUNT; i++)
     {
         wchar_t name[16];
 
-        if ((i != LANGUAGE_ENGLISH) && !subtitle_files_found(i))
+        if ((i != LANGUAGE_ENGLISH) && !found(i))
         {
             continue;
         }
@@ -193,13 +202,15 @@ static void fill_languages(HWND list)
         if ((i == LANGUAGE_ENGLISH) || (i == wanted))
         {
             SendMessageW(list, CB_SETCURSEL, count, 0);
-            qs->language = i;
+            shown = i;
         }
 
-        qs->languages[count++] = i;
+        languages[count++] = i;
     }
 
     EnableWindow(list, count > 1);
+
+    return shown;
 }
 
 static void add_tip(HWND tip, HWND hwnd, HWND target, const wchar_t *text)
@@ -307,7 +318,9 @@ int qols_dialog(HWND owner, PortSettings *s, int uncut, HFONT font, int dpi)
         add_tip(tip, hwnd, c, lists[row].tip);
     }
 
-    fill_languages(GetDlgItem(hwnd, ID_LANGUAGE));
+    fill_languages(GetDlgItem(hwnd, ID_VOICES), state.voices, state.work.voices, voice_files_found);
+    state.language = fill_languages(GetDlgItem(hwnd, ID_LANGUAGE), state.texts,
+        (state.work.language == LANGUAGE_AUTO) ? subtitle_files_language() : state.work.language, subtitle_files_found);
 
     for (row = 0; row < ICONS_COUNT; row++)
     {
@@ -363,6 +376,7 @@ int qols_dialog(HWND owner, PortSettings *s, int uncut, HFONT font, int dpi)
             *value(s, row) = *value(&state.work, row);
         }
 
+        s->voices = state.work.voices;
         s->language = state.work.language;
         s->buttonIcons = state.work.buttonIcons;
 

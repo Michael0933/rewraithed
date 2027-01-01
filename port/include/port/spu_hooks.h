@@ -43,4 +43,10 @@ void port_xa_play(int lba, int useFilter, int file, int chan);
 void port_xa_stop(void);
 void port_xa_mute(int mute);
 
+/* The CD input plays this sound in place of the disc's sectors, while the drive streams. Its frame 0 is
+ * at the sector `start`, so a play after a pause goes on at the drive's place. `next` gives one frame at
+ * 44.1 kHz, or 0 for none now, and `seek` goes to a frame. Both run on the audio thread, and `next` has to
+ * keep near port_cd_position. A `next` of NULL: the disc. */
+void port_xa_source(int (*next)(short *l, short *r), void (*seek)(int frame), int start);
+
 #endif

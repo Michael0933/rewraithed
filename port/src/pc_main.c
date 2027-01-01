@@ -19,6 +19,7 @@
 #include "button_icons.h"
 #include "language.h"
 #include "subtitles.h"
+#include "voices.h"
 
 extern void PsyX_CDFS_Init(const char *imageFileName, int track, int sectorSize);
 
@@ -370,6 +371,7 @@ int main(int argc, char **argv)
 
     port_language_start();
     port_subtitles_start();
+    port_voices_start();
 
 #ifdef VERSION_JLY14
     /* The cut content goes into the retail game. */

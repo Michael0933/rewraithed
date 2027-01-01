@@ -1,5 +1,5 @@
 /*
- * The language of the menus, hints, subtitles and loading screen. The voices stay English.
+ * The language of the menus, hints, subtitles and loading screen. The voices have their own (voices.c).
  *
  *  - The texts are lines of the player's own Remaster (subtitle_files.c). Its list has the
  *    order of the game's own (localstr_t), with a few more lines between.
@@ -83,9 +83,9 @@ static const struct { short id, line; char *text[LANGUAGE_COUNT]; } words[] =
     { TEXT_ON, 290, { "on" } },
     { TEXT_OFF, 291, { "off" } },
     { TEXT_NO_FILES, NONE, { "no files", "aucun fichier", "keine dateien", "nessun file", "sin archivos" } },
-    { TEXT_LANGUAGE_NAME, NONE, { "english", "français", "deutsch", "italiano", "español" } },
     { TEXT_ACHIEVEMENTS, NONE, { "achievements", "succès", "erfolge", "obiettivi", "logros" } },
     { TEXT_SOUND, NONE, { "sound", "son", "ton", "audio", "sonido" } },
+    { TEXT_VOICES, NONE, { "voices", "voix", "sprachausgabe", "doppiaggio", "doblaje" } },
     { TEXT_ICONS, NONE, { "button icons", "icônes", "tastensymbole", "icone dei tasti", "iconos" } },
     { TEXT_KEYBOARD, 84, { "keyboard" } }
 };
@@ -124,6 +124,17 @@ static int row_of(int id)
 char *port_text(int id)
 {
     return port_language_text(id, words[row_of(id)].text[LANGUAGE_ENGLISH]);
+}
+
+char *port_language_name(int of)
+{
+    static const char *const names[LANGUAGE_COUNT] = { "english", "français", "deutsch", "italiano", "español" };
+    static char name[16];
+
+    strcpy(name, names[of]);
+    port_font_text(name);
+
+    return name;
 }
 
 /* --- the texts --- */

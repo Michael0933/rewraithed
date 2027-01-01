@@ -510,6 +510,19 @@ static void buttonIcons()
     check(settings.language == LANGUAGE_GERMAN, "the language stays");
 }
 
+/* a complete copy of one language beside the launcher, as the game makes it */
+struct CopiedLanguage
+{
+    const QString lost = QCoreApplication::applicationDirPath() + "/lost";
+
+    explicit CopiedLanguage(const QString &folder)
+    {
+        check(!QDir(lost).exists() && QDir().mkpath(lost + "/" + folder), "a folder for the copy");
+        write(lost + "/" + folder + "/COMPLETE.TXT", "");
+    }
+    ~CopiedLanguage() { QDir(lost).removeRecursively(); }
+};
+
 /* Without the Remaster's texts, the row of the subtitles is No and takes no click. The player's choice stays. */
 static void subtitles()
 {
@@ -544,7 +557,7 @@ static void subtitles()
 
     const auto languages = [](const char *name, const QStringList &list, const char *shown, int choose)
     {
-        qolsList("Language of the game's texts", name, list, shown, choose);
+        qolsList("Text Language", name, list, shown, choose);
     };
     const QStringList all = {"English", "French", "German", "Italian", "Spanish"};
     languages("Steam's file does not tell a language", all, "English", -1);
@@ -557,6 +570,59 @@ static void subtitles()
     QDir(home.path() + "/.local").removeRecursively();
     languages("without the Remaster there is only English", {"English"}, "English", -1);
     check(settings.language == LANGUAGE_SPANISH, "and the choice stays for later");
+
+    const CopiedLanguage copy("text/de");
+    settings.language = LANGUAGE_GERMAN;
+    window("a copy of the German texts is enough", true, true, "Yes", true);
+}
+
+/* the language of the voices: English by default, whatever Steam and the texts have */
+static void voices()
+{
+    QTemporaryDir home;
+    qputenv("HOME", QFile::encodeName(home.path()));
+    const auto languages = [](const char *name, const QStringList &list, const char *shown, int choose, const char *close = "OK")
+    {
+        qolsList("Voice Language", name, list, shown, choose, close);
+    };
+    const QStringList all = {"English", "French", "German", "Italian", "Spanish"};
+    port_settings_defaults(&settings);
+    settings.voices = LANGUAGE_GERMAN;
+    languages("no files: only English", {"English"}, "English", -1);
+    check(settings.voices == LANGUAGE_GERMAN, "the choice stays for later");
+
+    const QString steam = home.path() + "/.local/share/Steam/steamapps/", game = steam + "common/Soul Reaver I-II/1";
+    QDir().mkpath(game + "/AREA");
+    write(game + "/TEXTURES.BIG", "");
+    write(steam + "appmanifest_2521380.acf", "\t\"language\"\t\t\"german\"\n");
+    port_settings_defaults(&settings);
+    languages("Steam's language does not count", all, "English", 3, "Cancel");
+    check(settings.voices == LANGUAGE_ENGLISH, "Cancel keeps the old one");
+    languages("he chooses Italian", all, "English", 3);
+    check(settings.voices == LANGUAGE_ITALIAN && settings.language == LANGUAGE_AUTO, "the texts stay");
+    port_settings_save(&settings, QFile::encodeName(iniPath()).constData());
+    check(saved("Voices=Italian"), "the choice is in the file");
+    qolsList("Text Language", "the texts have their own", all, "German", 4);
+    check(settings.voices == LANGUAGE_ITALIAN && settings.language == LANGUAGE_SPANISH, "the voices stay");
+    languages("the choice is there again", all, "Italian", 0);
+    check(settings.voices == LANGUAGE_ENGLISH, "back to English");
+
+    QDir(home.path() + "/.local").removeRecursively();
+    {
+        const CopiedLanguage copy("voices/de");
+        languages("a copy of German, without the Remaster", {"English", "German"}, "English", 1);
+        check(settings.voices == LANGUAGE_GERMAN, "the second of the list is German");
+        qolsList("Text Language", "it is no copy of the texts", {"English"}, "English", -1);
+    }
+
+    play("the rows", [] { qols_dialog(owner, &settings, 0, nullptr, 96); },
+         in("QoLs", {[](QWidget *w)
+                     {
+                         const auto *voice = beside<QComboBox>(w, "Voice Language"), *text = beside<QComboBox>(w, "Text Language"),
+                                    *icons = beside<QComboBox>(w, "Button icons in the hints");
+                         check(voice && text && icons && text->y() - voice->y() == 32 && icons->y() - text->y() == 32, "the voices are above the texts");
+                         return press(button(w, "Cancel"), "Cancel");
+                     }}), false);
 }
 
 /* the Modern and the Classic layout, in the two windows with bindings */
@@ -1897,6 +1963,7 @@ int main(int argc, char **argv)
     file.remove();
     dayNight();
     subtitles();
+    voices();
     buttonIcons();
     controls();     /* last, as startLauncher lets the windows read the keys */
     return failures != 0;

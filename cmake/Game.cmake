@@ -507,7 +507,7 @@ file(GLOB_RECURSE PORT_SRCS CONFIGURE_DEPENDS "${PORT_DIR}/src/*.c" "${PORT_DIR}
 file(GLOB_RECURSE PORT_NATIVE_SRCS CONFIGURE_DEPENDS "${PORT_DIR}/src/native/*.c" "${PORT_DIR}/src/native/*.cpp")
 
 # port/shared: settings code the launcher uses as well (plain host code too)
-set(PORT_SHARED_SRCS "${PORT_DIR}/shared/settings.c" "${PORT_DIR}/shared/game_folders.c" "${PORT_DIR}/shared/dc_disc.c" "${PORT_DIR}/shared/proto_disc.c" "${PORT_DIR}/shared/proto_areas.c" "${PORT_DIR}/shared/proto_convert.c" "${PORT_DIR}/shared/pc_disc.c" "${PORT_DIR}/shared/mod_list.c" "${PORT_DIR}/shared/mod_folders.c" "${PORT_DIR}/shared/sr2_disc.c" "${PORT_DIR}/shared/lost_levels.c" "${PORT_DIR}/shared/subtitle_files.c" "${PORT_DIR}/shared/defiance_level.c")
+set(PORT_SHARED_SRCS "${PORT_DIR}/shared/settings.c" "${PORT_DIR}/shared/game_folders.c" "${PORT_DIR}/shared/dc_disc.c" "${PORT_DIR}/shared/proto_disc.c" "${PORT_DIR}/shared/proto_areas.c" "${PORT_DIR}/shared/proto_convert.c" "${PORT_DIR}/shared/pc_disc.c" "${PORT_DIR}/shared/mod_list.c" "${PORT_DIR}/shared/mod_folders.c" "${PORT_DIR}/shared/sr2_disc.c" "${PORT_DIR}/shared/lost_levels.c" "${PORT_DIR}/shared/subtitle_files.c" "${PORT_DIR}/shared/voice_files.c" "${PORT_DIR}/shared/defiance_level.c")
 list(APPEND PORT_SRCS ${PORT_SHARED_SRCS})
 list(APPEND PORT_NATIVE_SRCS ${PORT_SHARED_SRCS})
 
@@ -531,7 +531,12 @@ if(WIN32)
     list(APPEND PORT_SRCS "${PORT_DIR}/map/room_map.c" "${PORT_DIR}/map/minimap.c" "${PORT_DIR}/map/minimap_input.c")
 endif()
 
-add_executable(${GAME_TARGET} ${GAME_SRCS} ${OVERLAY_SRCS} ${PORT_SRCS} ${GAME_ASM_OUTPUTS})
+set(STB_VORBIS "${stb_vorbis_SOURCE_DIR}/stb_vorbis.c")
+set_source_files_properties("${STB_VORBIS}" PROPERTIES
+    COMPILE_DEFINITIONS "PORT_NATIVE;STB_VORBIS_NO_STDIO;STB_VORBIS_NO_PUSHDATA_API"
+    COMPILE_OPTIONS "$<IF:$<C_COMPILER_ID:MSVC>,/w,-w>")
+
+add_executable(${GAME_TARGET} ${GAME_SRCS} ${OVERLAY_SRCS} ${PORT_SRCS} "${STB_VORBIS}" ${GAME_ASM_OUTPUTS})
 
 # the exe's icon (art/rewraithed.ico, by MsULTIMATEMAX), which SDL also gives the window
 if(WIN32)
@@ -555,6 +560,7 @@ target_include_directories(${GAME_TARGET} PRIVATE
     "${SOULRE_DIR}/include"
     "${GAME_FIXED_DIR}"   # patched copies, for #include "Game/..."
     "${pl_mpeg_SOURCE_DIR}"   # pl_mpeg.h (dc_movies.c)
+    "${stb_vorbis_SOURCE_DIR}"   # stb_vorbis.c (voices.c)
 )
 
 target_compile_definitions(${GAME_TARGET} PRIVATE

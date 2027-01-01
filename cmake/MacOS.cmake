@@ -35,6 +35,7 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -G "${CMAKE_GENERATOR}" -S "${PROJECT
     --toolchain "${PROJECT_SOURCE_DIR}/cmake/MacOS-wasm32.cmake" -DWASI_SDK_PREFIX=${wasi_sdk_SOURCE_DIR}
     -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE} -DBUILD_TESTING=${BUILD_TESTING} -Dsdl2_SOURCE_DIR=${sdl2_SOURCE_DIR}
     -Dopenal_SOURCE_DIR=${openal_SOURCE_DIR} -Dpl_mpeg_SOURCE_DIR=${pl_mpeg_SOURCE_DIR}
+    -Dstb_vorbis_SOURCE_DIR=${stb_vorbis_SOURCE_DIR}
     COMMAND_ERROR_IS_FATAL ANY)
 set(PROGRAMS rewraithed rewraithed-jly14)
 if(BUILD_TESTING)

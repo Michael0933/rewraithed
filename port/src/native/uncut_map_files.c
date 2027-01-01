@@ -17,7 +17,7 @@
 
 #include "uncut_map_files.h"
 
-#define MAX_FILES 4096      /* as many as mod_files.c serves */
+#define MAX_FILES 4096      /* rooms and their pictures, of which the disc has some hundreds */
 
 void port_exe_folder(char *out, size_t size);   /* disc_folder_win32.c */
 

@@ -108,6 +108,7 @@ if(TARGET rewraithed-jly14)
         "${PORT_DIR}/shared/proto_disc.c"
         "${PORT_DIR}/shared/settings.c"
         "${PORT_DIR}/shared/subtitle_files.c"
+        "${PORT_DIR}/shared/voice_files.c"
         "${PORT_DIR}/src/native/disc_folder_win32.c"
         "${PORT_DIR}/src/native/mods_folder_win32.c"
         "${PORT_DIR}/src/native/replace_file.c"
@@ -141,7 +142,7 @@ if(TARGET rewraithed-jly14)
     game_regression(music_change game/music_change.c "event_variable;music_change;SOUND;AADLIB;AADSEQEV;AADSQCMD;RAZIEL" PARTIAL WRAP port_event_variable)
     game_regression(frame_flip game/frame_flip.c "GAMELOOP;MAIN;hasm_system" PARTIAL WRAP PutDispEnv DrawSync)
     set(settings_sources "${PORT_DIR}/shared/settings.c" "${PORT_DIR}/shared/mod_list.c" "${PORT_DIR}/shared/game_folders.c")
-    game_regression(game_options game/game_options.c "game_options;language;MENU;MENUDEFS" PARTIAL SOURCES ${settings_sources})
+    game_regression(game_options game/game_options.c "game_options;language;MENU;MENUDEFS;MENUUTIL" PARTIAL SOURCES ${settings_sources})
     game_regression(modern_controls game/modern_controls.c "game_options;language;modern_controls;input_hooks;gpu_hooks;CAMERA;GAMEPAD;MENU;MENUDEFS;MATH3D" HASM PARTIAL
         SOURCES ${settings_sources} WRAP SDL_GetKeyboardFocus SDL_SetRelativeMouseMode SDL_GetRelativeMouseState)
     game_regression(button_icons game/button_icons.c "button_icons;button_art;FONT" PARTIAL WRAP SDL_GetKeyFromScancode DrawSync)
@@ -155,8 +156,13 @@ if(TARGET rewraithed-jly14)
     game_regression(achievement_list game/achievement_list.c "achievement_list;event_variable;replace_file;uncut_glyphs;uncut_reaver;uncut_reaver_blast;SAVEINFO;EVENT;MONMSG;MONSTER;MONLIB;SLUAGH;STATE" RETAIL
         HASM PARTIAL WRAP MON_PlayAnim MON_SetUpKnockBack)
     game_regression(achievement_menu game/achievement_menu.c "achievement_list;event_variable;achievement_menu;language;small_text;replace_file;FONT;MENU;MENUDEFS;MENUUTIL" RETAIL PARTIAL)
-    game_regression(subtitles game/subtitles.c "subtitles;language;game_options;small_text;subtitle_files;lost_levels;LOCALSTR;FONT;MENU;MENUDEFS;MENUUTIL;VOICEXA" PARTIAL SOURCES ${settings_sources}
+    game_regression(subtitles game/subtitles.c "subtitles;language;game_options;small_text;subtitle_files;voice_files;lost_levels;LOCALSTR;FONT;MENU;MENUDEFS;MENUUTIL;VOICEXA" PARTIAL SOURCES ${settings_sources}
         WRAP GetModuleFileNameA port_fopen)
+    game_regression(voices game/voices.c "voices;voice_files;subtitle_files;lost_levels;main_hooks;spu;cd_drive;VOICEXA" PARTIAL SOURCES ${settings_sources}
+        WRAP GetModuleFileNameA port_fopen CdSearchFile SDL_OpenAudioDevice)
+    foreach(variant IN ITEMS retail jly14)
+        target_compile_options(test_voices_${variant} PRIVATE -Wno-stringop-overflow)     # as test_speech_volume
+    endforeach()
     game_regression(debug_menu game/debug_menu.c "DEBUG" PARTIAL)
 
     game_regression(melchiah native/melchiah.c "skinbos;MONAPI;MATH3D;STATE")

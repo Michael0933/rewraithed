@@ -37,7 +37,14 @@ FetchContent_Declare(pl_mpeg
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 
-FetchContent_MakeAvailable(SDL2 openal pl_mpeg)
+# --- stb_vorbis (public domain): the sound of the voices in another language (port/src/voices.c)
+FetchContent_Declare(stb_vorbis
+    URL https://raw.githubusercontent.com/nothings/stb/033efa1bcb750136ac98e997d53833b758e0089b/stb_vorbis.c
+    URL_HASH SHA256=97a8febc738e6a29fafc8d8bc557c7f17ad3db7ba6544485f59395cc6008b764
+    DOWNLOAD_NO_EXTRACT TRUE
+)
+
+FetchContent_MakeAvailable(SDL2 openal pl_mpeg stb_vorbis)
 
 # OpenAL Soft in a 32-bit build: a 64-bit shift in a branch that is not
 # compiled in (C4293), and a signed limit compared with an unsigned (C4018).

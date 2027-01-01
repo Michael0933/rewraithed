@@ -467,6 +467,13 @@ static unsigned int xa_read;    /* frames, monotonic */
 static unsigned int xa_write;
 static unsigned int xa_frac;    /* 16.16 between xa_read and xa_read + 1 */
 
+static int xa_zz_next(short *l, short *r);
+
+/* What the CD input plays: the disc's sectors, or port_xa_source's sound */
+static int (*xa_next)(short *l, short *r) = xa_zz_next;
+static void (*xa_seek)(int frame);      /* NULL: the disc */
+static int xa_start;                    /* the sector of its first frame */
+
 void port_xa_set_image(const char *path)
 {
     xa_image = fopen(path, "rb");
@@ -500,6 +507,20 @@ void port_xa_stop(void)
         xa_reqGeneration++;
     }
 
+    spu_unlock();
+}
+
+void port_xa_source(int (*next)(short *l, short *r), void (*seek)(int frame), int start)
+{
+    if ((next != NULL) || (xa_seek != NULL))
+    {
+        port_xa_stop();     /* the sound before it */
+    }
+
+    spu_lock();
+    xa_next = (next != NULL) ? next : xa_zz_next;
+    xa_seek = seek;
+    xa_start = start;
     spu_unlock();
 }
 
@@ -737,7 +758,6 @@ static int xa_zz_next(short *l, short *r)
 
 static void xa_render(int *mix, int *rmix, int frames)
 {
-    unsigned int step;
     int volL;
     int volR;
     int i;
@@ -752,6 +772,11 @@ static void xa_render(int *mix, int *rmix, int frames)
         xa_rate = 37800;
         memset(xa_hist, 0, sizeof(xa_hist));
         xa_zz_reset();
+
+        if (xa_active && (xa_seek != NULL))
+        {
+            xa_seek((xa_lba - xa_start) * (OUT_RATE / 150));
+        }
     }
 
     if (!xa_active && (xa_write - xa_read) < 2)
@@ -759,10 +784,13 @@ static void xa_render(int *mix, int *rmix, int frames)
         return;
     }
 
-    step = (unsigned int)(((unsigned long long)xa_rate << 16) / OUT_RATE);
+    if (xa_seek == NULL)
+    {
+        unsigned int step = (unsigned int)(((unsigned long long)xa_rate << 16) / OUT_RATE);
 
-    /* the zigzag resampler takes its input six samples at a time */
-    xa_fill(((frames * step) >> 16) + 8);
+        /* the zigzag resampler takes its input six samples at a time */
+        xa_fill(((frames * step) >> 16) + 8);
+    }
 
     volL = spu_cdmix && !xa_muted ? spu_cdvolL : 0;
     volR = spu_cdmix && !xa_muted ? spu_cdvolR : 0;
@@ -774,7 +802,7 @@ static void xa_render(int *mix, int *rmix, int frames)
         int l;
         int r;
 
-        if (!xa_zz_next(&sl, &sr))
+        if (!xa_next(&sl, &sr))
         {
             break;
         }

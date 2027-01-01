@@ -835,6 +835,14 @@ game_fixup(Game/VOICEXA.c
     FIND    "        voice = &voiceList[voiceIndex];\n"
     REPLACE "        extern void port_subtitles_voice(int voice);\n\n        port_subtitles_voice(voiceIndex);\n        voice = &voiceList[voiceIndex];\n")
 
+# Voices in another language (port/src/voices.c): a line is as long as the sound that plays.
+game_fixup(Game/VOICEXA.c
+    FIND    "XAVoiceTracker voiceTracker;\n"
+    REPLACE "extern int port_voices_line(int voice, int sectors);\n\nXAVoiceTracker voiceTracker;\n")
+game_fixup(Game/VOICEXA.c
+    FIND    "voice->length"
+    REPLACE "port_voices_line(voiceIndex, voice->length)")
+
 # Dreamcast models (port/src/dc_models.c): once Raziel or Kain is loaded,
 # the Dreamcast model replaces the PlayStation one. It lives outside the
 # game's memory, so the object relocation and the VRAM moves leave it alone.

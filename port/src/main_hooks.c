@@ -8,6 +8,7 @@
 #include "mod_folders.h"
 #include "settings.h"
 #include "port_options.h"
+#include "voices.h"
 
 extern int devstation;
 extern long DoMainMenu;
@@ -196,6 +197,7 @@ void CINE_Play(char *strfile, unsigned short mask, int buffers)
         }
     }
 
+    port_voices_movie(strfile);
     CINE_Play_psx(strfile, mask, buffers);
 }
 

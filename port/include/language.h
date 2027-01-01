@@ -7,7 +7,7 @@ enum
 {
     TEXT_GAME = 110, TEXT_CONTROLS, TEXT_LAYOUT, TEXT_MODERN, TEXT_CLASSIC, TEXT_SENSITIVITY, TEXT_INVERT_X, TEXT_INVERT_Y,
     TEXT_DAY_NIGHT, TEXT_SUBTITLES, TEXT_LANGUAGE, TEXT_ON, TEXT_OFF, TEXT_NO_FILES,
-    TEXT_LANGUAGE_NAME, TEXT_ACHIEVEMENTS, TEXT_SOUND, TEXT_ICONS, TEXT_KEYBOARD,
+    TEXT_ACHIEVEMENTS, TEXT_SOUND, TEXT_VOICES, TEXT_ICONS, TEXT_KEYBOARD,
     TEXT_COUNT
 };
 
@@ -28,5 +28,8 @@ char *port_language_text(int id, char *english);
 
 /* a text of the port (TEXT_*) in this language */
 char *port_text(int id);
+
+/* a language (LANGUAGE_*) by its own name. It stays until the next call */
+char *port_language_name(int language);
 
 #endif

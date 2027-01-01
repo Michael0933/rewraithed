@@ -61,6 +61,7 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -G "${CMAKE_GENERATOR}" -S "${PROJECT
     -DREWRAITHED_ANDROID_GAME=ON -DREWRAITHED_ANDROID_DS=${REWRAITHED_ANDROID_DS}
     "-DWASM_C_LAUNCHER=${Python3_EXECUTABLE};-I;${ANDROID_PORT_DIR}/compile.py"
     -Dsdl2_SOURCE_DIR=${sdl2_SOURCE_DIR} -Dopenal_SOURCE_DIR=${openal_SOURCE_DIR} -Dpl_mpeg_SOURCE_DIR=${pl_mpeg_SOURCE_DIR}
+    -Dstb_vorbis_SOURCE_DIR=${stb_vorbis_SOURCE_DIR}
     COMMAND_ERROR_IS_FATAL ANY)
 set(program rewraithed)     # the US release
 add_custom_target(wasm32 COMMAND "${CMAKE_COMMAND}" --build "${INNER}" --target ${program}

@@ -9,6 +9,7 @@
 #include "Game/LOAD3D.h"
 #include "port/cd_drive.h"
 #include "mod_folders.h"
+#include "../../src/mod_files.h"
 #include "proto_disc.h"
 #include "proto_areas.h"
 #include "settings.h"
@@ -108,6 +109,8 @@ static const struct
     { "a room of the disc in the mods folder", MRLOCK "mrlock7.drm", 1, "lm", "mmmmmmmmmm" },
     { "the Lost Levels' forge, whose pictures move for -uncut", "\\kain2\\area\\forge\\bin\\forge6.drm", 0, "ls", "-l-lllllll" },
     { "a vision, which is only for a builder", "\\kain2\\area\\movie\\bin\\movie4.drm", 0, "v", "----------" },
+    { "a voice of a dub, which the game opens by itself", "\\voices\\de\\FEMALE10.OGG", 0, "l", "----------" },
+    { "a text of a voice, which the game opens by itself", "\\text\\de\\FEMALE10.TXT", 0, "l", "----------" },
     { "a file of the builders that come first", FIRST_FILE, 0, "ulem", "mbbebubbbb" },
     { "a file of the Lost Levels' builders", LOST_FILE, 0, "lem", "mbmebebbbb" },
     { "a room of the Retreat that the third Kain fight changes", WAITS, 0, "l", "-f-lflffbf" },
@@ -141,6 +144,10 @@ static const struct { const char *unit, *source, *builder; } borrowed[] =
     { "cathy44", "cathy42", "sound-forge" }, { "city12", "city11", "undercity" }, { "city16", "city11", "undercity" },
     { "cathy56", "cathy55", "pinnacle" }, { "cathy63", "cathy55", "pinnacle" }, { "view1", "cathy55", "pipe-views" }, { "view7", "cathy55", "pipe-views" }
 };
+
+/* small files in the mods folder, each with its number in 3 bytes, for the start with the most files of its own. Their paths have a length that no other file has, so no hash is the same */
+#define MANY_FILES  5000
+#define MANY_START  1
 
 /* the sheet of the glyphs' icons: a row of 32 bytes for half a row of texels or a palette */
 #define SHEET   "\\kain2\\object\\glphicon\\glphicon.crm"
@@ -553,6 +560,24 @@ static void make_folder(void)
     }
 }
 
+static void make_many_files(void)
+{
+    char text[64];
+    FILE *f;
+    int i;
+
+    snprintf(text, sizeof(text), "mkdir -p %s/mods/many", root);
+    CHECK(system(text) == 0);
+
+    for (i = 0; i < MANY_FILES; i++)
+    {
+        snprintf(text, sizeof(text), "%s/mods/many/%04d.bin", root, i);
+        CHECK((f = fopen(text, "wb")) != NULL);
+        CHECK(fwrite(&i, 3, 1, f) == 1);
+        fclose(f);
+    }
+}
+
 /* a sector of the bigfile as the game gets it */
 static const unsigned char *sector(long pos)
 {
@@ -578,7 +603,26 @@ static int loaded_from(const char *path)
     return (entry != NULL) ? sector(entry->filePos)[0] : NOWHERE;
 }
 
-/* the directory of `unit` starts with the file of `source`, or there is none */
+/* how many of the small files the game does not have, as one word each */
+static int lost_files(void)
+{
+    int i, lost = 0;
+
+    for (i = 0; i < MANY_FILES; i++)
+    {
+        const unsigned char *data;
+        char path[16];
+        long size;
+
+        snprintf(path, sizeof(path), "\\many\\%04d.bin", i);
+        data = port_mod_file_data(path, &size);
+        lost += (data == NULL) || (size != sizeof(i)) || (memcmp(data, &i, sizeof(i)) != 0);
+    }
+
+    return lost;
+}
+
+/* the directory of `unit` has the one file of `source`, or there is none */
 static int borrows(const char *unit, const char *source)
 {
     unsigned char head[SECTOR];
@@ -591,10 +635,12 @@ static int borrows(const char *unit, const char *source)
     {
         if ((short)get32(head + HEAD + i * 8) == (short)LOAD_HashUnit((char *)unit))
         {
+            const unsigned char *list = sector(get32(head + HEAD + i * 8 + 4));
             char path[64];
 
             snprintf(path, sizeof(path), "\\kain2\\area\\%.*s\\bin\\%s.drm", (int)strcspn(source, "0123456789"), source, source);
-            CHECK(get32(sector(get32(head + HEAD + i * 8 + 4)) + HEAD) == LOAD_HashName(path));
+            CHECK(get32(list + HEAD) == LOAD_HashName(path));
+            CHECK((get32(list) == 1) && ((get32(head + HEAD + i * 8) >> 16) == 1));
             return 1;
         }
     }
@@ -628,13 +674,16 @@ static void check_log(const char *file)
         "-uncut's ways between the areas replaces " WAITS, "-uncut's ways between the areas replaces " WAITS_TOO,
         "-uncut's ways between the areas replaces " BRIDGE_FILE, "-uncut's ways between the areas replaces " DOOR_FILE
     };
-    static char text[60000];
+    static char text[1000000];
     char *report, *line, *next;
+    size_t length;
     int i;
     FILE *f = fopen(file, "rb");
 
     CHECK(f != NULL);
-    text[fread(text, 1, sizeof(text) - 1, f)] = '\0';
+    length = fread(text, 1, sizeof(text), f);
+    CHECK(length < sizeof(text));
+    text[length] = '\0';
     fclose(f);
 
     for (i = 0; i < COUNT(waits); i++)
@@ -665,7 +714,12 @@ static void check_log(const char *file)
 static int start(void)
 {
     char log[64];
-    int i, faults = 0;
+    int i, lost, faults = 0;
+
+    if (now == MANY_START)
+    {
+        make_many_files();
+    }
 
     snprintf(log, sizeof(log), "%s/log", root);
     CHECK(freopen(log, "wb", stdout) != NULL);
@@ -692,6 +746,12 @@ static int start(void)
             fprintf(stderr, "%s %s: %s: from '%c', not '%c'\n", VARIANT, scenario, cases[i].what, from, expected);
             faults++;
         }
+    }
+
+    if ((now == MANY_START) && ((lost = lost_files()) != 0))
+    {
+        fprintf(stderr, "%s %s: %d of %d files are lost\n", VARIANT, scenario, lost, MANY_FILES);
+        faults++;
     }
 
     for (i = 0; i < COUNT(borrowed); i++)
@@ -737,6 +797,8 @@ int main(void)
 
         CHECK((waitpid(child, &status, 0) == child) && WIFEXITED(status));
         faults += WEXITSTATUS(status);
+        snprintf(text, sizeof(text), "rm -rf %s/mods/many", root);
+        CHECK(system(text) == 0);
     }
 
     snprintf(text, sizeof(text), "rm -rf %s", root);

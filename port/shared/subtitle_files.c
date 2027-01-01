@@ -5,12 +5,14 @@
  *  - The player's own: "subtitles\<language>\<voice number>.txt" next to the game. It comes
  *    first, so it can also correct a text.
  *  - Those of the player's Soul Reaver 1 & 2 Remastered. They are copied into
- *    "lost\text\<language>". The voices of the game are English, so the copy of another
+ *    "lost\text\<language>". The voices of the disc are English, so the copy of another
  *    language gets the times of the English voices.
  *  - Steam's file about that game has the language that the player chose there.
  *
+ * The language_copy functions make and find such a copy. The voices have one too (voice_files.c).
+ *
  * Used by port/src/language.c and port/src/subtitles.c, by lost_levels_extract
- * (lost_levels.c) and by the launcher's QoLs (port/launcher/qols.c).
+ * (lost_levels.c), by voice_files.c and by the launcher's QoLs (port/launcher/qols.c).
  */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -25,9 +27,12 @@
 
 /* This file comes last, so a copy that stopped halfway does not count. */
 #define COMPLETE "COMPLETE"
+
+/* the folder of the copies in "lost" */
+#define TEXTS "text"
 #define STRINGS "STRINGS"
 
-static const char *const folders[LANGUAGE_COUNT] = { "en", "fr", "de", "it", "es" };
+const char *const subtitle_folders[LANGUAGE_COUNT] = { "en", "fr", "de", "it", "es" };
 
 /* Each line of the men in the town is there two times, as one recording, and has one file. */
 const char subtitle_names[SUBTITLE_VOICES][9] =
@@ -94,26 +99,67 @@ const char subtitle_names[SUBTITLE_VOICES][9] =
     "ELDPIL23", "ELDORC20", "RAZTMB01", "RAZCAT03", "ELDEGL05", "KANORC01", "RAZORC30"
 };
 
-static void copy_path(int language, const char *name, char *out, size_t size)
+/* --- a copy of the Remaster's files --- */
+
+void language_copy_path(const char *folder, int language, const char *name, const char *end, char *out, size_t size)
 {
     char lost[MAX_PATH];
 
     lost_levels_folder(lost, sizeof(lost));
-    snprintf(out, size, "%s\\text\\%s\\%s.TXT", lost, folders[language], name);
+    snprintf(out, size, "%s\\%s\\%s\\%s%s", lost, folder, subtitle_folders[language], name, end);
 }
 
-/* 1 when the copy is complete */
-static int is_copied(int language)
+int language_copy_complete(const char *folder, int language)
 {
     char path[MAX_PATH];
 
-    copy_path(language, COMPLETE, path, sizeof(path));
+    language_copy_path(folder, language, COMPLETE, ".TXT", path, sizeof(path));
+
+    return lost_levels_write_file(path, "", 0, NULL, 0);
+}
+
+static int is_copied(const char *folder, int language)
+{
+    char path[MAX_PATH];
+
+    language_copy_path(folder, language, COMPLETE, ".TXT", path, sizeof(path));
 
     return GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
 }
 
-/* the whole file, or "" when it is missing: 1 when it is there */
-static int read_text(const char *path, char text[SUBTITLE_FILE_SIZE])
+int language_copy_found(const char *folder, int language)
+{
+    char remaster[MAX_PATH];
+
+    return is_copied(folder, language) || lost_levels_find_remaster(remaster, sizeof(remaster));
+}
+
+int language_copy_get(const char *folder, int language, int (*copy)(const char *remaster, int language))
+{
+    char remaster[MAX_PATH];
+
+    return is_copied(folder, language) || (lost_levels_find_remaster(remaster, sizeof(remaster)) && copy(remaster, language));
+}
+
+int language_copy_file(const char *remaster, const char *from, const char *folder, int language, const char *name, const char *end)
+{
+    char path[MAX_PATH];
+    unsigned char *data;
+    long size = 0;
+    int ok;
+
+    snprintf(path, sizeof(path), "%s\\%s\\%s\\%s%s", remaster, from, subtitle_folders[language], name, end);
+    data = lost_levels_read_file(path, &size);
+    language_copy_path(folder, language, name, end, path, sizeof(path));
+    ok = (data != NULL) && lost_levels_write_file(path, data, (size_t)size, NULL, 0);
+    free(data);
+
+    return ok;
+}
+
+/* --- the text of a voice --- */
+
+int subtitle_file_load(const char *path, char text[SUBTITLE_FILE_SIZE])
 {
     FILE *file = fopen(path, "rb");
 
@@ -166,7 +212,7 @@ int subtitle_file_entries(char *text, SubtitleEntry entries[SUBTITLE_ENTRIES])
     return count;
 }
 
-/* --- the copy --- */
+/* --- the copy of the texts --- */
 
 /* the length of a voice, in samples. All languages have the same rate. 0 when it is not known */
 static double voice_length(const char *remaster, int language, const char *name)
@@ -178,7 +224,7 @@ static double voice_length(const char *remaster, int language, const char *name)
     double length = 0;
     long size = 0, at;
 
-    snprintf(path, sizeof(path), "%s\\TRACKS\\%s\\%s.OGG", remaster, folders[language], name);
+    snprintf(path, sizeof(path), "%s\\TRACKS\\%s\\%s.OGG", remaster, subtitle_folders[language], name);
     data = lost_levels_read_file(path, &size);
 
     for (at = size - 14; (data != NULL) && (at >= 0) && (at > size - LAST_PAGE); at--)
@@ -214,9 +260,9 @@ static int nearest_text(const SubtitleEntry *entries, int count, int time)
     return best;
 }
 
-/* The texts are timed for a voice of their own language. The length of the two voices gives
- * about the right time. A text and an English one start together when none is nearer to either of them. */
-static void take_english_times(SubtitleEntry *entries, int count, const SubtitleEntry *english, int english_count, double scale)
+/* The length of the two voices gives about the right time. A text and one of the voice's own start
+ * together when none is nearer to either of them. */
+void subtitle_file_times(SubtitleEntry *entries, int count, const SubtitleEntry *spoken, int spoken_count, double scale)
 {
     enum { NEAR_ENOUGH = 2000 };
 
@@ -231,8 +277,8 @@ static void take_english_times(SubtitleEntry *entries, int count, const Subtitle
 
     for (i = count - 1; i >= 0; i--)
     {
-        int own = scaled[i].from, near_one = nearest_text(english, english_count, own);
-        int time = (near_one >= 0) ? english[near_one].from : own;
+        int own = scaled[i].from, near_one = nearest_text(spoken, spoken_count, own);
+        int time = (near_one >= 0) ? spoken[near_one].from : own;
 
         entries[i].from = ((abs(time - own) < NEAR_ENOUGH) && (nearest_text(scaled, count, time) == i)) ? time : own;
 
@@ -248,9 +294,9 @@ static int read_remaster(const char *remaster, int language, const char *name, c
 {
     char path[MAX_PATH];
 
-    snprintf(path, sizeof(path), "%s\\TEXT\\%s\\%s.TXT", remaster, folders[language], name);
+    snprintf(path, sizeof(path), "%s\\TEXT\\%s\\%s.TXT", remaster, subtitle_folders[language], name);
 
-    return read_text(path, text);
+    return subtitle_file_load(path, text);
 }
 
 static int copy_voice(const char *remaster, int language, const char *name)
@@ -272,7 +318,7 @@ static int copy_voice(const char *remaster, int language, const char *name)
         double own = voice_length(remaster, language, name), spoken = voice_length(remaster, LANGUAGE_ENGLISH, name);
 
         read_remaster(remaster, LANGUAGE_ENGLISH, name, english_text);
-        take_english_times(entries, count, english, subtitle_file_entries(english_text, english), ((own > 0) && (spoken > 0)) ? spoken / own : 1);
+        subtitle_file_times(entries, count, english, subtitle_file_entries(english_text, english), ((own > 0) && (spoken > 0)) ? spoken / own : 1);
     }
 
     for (i = 0; i < count; i++)
@@ -282,55 +328,40 @@ static int copy_voice(const char *remaster, int language, const char *name)
         length += snprintf(out + length, sizeof(out) - length, "[%d:%02d:%03d] %s\n", time / 60000, time / 1000 % 60, time % 1000, entries[i].text);
     }
 
-    copy_path(language, name, path, sizeof(path));
+    language_copy_path(TEXTS, language, name, ".TXT", path, sizeof(path));
 
     return lost_levels_write_file(path, out, (size_t)length, NULL, 0);
 }
 
 int subtitle_files_copy(const char *remaster, int language)
 {
-    char path[MAX_PATH];
-    unsigned char *lines;
-    long size = 0;
-    int i, ok;
-
-    snprintf(path, sizeof(path), "%s\\TEXT\\%s\\" STRINGS ".TXT", remaster, folders[language]);
-    lines = lost_levels_read_file(path, &size);
-    copy_path(language, STRINGS, path, sizeof(path));
-    ok = (lines != NULL) && lost_levels_write_file(path, lines, (size_t)size, NULL, 0);
-    free(lines);
+    int ok = language_copy_file(remaster, "TEXT", TEXTS, language, STRINGS, ".TXT"), i;
 
     for (i = 0; ok && (i < SUBTITLE_VOICES); i++)
     {
         ok = (subtitle_names[i][0] == '\0') || copy_voice(remaster, language, subtitle_names[i]);
     }
 
-    copy_path(language, COMPLETE, path, sizeof(path));
-
-    return ok && lost_levels_write_file(path, "", 0, NULL, 0);
+    return ok && language_copy_complete(TEXTS, language);
 }
 
 /* --- the game's and the launcher's questions --- */
 
 int subtitle_files_found(int language)
 {
-    char remaster[MAX_PATH];
-
-    return is_copied(language) || lost_levels_find_remaster(remaster, sizeof(remaster));
+    return language_copy_found(TEXTS, language);
 }
 
 int subtitle_files_get(int language)
 {
-    char remaster[MAX_PATH];
-
-    return is_copied(language) || (lost_levels_find_remaster(remaster, sizeof(remaster)) && subtitle_files_copy(remaster, language));
+    return language_copy_get(TEXTS, language, subtitle_files_copy);
 }
 
 FILE *subtitle_file_strings(int language)
 {
     char path[MAX_PATH];
 
-    copy_path(language, STRINGS, path, sizeof(path));
+    language_copy_path(TEXTS, language, STRINGS, ".TXT", path, sizeof(path));
 
     return fopen(path, "rb");
 }
@@ -340,9 +371,9 @@ int subtitle_file_read(int voice, int language, char text[SUBTITLE_FILE_SIZE])
     char folder[MAX_PATH], path[MAX_PATH];
 
     game_folder_own(folder, sizeof(folder));
-    snprintf(path, sizeof(path), "%s\\subtitles\\%s\\%d.txt", folder, folders[language], voice);
+    snprintf(path, sizeof(path), "%s\\subtitles\\%s\\%d.txt", folder, subtitle_folders[language], voice);
 
-    if (read_text(path, text))
+    if (subtitle_file_load(path, text))
     {
         return 1;
     }
@@ -352,9 +383,9 @@ int subtitle_file_read(int voice, int language, char text[SUBTITLE_FILE_SIZE])
         return 0;
     }
 
-    copy_path(language, subtitle_names[voice], path, sizeof(path));
+    language_copy_path(TEXTS, language, subtitle_names[voice], ".TXT", path, sizeof(path));
 
-    return read_text(path, text);
+    return subtitle_file_load(path, text);
 }
 
 int subtitle_files_language(void)

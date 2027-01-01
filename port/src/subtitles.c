@@ -2,7 +2,8 @@
  * Subtitles: the text of the voice that plays, in the lower bar of a scene or
  * at the same place in play. The discs have no text for their voices, so it comes
  * from small files, one for each voice (subtitle_files.c). A voice without a file
- * has no subtitle.
+ * has no subtitle. The files are timed for the English voices. When a dub plays (voices.c), its own
+ * text and length give the times.
  *
  *  - port_subtitles_voice notes the voice. Called from voiceCmdPlay (VOICEXA.c, fixup).
  *  - port_subtitles_draw draws the text of the moment. Called from cutscene_hooks.c.
@@ -23,6 +24,8 @@
 #include "small_text.h"
 #include "subtitle_files.h"
 #include "subtitles.h"
+#include "voice_files.h"
+#include "voices.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -89,14 +92,14 @@ static Rows cut_rows(const char *line)
 }
 
 /* A text of three rows or more becomes two, one after the other. */
-static void divide_long_texts(void)
+static void divide_long_texts(int length)
 {
     int i;
 
     for (i = 0; (i < entry_count) && (entry_count < SUBTITLE_ENTRIES); i++)
     {
         char *line = entries[i].text, *middle = strchr(line + strlen(line) / 2, ' ');
-        int end = (i + 1 < entry_count) ? entries[i + 1].from : voiceList[voice].length * 1000 / SECTORS;
+        int end = (i + 1 < entry_count) ? entries[i + 1].from : length * 1000 / SECTORS;
 
         if ((middle != NULL) && (cut_rows(line).count > ROWS))
         {
@@ -108,19 +111,43 @@ static void divide_long_texts(void)
     }
 }
 
+/* the first sector of the voice, as the tracker counts them */
+static int voice_start(void)
+{
+    return voiceTracker.xaFileInfo[voice >> 4].startPos - START;
+}
+
 static void load_text(void)
 {
-    int i;
+    static char spoken_text[SUBTITLE_FILE_SIZE];
+
+    SubtitleEntry own[SUBTITLE_ENTRIES];
+    int length = voiceTracker.endSector - voice_start(), spoken = port_voices_spoken(), i;
+    int words = (spoken != LANGUAGE_ENGLISH) && voice_file_text(voice, spoken, spoken_text);
 
     loaded = 1;
-    entry_count = subtitle_file_read(voice, port_language(), text) ? subtitle_file_entries(text, entries) : 0;
+    entry_count = 0;
+
+    if (words && (spoken == port_language()))
+    {
+        entry_count = subtitle_file_entries(spoken_text, entries);     /* the words that are heard, at their times */
+    }
+    else if (subtitle_file_read(voice, port_language(), text))
+    {
+        entry_count = subtitle_file_entries(text, entries);
+
+        if (spoken != LANGUAGE_ENGLISH)
+        {
+            subtitle_file_times(entries, entry_count, own, subtitle_file_entries(spoken_text, own), (double)length / voiceList[voice].length);
+        }
+    }
 
     for (i = 0; i < entry_count; i++)
     {
         port_font_text(entries[i].text);
     }
 
-    divide_long_texts();
+    divide_long_texts(length);
 }
 
 /* --- the player's files --- */
@@ -149,7 +176,7 @@ void port_subtitles_start(void)
 static int voice_time(void)
 {
     const XAVoiceTracker *vt = &voiceTracker;
-    int start = vt->xaFileInfo[voice >> 4].startPos - START, sector;
+    int start = voice_start(), sector;
     unsigned long after = 0;
 
     heard = heard || (vt->voiceStatus == 2);

@@ -63,6 +63,7 @@ void aadStartMusicMasterVolFade(int targetVolume, int volumeStep, void (*fadeCom
 }
 
 void port_subtitles_voice(int voice) { (void)voice; }
+int port_voices_line(int voice, int sectors) { (void)voice; return sectors; }
 
 /* --- the player --- */
 

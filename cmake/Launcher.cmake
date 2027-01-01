@@ -31,6 +31,7 @@ add_executable(rewraithed-launcher WIN32
     "${PORT_DIR}/shared/sr2_disc.c"
     "${PORT_DIR}/shared/lost_levels.c"
     "${PORT_DIR}/shared/subtitle_files.c"
+    "${PORT_DIR}/shared/voice_files.c"
     "${PORT_DIR}/shared/defiance_level.c"
     "${PORT_DIR}/res/launcher.rc"
 )

@@ -25,7 +25,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAX_MOD_FILES 4096
 #define MAX_PATH_LENGTH 260
 #define SECTOR_DATA   2048
 
@@ -45,22 +44,25 @@ typedef struct ModFile
     int first_lba;          /* virtual sectors [first_lba, first_lba + sectors) */
     int sectors;
     int reported;
-    int is_dir;             /* a virtual bigfile directory, not a file */
     char disk[MAX_PATH_LENGTH]; /* an earlier area's file, read when first needed */
     long size;              /* and its length */
     int fallback;           /* an earlier object: only if the disc lacks it */
     BigFileEntry entry;
 } ModFile;
 
-static ModFile mod_files[MAX_MOD_FILES];
+/* It moves when it grows, so nothing keeps a pointer into it while files are added.
+ * uncut_map_files.c is done with its paths before the next file. The data of a file never
+ * moves. */
+static ModFile *mod_files;
 static int mod_count;
+static int mod_room;
 static int mod_next_lba;
 static long bigfile_base_lba;
 
 /* New units, from units.txt in the mods folder: lines "<new unit> = <unit>",
  * the second being an existing unit whose bigfile directory the new one
- * copies (its object and sound files). The Lost Levels add 70. */
-#define MAX_NEW_UNITS 128
+ * uses (its object and sound files). Retail's directory table has room for 138. */
+#define MAX_NEW_UNITS 256
 static char new_unit_name[MAX_NEW_UNITS][16];
 static char new_unit_source[MAX_NEW_UNITS][16];
 static int new_unit_count;
@@ -69,6 +71,11 @@ static int new_unit_count;
 static unsigned char *patched_header;
 static int patched_header_sectors;
 
+static void no_directory_room(const char *unit)
+{
+    fprintf(stderr, "[rewraithed] mods: no room for another directory (%s)\n", unit);
+}
+
 void port_mod_new_unit(const char *unit, const char *source)
 {
     if (new_unit_count < MAX_NEW_UNITS)
@@ -76,6 +83,10 @@ void port_mod_new_unit(const char *unit, const char *source)
         snprintf(new_unit_name[new_unit_count], 16, "%s", unit);
         snprintf(new_unit_source[new_unit_count], 16, "%s", source);
         new_unit_count++;
+    }
+    else
+    {
+        no_directory_room(unit);
     }
 }
 
@@ -86,6 +97,7 @@ static void read_units_txt(const char *disk_path)
 
     if (f == NULL)
     {
+        fprintf(stderr, "[rewraithed] mods: cannot open %s\n", disk_path);
         return;
     }
 
@@ -167,14 +179,23 @@ static void add_mod_file(const char *game_path, const char *disk_path, void *ctx
     free(bytes);
 }
 
-void port_mod_add_data(const char *game_path, const unsigned char *bytes, long size, const char *from)
+/* the next place of the list, which count_mod_file takes, or NULL without memory */
+static ModFile *next_mod_file(const char *game_path, long size)
 {
     ModFile *m;
 
-    if (mod_count >= MAX_MOD_FILES)
+    if (mod_count == mod_room)
     {
-        fprintf(stderr, "[rewraithed] mods: more than %d files, ignoring %s\n", MAX_MOD_FILES, from);
-        return;
+        int room = (mod_room > 0) ? mod_room * 2 : 1024;
+        ModFile *grown = (ModFile *)realloc(mod_files, room * sizeof(ModFile));
+
+        if (grown == NULL)
+        {
+            return NULL;
+        }
+
+        mod_files = grown;
+        mod_room = room;
     }
 
     m = &mod_files[mod_count];
@@ -184,27 +205,35 @@ void port_mod_add_data(const char *game_path, const unsigned char *bytes, long s
     /* LOAD_UpdateCheckSum adds whole words, so the length must be too */
     m->length = (size + 3) & ~3;
     m->sectors = (m->length + SECTOR_DATA - 1) / SECTOR_DATA;
-    m->data = calloc((size_t)(m->sectors > 0 ? m->sectors : 1), SECTOR_DATA);
+    m->first_lba = mod_next_lba;
+    m->entry.fileHash = LOAD_HashName(m->path);
+    m->entry.fileLen = m->length;
 
-    if (m->data == NULL)
+    return m;
+}
+
+static void count_mod_file(const ModFile *m)
+{
+    mod_next_lba += m->sectors;
+    mod_count++;
+}
+
+void port_mod_add_data(const char *game_path, const unsigned char *bytes, long size, const char *from)
+{
+    ModFile *m = next_mod_file(game_path, size);
+
+    if ((m == NULL) || ((m->data = calloc((size_t)(m->sectors > 0 ? m->sectors : 1), SECTOR_DATA)) == NULL))
     {
         fprintf(stderr, "[rewraithed] mods: no memory for %s\n", from);
         return;
     }
 
     memcpy(m->data, bytes, (size_t)size);
-
-    m->first_lba = mod_next_lba;
-    mod_next_lba += m->sectors;
-
-    m->entry.fileHash = LOAD_HashName(m->path);
-    m->entry.fileLen = m->length;
     /* filePos is relative to BIGFILE.DAT, set once its position is known. The checksum
      * too, as add_uncut_ids changes some files. */
 
     printf("[rewraithed] mods: %s replaces %s (%ld bytes)\n", from, m->path, size);
-
-    mod_count++;
+    count_mod_file(m);
 }
 
 /* `bytes` bytes of BIGFILE.DAT from byte `offset`, straight from the disc. */
@@ -252,38 +281,28 @@ static void put32(unsigned char *p, long v)
 
 /* A new unit (in units.txt) needs a bigfile directory: LOAD_ChangeDirectoryByID
  * stops the game with "Could not read directory hash" for an unknown unit.
- * Each new unit gets a virtual directory listing the files of the unit it
- * copies (still read from the disc, so their names needn't be known) plus
- * every mods file, and the directory table (read once by LOAD_InitCdLoader)
- * gets an entry for it. */
+ * So the directory table (read once by LOAD_InitCdLoader) gets an entry for it,
+ * with the directory of the unit that it names. The files of the mods are not
+ * in a directory: LOAD_GetBigFileEntryByHash looks for them first. */
 static void build_unit_directories(void)
 {
-    unsigned char head[8];
+    unsigned char head[12];
     long num_dirs, root_offset, i, k;
 
-    if (new_unit_count == 0 || !read_bigfile(0, head, 8))
+    if (new_unit_count == 0 || !read_bigfile(0, head, sizeof(head)))
     {
         return;
     }
 
     num_dirs = get32(head);
-
-    {
-        unsigned char first[12];
-
-        if (!read_bigfile(4, first, 8))
-        {
-            return;
-        }
-
-        root_offset = get32(first + 4);       /* subDirList[0].subDirOffset */
-    }
+    root_offset = get32(head + 8);          /* subDirList[0].subDirOffset */
 
     patched_header_sectors = (int)((root_offset + SECTOR_DATA - 1) / SECTOR_DATA);
     patched_header = calloc((size_t)patched_header_sectors, SECTOR_DATA);
 
     if ((patched_header == NULL) || !read_bigfile(0, patched_header, root_offset))
     {
+        fprintf(stderr, "[rewraithed] mods: cannot read the directory table\n");
         free(patched_header);
         patched_header = NULL;
         return;
@@ -293,106 +312,43 @@ static void build_unit_directories(void)
     {
         short id = (short)LOAD_HashUnit(new_unit_name[k]);
         short src = (short)LOAD_HashUnit(new_unit_source[k]);
-        long src_offset = -1, src_files = 0, n, total;
-        unsigned char *dir;
-        ModFile *m;
+        unsigned char *added = patched_header + 4 + num_dirs * 8;
+        const unsigned char *source = NULL;
+        int known = 0;
 
         for (i = 0; i < num_dirs; i++)
         {
             const unsigned char *e = patched_header + 4 + i * 8;
             short eid = (short)(e[0] | (e[1] << 8));
 
-            if (eid == id)
-            {
-                printf("[rewraithed] mods: unit %s already has a bigfile directory\n", new_unit_name[k]);
-                src_offset = -2;
-                break;
-            }
-
-            if (eid == src)
-            {
-                src_files = (short)(e[2] | (e[3] << 8));
-                src_offset = get32(e + 4);
-            }
+            known |= (eid == id);
+            source = (eid == src) ? e : source;
         }
 
-        if (src_offset == -2)
+        if (known)
         {
+            printf("[rewraithed] mods: unit %s already has a bigfile directory\n", new_unit_name[k]);
             continue;
         }
 
-        if (src_offset < 0)
+        if (source == NULL)
         {
             fprintf(stderr, "[rewraithed] mods: units.txt: no bigfile directory for unit %s\n", new_unit_source[k]);
             continue;
         }
 
-        if ((4 + (num_dirs + 1) * 8 > root_offset) || (mod_count >= MAX_MOD_FILES))
+        if (4 + (num_dirs + 1) * 8 > root_offset)
         {
-            fprintf(stderr, "[rewraithed] mods: no room for another directory (%s)\n", new_unit_name[k]);
-            break;
-        }
-
-        n = 0;
-        for (i = 0; i < mod_count; i++)
-        {
-            n += !mod_files[i].is_dir && !mod_files[i].fallback;
-        }
-
-        total = 4 + (src_files + n) * 16;
-        m = &mod_files[mod_count];
-        memset(m, 0, sizeof(*m));
-        m->sectors = (int)((total + SECTOR_DATA - 1) / SECTOR_DATA);
-        dir = calloc((size_t)m->sectors, SECTOR_DATA);
-
-        if ((dir == NULL) || !read_bigfile(src_offset, dir, 4 + src_files * 16))
-        {
-            free(dir);
+            no_directory_room(new_unit_name[k]);
             continue;
         }
 
-        /* the source directory's files, then the mods files */
-        put32(dir, src_files + n);
-        for (i = 0, n = 0; i < mod_count; i++)
-        {
-            unsigned char *e;
+        memcpy(added, source, 8);
+        added[0] = (unsigned char)id;
+        added[1] = (unsigned char)(id >> 8);
+        put32(patched_header, ++num_dirs);
 
-            if (mod_files[i].is_dir || mod_files[i].fallback)
-            {
-                continue;
-            }
-
-            e = dir + 4 + (src_files + n) * 16;
-            put32(e, mod_files[i].entry.fileHash);
-            put32(e + 4, mod_files[i].entry.fileLen);
-            put32(e + 8, mod_files[i].entry.filePos);
-            put32(e + 12, mod_files[i].entry.checkSumFull);
-            n++;
-        }
-
-        snprintf(m->path, sizeof(m->path), "(directory of %s)", new_unit_name[k]);
-        m->data = dir;
-        m->length = total;
-        m->is_dir = 1;
-        m->first_lba = mod_next_lba;
-        mod_next_lba += m->sectors;
-        mod_count++;
-
-        {
-            unsigned char *e = patched_header + 4 + num_dirs * 8;
-
-            e[0] = (unsigned char)id;
-            e[1] = (unsigned char)(id >> 8);
-            e[2] = (unsigned char)(src_files + n);
-            e[3] = (unsigned char)((src_files + n) >> 8);
-            put32(e + 4, (m->first_lba - bigfile_base_lba) * SECTOR_DATA);
-        }
-
-        num_dirs++;
-        put32(patched_header, num_dirs);
-
-        printf("[rewraithed] mods: new unit %s (directory of %s, %ld files)\n",
-            new_unit_name[k], new_unit_source[k], src_files + n);
+        printf("[rewraithed] mods: new unit %s (directory of %s)\n", new_unit_name[k], new_unit_source[k]);
     }
 }
 
@@ -501,25 +457,22 @@ static void earlier_file(void *ctx, const char *game_path, long length, unsigned
 
     (void)ctx;
 
-    if ((mod_count >= MAX_MOD_FILES) || (length <= 0))
+    if (length <= 0)
     {
         return;
     }
 
-    m = &mod_files[mod_count];
-    memset(m, 0, sizeof(*m));
-    snprintf(m->path, sizeof(m->path), "%s", game_path);
+    if ((m = next_mod_file(game_path, length)) == NULL)
+    {
+        fprintf(stderr, "[rewraithed] mods: no memory for %s\n", game_path);
+        return;
+    }
+
     snprintf(m->disk, sizeof(m->disk), "%s%s", earlier_folder, game_path);
     m->size = length;
     m->fallback = object;
-    m->length = (length + 3) & ~3;
-    m->sectors = (m->length + SECTOR_DATA - 1) / SECTOR_DATA;
-    m->first_lba = mod_next_lba;
-    mod_next_lba += m->sectors;
-    m->entry.fileHash = LOAD_HashName(m->path);
-    m->entry.fileLen = m->length;
     m->entry.checkSumFull = (long)sum;
-    mod_count++;
+    count_mod_file(m);
 }
 
 /* the directory table and every directory's files, for the lookups below
@@ -593,13 +546,25 @@ static void read_disc_directories(void)
     free(dirs);
 }
 
-/* lost\mods (the level editor's edits of the Lost Levels), lost\uncut
- * (-uncut's changes to the disc's units), lost\sunlight and lost\movie (what
- * -uncut's Sunlight Forge and third Kain fight are made from) are read on their own */
+/* 1 for a file in a folder of "lost" that has its own reader:
+ *  - mods: the level editor's edits of the Lost Levels.
+ *  - uncut: -uncut's changes to the disc's units.
+ *  - sunlight, movie: what -uncut's Sunlight Forge and third Kain fight are made from.
+ *  - text, voices: the copies of subtitle_files.c. The voices alone would take 155 MB of memory. */
 static int lost_own_folder(const char *game_path)
 {
-    return (_strnicmp(game_path, "\\mods\\", 6) == 0) || (_strnicmp(game_path, "\\uncut\\", 7) == 0) ||
-        (_strnicmp(game_path, "\\sunlight\\", 10) == 0) || (_strnicmp(game_path, "\\movie\\", 7) == 0);
+    static const char *const folders[] = { "\\mods\\", "\\uncut\\", "\\sunlight\\", "\\movie\\", "\\text\\", "\\voices\\" };
+    int i;
+
+    for (i = 0; i < (int)(sizeof(folders) / sizeof(folders[0])); i++)
+    {
+        if (_strnicmp(game_path, folders[i], strlen(folders[i])) == 0)
+        {
+            return 1;
+        }
+    }
+
+    return 0;
 }
 
 /* 1 for a file of a room that the disc also has. `unit` gets the room's name. */
@@ -1088,7 +1053,7 @@ BigFileEntry *LOAD_GetBigFileEntryByHash(long hash)
 
     for (i = 0; i < mod_count; i++)
     {
-        if (!mod_files[i].is_dir && !mod_files[i].fallback && (mod_files[i].entry.fileHash == hash))
+        if (!mod_files[i].fallback && (mod_files[i].entry.fileHash == hash))
         {
             if (!mod_files[i].reported)
             {

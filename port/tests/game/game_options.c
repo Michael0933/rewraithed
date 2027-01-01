@@ -24,6 +24,7 @@ PortSettings port_settings;
 
 static int pad;         /* it can vibrate */
 static int uncut, updates, shown, noon;     /* the calls for the light, the cycle at the last one, and the calls for the clock */
+static int files, voices, tries;        /* a bit for each language with voices, the one in use, and the calls that change it */
 static char ini[] = "/tmp/game_options.XXXXXX";
 static const char *path = ini;
 
@@ -35,6 +36,16 @@ void SOUND_SetMusicVolume(int newVolume) { gameTrackerX.sound.gMusicVol = newVol
 void SOUND_SetVoiceVolume(int newVolume) { gameTrackerX.sound.gVoiceVol = newVolume; }
 void port_daylight_restore(void) { noon++; }
 int port_subtitles_found(void) { return 1; }
+int port_voices_found(void) { return files != 0; }
+int port_voices(void) { return voices; }
+int port_voices_use(int language)
+{
+    tries++;
+    voices = (files & (1 << language)) ? language : voices;
+    return (files & (1 << language)) != 0;
+}
+void port_font_text(char *text) { (void)text; }
+unsigned long SndPlay(unsigned int sample) { (void)sample; return 0; }
 void MENUFACE_ChangeStateRandomly(int index) { (void)index; }
 int GAMEPAD_ControllerIsDualShock(void) { return pad; }
 int GAMEPAD_DualShockEnabled(void) { return 1; }
@@ -119,35 +130,84 @@ static void test_switch(int withUncut)
     CHECK((press(*cycle ? "day/night cycle: on" : "day/night cycle: off", menu_ctrl_up) == 0) && (updates == i));
 }
 
+static int saved_voices(void)
+{
+    static PortSettings file;
+
+    port_settings_defaults(&file);
+    CHECK(port_settings_load(&file, ini) && (port_settings.voices == file.voices) && (port_settings.language == file.language));
+
+    return file.voices;
+}
+
+/* a button of the pad: the line of the cursor after it */
+static const char *key(menu_ctrl_t ctrl)
+{
+    gameTrackerX.controlCommand[0][1] = (ctrl == menu_ctrl_up) ? 1 : 2;
+    menu_run(&menu);
+    gameTrackerX.controlCommand[0][1] = 0;
+    menu_build(&menu);
+
+    return menu.items[menu.stack[menu.nmenus - 1].index].text;
+}
+
 static void test_sound(void)
 {
     gSoundData *sound = &gameTrackerX.sound;
 
+    port_settings_defaults(&port_settings);
     scenario = "the options have a page for the sound, and no slider";
     sound->gSfxVol = sound->gMusicVol = sound->gVoiceVol = LOUDEST;
     SHOWS_LINES("sound, controls, game, done");
     press_line("sound", menu_ctrl_engage);
-    SHOWS_LINES("sound 10, music 10, speech 10, done");
+    SHOWS_LINES("sound 10, music 10, speech 10, voices: no files, done");
     CHECK((menu.nmenus == 3) && (line("sound")->fn == NULL));
     CHECK(menu.stack[2].index == 1);
 
     scenario = "each slider changes its own volume";
     press_line("sound", menu_ctrl_left);
-    SHOWS_LINES("sound 9, music 10, speech 10, done");
+    SHOWS_LINES("sound 9, music 10, speech 10, voices: no files, done");
     CHECK((sound->gSfxVol < LOUDEST) && (sound->gMusicVol == LOUDEST) && (sound->gVoiceVol == LOUDEST));
     press_line("sound", menu_ctrl_right);
     press_line("music", menu_ctrl_left);
-    SHOWS_LINES("sound 10, music 9, speech 10, done");
+    SHOWS_LINES("sound 10, music 9, speech 10, voices: no files, done");
     CHECK((sound->gSfxVol == LOUDEST) && (sound->gMusicVol < LOUDEST) && (sound->gVoiceVol == LOUDEST));
     press_line("music", menu_ctrl_right);
     press_line("speech", menu_ctrl_left);
-    SHOWS_LINES("sound 10, music 10, speech 9, done");
+    SHOWS_LINES("sound 10, music 10, speech 9, voices: no files, done");
     CHECK((sound->gSfxVol == LOUDEST) && (sound->gMusicVol == LOUDEST) && (sound->gVoiceVol < LOUDEST));
 
     scenario = "the cursor stays on its row";
     menu.stack[2].index = 3;
     menu_build(&menu);
     CHECK(menu.stack[2].index == 3);
+
+    scenario = "voices without files: the cursor goes past the row";
+    CHECK(strcmp(key(menu_ctrl_down), "done") == 0);
+    CHECK(strcmp(key(menu_ctrl_up), "speech 9") == 0);
+    CHECK(tries == 0);
+
+    scenario = "the voices have the languages with files, by their own names, and the choice is saved";
+    files = (1 << LANGUAGE_ENGLISH) | (1 << LANGUAGE_FRENCH) | (1 << LANGUAGE_SPANISH);
+    SHOWS_LINES("sound 10, music 10, speech 9, voices: english, done");
+    CHECK(strcmp(key(menu_ctrl_down), "voices: english") == 0);
+    press_line("voices", menu_ctrl_engage);
+    SHOWS_LINES("sound 10, music 10, speech 9, voices: fran\xC3\xA7" "ais, done");
+    CHECK(saved_voices() == LANGUAGE_FRENCH);
+    press_line("voices", menu_ctrl_right);
+    SHOWS_LINES("sound 10, music 10, speech 9, voices: espa\xC3\xB1ol, done");
+    CHECK(saved_voices() == LANGUAGE_SPANISH);
+    press_line("voices", menu_ctrl_right);
+    CHECK((voices == LANGUAGE_ENGLISH) && (saved_voices() == LANGUAGE_ENGLISH));
+    press_line("voices", menu_ctrl_left);
+    CHECK(saved_voices() == LANGUAGE_SPANISH);
+
+    scenario = "no copy works any more: English, and the row stays";
+    files = 1 << LANGUAGE_ENGLISH;
+    press_line("voices", menu_ctrl_right);
+    SHOWS_LINES("sound 10, music 10, speech 9, voices: english, done");
+    CHECK(saved_voices() == LANGUAGE_ENGLISH);
+    CHECK(line("voices: english")->fn(&gameTrackerX, 0, menu_ctrl_up) == 0);
 
     scenario = "back from the sound to the options";
     press_line("done", menu_ctrl_engage);

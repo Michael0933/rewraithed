@@ -13,12 +13,10 @@
 #include "Game/LOCAL/LOCALSTR.h"
 #include "Game/MENU/MENUDEFS.h"
 #include "Game/PSX/AADLIB.h"
+#include "../common/game_folder.h"
 #include "../common/letters.h"
 #include "../common/menu_page.h"
 #include "../common/psycross.h"
-
-#include <sys/stat.h>
-#include <unistd.h>
 
 enum { VOICES_ON = 0x80000, PAUSED = 6, PLAYS = 2, FILE_START = 1000, SECOND = 150, SECONDS = 4 };
 enum { UP = 1, DOWN = 2, CROSS = 0x80 };
@@ -33,10 +31,11 @@ extern XAVoiceListEntry *voiceList;
 GameTracker gameTrackerX;
 PortSettings port_settings;
 
-static char folder[] = "/tmp/subtitles.XXXXXX", ini[100];
+static char ini[100];
 static PrimPool pool;
 static unsigned long *table[4];
-static int boxes, opened, dual_shock;
+static int boxes, dual_shock;
+static int spoken, dub;     /* the language that is heard, and its sectors */
 static struct { int x[4], y[4]; } box[4];
 
 const char *port_ini_path(void) { return ini; }
@@ -46,18 +45,13 @@ void GAMEPAD_DisplayControllerStatus(int ypos) { (void)ypos; }
 int GAMEPAD_ControllerIsDualShock(void) { return dual_shock; }
 int GAMEPAD_DualShockEnabled(void) { return 1; }
 void SpuSetCommonAttr(SpuCommonAttr *attr) { (void)attr; }
+int port_voices_spoken(void) { return spoken; }
+int port_voices_line(int voice, int sectors) { (void)voice; return (spoken == LANGUAGE_ENGLISH) ? sectors : dub; }
 unsigned long SndPlay(unsigned int sample) { (void)sample; return 0; }
 int *port_daylight_option(void) { return &port_settings.dayNight; }
 void port_daylight_update(void) { }
 void port_daylight_restore(void) { }
 void aadStartMusicMasterVolFade(int volume, int step, void (*done)()) { (void)volume, (void)step, (void)done; }
-
-/* the game's folder, with the separators of Windows */
-unsigned int __wrap_GetModuleFileNameA(void *module, char *out, unsigned int size)
-{
-    (void)module;
-    return snprintf(out, size, "\\tmp\\%s\\game.exe", folder + strlen("/tmp/"));
-}
 
 /* the disc's table: "disc <number>" for each text, and the voices */
 long *LOAD_ReadFileFromCD(char *name, int type)
@@ -77,16 +71,6 @@ long *LOAD_ReadFileFromCD(char *name, int type)
 
     strcpy(table.text[LOCALSTR_done], "done");
     return (long *)&table;
-}
-
-FILE *__real_port_fopen(const char *path, const char *mode);
-
-FILE *__wrap_port_fopen(const char *path, const char *mode)
-{
-    FILE *f = __real_port_fopen(path, mode);
-
-    opened += (f != NULL);
-    return f;
 }
 
 /* a part of the box, behind the letters. Each part comes two times, which makes it darker */
@@ -130,15 +114,7 @@ int CdControlB(u_char com, u_char *param, u_char *result)
 
 /* --- files --- */
 
-static const char *in_folder(const char *name)
-{
-    static char path[300];
-
-    snprintf(path, sizeof(path), "%s/%s", folder, name);
-    return path;
-}
-
-/* the same with the separators of Windows */
+/* in the game's folder, with the separators of Windows */
 static const char *in_windows(const char *name)
 {
     static char path[300];
@@ -152,41 +128,6 @@ static const char *in_windows(const char *name)
     }
 
     return path;
-}
-
-static void write_bytes(const char *name, const char *bytes)
-{
-    FILE *f = __real_port_fopen(in_folder(name), "wb");
-
-    CHECK((f != NULL) && (fwrite(bytes, 1, strlen(bytes), f) == strlen(bytes)) && (fclose(f) == 0));
-}
-
-static void make_folders(const char *name)
-{
-    char path[300], *c;
-
-    snprintf(path, sizeof(path), "%s/", in_folder(name));
-
-    for (c = path + strlen(folder) + 1; *c != '\0'; c++)
-    {
-        if (*c == '/')
-        {
-            *c = '\0';
-            mkdir(path, 0700);
-            *c = '/';
-        }
-    }
-}
-
-/* NULL: no such file */
-static void write_text(const char *name, const char *bytes)
-{
-    remove(in_folder(name));
-
-    if (bytes != NULL)
-    {
-        write_bytes(name, bytes);
-    }
 }
 
 /* the Remaster's text of LINE and of OTHER, in the game's folder, and the player's own files */
@@ -575,10 +516,6 @@ static void test_clock(void)
 
 /* --- the option, its page and the copy --- */
 
-#define REMASTER    "home/.local/share/Steam/steamapps/common/Soul Reaver I-II"
-
-static const char *const language_folder[LANGUAGE_COUNT] = { "EN", "FR", "DE", "IT", "ES" };
-
 /* its file of a voice, or of the menus */
 static const char *remaster_file(int language, const char *name)
 {
@@ -613,8 +550,6 @@ static void make_remaster(void)
         }
     }
 }
-
-static int has(const char *name) { return access(in_folder(name), F_OK) == 0; }
 
 /* 1: all texts of this language are in the game's folder */
 static int copied(int language)
@@ -839,7 +774,6 @@ static void test_texts(void)
         { TEXT_GAME, -1, NULL, "juego" },               /* line 236 is not its own */
         { TEXT_CONTROLS, -1, NULL, "controles" },
         { TEXT_CLASSIC, -1, NULL, "clTsico" },
-        { TEXT_LANGUAGE_NAME, -1, NULL, "espaXol" },
         { TEXT_ACHIEVEMENTS, -1, NULL, "logros" },
         { TEXT_ICONS, -1, NULL, "iconos" },
         { TEXT_KEYBOARD, 84, "teclas", "teclas" },
@@ -883,7 +817,7 @@ static void test_texts(void)
 
     scenario = "accents in our own French words";
     CHECK(port_language_use(LANGUAGE_FRENCH));
-    CHECK((strcmp(port_text(TEXT_ACHIEVEMENTS), "succJs") == 0) && (strcmp(port_text(TEXT_LANGUAGE_NAME), "franAais") == 0));
+    CHECK((strcmp(port_text(TEXT_ACHIEVEMENTS), "succJs") == 0) && (strcmp(port_language_name(LANGUAGE_FRENCH), "franAais") == 0));
 
     scenario = "back in English";
     CHECK(port_language_use(LANGUAGE_ENGLISH));
@@ -1044,6 +978,70 @@ static void test_language_option(void)
     CHECK(port_language() == LANGUAGE_FRENCH);
 }
 
+/* The voice speaks another language than English, for 8 s and not 4. Its own text is in lost/voices. */
+static void test_dub(void)
+{
+#define DUB_LINE    "lost/voices/es/FEMALE10.TXT"
+#define DUB_TEXT    "[0:00:000] hola\n[0:05:000] adi\xC3\xB3s"
+
+    static const struct { const char *name; int language; const char *copied, *own, *heard; int voice, time; const char *before, *after; } row[] =
+    {
+        { "text and voice in one language: the words that are heard, at their times", LANGUAGE_SPANISH, "uno\n[0:01:000] dos", NULL, DUB_TEXT, LINE, 5000, "hola", "adiVs" },
+        { "also when the player has a file for it", LANGUAGE_SPANISH, "uno", "his own", DUB_TEXT, LINE, 5000, "hola", "adiVs" },
+        { "two languages: the text starts with the nearest one of the voice", LANGUAGE_ENGLISH, "one\n[0:02:000] two", NULL, DUB_TEXT, LINE, 5000, "one", "two" },
+        { "none is near: the length of the two voices gives the time", LANGUAGE_ENGLISH, "one\n[0:01:000] two", NULL, DUB_TEXT, LINE, 2000, "one", "two" },
+        { "the player's own file, for a voice of another language", LANGUAGE_ENGLISH, "one", "his\n[0:02:000] own", DUB_TEXT, LINE, 5000, "his", "own" },
+        { "a voice without a text of its own", LANGUAGE_SPANISH, NULL, "his\n[0:02:000] own", NULL, NO_TEXT, 4000, "his", "own" },
+        { "a long text has two halves of the longer voice", LANGUAGE_SPANISH, NULL, NULL, HUNDRED "x " TWENTY, LINE, 4000, TWENTY TWENTY TWENTY "abcdefghij", "x abcdefghij klmnopqr" },
+    };
+    char name[100];
+    int i;
+
+    make_remaster();
+    make_folders("subtitles/es");
+    make_folders("lost/voices/es");
+    spoken = LANGUAGE_SPANISH;
+    dub = 2 * SECONDS * SECOND;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        begin(row[i].name);
+        CHECK(port_language_use(row[i].language));
+        port_subtitles_start();
+        write_text((row[i].language == LANGUAGE_ENGLISH) ? LINE_FILE : "lost/text/es/FEMALE10.TXT", row[i].copied);
+        snprintf(name, sizeof(name), "subtitles/%s/%d.txt", (row[i].language == LANGUAGE_ENGLISH) ? "en" : "es", row[i].voice);
+        write_text(name, row[i].own);
+        write_text(DUB_LINE, row[i].heard);
+        speak(row[i].voice);
+        hear(row[i].time - 50);
+        CHECK(shows(row[i].before, ANY) == 2);
+        hear(row[i].time + 50);
+        CHECK(shows(row[i].after, ANY) == 2);
+        hear(2 * SECONDS * 1000 - 100);
+        CHECK(voiceTracker.voiceStatus == PLAYS);
+        write_text(name, NULL);
+    }
+
+    begin("the text changes its language in the middle of a line");
+    write_text(DUB_LINE, DUB_TEXT);
+    write_text(LINE_FILE, "one\n[0:02:000] two");
+    speak(LINE);
+    hear(1000);
+    SHOWS("hola");
+    CHECK(port_language_use(LANGUAGE_ENGLISH));
+    port_subtitles_start();
+    hear(5050);
+    SHOWS("two");
+
+    spoken = LANGUAGE_ENGLISH;
+    scenario = "the next line is English";
+    speak(LINE);
+    hear(1950);
+    SHOWS("one");
+    hear(2050);
+    SHOWS("two");
+}
+
 int main(void)
 {
     char command[100];
@@ -1067,6 +1065,7 @@ int main(void)
     test_texts();
     test_times();
     test_language_option();
+    test_dub();
 
     snprintf(command, sizeof(command), "rm -r %s", folder);
     CHECK(system(command) == 0);

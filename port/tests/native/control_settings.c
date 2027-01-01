@@ -32,6 +32,7 @@ void port_map_psx_memory(void) {}
 static int subtitles = -1;         /* the setting, when the game looks for their files */
 static int language = LANGUAGE_AUTO;    /* the same. It comes first */
 void port_language_start(void) { language = port_settings.language; }
+void port_voices_start(void) { }
 void port_subtitles_start(void) { CHECK(language == LANGUAGE_GERMAN); subtitles = port_settings.subtitles; }
 int __wrap_SDL_ShowSimpleMessageBox(Uint32 flags, const char *title, const char *message, SDL_Window *window)
 {

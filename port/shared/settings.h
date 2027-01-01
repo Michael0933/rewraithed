@@ -92,6 +92,7 @@ typedef struct
     int subtitles;          /* QoLs: the text of the voices (port/src/subtitles.c) */
     int language;           /* QoLs: LANGUAGE_*, of all texts (port/src/language.c).
                                LANGUAGE_AUTO: the one of the player's Remaster */
+    int voices;             /* LANGUAGE_* of the voices (port/src/voices.c) */
     int focusWindow;        /* fullscreen: the game holds the focus and the sound device */
     int filtering;          /* textures: 0 off, 1 bilinear */
     int pgxp;               /* PGXP: sub-pixel vertex precision */

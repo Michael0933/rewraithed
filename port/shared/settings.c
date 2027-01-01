@@ -195,6 +195,18 @@ static int yes(const char *v)
     return (_stricmp(v, "yes") == 0) || (_stricmp(v, "on") == 0) || (_stricmp(v, "true") == 0) || (atoi(v) != 0);
 }
 
+static int language_named(const char *name, int other)
+{
+    int i = 0;
+
+    while ((i < LANGUAGE_COUNT) && (_stricmp(name, port_language_names[i]) != 0))
+    {
+        i++;
+    }
+
+    return (i < LANGUAGE_COUNT) ? i : other;
+}
+
 int port_settings_load(PortSettings *s, const char *path)
 {
     char line[600];
@@ -381,18 +393,8 @@ int port_settings_load(PortSettings *s, const char *path)
             continue;
         }
 
-        if (_stricmp(key, "Language") == 0)
-        {
-            s->language = LANGUAGE_AUTO;
-
-            for (i = 0; i < LANGUAGE_COUNT; i++)
-            {
-                if (_stricmp(value, port_language_names[i]) == 0)
-                {
-                    s->language = i;
-                }
-            }
-        }
+        if (_stricmp(key, "Language") == 0)             s->language = language_named(value, LANGUAGE_AUTO);
+        else if (_stricmp(key, "Voices") == 0)          s->voices = language_named(value, LANGUAGE_ENGLISH);
         else if (_stricmp(key, "Display") == 0)
         {
             for (i = 0; i < 3; i++)
@@ -551,6 +553,7 @@ int port_settings_save(const PortSettings *s, const char *path)
     fprintf(f, "UncutDayNightCycle=%s\n", s->uncutDayNight ? "Yes" : "No");
     fprintf(f, "Subtitles=%s\n", s->subtitles ? "Yes" : "No");
     fprintf(f, "Language=%s\n", (s->language < 0) ? "Auto" : port_language_names[s->language]);
+    fprintf(f, "Voices=%s\n", port_language_names[s->voices]);
     fprintf(f, "FocusGameWindow=%s\n", s->focusWindow ? "Yes" : "No");
     fprintf(f, "FireReaverLight=%s\n", s->fireReaverLight ? "Yes" : "No");
     fprintf(f, "NoPuzzleRespawn=%s\n", s->noPuzzleRespawn ? "Yes" : "No");
