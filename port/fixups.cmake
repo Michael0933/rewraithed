@@ -2172,6 +2172,14 @@ if(REWRAITHED_ANDROID_GAME AND REWRAITHED_ANDROID_DS AND GAME_VERSION STREQUAL "
     game_fixup(Game/FX.c
         FIND "        drtpage = (DR_TPAGE *)poly;"
         REPLACE "        extern int host_panel_spiral(const void *segments);\n        if (host_panel_spiral(poly - 64)) {\n            ot[1] = panelPrevious;\n            return;\n        }\n        drtpage = (DR_TPAGE *)poly;")
+    # Touch previews run on the game thread. Enter and leave use the same
+    # animation, timer, spectral shift and cleanup as the physical controls.
+    game_fixup(Game/RAZIEL/PUPPET.c
+        FIND "    gameTrackerX.streamFlags |= 0x4;"
+        REPLACE "    gameTrackerX.streamFlags |= 0x4;\n    extern int port_panel_warp_input(int pad);\n    int panelWarp = (CurrentSection == 0 && anim != 123) ? port_panel_warp_input(*PadData) : 0;\n    if (panelWarp) EnMessageQueueData(&In->SectionList[0].Event, panelWarp < 0 ? 0x2000000 : 0x10000000, 0);")
+    game_fixup(Game/RAZIEL/PUPPET.c
+        FIND "                if ((*PadData & 0x1))"
+        REPLACE "                if ((*PadData & 0x1) || panelWarp == 1)")
     # Touch carries the requested spell through the normal glyph command.
     # Preserve it when walking has to come to a stop before casting.
     game_fixup(Game/GLYPH.c

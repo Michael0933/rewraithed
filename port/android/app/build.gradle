@@ -24,6 +24,7 @@ android {
         java.srcDir(dualScreen ? 'src/ds/java' : 'src/mobile/java')
         java.srcDirs += "${project.property('sdl')}/android-project/app/src/main/java"
         jniLibs.srcDirs = ["${project.property('work')}/jniLibs"]
+        if (dualScreen) res.srcDir('src/ds/res')
         res.srcDirs += "${project.property('work')}/res"
     }
     sourceSets.test.java.srcDir(dualScreen ? 'src/testDs/java' : 'src/testMobile/java')

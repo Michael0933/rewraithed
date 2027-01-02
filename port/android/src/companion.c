@@ -308,6 +308,31 @@ static void panel_gates(void)
     state[34] = (gameTrackerX.streamFlags & 0x400000) ? (1 << count) - 1 : active;
 }
 
+extern int host_warp_request(void);
+extern WarpGateLoadInformation WarpGateLoadInfo;
+/* Positive 1..16 previews a room, its negative confirms that exact room.
+ * Discard input during transitions. Never replay a swipe after a load. */
+int port_panel_warp_input(int pad)
+{
+    int request = host_warp_request();
+    if (!request || (pad & 0xF) || !WARPGATE_IsWarpgateInUse() || gameTrackerX.gameMode == 6)
+        return 0;
+    if (request == 17) return -1;
+    if (!WARPGATE_IsWarpgateReady()) return 0;
+    if (request < 0)
+        return request == -(CurrentWarpNumber + 1) && WARPGATE_IsWarpgateUsable();
+
+    int target = request - 1;
+    if (WarpGateLoadInfo.warpFaceInstance && target < port_warp_count()
+        && target != CurrentWarpNumber && target != WARPGATE_GetWarpRoomIndex(gameTrackerX.baseAreaName)) {
+        /* Use the normal sound, cover fade and unloading of the previous room.
+         * The new room isn't read until the cover has closed. */
+        WARPGATE_IncrementIndex();
+        CurrentWarpNumber = target;
+    }
+    return 0;
+}
+
 void port_panel_publish(void)
 {
     const Player *p = port_ra_raziel();
@@ -321,6 +346,12 @@ void port_panel_publish(void)
         panel_gates();
         nextGatePoll = 30;
     }
+    int in_gate = plane && WARPGATE_IsWarpgateInUse() && gameTrackerX.gameMode != 6;
+    state[PANEL_WARP] = in_gate ? CurrentWarpNumber + 1 : 0;
+    state[PANEL_WARP_HOME] = in_gate ? WARPGATE_GetWarpRoomIndex(gameTrackerX.baseAreaName) : -1;
+    state[PANEL_WARP_STATUS] = !in_gate || !WARPGATE_IsWarpgateReady() ? 0 :
+                               WARPGATE_IsWarpgateUsable() ? 2 : 1;
+    if (!in_gate) host_warp_request();
     state[0] = plane;
     /* Match FX_Health_Spiral. The bottom 100000 belong to the Spectral realm. */
     state[1] = p->HitPoints - (plane == 1 ? 100000 : 0);

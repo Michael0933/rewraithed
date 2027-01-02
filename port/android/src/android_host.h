@@ -31,7 +31,10 @@ void host_player_status(const int *state, const char *room, const char *region);
 int host_map_requested(void);
 void host_map_geometry(const int *words, int count);
 int host_glyph_request(void);
+int host_warp_request(void);
 int host_panel_spiral(const void *segments);
+void host_gate_emblem(int gate, const unsigned short *bottom, const unsigned short *bottomPal,
+                      const unsigned short *top, const unsigned short *topPal);
 void host_gate_atlas(const unsigned short *pixels);
 int host_panel_slice(const unsigned short *pixels);
 int host_panel_icons(const unsigned short *vram, const void *textures, const void *colors);

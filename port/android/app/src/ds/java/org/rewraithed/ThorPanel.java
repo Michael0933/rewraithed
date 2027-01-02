@@ -44,6 +44,9 @@ final class ThorPanel extends Presentation {
     private final Journey journey;
     private GlyphWheel wheel;
     private Atlas atlas;
+    private static native void selectWarp(int command);
+    private WarpRing warp;
+    private LinearLayout body;
     private enum Page { COLLECTIBLES, MAP, MAP_DETAIL, OPTIONS, LOGS }
     private Page page = Page.MAP;
     private LinearLayout worldInfo, settings;
@@ -103,7 +106,7 @@ final class ThorPanel extends Presentation {
         place.setAutoSizeTextTypeUniformWithConfiguration(11, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         header.addView(place, new LinearLayout.LayoutParams(0, -2, 1));
 
-        LinearLayout body = new LinearLayout(getContext());
+        body = new LinearLayout(getContext());
         left = new LinearLayout(getContext());
         left.setOrientation(LinearLayout.VERTICAL);
         body.addView(left, new LinearLayout.LayoutParams(0, -1, 37));
@@ -151,6 +154,8 @@ final class ThorPanel extends Presentation {
         map = new RoomMap(getContext(), () -> select(Page.MAP));
         atlas = new Atlas(getContext(), journey, status, wheel, map, reaver,
                 () -> select(Page.MAP_DETAIL));
+        warp = new WarpRing(getContext(), atlas::drawGate, ThorPanel::selectWarp);
+        root.addView(warp, -1, -1);
         cover = new JournalCover(getContext());
         right.addView(cover, new LinearLayout.LayoutParams(-1, 0, 1));
         right.addView(atlas, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -275,7 +280,7 @@ final class ThorPanel extends Presentation {
         cover.setVisibility(!playing && !controls ? View.VISIBLE : View.GONE);
         left.setVisibility(playing ? View.VISIBLE : View.GONE);
         separator.setVisibility(playing ? View.VISIBLE : View.GONE);
-        reaver.setVisibility(playing ? View.VISIBLE : View.GONE);
+        reaver.setVisibility(playing && warp.getVisibility() != View.VISIBLE ? View.VISIBLE : View.GONE);
         atlas.showJournal(playing && journal);
         atlas.setVisibility(playing && (journal || page == Page.MAP) ? View.VISIBLE : View.GONE);
         map.setVisibility(playing && page == Page.MAP_DETAIL ? View.VISIBLE : View.GONE);
@@ -301,6 +306,12 @@ final class ThorPanel extends Presentation {
             int previous = player[0];
             String location = readPlayer(player);
             setPlaying(player[0] != 0 && player[9] != -1);
+            boolean inGate = warp.update(player);
+            if (inGate != (body.getVisibility() == View.GONE)) {
+                if (inGate) atlas.ensureEmblems();
+                body.setVisibility(inGate ? View.GONE : View.VISIBLE);
+                reaver.setVisibility(playing && !inGate ? View.VISIBLE : View.GONE);
+            }
             int blade = player[7];
             lighting.update(analogLighting.isChecked(), player[0], blade);
             if (lastBlade != blade || previous != player[0]) {
@@ -322,7 +333,7 @@ final class ThorPanel extends Presentation {
                 if (map.update(player) && atlas.isShown()) atlas.invalidate();
                 atlas.collectibles(player[33], player[34], player[35]);
             }
-            ui.postDelayed(this, logVisible || player[0] == 0 ? 100 : 33);
+            ui.postDelayed(this, (!inGate && logVisible) || player[0] == 0 ? 100 : 33);
         }
     };
 

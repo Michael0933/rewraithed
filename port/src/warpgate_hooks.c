@@ -210,6 +210,20 @@ static void read_emblems(void)
     }
 
     emblem_read = 1;
+#ifdef PORT_ANDROID_PANEL
+    /* The converter packs the bottom left, top left and trim (each
+     * followed by its palette). The right half mirrors the left. */
+    extern void host_gate_emblem(int gate, const unsigned short *bottom, const unsigned short *bottomPal,
+                                 const unsigned short *top, const unsigned short *topPal);
+    for (i = 0; i + EMBLEM_RECTS <= emblem_count; i += EMBLEM_RECTS)
+    {
+        int (*r)[4] = emblem_rects + i;
+        if (r[0][2] == 16 && r[0][3] == 63 && r[1][2] == 16 && r[1][3] == 1 &&
+            r[2][2] == 16 && r[2][3] == 63 && r[3][2] == 16 && r[3][3] == 1)
+            host_gate_emblem(WARP_ROOMS + i / EMBLEM_RECTS, emblem_words[i], emblem_words[i + 1],
+                             emblem_words[i + 2], emblem_words[i + 3]);
+    }
+#endif
 }
 
 /* With -uncut the two rooms are destinations. The log tells a fault at the

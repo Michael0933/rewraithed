@@ -120,7 +120,8 @@ public class DisplayTest {
             map.tap(45, 28);
             assertEquals(View.VISIBLE, atlas.getVisibility());
             android.graphics.Bitmap[] emblems = ReflectionHelpers.getField(atlas, "emblems");
-            emblems[0] = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888);
+            // Gate zero is drawn as a vector. Gate one is the first cached bitmap.
+            emblems[1] = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888);
             collectiblesTab.performClick();
             atlas.tap(250, 250);
             assertTrue(collectiblesTab.isSelected());

@@ -59,7 +59,13 @@ Each layout remembers its own bindings. Single-screen Android starts in Classic.
 
 ## Companion tabs
 
-The lower screen keeps **Collectibles**, **Map** and **Options** visible.
+While using a warp gate, the lower screen shows the destination ring. Swipe
+left or right or tap an emblem to bring a destination to the front. The gold
+rim shows your current gate, which cannot be selected. Wait for the portal
+to finish opening before changing destinations again. Tap **Travel** to enter
+an open gate or **Cancel** to return to the previous tab.
+
+Outside warp gates the lower screen keeps **Collectibles**, **Map** and **Options** visible.
 Tap the map preview to open the map controls. Tap **Back** or **Map** to
 return to the preview. **Collectibles** keeps each unlocked ability and
 Reaver in its own slot. Before a game loads, both tabs show the journal cover.

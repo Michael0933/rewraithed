@@ -9,5 +9,8 @@ enum {
     PANEL_TIME_OF_DAY = PANEL_PICKUPS + 4 * PANEL_MAX_PICKUPS,
     PANEL_HUMAN_OPINION = PANEL_TIME_OF_DAY + 1,
     PANEL_GLYPH_ORDER = PANEL_HUMAN_OPINION + 1,
-    PANEL_WORDS = PANEL_GLYPH_ORDER + 8
+    PANEL_WARP = PANEL_GLYPH_ORDER + 8,  /* preview index + 1, zero outside the gate */
+    PANEL_WARP_HOME,
+    PANEL_WARP_STATUS,                  /* 0 streaming, 1 blocked, 2 usable */
+    PANEL_WORDS
 };

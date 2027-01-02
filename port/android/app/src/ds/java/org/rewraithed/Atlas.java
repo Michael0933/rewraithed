@@ -3,6 +3,7 @@ package org.rewraithed;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.RectF;
 import android.graphics.Paint;
 
@@ -23,14 +24,21 @@ final class Atlas extends CompanionPage {
     private final GlyphWheel wheel;
     private int gateCount = 14, activeGates, upgrades;
     private static native boolean readEmblems(int[] pixels);
-    private final Bitmap[] emblems = new Bitmap[14];
+    private final Bitmap[] emblems = new Bitmap[16];
     private final RectF bounds = new RectF();
 
-    private void loadEmblems() {
+    void ensureEmblems() {
+        if (emblems[1] != null) return;
         int[] pixels = new int[emblems.length * 128 * 128];
         if (!readEmblems(pixels)) return;
-        for (int i = 0; i < emblems.length; ++i)
-            emblems[i] = Bitmap.createBitmap(pixels, i * 128 * 128, 128, 128, 128, Bitmap.Config.ARGB_8888);
+        for (int i = 1; i < emblems.length; ++i) {
+            int start = i * 128 * 128;
+            for (int j = start; j < start + 128 * 128; ++j) {
+                if (pixels[j] == 0) continue;
+                emblems[i] = Bitmap.createBitmap(pixels, start, 128, 128, 128, Bitmap.Config.ARGB_8888);
+                break;
+            }
+        }
     }
 
     void collectibles(int count, int mask, int energy) {
@@ -41,9 +49,10 @@ final class Atlas extends CompanionPage {
         invalidate();
     }
 
-    private void drawGate(Canvas c, int gate, float x, float y) {
-        if (gate < emblems.length && emblems[gate] != null) {
+    void drawGate(Canvas c, int gate, float x, float y) {
+        if (gate >= 0 && gate < emblems.length && emblems[gate] != null) {
             bounds.set(x - 15, y - 15, x + 15, y + 15);
+            ink.setAlpha(255);
             ink.setFilterBitmap(true);
             c.drawBitmap(emblems[gate], null, bounds, ink);
             return;
@@ -76,10 +85,11 @@ final class Atlas extends CompanionPage {
         this.status = status;
         this.wheel = wheel;
         this.journey = journey;
+        emblems[0] = BitmapFactory.decodeResource(context.getResources(), R.drawable.underworld_emblem);
     }
 
     void showJournal(boolean show) {
-        if (show && emblems[0] == null) loadEmblems();
+        if (show) ensureEmblems();
         showJournal = show;
         invalidate();
     }

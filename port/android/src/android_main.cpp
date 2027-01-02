@@ -52,6 +52,7 @@ static std::mutex playerLock;
 static jint playerStatus[PANEL_WORDS];
 static std::string location;
 static std::atomic<int> glyphRequest{0};
+static std::atomic<int> warpRequest{0};
 #else
 // Low bits hold the current touches. Latch new presses in the upper half
 // until a pad poll so even a brief tap reaches a game running at 30 FPS.
@@ -100,28 +101,51 @@ static jint icons[9 * 48 * 48];
 // Negative U encodes a horizontally mirrored tile.
 struct GateTile { int u, v, clut; };
 static const GateTile gateTiles[14][4] = {
-    {{0,0,12602},{64,0,12602},{0,64,12602},{64,64,12602}},
+    {}, // Underworld uses the bundled drawable in Atlas.
     {{512,64,13093},{512,0,13157},{448,192,12965},{448,128,13029}},
     {{1600,0,14843},{1600,64,14779},{1280,0,14843},{1344,128,14907}},
-    {{-640,64,13477},{-640,0,13114},{-576,192,13157},{-576,128,12709}},
+    {{640,0,13114},{640,64,13477},{576,128,12709},{576,192,13157}},
     {{512,128,13285},{-512,128,13285},{512,192,13221},{-512,192,13221}},
-    {{-192,64,13050},{-256,0,13114},{-192,192,12922},{-192,128,12986}},
+    {{256,0,13114},{192,64,13050},{192,128,12986},{192,192,12922}},
     {{128,128,12794},{-128,128,12794},{128,192,12730},{-128,192,12730}},
     {{768,0,13114},{768,64,13797},{704,128,13733},{704,192,13669}},
     {{576,0,13413},{-576,0,13413},{576,64,13349},{-576,64,13349}},
     {{640,128,13605},{640,192,13541},{704,0,13114},{704,64,13477}},
     {{448,0,12901},{-448,0,12901},{448,64,12837},{-448,64,12837}},
-    {{-1152,64,12645},{-1152,0,13114},{-1152,192,12773},{-1152,128,12709}},
+    {{1152,0,13114},{1152,64,12645},{1152,128,12709},{1152,192,12773}},
     {{320,67,12581},{-320,67,12581},{320,131,12517},{-320,131,12517}},
     {{320,0,4261},{256,64,4197},{256,128,4133},{256,192,13178}}
 };
-static jint emblems[14 * 128 * 128];
+static jint emblems[16 * 128 * 128];
+
+static jint gateColor(int rgb)
+{
+    auto channel = [](int c) { return std::min(255, (c & 31) * 12); };
+    return (rgb & 32767) ?
+        0xff000000u | (channel(rgb) << 16) | (channel(rgb >> 5) << 8) | channel(rgb >> 10) : 0;
+}
+
+void host_gate_emblem(int gate, const unsigned short *bottom, const unsigned short *bottomPal,
+                      const unsigned short *top, const unsigned short *topPal)
+{
+    if (gate < 14 || gate > 15) return;
+    std::lock_guard<std::mutex> guard(playerLock);
+    for (int y = 0; y < 128; ++y)
+    for (int x = 0; x < 128; ++x) {
+        int u = x < 64 ? x : 127 - x;
+        int v = (y % 64) * 62 / 63;
+        int word = (y < 64 ? top : bottom)[v * 16 + u / 4];
+        int rgb = (y < 64 ? topPal : bottomPal)[(word >> (4 * (u % 4))) & 15];
+        emblems[(gate * 128 + y) * 128 + x] = gateColor(rgb);
+    }
+}
+
 static bool gatesReady;
 
 void host_gate_atlas(const unsigned short *pixels)
 {
     std::lock_guard<std::mutex> guard(playerLock);
-    for (int gate = 0; gate < 14; ++gate)
+    for (int gate = 1; gate < 14; ++gate)
     for (int y = 0; y < 128; ++y)
     for (int x = 0; x < 128; ++x)
     {
@@ -132,10 +156,7 @@ void host_gate_atlas(const unsigned short *pixels)
         int clut = (tile.clut >> 6) * 512 + (tile.clut & 63) * 16 - 512;
         int rgb = pixels[clut + index];
         // The game lights these reliefs against stone. Brighten for the small display.
-        int gain = gate == 0 ? 22 : 12;
-        auto channel = [gain](int c) { return std::min(255, (c & 31) * gain); };
-        emblems[(gate * 128 + y) * 128 + x] = (rgb & 32767) ?
-            0xff000000u | (channel(rgb) << 16) | (channel(rgb >> 5) << 8) | channel(rgb >> 10) : 0;
+        emblems[(gate * 128 + y) * 128 + x] = gateColor(rgb);
     }
     gatesReady = true;
 }
@@ -145,7 +166,7 @@ Java_org_rewraithed_Atlas_readEmblems(JNIEnv *env, jclass, jintArray result)
 {
     std::lock_guard<std::mutex> guard(playerLock);
     if (!gatesReady) return JNI_FALSE;
-    env->SetIntArrayRegion(result, 0, 14 * 128 * 128, emblems);
+    env->SetIntArrayRegion(result, 0, 16 * 128 * 128, emblems);
     return JNI_TRUE;
 }
 
@@ -284,6 +305,17 @@ void host_player_status(const int *state, const char *room, const char *region)
     if (state[9] != playerStatus[9] || location.empty())
         location = std::string(room, strnlen(room, 16)) + "\n" + region;
     memcpy(playerStatus, state, sizeof(playerStatus));
+}
+
+int host_warp_request()
+{
+    return warpRequest.exchange(0);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_org_rewraithed_ThorPanel_selectWarp(JNIEnv *, jclass, jint command)
+{
+    warpRequest.store(command);
 }
 
 int host_glyph_request()
