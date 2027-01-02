@@ -113,7 +113,7 @@ if(TARGET rewraithed-jly14)
             G2EmulationInstanceSetMode)
     game_regression(force_projectile uncut/game/force_projectile.c "uncut_glyphs;uncut_force;uncut_reaver;uncut_reaver_bolt;qol;PHYSOBS;REAVER;EVENT;FX;MATH3D;MONMSG;STATE;roninbss" RETAIL
         PARTIAL)
-    game_regression(force_throw uncut/game/force_throw.c "uncut_glyphs;uncut_force;PHYSOBS;MONAPI;MONMSG;MONTABLE;MONLIB;MONSTER;PHYSICS;MATH3D;STATE;VM" RETAIL
+    game_regression(force_throw uncut/game/force_throw.c "uncut_glyphs;uncut_force;uncut_reaver;PHYSOBS;REAVER;MONAPI;MONMSG;MONTABLE;MONLIB;MONSTER;PHYSICS;MATH3D;STATE;VM" RETAIL
         HASM PARTIAL WRAP G2EmulationInstancePlayAnimation G2EmulationInstanceSwitchAnimationAlpha G2EmulationInstanceSetAnimSpeed)
     game_regression(turel_evade uncut/game/turel_evade.c
         "uncut_turel;uncut_turel_death;uncut_turel_shot;uncut_turel_throw;uncut_turel_route;MONAPI;MONTABLE;MONLIB;MONSTER;MATH3D;PHYSICS;STATE;ANIMG2;INSTNCG2;POOLMMG2;QUATVM;TIMERG2;VM" RETAIL

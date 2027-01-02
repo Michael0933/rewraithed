@@ -56,7 +56,7 @@ static struct
 {
     int hits, power, push, frames;
     int reaverHits, reaverPower;
-    int throwSpeed;
+    int throws, plain;
 } got;
 
 ObjectAccess objectAccess[27];
@@ -100,9 +100,8 @@ void INSTANCE_Post(Instance *instance, int message, intptr_t data)
     }
     else if (message == THROW)
     {
-        /* 0 is the Force Glyph's message, which throws too */
-        CHECK((data != 0) && (got.throwSpeed == 0));
-        got.throwSpeed = data;
+        got.throws++;
+        got.plain = data;
     }
 }
 
@@ -191,7 +190,7 @@ static long read_object(long attribute)
 
 static void test_hit(int rules)
 {
-    static const struct { int power, push, frames, throwSpeed; } expected[RULES] = {{4096, 200, 4, 100}, {4096, 200, 4, 100}, {0, 200, 4, 100}, {4096, 600, 6, 300}};
+    static const struct { int power, push, frames; } expected[RULES] = {{4096, 200, 4}, {4096, 200, 4}, {0, 200, 4}, {4096, 600, 6}};
 
     set_rules(rules);
     hit(&raziel, FORCE, 0);
@@ -199,7 +198,7 @@ static void test_hit(int rules)
 
     CHECK((got.hits == 1) && (got.power == expected[rules].power));
     CHECK((got.push == expected[rules].push) && (got.frames == expected[rules].frames));
-    CHECK(got.throwSpeed == expected[rules].throwSpeed);
+    CHECK((got.throws == 1) && (got.plain == (rules == PLAIN)));
 
     /* each of them opens what .FORCED opens, one time */
     CHECK(read_object(ATTR_FORCED) == 1);
@@ -215,7 +214,7 @@ static void test_retail_amplified(void)
     looks[RETAIL_AMPLIFIED].weapon = NULL;
     CollidePhysicalObject(&shot, &gameTrackerX);
 
-    CHECK((got.hits == 0) && (got.throwSpeed == 0));
+    CHECK((got.hits == 0) && (got.throws == 0));
     CHECK((enemy.flags == 0) && (enemy.flags2 == 0x10000));
 }
 
@@ -228,7 +227,7 @@ static void test_reaver(int rules)
 
     CHECK((got.reaverHits == 1) && (got.reaverPower == 4096));
     CHECK((got.hits == 1) && (got.power == ((rules == PLAIN) ? 0 : 4096)) && (got.push == ((rules == AMPLIFIED) ? 600 : 200)));
-    CHECK(got.throwSpeed == ((rules == AMPLIFIED) ? 300 : 100));
+    CHECK((got.throws == 1) && (got.plain == (rules == PLAIN)));
 
     /* fire still burns */
     hit(&raziel, FIRE, 0);
@@ -250,7 +249,7 @@ static void test_enemies_shot(int rules)
     hit(&turelim, TURELIM, 0);
     CollidePhysicalObject(&shot, &gameTrackerX);
 
-    CHECK((got.hits == 1) && (got.power == 4096) && (got.push == 200) && (got.throwSpeed == 0));
+    CHECK((got.hits == 1) && (got.power == 4096) && (got.push == 200) && (got.throws == 0));
     CHECK((weapon.Damage == 4096) && (weapon.knockBackDistance == 200) && (weapon.knockBackFrames == 4));
 }
 
@@ -327,29 +326,32 @@ static void test_aim_rings(int rules)
     CHECK(data.ReaverChargeTime == 1 - 4096 + 61440);
 }
 
-static int thrown;
+static int thrown, loft;
 
-void MON_LaunchMonster(Instance *instance, int zDirection, int power, int loft)
+void MON_LaunchMonster(Instance *instance, int zDirection, int power, int up)
 {
     (void)zDirection;
-    CHECK((instance == &enemy) && (loft == 70));
+    CHECK(instance == &enemy);
     thrown = power;
+    loft = up;
 }
 
-/* the message of the Force Glyph has no data */
+/* The plain force sends 1 and throws lower. The Force Glyph sends 0, as the retail game's force does. */
 static void test_throw(void)
 {
     static MonsterVars vars;
     Message message = {.ID = THROW};
 
     scenario = "throw";
-    memset(&enemy, 0, sizeof(enemy));
-    enemy.extraData = &vars;
-    MON_DefaultMessageHandler(&enemy, &message);
-    CHECK(thrown == 100);
-    message.Data = 300;
-    MON_DefaultMessageHandler(&enemy, &message);
-    CHECK(thrown == 300);
+
+    for (message.Data = 0; message.Data < 2; message.Data++)
+    {
+        memset(&enemy, 0, sizeof(enemy));
+        enemy.extraData = &vars;
+        MON_DefaultMessageHandler(&enemy, &message);
+        CHECK((thrown == 100) && (loft == (message.Data ? 50 : 70)));
+        CHECK((enemy.position.z == 120) && (enemy.oldPos.z == 120));
+    }
 }
 
 static int dumahPower;
