@@ -55,7 +55,7 @@ static const short entrance[] =
     DO, PLAYER, ATTR(ATTR_STOPCONTROL), END, MARK, TIMER(30), TIMER(120), TIMER(1), CAMERA(ATTR_RESTOREMODE), END, GAME, ATTR(ATTR_SCREENWIPE), 7, 9, END,
     PLAYER, ATTR(ATTR_STARTCONTROL), END, DONE
 };
-enum { GATE_TICKS = 70, ENTRANCE = GATE_TICKS + 30 + 200, WORSHIPPER_TICKS = 66 + 4 * 58 };        /* WORSHIPPER_TICKS: only the first time */
+enum { GATE_TICKS = 70, ENTRANCE = GATE_TICKS + 30 + 200, WORSHIPPER_TICKS = 66 + 60 + 56 + 45 + 30 + 40 };        /* WORSHIPPER_TICKS: only the first time */
 /* an upper door: the switch of the disc's room is a variable here, and it stays pulled */
 enum { NORTH_DOOR = CELLS_SHOWN + 1, SOUTH_DOOR, ALL_DOORS };      /* after the gate and the cells, in `frame` */
 #define PULLED_AT(gate)     { IF, VARIABLE(S_EVENT, 1), NUM(1), AND, VARIABLE(S_GROUP, 0), NUM(gate), AND, ENDIF }
@@ -224,6 +224,12 @@ static int dead[PEOPLE], on[2];           /* a save has it as gone, and a lever 
 static int place[3];                     /* the last SetPositionData */
 static InstanceList list;
 static Object nothing;
+static G2AnimKeylist *clip[1];
+static Object person = { .animList = clip };
+/* what each person was told: the row of his clip, and the place that he looks at (z is 0 for none) */
+enum { NODS = 1, PULLS = 10, WAITS = 39 };
+static int row[PEOPLE], rowTime[PEOPLE], lookTime[PEOPLE], leverTime[2], doorTime[ALL_DOORS];
+static Position looks[PEOPLE];
 static int answers, spectral, abilities, frame[ALL_DOORS], herLife, moves, stops;
 static int held, foesHeld, herTime, shot[16], shotCount;       /* a scene has Raziel, or his enemies, and the cameras that it showed */
 static int orders[32], orderCount, orderTime[32], ticks, called[32], calledCount, calledTime[32], stopTime;
@@ -261,6 +267,26 @@ intptr_t SetPositionData(int x, int y, int z)
 
 static int is_person(const Instance *instance) { return (instance >= people) && (instance < people + PEOPLE); }
 
+intptr_t SetAnimationInstanceSwitchData(Instance *instance, int anim, int start, int frames, int mode)
+{
+    CHECK(is_person(instance) && (start == 0) && (frames == 0) && ((mode == 1) || (mode == 2)));
+    return anim;
+}
+
+static void hears(int who, int message, intptr_t data)
+{
+    if (message == 0x8000008)
+    {
+        row[who] = (int)data;
+        rowTime[who] = ticks;
+    }
+    else if ((message == 0x4000F) || (message == 0x40010))
+    {
+        looks[who] = (message == 0x4000F) ? (Position){ place[0], place[1], place[2] } : (Position){ 0 };
+        lookTime[who] = ticks;
+    }
+}
+
 void INSTANCE_Post(Instance *instance, int message, intptr_t data)
 {
     if ((message == 0x4000A) && (instance != &her))
@@ -273,14 +299,21 @@ void INSTANCE_Post(Instance *instance, int message, intptr_t data)
     {
         CHECK(message == 0x800020);
         on[instance - lever] ^= 1;
+        leverTime[instance - lever] = ticks;
         return;
     }
 
     if (instance != &her)
     {
-        CHECK((instance == &raziel) || is_person(instance));
-        abilities |= ((instance == &raziel) && (message == 0x40015)) ? data : 0;
-        held = ((instance == &raziel) && (message == 0x4000E)) ? data : held;
+        if (is_person(instance))
+        {
+            hears((int)(instance - people), message, data);
+            return;
+        }
+
+        CHECK(instance == &raziel);
+        abilities |= (message == 0x40015) ? data : 0;
+        held = (message == 0x4000E) ? data : held;
         return;
     }
 
@@ -463,6 +496,7 @@ static void run(int frames)
             if (doors[i].targetFrame != -1)
             {
                 frame[i] = doors[i].targetFrame;
+                doorTime[i] = ticks;
                 doors[i].targetFrame = -1;
             }
         }
@@ -476,7 +510,7 @@ static Instance *put_instance(Instance *instance, long id)
     CHECK(intro != NULL);
     intro->instance = instance;
     intro->flags &= ~0x4000;
-    *instance = (Instance){ .intro = intro, .object = &nothing, .introUniqueID = id, .currentStreamUnitID = level->streamUnitID, .position = intro->position, .next = list.first, .targetFrame = -1 };
+    *instance = (Instance){ .intro = intro, .object = is_person(instance) ? &person : &nothing, .introUniqueID = id, .currentStreamUnitID = level->streamUnitID, .position = intro->position, .next = list.first, .targetFrame = -1 };
     list.first = instance;
 
     return instance;
@@ -674,6 +708,15 @@ static int is_open(int door)
     return is_gone(door);
 }
 
+/* a worshipper looks at the other one, and then he nods */
+static void nods(int who, int other)
+{
+    const Position *at = &people[other].position;
+
+    CHECK((row[who] == NODS) && (row[other] == WAITS) && (lookTime[who] < rowTime[who]));
+    CHECK((looks[who].x == at->x) && (looks[who].y == at->y) && (looks[who].z == at->z));
+}
+
 static void test_gate(void)
 {
     static const struct { int x, y, z, starts; } at[] =
@@ -715,14 +758,26 @@ static void test_gate(void)
     CHECK((calledCount == 2) && (called[0] == WORSHIPPER_1) && (called[1] == WORSHIPPER_2));
     run(GATE_TICKS - 60 + 66 + 5);
     CHECK((shotCount == 3) && is_open(SOUTH_DOOR) && is_open(NORTH_DOOR));
-    run(58);
-    CHECK((shotCount == 4) && (on[0] == 0) && (on[1] == 1) && is_gone(SOUTH_DOOR));       /* he pulls, and the door is still open */
-    run(58);
-    CHECK((shotCount == 5) && (on[1] == 0) && !is_gone(SOUTH_DOOR) && is_gone(NORTH_DOOR) && (moves == 2));
-    run(58);
-    CHECK((shotCount == 6) && !is_gone(NORTH_DOOR) && (moves == 3) && (stops == 2) && !dead[FOES]);
+    run(20);
+    nods(FOES, FOES + 1);
     run(60);
-    CHECK((stops == 3) && dead[FOES] && dead[FOES + 1] && (frame[NORTH_DOOR] == 0) && (frame[SOUTH_DOOR] == 0) && held && (state_of(4)[0] == 0));
+    CHECK(shotCount == 4);
+    nods(FOES + 1, FOES);
+    run(36);
+    CHECK((shotCount == 5) && is_open(SOUTH_DOOR) && is_open(NORTH_DOOR));
+    CHECK((looks[FOES].z == 0) && (looks[FOES + 1].z == 0));                /* their heads are free before the levers */
+    run(15);
+    CHECK((on[0] == 0) && (on[1] == 0) && (leverTime[0] == leverTime[1]) && (row[FOES] == PULLS) && (row[FOES + 1] == PULLS));
+    CHECK((shotCount == 5) && is_gone(SOUTH_DOOR) && is_gone(NORTH_DOOR) && (moves == 1));      /* they pull, and the doors are still open */
+    run(20);
+    CHECK((shotCount == 5) && !is_gone(SOUTH_DOOR) && !is_gone(NORTH_DOOR) && (doorTime[SOUTH_DOOR] == doorTime[NORTH_DOOR]) && (moves == 2));
+    run(10);
+    CHECK(shotCount == 6);
+    run(30);
+    CHECK((shotCount == 7) && (stops == 1) && !dead[FOES]);
+    run(40);
+    CHECK((moves == 2) && (stops == 2) && (stopTime - doorTime[SOUTH_DOOR] == 60));         /* one sound, as long as the doors move */
+    CHECK(dead[FOES] && dead[FOES + 1] && (frame[NORTH_DOOR] == 0) && (frame[SOUTH_DOOR] == 0) && held && (state_of(4)[0] == 0));
 
     scenario = "after a death the doors are shut already, and he stands still";
     load_room(0, 1, 4, 2, 1);

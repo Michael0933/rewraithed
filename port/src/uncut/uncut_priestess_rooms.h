@@ -23,7 +23,7 @@ enum
 /* The objects of a gallery, from GALLERY_ID on: first those of the south one, then those of the north one */
 enum
 {
-    HER_PLACE, FAR_PLACE, FEET_PLACE, NEAR_PLACE, CLOSE_PLACE, BLOW_PLACE, EDGE, SOUL, FLASH, GALLERY_OBJECTS
+    HER_PLACE, FAR_PLACE, FEET_PLACE, CLOSE_PLACE, BLOW_PLACE, EDGE, SOUL, FLASH, GALLERY_OBJECTS
 };
 
 #define FIRST_NUMBER    20      /* of each name. The room has marker 1 to 7 and campath 1 to 5 */
@@ -32,7 +32,8 @@ enum
 #define FIGHT           EVENT_NO(PRIESTESS_FIGHT_EVENT)
 #define GATE            EVENT_NO(PRIESTESS_GATE_EVENT)
 
-/* the retail form: without it, his run carries him off the place */
+/* The retail form: without it, his run carries him off the place. It takes one tick at the start of a scene, and two
+ * after a timer, because the stop makes a timer of its own. */
 #define STOPS_RAZIEL    PLAYER, ATTR(ATTR_STOPCONTROL), END, PLAYER, ATTR(ATTR_SETACTION), NUM(3), SET, TIMER(1)
 #define ORDER(n)        PIECE(PRIESTESS_ID, n)
 #define HOLDS(o)        OBJ(o), ATTR(ATTR_STOPCONTROL), END
@@ -53,7 +54,7 @@ typedef struct
 
 /* How many objects priestess_story puts on the stage. It makes the cameras of the fight, the talk, and the two scenes
  * of her end with the reward (uncut_priestess_story.c). `bank` gets the reward's sounds. 1, or 0. */
-#define STORY_OBJECTS   116
+#define STORY_OBJECTS   114
 int priestess_story(Stage *s, PriestessShots *shots, Drm *dumah, Bank *bank, const Bank *dumahBank);
 
 #endif

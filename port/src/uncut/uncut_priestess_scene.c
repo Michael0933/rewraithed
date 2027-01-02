@@ -100,7 +100,9 @@ typedef struct { short waits, runs, stands, ticks; } Rows;
 static const Rows vampire = { 25, 1, 26, 48 }, worshipper = { 39, 9, 39, 40 };
 
 #define ROARS               33      /* the vampire's */
-#define WORSHIPPER_WALKS    7       /* the worshipper's, 12 a tick */
+#define WORSHIPPER_NODS     1       /* deep. Row 3 is a small one */
+#define NOD_TICKS           48      /* of its 53. In the last ones he stands */
+#define WORSHIPPER_WALKS    7       /* 12 a tick */
 #define WORSHIPPER_WAITS    39
 #define PULLS_LEVER         10      /* a clip that uncut_monster_clip.c gives him */
 
@@ -395,9 +397,9 @@ static void mirror(short to[3], const short at[3])
     to[2] = at[2];
 }
 
-/* The markers of the two worshippers. The first four are south, and the next ones are their mirrors */
-enum { STARTS, COMES_TO, STANDS_AT, LEVER, PLACES, GATE_IN = 2 * PLACES, ENTRANCE_MARKERS };
-static const short worshipper_place[PLACES][3] = { { 3119, 518, 3200 }, { 2565, -352, 3200 }, { 2502, -262, 3200 }, { 2353, -49, 3200 } };
+/* The markers of the two worshippers. The first three are south, and the next ones are their mirrors */
+enum { STARTS, STANDS_AT, LEVER, PLACES, GATE_IN = 2 * PLACES, ENTRANCE_MARKERS };
+static const short worshipper_place[PLACES][3] = { { 3119, 518, 3200 }, { 2502, -262, 3200 }, { 2353, -49, 3200 } };
 static const short gate_in[3] = { 3300, 3410, -1 }, hall_middle[3] = { 482, 3396, 0 };
 
 /* The camera goes to the side. In the north half the game draws nothing for a camera east of about 4,750. */
@@ -405,14 +407,20 @@ static const PathKey two_worshippers[2][2] =
 {
     { { 66, { 4750, -1150, 3850 } }, { 0, { 5050, -750, 3850 } } }, { { 66, { 3000, 900, 3440 } }, { 0, { 3000, 900, 3440 } } }
 };
-/* of the south half */
-static const PathKey pulls[2][2] =
+/* Of the south one, from the other one's side: a nod does not show from behind */
+static const PathKey nods[2][2] =
 {
-    { { 58, { 2400, -950, 3540 } }, { 0, { 2260, -890, 3540 } } }, { { 58, { 2440, -160, 3550 } }, { 0, { 2440, -160, 3550 } } }
+    { { 50, { 2980, -40, 3650 } }, { 0, { 2920, -60, 3655 } } }, { { 50, { 2465, -245, 3640 } }, { 0, { 2465, -245, 3640 } } }
 };
+/* over the shoulder of the south one */
+static const PathKey both_levers[2][2] =
+{
+    { { 45, { 2250, -900, 3680 } }, { 0, { 2290, -860, 3670 } } }, { { 45, { 2720, -17, 3470 } }, { 0, { 2740, -10, 3470 } } }
+};
+/* the south door */
 static const PathKey falls[2][2] =
 {
-    { { 58, { 3850, -770, 3760 } }, { 0, { 3600, -760, 3690 } } }, { { 58, { 2050, -676, 3620 } }, { 0, { 2030, -690, 3590 } } }
+    { { 40, { 3850, -770, 3760 } }, { 0, { 3658, -762, 3706 } } }, { { 40, { 2050, -676, 3620 } }, { 0, { 2035, -687, 3597 } } }
 };
 
 static void half_cut(Stage *s, const PathKey shot[2][2], int north)
@@ -435,47 +443,57 @@ static void drop_door(Stage *s, int number, int group)
 {
     const int mover = (int)object_id(s->d, "spldum", number);
 
-    WORDS(s, ON_PATH(mover, ATTR_KEYFRAME, DOOR_OPEN), SHOW(GROUP_NO(group)), ON_PATH(mover, ATTR_PLAYTO, 0), DOOR_MOVES(DOOR_SOUND_ID));
+    WORDS(s, ON_PATH(mover, ATTR_KEYFRAME, DOOR_OPEN), SHOW(GROUP_NO(group)), ON_PATH(mover, ATTR_PLAYTO, 0));
 }
 
-/* the two worshippers shut the upper doors */
+/* The two worshippers shut the upper doors. Each one nods to the other, and they pull their levers at one time. */
 static void add_worshippers(Stage *s)
 {
-    const int south = WORSHIPPER_PLACE_ID, north = WORSHIPPER_PLACE_ID + PLACES;
-    const int lever[2] = { (int)object_id(s->d, "plswtch", 1), (int)object_id(s->d, "plswtch", 2) };
+    static const struct { int number, group; } door[2] = { { 9, PRIESTESS_SOUTH_GROUP }, { 8, PRIESTESS_NORTH_GROUP } };
     int i;
 
     for (i = 0; i < 2; i++)
     {
         WORDS(s, HOLDS(WORSHIPPER_1 + i));
-        stage_stand(s, WORSHIPPER_1 + i, south + i * PLACES + STARTS);
+        stage_stand(s, WORSHIPPER_1 + i, WORSHIPPER_PLACE_ID + i * PLACES + STARTS);
         WORDS(s, REPEATS(WORSHIPPER_1 + i, WORSHIPPER_WALKS));
     }
 
     half_cut(s, two_worshippers, 0);
     WORDS(s, TIMER(66));
 
-    /* the cut hides that he comes to the lever from behind */
-    stage_stand(s, WORSHIPPER_1, south + COMES_TO);
-    stage_stand(s, WORSHIPPER_2, north + STANDS_AT);
-    WORDS(s, REPEATS(WORSHIPPER_1, WORSHIPPER_WALKS), REPEATS(WORSHIPPER_2, WORSHIPPER_WAITS));
-    half_cut(s, pulls, 0);
-    WORDS(s, TIMER(9), REPEATS(WORSHIPPER_1, WORSHIPPER_WAITS), TIMER(7), SWITCH(lever[0], ATTR_SWITCHOFF),
-        PLAYS(WORSHIPPER_1, PULLS_LEVER), TIMER(22), REPEATS(WORSHIPPER_1, WORSHIPPER_WAITS), TIMER(20));
+    for (i = 0; i < 2; i++)
+    {
+        stage_stand(s, WORSHIPPER_1 + i, WORSHIPPER_PLACE_ID + i * PLACES + STANDS_AT);
+        WORDS(s, REPEATS(WORSHIPPER_1 + i, WORSHIPPER_WAITS));
+    }
 
-    half_cut(s, pulls, 1);
-    WORDS(s, TIMER(12), SWITCH(lever[1], ATTR_SWITCHOFF), PLAYS(WORSHIPPER_2, PULLS_LEVER), TIMER(22),
-        REPEATS(WORSHIPPER_2, WORSHIPPER_WAITS), TIMER(9));
+    for (i = 0; i < 2; i++)
+    {
+        const int other = WORSHIPPER_PLACE_ID + !i * PLACES + STANDS_AT, looks = (i == 0) ? 4 : 2;     /* the answer comes sooner */
 
-    /* a door starts before its shot, or the first second would show no door */
-    drop_door(s, 9, PRIESTESS_SOUTH_GROUP);
-    WORDS(s, TIMER(15));
+        half_cut(s, nods, i);
+        WORDS(s, TIMER(looks), OBJ(WORSHIPPER_1 + i), ATTR(ATTR_LOOKAT), OBJ(other), ATTR(ATTR_POSITION), SET,
+            TIMER(looks + 4), PLAYS(WORSHIPPER_1 + i, WORSHIPPER_NODS), TIMER(NOD_TICKS), REPEATS(WORSHIPPER_1 + i, WORSHIPPER_WAITS));
+    }
+
+    half_cut(s, both_levers, 0);
+    WORDS(s, OBJ(WORSHIPPER_1), ATTR(ATTR_STOPLOOKAT), END, OBJ(WORSHIPPER_2), ATTR(ATTR_STOPLOOKAT), END, TIMER(10),
+        SWITCH((int)object_id(s->d, "plswtch", 1), ATTR_SWITCHOFF), PLAYS(WORSHIPPER_1, PULLS_LEVER),
+        SWITCH((int)object_id(s->d, "plswtch", 2), ATTR_SWITCHOFF), PLAYS(WORSHIPPER_2, PULLS_LEVER), TIMER(22),
+        REPEATS(WORSHIPPER_1, WORSHIPPER_WAITS), REPEATS(WORSHIPPER_2, WORSHIPPER_WAITS), TIMER(3));
+
+    for (i = 0; i < 2; i++)
+    {
+        drop_door(s, door[i].number, door[i].group);
+    }
+
+    /* the doors start before their shots, or the first second would show no door */
+    WORDS(s, DOOR_MOVES(DOOR_SOUND_ID), TIMER(10));
     half_cut(s, falls, 0);
-    WORDS(s, TIMER(45), DOOR_STOPS(DOOR_SOUND_ID), TIMER(3));
-    drop_door(s, 8, PRIESTESS_NORTH_GROUP);
-    WORDS(s, TIMER(10));
+    WORDS(s, TIMER(30));
     half_cut(s, falls, 1);
-    WORDS(s, TIMER(50), DOOR_STOPS(DOOR_SOUND_ID), TIMER(8), DESTROYS(WORSHIPPER_1, 1), DESTROYS(WORSHIPPER_2, 1));
+    WORDS(s, TIMER(DOOR_OPEN - 10 - 30), DOOR_STOPS(DOOR_SOUND_ID), TIMER(20), DESTROYS(WORSHIPPER_1, 1), DESTROYS(WORSHIPPER_2, 1));
 }
 
 /* the event's own action stays, and does not start any more */
@@ -650,7 +668,7 @@ static int add_prisoners(Drm *d)
 
 int priestess_fight(Drm *level, Bank *sounds)
 {
-    enum { ENTRANCE_OBJECTS = ENTRANCE_MARKERS + 2 * 5 };       /* the markers, and the cameras of the two worshippers */
+    enum { ENTRANCE_OBJECTS = ENTRANCE_MARKERS + 2 * 6 };       /* the markers, and the cameras of the two worshippers */
     Drm *d = &level[UNDRCT17];
     long priestess = find_intro(d, "priests", 1);
     PriestessShots shots;

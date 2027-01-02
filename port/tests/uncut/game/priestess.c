@@ -62,7 +62,7 @@ static MonsterVars vars, foeVars[FOES];
 static MonsterAttributes attributes, foeAttributes[FOES];
 static MonsterSubAttributes sub, foeSub;
 static MonsterCombatAttributes combat;
-static MATRIX matrices[2];
+static MATRIX matrices[2], his[42];
 static HModel noSpheres;
 static PhysObData flights[BOLTS];
 static evObjectBirthProjectileData birth;
@@ -310,11 +310,11 @@ void FX_MakeHitFX(SVector *position)
     sparks++;
 }
 
-/* MON_DamageEffect with data, which bleeds: its place is 11, 12, 13 */
+/* MON_DamageEffect with data, which bleeds: its place is 11, 12, 13, and so is Raziel's hand */
 void FX_Blood(SVector *location, SVector *vel, SVector *accel, int amount, long color, long size)
 {
     (void)vel; (void)accel; (void)amount; (void)color; (void)size;
-    CHECK(location->x == 11);
+    CHECK((location->x == 11) && (location->y == 12) && (location->z == 13));
     blood++;
 }
 
@@ -452,7 +452,8 @@ static void setup(const char *name)
 
     MonsterTranslateAnim(&object);
 
-    raziel = (Instance){ .position = { .x = 5000 }, .tface = &floorUnder };
+    his[41] = (MATRIX){ .t = { 11, 12, 13 } };
+    raziel = (Instance){ .position = { .x = 5000 }, .tface = &floorUnder, .matrix = his, .oldMatrix = his };
     razielMode = 1;
     instances.first = &raziel;
     gameTrackerX = (GameTracker){ .playerInstance = &raziel, .instanceList = &instances, .timeMult = 4096, .currentMaterialTime = milliseconds };
@@ -1062,8 +1063,10 @@ static void test_escape(void)
         CHECK((clip == HANDS_UP) && (sounds[PRIESTESS_CRY_NO] == 1) && (sounds[PRIESTESS_CRY_PLEASE] == 1));
 
         vars.soulJuice = 5000;
+        blood = 0;
         INSTANCE_Post(&her, 0x40017, 6);
         frames(2);
+        CHECK(blood == 1);              /* the script sends no hit */
         CHECK((her.currentMainState == MONSTER_STATE_GENERALDEATH) && (her.position.z == 3000) && (sounds[PRIESTESS_CRY_DIES] == 1));
         CHECK((vars.soulJuice == 0) && (vars.chance >= 25));        /* no soul and no mana of the game's own */
     }

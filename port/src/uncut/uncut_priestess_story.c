@@ -266,8 +266,8 @@ static const Shot end_shot[END_SHOTS] =
     },
     [HE_LISTENS] =
     {
-        { { 64, { 200, -330, 190 } }, { 0, { 260, -320, 200 } } },
-        { { 64, { 710, 0, 390 } }, { 0, { 710, 0, 395 } } }
+        { { 64, { 80, -330, 190 } }, { 0, { 140, -320, 200 } } },
+        { { 64, { 590, 0, 390 } }, { 0, { 590, 0, 395 } } }
     },
     [HER_ANSWER] =
     {
@@ -276,8 +276,8 @@ static const Shot end_shot[END_SHOTS] =
     },
     [HIS_FACE] =
     {
-        { { 92, { 180, -230, 400 } }, { 0, { 290, -200, 395 } } },
-        { { 92, { 710, 0, 390 } }, { 0, { 710, 0, 395 } } }
+        { { 92, { 60, -230, 400 } }, { 0, { 170, -200, 395 } } },
+        { { 92, { 590, 0, 390 } }, { 0, { 590, 0, 395 } } }
     },
     /* it follows her soul into the hall. The last place is each gallery's own (soulGoes) */
     [ONE_BLOW] =
@@ -302,8 +302,8 @@ static const Gallery gallery[] =
     { PRIESTESS_NORTH_EVENT, { 4850, 2330, 3200 }, { 850, 6740, 3200 }, -1000, { 430, 900, 980 }, { 4600, 2700, 3850 }, 3, 2 }
 };
 
-/* how far Raziel is from her at each of them */
-static const short distance[] = { [FAR_PLACE] = 2540, [FEET_PLACE] = 1500, [NEAR_PLACE] = 850, [CLOSE_PLACE] = 680, [BLOW_PLACE] = 570 };
+/* How far Raziel is from her at each of them. At BLOW_PLACE his hands reach her chest. */
+static const short distance[] = { [FAR_PLACE] = 2540, [FEET_PLACE] = 1500, [CLOSE_PLACE] = 560, [BLOW_PLACE] = 400 };
 
 /* a place from her. One gallery is the mirror of the other. */
 static void from_her(const Gallery *g, short to[3], const short at[3])
@@ -349,7 +349,7 @@ static const PathKey front_camera[] = { { 120, { 1200, 160, 550 } }, { 0, { 1000
 
 #define OVER_BODY       150
 #define SOUL_WAITS      20      /* it circles, and Raziel starts to walk */
-#define TO_EDGE         68      /* he is there */
+#define TO_EDGE         68      /* of his walk. Then he is put there */
 
 /* a place of a table: `from` it, turned by quarters */
 static void turn(short to[3], const short from[3], const short at[3], int quarters)
@@ -432,7 +432,8 @@ static void add_reward(Stage *s, Drm *dumah, const Gallery *g, int id)
     dumah_block(s, dumah, &o, DUMAH_SOUL_LEAVES);
     WORDS(s, ON_PATH(o.soul, ATTR_FRAME, 0), ON_PATH(o.soul, ATTR_PLAYTO, SOUL_CIRCLES_FRAME));
     dumah_block(s, dumah, &o, DUMAH_SOUL_SOUNDS);
-    WORDS(s, TIMER(SOUL_WAITS), WALKS_TO(id + EDGE), TIMER(TO_EDGE));
+    /* his walk ends with the place, or it would turn him again */
+    WORDS(s, TIMER(SOUL_WAITS), WALKS_TO(id + EDGE), TIMER(TO_EDGE - 2), STOPS_RAZIEL);
     stage_stand(s, STAGE_RAZIEL, id + EDGE);
     dumah_block(s, dumah, &o, DUMAH_WIDE_SHOT);
     WORDS(s, CAMERA(ATTR_SETFOCUS), OBJ(o.soul), SET);
@@ -468,16 +469,15 @@ static void add_end(Stage *s, Drm *dumah, const Gallery *g, int id)
     WORDS(s, TIMER(85), REPEATS(PRIESTESS_ID, AT_DOOR));
 
     end_cut(s, g, THE_DOOR);
-    WORDS(s, TIMER(8), WALKS_TO(id + NEAR_PLACE), TIMER(77), WALKS_TO(id + CLOSE_PLACE));
+    WORDS(s, TIMER(8), WALKS_TO(id + CLOSE_PLACE), TIMER(77));
     end_cut(s, g, OVER_SHOULDER);
     WORDS(s, TIMER(8), VOICE(331), TIMER(54), PLAYS(PRIESTESS_ID, TURNS), TIMER(50), REPEATS(PRIESTESS_ID, FACES_HIM), TIMER(53));
     end_cut(s, g, HER_FACE);
-    WORDS(s, TIMER(86), REPEATS(PRIESTESS_ID, STANDS));
+    WORDS(s, TIMER(86));
     end_cut(s, g, BOTH);
-    WORDS(s, TIMER(8), VOICE(335), TIMER(4), PLAYS(PRIESTESS_ID, RAISES_FIST), TIMER(72), REPEATS(PRIESTESS_ID, STANDS),
-        TIMER(24), REPEATS(PRIESTESS_ID, HOLDS_HEAD));
+    WORDS(s, TIMER(8), VOICE(335), TIMER(100));
     end_cut(s, g, HE_LISTENS);
-    WORDS(s, TIMER(64));
+    WORDS(s, TIMER(64), REPEATS(PRIESTESS_ID, HOLDS_HEAD));
     end_cut(s, g, HER_ANSWER);
     WORDS(s, TIMER(82));
     end_cut(s, g, HIS_FACE);
@@ -486,7 +486,8 @@ static void add_end(Stage *s, Drm *dumah, const Gallery *g, int id)
     stage_stand(s, STAGE_RAZIEL, id + BLOW_PLACE);
     WORDS(s, PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_ANIMATION), NUM(BLOW_CLIP), SET, PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_START), END);
     end_cut(s, g, ONE_BLOW);
-    WORDS(s, TIMER(7), DESTROYS(PRIESTESS_ID, FALLS), BECOMES(VARIABLE(FIGHT, 0), PRIESTESS_DIES), TIMER(18));
+    /* she falls as his hands are farthest forward */
+    WORDS(s, TIMER(6), DESTROYS(PRIESTESS_ID, FALLS), BECOMES(VARIABLE(FIGHT, 0), PRIESTESS_DIES), TIMER(19));
     stage_clip(s, STAGE_RAZIEL, 0, 0, 10, ATTR_PLAYLOOP);
     WORDS(s, TIMER(52));
 

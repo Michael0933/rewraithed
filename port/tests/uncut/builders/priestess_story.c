@@ -225,15 +225,15 @@ static const struct
 {
     const char *name;
     int event;
-    short her[3], far[3], feet[3], near[3], close[3], blow[3], edge[3];
+    short her[3], far[3], feet[3], close[3], blow[3], edge[3];
     int doorRotation, hallRotation;
     int camera, soul;
 } end[SIDES] =
 {
-    { "her end in the south", PRIESTESS_SOUTH_EVENT, { 1600, -940, 3200 }, { -940, -940, 3200 }, { 100, -940, 3200 }, { 750, -940, 3200 },
-      { 920, -940, 3200 }, { 1030, -940, 3200 }, { 850, 60, 3200 }, 1024, 2048, 60, 20 },
-    { "her end in the north", PRIESTESS_NORTH_EVENT, { 4850, 2330, 3200 }, { 4850, 4870, 3200 }, { 4850, 3830, 3200 }, { 4850, 3180, 3200 },
-      { 4850, 3010, 3200 }, { 4850, 2900, 3200 }, { 850, 6740, 3200 }, 0, 0, 87, 21 }
+    { "her end in the south", PRIESTESS_SOUTH_EVENT, { 1600, -940, 3200 }, { -940, -940, 3200 }, { 100, -940, 3200 }, { 1040, -940, 3200 },
+      { 1200, -940, 3200 }, { 850, 60, 3200 }, 1024, 2048, 60, 20 },
+    { "her end in the north", PRIESTESS_NORTH_EVENT, { 4850, 2330, 3200 }, { 4850, 4870, 3200 }, { 4850, 3830, 3200 }, { 4850, 2890, 3200 },
+      { 4850, 2730, 3200 }, { 850, 6740, 3200 }, 0, 0, 87, 21 }
 };
 
 static char expected[4096];
@@ -300,27 +300,26 @@ static void check_ends(void)
         cut(85);
         line("animation priests#1 11 frames 0 mode 2\n");
         cut(8);
-        walks(end[k].near);
+        walks(end[k].close);                                /* in one walk */
         line("wait 77\n");
-        walks(end[k].close);
         cut(8);
         line("voice 331\nwait 55\nanimation priests#1 12 frames 0 mode 1\nwait 50\nanimation priests#1 13 frames 0 mode 2\nwait 53\n");
-        cut(86);
-        line("animation priests#1 0 frames 0 mode 2\n");
+        cut(86);                                            /* she stays in the pose in which she faces him */
         cut(8);
-        line("voice 335\nwait 5\nanimation priests#1 6 frames 0 mode 1\nwait 72\nanimation priests#1 0 frames 0 mode 2\nwait 24\nanimation priests#1 14 frames 0 mode 2\n");
+        line("voice 335\nwait 101\n");
         cut(64);
+        line("animation priests#1 14 frames 0 mode 2\n");
         cut(82);
         cut(4);
         line("voice 176\nwait 89\n");
         stands("raziel", end[k].blow, end[k].doorRotation);
         line("animation raziel 90 frames 0 mode 1\n");
-        cut(7);
-        line("post priests#1 40017 6\nwait 18\nanimation raziel 0 frames 10 mode 2\nwait 52\n");      /* the death from a hit */
+        cut(6);
+        line("post priests#1 40017 6\nwait 19\nanimation raziel 0 frames 10 mode 2\nwait 52\n");      /* the death from a hit */
         line("shock 1 8192 3 16384\neffect comblst#20 5 shown\nwait 1\neffect walsoul#%d 6 shown\nspline walsoul#%d frame 0\n", soul, soul);
         line("sound %d 2 start\nsound %d 3 start\nplay walsoul#%d to 204\nwait 20\n", REWARD_SOUND_ID, REWARD_SOUND_ID, soul);
         walks(end[k].edge);
-        line("wait 68\n");
+        line("wait 66\npost raziel 4000e 1\nwait 1\npost raziel 40014 0\nwait 1\n");       /* or the walk turns him again */
         stands("raziel", end[k].edge, end[k].hallRotation);
         line("focus walsoul#%d\ncamera campath#%d -\nwait 2\nsound %d 1 pitch 6 7\nwait 76\n", soul, camera, REWARD_SOUND_ID);
         line("effect comblst#20 7 shown\nwait 4\neffect comblst#20 8 shown\nhost animation raziel boshost#20 7 frame 0 mode 1\nplay walsoul#%d to 254\n", soul);
@@ -344,6 +343,8 @@ static void check_places(void)
         { SOUTH, 2, 0, { -1130, -610, 3285 } }, { NORTH, 2, 0, { 5180, 5060, 3285 } },
         { SOUTH, 2, 60, { -360, -610, 3285 } }, { NORTH, 2, 60, { 5180, 4290, 3285 } },
         { SOUTH, 20, 0, { 750, -2140, 3840 } }, { NORTH, 20, 0, { 6050, 3180, 3840 } },
+        /* they look at his head where he stops */
+        { SOUTH, 15, 0, { 1010, -940, 3590 } }, { NORTH, 19, 0, { 4850, 2920, 3590 } },
         /* the blow's camera looks after her soul: to a place of each gallery */
         { SOUTH, 21, 165, { 900, -40, 4180 } }, { NORTH, 21, 165, { 3950, 2760, 4180 } },
         /* the reward's */

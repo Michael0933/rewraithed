@@ -983,6 +983,9 @@ static void PRIESTS_GeneralDeathEntry(Instance *instance)
 
     barrier(instance, 0);
     priestess_cry(instance, &vars_of(instance)->voice, PRIESTESS_CRY_DIES, 0);
+
+    /* The script's death sends no hit, so nothing would bleed. The values are those of his own blow (ATTACK.c). */
+    MON_DamageEffect(instance, (evFXHitData *)SetFXHitData(gameTrackerX.playerInstance, 41, 32, 256));
     MON_GeneralDeathEntry(instance);
 }
 
