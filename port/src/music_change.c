@@ -14,7 +14,9 @@
  *    music takes it for this room's puzzle.
  *  - Into a boss's room: the music counts the "solved" flags of the boss's scenes, and
  *    selects the battle's theme by the count. The count comes from the room's script, as a
- *    save has the script and not the count.
+ *    save has the script and not the count. After a skipped scene it comes from there too.
+ *  - Back in Dumah's hall after his death: the area's music. He dies in another room, and his
+ *    music has no count for that.
  *  - Into a forge, with -uncut: the music remembers one used forge for all of them, and the
  *    Force Glyph's altar has the Abbey's forge. So this comes from the room's script too, also
  *    after a load. A used forge has its theme for after the forging (uncut_music.c).
@@ -23,6 +25,9 @@
  *  - In the Priestess' hall, with -uncut: her piece from the shutting gate until Raziel can
  *    move in her first wave. Then the area's battle music until she is dead, also when he
  *    looks at no enemy.
+ *  - In Turel's arena and Dumah's hall, with -uncut: the area's battle music in the same way, in
+ *    both realms. It plays from the end of the boss's first scene until the end of his death
+ *    scene. Dumah's fight in other rooms has the disc's own rule.
  *  - On the way to the Cathedral's Pinnacle and in it, with -uncut: no music until the valve in its niche starts the
  *    pipes. The way is its bridge and the room before that.
  *  - Into a third area while the transition plays: the music of Raziel's area loads, up to
@@ -36,7 +41,8 @@
  * phrases with fewer turns of its pulse. After combat, the combat's theme does not fade for
  * 16 beats first. Combat itself, battles and glyphs still end first.
  *
- * Called from SOUND_SetMusicVariable, SOUND_ProcessMusicLoad and SOUND_ShutdownMusic (fixups).
+ * Called from SOUND_SetMusicVariable, SOUND_ProcessMusicLoad and SOUND_ShutdownMusic (fixups),
+ * and from cutscene_hooks.c.
  */
 #include "common.h"
 #include "Game/GAMELOOP.h"
@@ -91,31 +97,33 @@ enum
 #define LOOP_START  46      /* the sequencer's command, by its place in midiMetaEventFunction */
 #define SHORTER     4       /* a phrase of the transition has 16 beats, and one bar with the option */
 
-#ifdef VERSION_RETAIL
-#define RAHAB_COUNT 1
-#else
-#define RAHAB_COUNT 0       /* July raises his first flag when he dies */
-#endif
-
 #define NO_COUNT    255     /* this value of the script says nothing about the count */
+
+#define DUMAH_HALL  -27789  /* nightb3 */
+#define DUMAH_DIES  -27820  /* nighta4, the furnace. Its event 2 has his death */
 
 /* of two rows for one room, the second one decides */
 static const struct
 {
     long unit;
-    short event, variable;      /* the script's: how far the fight is, 0 to 2 */
+    short event, variable;      /* the script's: how far the fight is */
     int count;                  /* the music's variable */
-    unsigned char flags[3];     /* how many flags the scenes raise until then */
+    unsigned char flags[3];     /* how many flags the scenes raise until then, from the value `first` on */
+    short first;
+    short scene;                /* the first event of a scene that sets the variable at its start, or 0.
+                                 * While that event runs, the variable counts as 0 */
+    short fight;                /* 1: with -uncut the battle music plays in each mood while the count is flags[1] */
 } rooms[] =
 {
     { 21001, 1, 0, 105, { 0, 1, 2 } },              /* skinnr9, Melchiah */
     { -4744, 4, 4, 108, { 0, 2, 3 } },              /* cathy55, Zephon */
-    { 21388, 3, 1, 107, { 0, RAHAB_COUNT, 2 } },    /* aluka6, Rahab */
-    { -27789, 3, 1, 104, { 0, 2, 2 } },             /* nightb3, Dumah */
+    { 21388, 3, 4, 107, { 0, 1, NO_COUNT }, .scene = -2 },      /* aluka6, Rahab: his scene */
+    { 21388, 1, 4, 107, { 2, NO_COUNT, NO_COUNT }, .first = 4 },    /* and his death */
+    { DUMAH_HALL, 3, 1, 104, { 0, 2, 2 }, .fight = 1 },
     { 6738, 2, 0, 106, { 0, 1, 1 } },               /* boss2 */
     { 31442, 1, 4, 109, { 0, 0, 1 } },              /* pillars1, Kain */
-    { -10922, 7, 0, TUREL_COUNT, { 0, 1, 1 } },     /* mrlock6, Turel: his scene */
-    { -10922, 8, 4, TUREL_COUNT, { NO_COUNT, 2, 2 } }   /* and his death */
+    { -10922, 7, 0, TUREL_COUNT, { 0, 2, 2 }, .fight = 1 },     /* mrlock6, Turel: his scene */
+    { -10922, 8, 4, TUREL_COUNT, { NO_COUNT, 3, 3 } }   /* and his death */
 };
 
 /* With -uncut. Event 1 of each room has its puzzle, or that of the room `of`. */
@@ -155,6 +163,17 @@ static int script_state(const Level *level, int number, int variable)
     return (event != NULL) ? (unsigned short)event->eventVariables[variable] : -1;
 }
 
+/* the count by the script of the boss's room, or NO_COUNT if this row of rooms[] does not know it */
+static int script_count(const Level *level, int row)
+{
+    int state = (level->streamUnitID == rooms[row].unit) ? script_state(level, rooms[row].event, rooms[row].variable) : -1;
+    const Event *scene = ((state > 0) && (rooms[row].scene != 0)) ? port_find_event(level, rooms[row].scene) : NULL;
+
+    state = ((scene != NULL) && (scene->processingPuppetShow != 0)) ? 0 : state - rooms[row].first;
+
+    return ((state >= 0) && (state < COUNT(rooms[row].flags))) ? rooms[row].flags[state] : NO_COUNT;
+}
+
 static void count_flags(int variable)
 {
     const Level *level = STREAM_GetLevelWithID(gameTrackerX.playerInstance->currentStreamUnitID);
@@ -163,11 +182,11 @@ static void count_flags(int variable)
 
     for (i = 0; i < COUNT(rooms); i++)
     {
-        int state = (level->streamUnitID == rooms[i].unit) ? script_state(level, rooms[i].event, rooms[i].variable) : -1;
+        int count = script_count(level, i);
 
-        if ((state >= 0) && (state < COUNT(rooms[i].flags)) && (rooms[i].flags[state] != NO_COUNT))
+        if (count != NO_COUNT)
         {
-            aadSetUserVariable(rooms[i].count, rooms[i].flags[state]);
+            aadSetUserVariable(rooms[i].count, count);
         }
     }
 
@@ -192,8 +211,43 @@ static void count_flags(int variable)
     }
 }
 
+/* A skipped scene raises all its flags in one picture, and the music takes one at a bar. So some
+ * are lost, and the boss's piece would play on in the fight. Here the last flag comes up again,
+ * with the others counted. */
+void port_music_after_skip(void)
+{
+    const Instance *raziel = gameTrackerX.playerInstance;
+    const Level *level = (raziel != NULL) ? STREAM_GetLevelWithID(raziel->currentStreamUnitID) : NULL;
+    int i;
+
+    if ((level == NULL) || (aadMem->userVariables[BATTLE_ROOM] == 0))
+    {
+        return;
+    }
+
+    EnterCriticalSection();
+
+    for (i = 0; i < COUNT(rooms); i++)
+    {
+        int count = script_count(level, i);
+
+        if ((count != NO_COUNT) && (count > aadMem->userVariables[rooms[i].count]))
+        {
+            aadSetUserVariable(rooms[i].count, count - 1);
+            aadSetUserVariable(SOLVED, 1);
+        }
+    }
+
+    ExitCriticalSection();
+}
+
 static int mood;            /* as the game wants it */
-static int battle;          /* 1: the Priestess' battle music plays on in each mood */
+static int battle;          /* 1: the battle music of the Priestess, Turel or Dumah plays on in each mood */
+
+static int dumah_is_dead(void)
+{
+    return (gameTrackerX.playerInstance->currentStreamUnitID == DUMAH_HALL) && (port_event_variable(DUMAH_DIES, 2, 1) != 0);
+}
 
 void port_music_set(int variable, int value)
 {
@@ -201,6 +255,11 @@ void port_music_set(int variable, int value)
 
     /* the sequencer runs on another thread. Between two of these changes it could still hang */
     EnterCriticalSection();
+
+    if ((variable == BATTLE_ROOM) && dumah_is_dead())
+    {
+        value = 0;
+    }
 
     mood = (variable == MOOD) ? value : mood;
     aadSetUserVariable(variable, ((variable == MOOD) && battle) ? COMBAT : value);
@@ -331,28 +390,59 @@ static int priestess_plays(void)
     return (script_state(level, PRIESTESS_ENTRANCE_EVENT, 0) == 1) ? HER_PIECE : NOT_HERS;
 }
 
-static void priestess_music(void)
+/* 1 while Raziel is in the room of a boss with a `fight`. A flag counts before the music takes it at
+ * its next bar, so the music that starts there has the right mood. */
+static int boss_fights(void)
+{
+    const Instance *raziel = gameTrackerX.playerInstance;
+    const unsigned char *music = aadMem->userVariables;
+    int i;
+
+    if ((raziel == NULL) || (music[BATTLE_ROOM] == 0))
+    {
+        return 0;
+    }
+
+    for (i = 0; i < COUNT(rooms); i++)
+    {
+        if (rooms[i].fight && (raziel->currentStreamUnitID == rooms[i].unit) &&
+            (music[rooms[i].count] + music[SOLVED] == rooms[i].flags[1]))
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+static void battle_music(void)
 {
     const int plays = priestess_plays(), was = battle;
 
-    battle = (plays == HER_BATTLE);
-
-    if ((plays != NOT_HERS) || was || (aadMem->userVariables[PRIESTESS_MUSIC] != 0))
+    if (!port_has_flag("-uncut"))
     {
-        EnterCriticalSection();
+        return;
+    }
+
+    EnterCriticalSection();
+    battle = (plays == HER_BATTLE) || boss_fights();
+
+    if ((plays != NOT_HERS) || battle || was || (aadMem->userVariables[PRIESTESS_MUSIC] != 0))
+    {
         aadSetUserVariable(PRIESTESS_MUSIC, plays == HER_PIECE);
         aadSetUserVariable(MOOD, battle ? COMBAT : mood);
-        ExitCriticalSection();
     }
+
+    ExitCriticalSection();
 }
 
 /* Each frame, as a theme of the old area can start while the change waits, and sets the
- * count to 0. The control tracks look only at the count's bar and its least value. The Pinnacle and
- * the Priestess do not need QuickMusic. */
+ * count to 0. The control tracks look only at the count's bar and its least value. Only that
+ * needs QuickMusic. */
 void port_music_quick(void)
 {
     hide_music();
-    priestess_music();
+    battle_music();
 
     if (!port_settings.quickMusic)
     {

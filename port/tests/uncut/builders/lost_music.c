@@ -27,6 +27,8 @@ PortSettings port_settings;
 extern MusicLoadInfo musicInfo;
 
 static AadMemoryStruct aad;
+int EnterCriticalSection(void) { return 1; }
+void ExitCriticalSection(void) { }
 static Instance raziel;
 static Level *current;
 static char loaded[64];

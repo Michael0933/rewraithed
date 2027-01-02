@@ -273,7 +273,7 @@ static const short reward_body[] = { OBJ(REWARD_TUREL), ATTR(ATTR_DESTROY), NUM(
 static const short reward_voice[] = { VOICE(VOICE_REWARD) };
 
 /* two last shots, the amplified projectile, and the end as Rahab's scene has it (aluka6).
- * The second "solved" flag ends his theme. */
+ * The last "solved" flag ends the battle music of his fight (music_change.c). */
 static const short reward_end[] =
 {
     CAMERA_ON_RAZIEL(REWARD_WIDE_CAMERA),

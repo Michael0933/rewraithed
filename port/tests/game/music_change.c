@@ -31,6 +31,7 @@ extern MusicLoadInfo musicInfo;
 void RAZIEL_StartNewGame();
 void ProcessInteractiveMusic(Instance *instance);
 void port_music_set(int variable, int value);
+void port_music_after_skip(void);
 
 static int uncut;
 
@@ -38,8 +39,10 @@ int port_has_flag(const char *name) { return uncut && (strcmp(name, "-uncut") ==
 
 enum { STONE11 = 6450, TOWER8 = -7531, SOUNDG5 = -17475 };      /* the puzzles of glyphs whose theme starts in a room before */
 
-/* the Pinnacle's valve, and one of these puzzles: in the room or in the save (event_variable.c) */
-static int way = 1, valve, glyph_state;
+enum { DUMAH_HALL = -27789, DUMAH_DIES = -27820, TUREL_ARENA = -10922 };      /* nightb3, nighta4 with its furnace, and mrlock6 */
+
+/* the Pinnacle's valve, one of these puzzles, and Dumah's death: in the room or in the save (event_variable.c) */
+static int way = 1, valve, glyph_state, dumah_dead;
 static long glyph_unit;
 
 int uncut_way_made(UncutWay asked) { CHECK(asked == WAY_PINNACLE); return way; }
@@ -52,13 +55,19 @@ int __wrap_port_event_variable(long unit, int event, int variable)
         return glyph_state;
     }
 
+    if (unit == DUMAH_DIES)
+    {
+        CHECK((event == 2) && (variable == 1));
+        return dumah_dead;
+    }
+
     CHECK((unit == -4743) && (event == 4) && (variable == 0));
 
     return valve;
 }
 
 /* the music's variables */
-enum { MOOD = 0, PLAY_ON = 3, BEATS = 8, FADE = 11, SKINNER_COUNT = 105, UNDERWORLD_DONE = 110, SMOKESTACK_DONE, STONE_DONE, GLYPH_DONE = 114, WATER_DONE, FORGE_DONE, SOLVED = 120, GLYPH_SEEN = 122, IN_BATTLE = 124, IN_GLYPH, IN_FORGE, END_NOW };
+enum { MOOD = 0, PLAY_ON = 3, BEATS = 8, FADE = 11, DUMAH_COUNT = 104, SKINNER_COUNT, RAHAB_COUNT = 107, ZEPHON_COUNT, UNDERWORLD_DONE = 110, SMOKESTACK_DONE, STONE_DONE, GLYPH_DONE = 114, WATER_DONE, FORGE_DONE, TUREL_COUNT, SOLVED = 120, GLYPH_SEEN = 122, IN_BATTLE = 124, IN_GLYPH, IN_FORGE, END_NOW };
 
 enum { COMBAT = 0x10, FORGE_ROOM = 0x100, GLYPH_ROOM = 0x200, BATTLE_ROOM = 0x400, SHAFT = 0x4000 };
 
@@ -948,17 +957,11 @@ static void test_load_game(void)
  * counts them, and picks the battle's theme by the count. */
 static void test_battle(void)
 {
-#ifdef VERSION_RETAIL
-#define RAHAB_FIGHTS    1
-#else
-#define RAHAB_FIGHTS    0       /* July raises the first one when he dies */
-#endif
     static const struct { const char *name; long unit; int event, variable, music, count[3]; } room[] =
     {
         { "skinnr9, Melchiah", 21001, 1, 0, 105, { 0, 1, 2 } },
         { "cathy55, Zephon", -4744, 4, 4, 108, { 0, 2, 3 } },
-        { "aluka6, Rahab", 21388, 3, 1, 107, { 0, RAHAB_FIGHTS, 2 } },
-        { "nightb3, Dumah", -27789, 3, 1, 104, { 0, 2, 2 } },
+        { "nightb3, Dumah", DUMAH_HALL, 3, 1, 104, { 0, 2, 2 } },
         { "boss2", 6738, 2, 0, 106, { 0, 1, 1 } },
         { "pillars1, Kain", 31442, 1, 4, 109, { 0, 0, 1 } },
         { "another room", 7008, 1, 0, 105, { 9, 9, 9 } }
@@ -1001,14 +1004,14 @@ static void test_battle(void)
     {
         static const struct { const char *name; int scene, death, count; } turel[] =
         {
-            { "Turel, before his scene", 0, 0, 0 }, { "Turel, in his fight", 1, 0, 1 }, { "Turel is dead", 1, 1, 2 },
-            { "Turel is dead, and no scene is known", 0, 1, 2 }, { "Turel, a damaged save", 1, 3, 1 }, { "Turel, no value fits", -1, -1, 9 }
+            { "Turel, before his scene", 0, 0, 0 }, { "Turel, in his fight", 1, 0, 2 }, { "Turel is dead", 1, 1, 3 },
+            { "Turel is dead, and no scene is known", 0, 1, 3 }, { "Turel, a damaged save", 1, 3, 2 }, { "Turel, no value fits", -1, -1, 9 }
         };
         int first = i & 1;
 
         scenario = turel[i / 2].name;
         start();
-        level.streamUnitID = raziel.currentStreamUnitID = -10922;
+        level.streamUnitID = raziel.currentStreamUnitID = TUREL_ARENA;
         level.PuzzleInstances = (EventPointers *)&list;
         events[first] = (Event){ .eventNumber = 7, .eventVariables = { turel[i / 2].scene, 2, 2, 2, 2 } };
         events[!first] = (Event){ .eventNumber = 8, .eventVariables = { 2, 2, 2, 2, turel[i / 2].death } };
@@ -1018,6 +1021,56 @@ static void test_battle(void)
         frames(1);
         CHECK(aadMem->userVariables[117] == turel[i / 2].count);
     }
+
+    /* The doorway to Rahab (aluka46) sets variable 1 of event 3 to 1 each time. Variable 4 is 1 from the frame in which his
+     * first scene starts, and this can be the frame that reads the count. Variable 4 of event 1 is 4 when he is dead. */
+    for (i = 0; i < 6; i++)
+    {
+        static const struct { const char *name; int doorway, met, scene, dead, count; } rahab[] =
+        {
+            { "Rahab, through the doorway", 1, 0, 0, 0, 0 }, { "Rahab, his scene has just started", 1, 1, 1, 0, 0 },
+            { "Rahab, a load in his fight", 1, 1, 0, 0, 1 }, { "Rahab, five of his windows are open", 1, 1, 0, 1, 1 },
+            { "Rahab is dead", 2, 1, 0, 4, 2 }, { "Rahab is dead, and the doorway again", 1, 1, 0, 4, 2 }
+        };
+
+        scenario = rahab[i].name;
+        start();
+        level.streamUnitID = raziel.currentStreamUnitID = 21388;
+        level.PuzzleInstances = (EventPointers *)&list;
+        events[0] = (Event){ .eventNumber = -2, .processingPuppetShow = rahab[i].scene };
+        events[1] = (Event){ .eventNumber = 3, .eventVariables = { 0, rahab[i].doorway, 0, 1, rahab[i].met } };
+        events[2] = (Event){ .eventNumber = 1, .eventVariables = { 0, 0, 0, 0, rahab[i].dead } };
+        aadMem->userVariables[RAHAB_COUNT] = 9;
+        enter("aa", BATTLE_ROOM);
+        frames(1);
+        CHECK(aadMem->userVariables[RAHAB_COUNT] == rahab[i].count);
+    }
+
+    /* nighta4's event 2 says that Dumah is dead. His hall has the area's music then, with any count: from the fight, or after a load */
+    for (i = 0; i < 4; i++)
+    {
+        scenario = (i & 1) ? "Dumah's hall after his death, on the way back" : "Dumah's hall after his death, after a load";
+        start();
+        uncut = i >> 1;
+        level.streamUnitID = raziel.currentStreamUnitID = DUMAH_HALL;
+        level.PuzzleInstances = (EventPointers *)&list;
+        events[1] = (Event){ .eventNumber = 3, .eventVariables = { 1, 1 } };
+        aadMem->userVariables[DUMAH_COUNT] = (i & 1) ? 2 : 0;
+        dumah_dead = 1;
+        enter("aa", BATTLE_ROOM);
+        beats(8);
+        CHECK(is_heard("aa room") && (aadMem->userVariables[IN_BATTLE] == 0));
+        port_music_set(MOOD, 3);
+        CHECK(aadMem->userVariables[MOOD] == 3);
+
+        scenario = "another boss's room after Dumah's death";
+        level.streamUnitID = raziel.currentStreamUnitID = 21001;
+        port_music_set(IN_BATTLE, 1);
+        CHECK(aadMem->userVariables[IN_BATTLE] == 1);
+        dumah_dead = 0;
+    }
+
+    uncut = 0;
 
     scenario = "a boss's room without its script";
     start();
@@ -1258,6 +1311,136 @@ static void test_pinnacle(void)
     uncut = 0;
 }
 
+/* With -uncut the fights of Turel and Dumah have the area's combat music in each mood. The count is the one after the boss's scene */
+static void test_fights(void)
+{
+    static const int moods[] = { 0, 3, 4, 2, 1 };
+    static const struct { const char *name; long unit; int variable, count, uncut, combat; } row[] =
+    {
+        { "Turel's scene", TUREL_ARENA, TUREL_COUNT, 1, 1, 0 }, { "Turel's fight", TUREL_ARENA, TUREL_COUNT, 2, 1, 1 }, { "Turel is dead", TUREL_ARENA, TUREL_COUNT, 3, 1, 0 },
+        { "Dumah's scene", DUMAH_HALL, DUMAH_COUNT, 1, 1, 0 }, { "Dumah's fight", DUMAH_HALL, DUMAH_COUNT, 2, 1, 1 }, { "Dumah's fight on the disc", DUMAH_HALL, DUMAH_COUNT, 2, 0, 0 },
+        { "Rahab's hall, when Turel still lives", 21388, TUREL_COUNT, 2, 1, 0 },
+        { "Dumah's fight, in another room", DUMAH_DIES, DUMAH_COUNT, 2, 1, 0 }, { "Zephon's fight is as on the disc", -4744, ZEPHON_COUNT, 2, 1, 0 },
+        { "Melchiah's fight is as on the disc", 21001, SKINNER_COUNT, 2, 1, 0 }
+    };
+    int i, k;
+
+    for (i = 0; i < COUNT(row) * 2; i++)
+    {
+        const long unit = row[i / 2].unit;
+
+        scenario = row[i / 2].name;
+        start();
+        uncut = row[i / 2].uncut;
+        level.streamUnitID = raziel.currentStreamUnitID = unit;
+        enter("aa", (unit != DUMAH_DIES) ? BATTLE_ROOM : 0);
+
+        if (i & 1)
+        {
+            realm = gameTrackerX.gameData.asmData.MorphType = 1;
+            SOUND_PlaneShift(1);
+            beats(20);
+        }
+
+        frames(1);
+        aadMem->userVariables[row[i / 2].variable] = row[i / 2].count;
+        frames(1);
+
+        for (k = 0; k < COUNT(moods); k++)
+        {
+            port_music_set(MOOD, moods[k]);
+            CHECK(aadMem->userVariables[MOOD] == (row[i / 2].combat ? 4 : moods[k]));
+        }
+    }
+
+    scenario = "the flag at the end of his scene: the music that starts at the next bar has the mood of the fight";
+    start();
+    uncut = 1;
+    level.streamUnitID = raziel.currentStreamUnitID = TUREL_ARENA;
+    enter("aa", BATTLE_ROOM);
+    frames(1);
+    aadMem->userVariables[TUREL_COUNT] = 1;
+    SOUND_UpdateSound();
+    CHECK(aadMem->userVariables[MOOD] == 0);
+    solve();
+    SOUND_UpdateSound();
+    CHECK(aadMem->userVariables[MOOD] == 4);
+
+    scenario = "the boss dies, and the mood that the game wants comes back";
+    start();
+    uncut = 1;
+    level.streamUnitID = raziel.currentStreamUnitID = TUREL_ARENA;
+    enter("aa", BATTLE_ROOM | 0x8);     /* danger */
+    frames(1);
+    aadMem->userVariables[TUREL_COUNT] = 2;
+    frames(1);
+    CHECK(aadMem->userVariables[MOOD] == 4);
+    aadMem->userVariables[TUREL_COUNT] = 3;
+    frames(1);
+    CHECK(aadMem->userVariables[MOOD] == 3);
+
+    scenario = "he leaves the boss's room in the fight";
+    aadMem->userVariables[TUREL_COUNT] = 2;
+    frames(1);
+    CHECK(aadMem->userVariables[MOOD] == 4);
+    level.streamUnitID = raziel.currentStreamUnitID = 77;
+    enter("aa", 0x8);
+    frames(1);
+    CHECK(aadMem->userVariables[MOOD] == 3);
+
+    scenario = "the main menu after a fight: there is no Raziel";
+    start();
+    uncut = 1;
+    level.streamUnitID = raziel.currentStreamUnitID = TUREL_ARENA;
+    enter("aa", BATTLE_ROOM);
+    frames(1);
+    aadMem->userVariables[TUREL_COUNT] = 2;
+    frames(1);
+    CHECK(aadMem->userVariables[MOOD] == 4);
+    gameTrackerX.playerInstance = NULL;
+    SOUND_UpdateSound();
+    CHECK(aadMem->userVariables[MOOD] == 0);
+
+    uncut = 0;
+}
+
+/* A skipped scene raises its flags in one picture, and the music takes one at a bar. The script says how many there were */
+static void test_skipped_scene(void)
+{
+    static const struct { const char *name; long unit; int event, variable, value, music, flag, count, waits, counted, still; } row[] =
+    {
+        { "Dumah's revival, skipped at its start", DUMAH_HALL, 3, 1, 1, DUMAH_COUNT, BATTLE_ROOM, 0, 1, 1, 1 },
+        { "Dumah's revival, skipped after his theme has started", DUMAH_HALL, 3, 1, 1, DUMAH_COUNT, BATTLE_ROOM, 1, 1, 1, 1 },
+        { "Dumah's revival, and the music has taken the only flag it saw", DUMAH_HALL, 3, 1, 1, DUMAH_COUNT, BATTLE_ROOM, 1, 0, 1, 1 },
+        { "Dumah's revival, the music has both flags", DUMAH_HALL, 3, 1, 1, DUMAH_COUNT, BATTLE_ROOM, 2, 0, 2, 0 },
+        { "Turel's scene, skipped at its start", TUREL_ARENA, 7, 0, 1, TUREL_COUNT, BATTLE_ROOM, 0, 1, 1, 1 },
+        { "the scene of Turel's death, skipped", TUREL_ARENA, 8, 4, 1, TUREL_COUNT, BATTLE_ROOM, 2, 0, 2, 1 },
+        { "Zephon's scene, skipped at its start", -4744, 4, 4, 1, ZEPHON_COUNT, BATTLE_ROOM, 0, 1, 1, 1 },
+        { "Rahab's scene, skipped", 21388, 3, 4, 1, RAHAB_COUNT, BATTLE_ROOM, 0, 0, 0, 1 },
+        { "the scene of Rahab's death, skipped", 21388, 1, 4, 4, RAHAB_COUNT, BATTLE_ROOM, 1, 0, 1, 1 },
+        { "a room that is no battle room now", DUMAH_HALL, 3, 1, 1, DUMAH_COUNT, 0, 0, 1, 0, 1 }
+    };
+    static Event event;
+    static struct { long count; Event *event[1]; } list = { 1, { &event } };
+    int i;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        scenario = row[i].name;
+        start();
+        level.streamUnitID = raziel.currentStreamUnitID = row[i].unit;
+        enter("aa", row[i].flag);
+        frames(1);
+        level.PuzzleInstances = (EventPointers *)&list;
+        event = (Event){ .eventNumber = row[i].event };
+        event.eventVariables[row[i].variable] = row[i].value;
+        aadMem->userVariables[row[i].music] = row[i].count;
+        aadMem->userVariables[SOLVED] = row[i].waits;
+        port_music_after_skip();
+        CHECK((aadMem->userVariables[row[i].music] == row[i].counted) && (aadMem->userVariables[SOLVED] == row[i].still));
+    }
+}
+
 /* undrct17: event 3 has the entrance, and event 4 the fight (its step, and the waves so far) */
 static void test_priestess(void)
 {
@@ -1337,10 +1520,12 @@ int main(void)
     test_phrases();
     test_load_game();
     test_battle();
+    test_skipped_scene();
     test_forge();
     test_rooms_before();
     test_pinnacle();
     test_priestess();
+    test_fights();
 
     return 0;
 }

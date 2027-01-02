@@ -228,6 +228,7 @@ unsigned short CINE_Pad(int pad) { return ((pad == 0) && skipping) ? (unsigned s
 
 NOTHING(void port_warpgate_push_covers(void))
 NOTHING(void port_warpgate_restore_covers(void))
+NOTHING(void port_music_after_skip(void))
 NOTHING(void port_block_first(void))
 NOTHING(void port_block_wait(void))
 NOTHING(void port_memory_retail_heap(void))

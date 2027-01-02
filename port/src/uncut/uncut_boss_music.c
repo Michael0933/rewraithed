@@ -1,16 +1,17 @@
 /*
  * -uncut: Turel and Dumah have a theme of their own, as the other clan bosses have.
  *
- *  - Turel: from the start of his scene until the end of his death scene. The disc has the
- *    piece two times with other instruments: the bosses' in the spectral realm (alsp) and
- *    Rahab's (alma). Here it gets the instruments of Turel's area.
- *  - Dumah: in his revival scene. The disc has his instruments, and May's disc has the notes.
+ *  - Turel: in the scene that brings him into his arena. The disc has the piece two times with
+ *    other instruments: the bosses' in the spectral realm (alsp) and Rahab's (alma). Here it gets
+ *    the instruments of Turel's area.
+ *  - Dumah: in his revival scene, from the moment that he wakes. The disc has his instruments,
+ *    and May's disc has the notes.
  *  - Both in the spectral realm: the bosses' piece there.
  *
- * Dumah's fight has the area's music as before, and so has Turel's room before and after
- * his. Each area's music file gets one more sequence, and a part for its control track that
- * starts and stops it. Its samples stay. The files of Dumah's area get the Stone Forge's
- * music too (uncut_forge_music.c), as the game takes one file for a path.
+ * Their fights have the area's battle music (music_change.c). Each area's music file gets one
+ * more sequence, and a part for its control track that starts and stops it. Its samples stay.
+ * The files of Dumah's area get the Stone Forge's music too (uncut_forge_music.c), as the game
+ * takes one file for a path.
  *
  * Called from uncut_files.c at start-up. SOUND_ProcessMusicLoad
  * (SOUND.c) loads the files, and AADSQCMD.c runs the control track.
@@ -179,7 +180,7 @@ int uncut_boss_music(UncutReadFile readMain, UncutReadFile readMay, UncutAddFile
 {
     static const MusicArea mlma = { { 5, 31, 26 }, 25, BATTLE_ROOM, IF_EQUAL, TUREL_COUNT, 1, 0, 1 };
     static const MusicArea mlsp = { { 5, 42, 37 }, 34, BATTLE_ROOM, IF_EQUAL, TUREL_COUNT, 1, 0, 1 };
-    static const MusicArea ucma = { { 5 }, 19, BATTLE_ROOM, IF_EQUAL, 104, 1 };
+    static const MusicArea ucma = { { 5 }, 19, BATTLE_ROOM, IF_EQUAL, 104, 1, .counts = 1, .beat = 6 };
     static const MusicArea ucsp = { { 5, 21 }, 19, BATTLE_ROOM, IF_LESS, 104, 2 };
     Work *w = calloc(1, sizeof(*w));
     int i, good;

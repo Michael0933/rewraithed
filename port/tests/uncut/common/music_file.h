@@ -20,7 +20,7 @@ enum { BEAT = 480, UPDATES = 60 };      /* ticks and updates of the sequencer in
 enum { FILE_SIZE = 0xB000, SOUND = 64, MAX_FILES = 14, AREA_VOLUME = 90 };
 
 /* the music's variables */
-enum { MOOD = 0, PLACE = 3, BEATS = 8, LAST_MOOD = 4, SOLVED = 120, OLD_ROOM, BATTLE_ROOM = 124, GLYPH_ROOM, FORGE_ROOM };
+enum { MOOD = 0, PLACE = 3, BEATS = 8, LAST_MOOD = 4, LOOKS = 50, SOLVED = 120, OLD_ROOM, BATTLE_ROOM = 124, GLYPH_ROOM, FORGE_ROOM };
 
 typedef struct { const char *name; int size; unsigned long sum; int programs, tones, waves, sequences, labels; } MusicShape;
 
@@ -29,8 +29,9 @@ typedef struct { const char *name; int size; unsigned long sum; int programs, to
  * variable that gets one more with each "solved" flag, or 0.
  * entry: in a room with the flag `room` a theme starts there, the sequence `first`, or 0. Once `solved` is 1, it goes to the
  * area's music. second: the part after the solving starts there, the sequence behind `first`, or 0. loop: 1 when the sequence
- * behind `first` is its loop, in slot 2. Then the part after the solving is behind that one, in slot 3 */
-typedef struct { int start, calm, danger, combat, count, place, entry, second, room, solved, first, loop; } MusicPlaces;
+ * behind `first` is its loop, in slot 2. Then the part after the solving is behind that one, in slot 3.
+ * slow: the calm wait counts its beats at this label, and looks at the variables each 8 beats (LOOKS has how often). Or 0: each 4 */
+typedef struct { int start, calm, danger, combat, count, place, entry, second, room, solved, first, loop, slow; } MusicPlaces;
 
 /* the test's own */
 static MusicShape shape_of(int file);
@@ -186,7 +187,7 @@ static void theme_control(MusicPlaces p)
 
 static void area_control(MusicPlaces p)
 {
-    enum { COUNT_ONE = 1, ON };
+    enum { COUNT_ONE = 1 };
     int i;
 
     here(p.start);
@@ -206,10 +207,14 @@ static void area_control(MusicPlaces p)
 
     here(p.calm);
 
+    if (p.slow != 0)
+    {
+        add_one(LOOKS);
+    }
+
     if (p.count != 0)
     {
         if_equal(SOLVED, 1, COUNT_ONE);
-        here(ON);
     }
 
     if (p.place != 0)
@@ -221,7 +226,21 @@ static void area_control(MusicPlaces p)
     if_equal(MOOD, 3, (p.danger != 0) ? p.danger : 4);
     if_equal(MOOD, 4, p.combat);
     here(4);
-    command(4 * BEAT, 49, 1, 0, 0, 0);
+
+    if (p.slow != 0)
+    {
+        here(p.slow);
+        command(BEAT / 10, 53, 2, 1, BEATS + 1, 0);
+        command(0, 59, 3, BEATS + 1, 10, p.slow);
+        set(BEATS + 1, 0);
+        add_one(BEATS);
+        command(0, 63, 3, BEATS, 7, p.slow);
+    }
+    else
+    {
+        command(4 * BEAT, 49, 1, 0, 0, 0);
+    }
+
     go(p.calm);
 
     for (i = 3; i <= 4; i++)
@@ -249,7 +268,7 @@ static void area_control(MusicPlaces p)
     here(COUNT_ONE);
     add_one(p.count);
     set(SOLVED, 0);
-    go(ON);
+    go(p.calm);
 
     if (p.entry != 0)
     {

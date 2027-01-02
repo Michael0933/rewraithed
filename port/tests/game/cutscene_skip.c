@@ -31,6 +31,7 @@ static int updates, skip_all;
 static Uint32 last_update, scene_time;      /* ms */
 static int control_in;          /* the updates from the scene's last picture until the player has control */
 static int looked_at;           /* the update that the port's achievements saw last */
+static int counted;             /* the update after which the music counted a skipped scene's flags, or 0 */
 static int prompted;            /* the pictures with a scene that Cross skips */
 static int held_ms;             /* in the last one of them */
 static int step = 33;           /* ms in a picture */
@@ -120,6 +121,7 @@ void port_skip_prompt_draw(int shown, int held)
 }
 
 void port_achievement_list_frame(void) { looked_at = updates; }
+void port_music_after_skip(void) { counted = updates; }
 
 void putVoiceCommand(XAVoiceTracker *vt, unsigned char voiceCmd, unsigned char nextVoiceStatus, int voiceCmdParam)
 {
@@ -150,7 +152,7 @@ static int frames_shown(long unit, int late)
     GlobalSave->flags = scene.bars;
     prompted = held_ms = 0;
     gameTrackerX.decoupleGame = 1;
-    updates = 0;
+    updates = counted = 0;
     scene_time = 0;
     control_in = late;
     last_update = now;
@@ -165,7 +167,7 @@ static int frames_shown(long unit, int late)
     }
 
     /* the end of a skipped scene, before its room can go */
-    assert((frames >= cross_from + 40) || (looked_at == updates));
+    assert((frames >= cross_from + 40) || ((looked_at == updates) && (counted == updates)));
 
     assert((held_ms >= SKIP_HOLD_MS) == ((prompted > 0) && (frames != length)));
     assert(gameTrackerX.decoupleGame == 1);
@@ -198,7 +200,7 @@ int main(void)
     second = 1;
     assert(frames_shown(-4791, 0) < 40);
     second = 0;
-    assert((frames_shown(-4784, 0) == SCENE_UPDATES) && (prompted == 0));       /* cathy15 */
+    assert((frames_shown(-4784, 0) == SCENE_UPDATES) && (prompted == 0) && (counted == 0));     /* cathy15 */
     assert((frames_shown(-4575, 0) == SCENE_UPDATES) && (prompted == 0));       /* lair33 */
     assert((frames_shown(-29623, 0) == SCENE_UPDATES) && (prompted == 0));      /* retreat6 */
 
@@ -245,7 +247,7 @@ int main(void)
     /* a scene that is longer than the limit of a skip: it plays on, and Cross does nothing more */
     length = 30 * 60 * 5 + 200;
     frames = frames_shown(-4791, 0);
-    assert((frames > 150) && (frames < 210) && (prompted < 40));
+    assert((frames > 150) && (frames < 210) && (prompted < 40) && (counted == 0));
 
     return 0;
 }

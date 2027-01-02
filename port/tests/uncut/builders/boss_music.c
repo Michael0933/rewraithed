@@ -19,7 +19,7 @@ static const MusicShape shape[FILES] =
 static const MusicPlaces places[FILES] =
 {
     [MLMA] = { 25, 5, 31, 26, .entry = 22, .second = 23, .room = GLYPH_ROOM, .solved = HAS_SPIRIT, .first = 4 },
-    [MLSP] = { 34, 5, 42, 37, .entry = 31, .second = 32, .room = GLYPH_ROOM, .solved = HAS_SPIRIT, .first = 4 }, [UCMA] = { 19, 5, 0, 20, DUMAH_COUNT }, [UCSP] = { 19, 5, 0, 21 }
+    [MLSP] = { 34, 5, 42, 37, .entry = 31, .second = 32, .room = GLYPH_ROOM, .solved = HAS_SPIRIT, .first = 4 }, [UCMA] = { 19, 5, 0, 20, DUMAH_COUNT, .slow = 6 }, [UCSP] = { 19, 5, 0, 21 }
 };
 
 /* The bosses' piece in the spectral realm, 192 beats: { channel, program, volume } */
@@ -195,13 +195,14 @@ static void test_rooms(void)
     enum { IN = BATTLE_ROOM, OVER = SOLVED };
     static const struct { const char *name; int file, mood, counter, before; struct { int variable, value, theme; } step[4]; int after; } room[] =
     {
-        { "Turel, from his scene to his death", MLMA, 0, TUREL_COUNT, 0, { { IN, 1, 0 }, { OVER, 1, 1 }, { OVER, 1, 0 }, { MOOD, 4, 0 } }, 2 },
+        { "Turel, his scene, and then his fight", MLMA, 0, TUREL_COUNT, 0, { { IN, 1, 0 }, { OVER, 1, 1 }, { OVER, 1, 0 }, { MOOD, 4, 0 } }, 2 },
         { "Turel, he sees Raziel at the door", MLMA, 3, TUREL_COUNT, 0, { { IN, 1, 0 }, { OVER, 1, 1 }, { MOOD, 4, 1 }, { OVER, 1, 0 } }, 2 },
         { "Turel, his scene starts in combat", MLMA, 4, TUREL_COUNT, 0, { { IN, 1, 0 }, { OVER, 1, 1 }, { MOOD, 0, 1 }, { OVER, 1, 0 } }, 2 },
-        { "Turel, a load or a realm change in his fight", MLMA, 0, TUREL_COUNT, 1, { { IN, 1, 1 }, { IN, 0, 0 }, { IN, 1, 1 }, { OVER, 1, 0 } }, 2 },
-        { "Turel, a save from after his death", MLMA, 0, TUREL_COUNT, 2, { { IN, 1, 0 }, { MOOD, 3, 0 }, { MOOD, 4, 0 }, { IN, 0, 0 } }, 2 },
+        { "Turel, a realm change in his scene", MLMA, 0, TUREL_COUNT, 1, { { IN, 1, 1 }, { IN, 0, 0 }, { IN, 1, 1 }, { OVER, 1, 0 } }, 2 },
+        { "Turel, a load in his fight", MLMA, 0, TUREL_COUNT, 2, { { IN, 1, 0 }, { MOOD, 3, 0 }, { MOOD, 4, 0 }, { IN, 0, 0 } }, 2 },
+        { "Turel, a save from after his death", MLMA, 0, TUREL_COUNT, 3, { { IN, 1, 0 }, { MOOD, 3, 0 }, { MOOD, 4, 0 }, { IN, 0, 0 } }, 3 },
         { "Turel, spectral, before his scene", MLSP, 0, TUREL_COUNT, 0, { { IN, 1, 0 }, { MOOD, 3, 0 }, { MOOD, 4, 0 }, { IN, 0, 0 } }, 0 },
-        { "Turel, spectral, in his fight", MLSP, 3, TUREL_COUNT, 1, { { IN, 1, 1 }, { MOOD, 4, 1 }, { IN, 0, 0 }, { IN, 1, 1 } }, 1 },
+        { "Turel, spectral, in his scene", MLSP, 3, TUREL_COUNT, 1, { { IN, 1, 1 }, { MOOD, 4, 1 }, { IN, 0, 0 }, { IN, 1, 1 } }, 1 },
         { "Turel, spectral, both flags", MLSP, 4, TUREL_COUNT, 0, { { IN, 1, 0 }, { OVER, 1, 1 }, { OVER, 1, 0 }, { IN, 0, 0 } }, 2 },
         { "a flag in another room of Turel's area", MLMA, 0, TUREL_COUNT, 0, { { MOOD, 3, 0 }, { MOOD, 4, 0 }, { MOOD, 0, 0 }, { IN, 1, 0 } }, 0 },
         { "Dumah, between the two flags of his scene", UCMA, 0, DUMAH_COUNT, 0, { { IN, 1, 0 }, { OVER, 1, 1 }, { OVER, 1, 0 }, { MOOD, 4, 0 } }, 2 },
@@ -243,9 +244,9 @@ static void test_rooms(void)
             }
             else if (was)
             {
-                /* the area's music sets its mix again, and counts its beats from the start */
-                CHECK((aadMem->userVariables[LAST_MOOD] == 255) && (aadMem->userVariables[OLD_ROOM] == 0) &&
-                    (aadMem->userVariables[BEATS] == 0) && (aadMem->userVariables[BEATS + 1] == 0));
+                /* the area's music sets its mix again, and counts its beats from the start. Dumah's is some beats further */
+                CHECK((aadMem->userVariables[LAST_MOOD] == 255) && (aadMem->userVariables[OLD_ROOM] == 0));
+                CHECK((places[room[i].file].slow != 0) || ((aadMem->userVariables[BEATS] == 0) && (aadMem->userVariables[BEATS + 1] == 0)));
             }
 
             CHECK(aadMem->userVariables[SOLVED] == 0);
@@ -254,6 +255,74 @@ static void test_rooms(void)
 
         CHECK(aadMem->userVariables[room[i].counter] == room[i].after);
     }
+}
+
+/* The flag comes at any moment of the area's bars, and the theme starts at the next bar. On the disc Dumah's area looks for
+ * it each 8 beats, and so it still does in its other rooms. */
+static void test_flag_to_theme(void)
+{
+    enum { AREA_BEAT = UPDATES / 2, BAR = 4 * AREA_BEAT, MOMENTS = 32 };
+    static const int file[] = { MLMA, UCMA };
+    int i, k;
+
+    for (i = 0; i < COUNT(file); i++)
+    {
+        for (k = 0; k < MOMENTS; k++)
+        {
+            long raised;
+
+            scenario = (file[i] == UCMA) ? "Dumah's theme starts at the next bar" : "Turel's theme starts at the next bar";
+            start(file[i]);
+            aadMem->userVariables[BATTLE_ROOM] = 1;
+            updates(8 * BAR + k * 2 * BAR / MOMENTS);
+            CHECK(!theme_plays(file[i]));
+            aadMem->userVariables[SOLVED] = 1;
+
+            for (raised = now; !theme_plays(file[i]);)
+            {
+                updates(1);
+                CHECK(now - raised <= BAR + 2);
+            }
+
+            CHECK(now % BAR <= 2);
+            CHECK((aadMem->userVariables[DUMAH_COUNT] + aadMem->userVariables[TUREL_COUNT] == 1) && (aadMem->userVariables[SOLVED] == 0));
+        }
+    }
+
+    /* port_music_after_skip (music_change.c) leaves the count of his theme, and the flag that ends it */
+    for (k = 0; k < MOMENTS; k++)
+    {
+        scenario = "after a skipped scene Dumah's theme does not start";
+        start(UCMA);
+        aadMem->userVariables[BATTLE_ROOM] = 1;
+        updates(8 * BAR + k * 2 * BAR / MOMENTS);
+        aadMem->userVariables[DUMAH_COUNT] = aadMem->userVariables[SOLVED] = 1;
+
+        for (i = 0; i < 3 * BAR; i++)
+        {
+            updates(1);
+            CHECK(aadMem->sequenceSlots[1]->sequenceNumberAssigned != shape[UCMA].sequences);
+        }
+
+        CHECK((aadMem->userVariables[DUMAH_COUNT] == 2) && (aadMem->userVariables[SOLVED] == 0));
+    }
+
+    scenario = "without a flag Dumah's hall looks at the mood each 8 beats, as on the disc";
+    start(UCMA);
+    aadMem->userVariables[BATTLE_ROOM] = 1;
+    updates(AREA_BEAT);
+    k = aadMem->userVariables[LOOKS];
+    updates(8 * BAR);
+    CHECK(aadMem->userVariables[LOOKS] - k == 4);
+
+    scenario = "a flag in another room of Dumah's area waits for 8 beats, as on the disc";
+    start(UCMA);
+    updates(8 * BAR + AREA_BEAT);
+    aadMem->userVariables[SOLVED] = 1;
+    updates(BAR);
+    CHECK(aadMem->userVariables[DUMAH_COUNT] == 0);
+    updates(BAR);
+    CHECK((aadMem->userVariables[DUMAH_COUNT] == 1) && !theme_plays(UCMA));
 }
 
 /* the Stone Forge is in Dumah's area. A file has the music of both */
@@ -495,6 +564,7 @@ static void test_refusals(void)
 int main(void)
 {
     test_rooms();
+    test_flag_to_theme();
     test_stone_forge();
     test_altar();
     test_turel();

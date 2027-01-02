@@ -62,8 +62,11 @@ typedef struct
     int room;                   /* the variable of the room's flag */
     int test, variable, value;  /* the theme plays while this is true. Each "solved" flag adds one to the variable */
     int solved;                 /* 1: after that flag the second new sequence plays until Raziel goes out, and on each return */
-    int counts;                 /* 1: this part counts the flags before the theme too, as the area's own music does not */
+    int counts;                 /* 1: this part counts the flags before the theme too. The area's own music does not,
+                                 * or too late for a skipped scene */
     int volume;                 /* of the new sequences, or 0 for that of the area's first one */
+    int beat;                   /* the label where the first wait counts its beats, if it looks for a flag only each 8 beats, or 0.
+                                 * In the room it then looks each 4 beats. Not with more than two waits */
 } MusicArea;
 
 enum { BATTLE_ROOM = 124, GLYPH_ROOM = 125, FORGE_ROOM = 126 };     /* MusicArea.room. Or PRIESTESS_MUSIC */

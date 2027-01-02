@@ -1250,7 +1250,7 @@ static void check_intro_gate(void)
     CHECK(find_event(ARENA_INDEX, -2)->processingPuppetShow != 0);
 }
 
-/* He talks, goes down on all fours, and then a camera looks down over Raziel, who gets control */
+/* He talks, goes down on all fours, and then a camera looks down over Raziel. His theme ends, and Raziel gets control */
 static void check_intro_end(void)
 {
     build_and_start("the end of Turel's scene", NULL);
@@ -1267,6 +1267,7 @@ static void check_intro_end(void)
            "camera distance 2400\n"
            "camera tilt 30\n"
            "camera rotation 72\n"
+           "music 13\n"
            "wait 10\n"
            "post raziel 4000e 0\n");
 }

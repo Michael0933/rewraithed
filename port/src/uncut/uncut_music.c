@@ -123,7 +123,7 @@ enum
     VOLUME = 7,
     PROGRAM = 0xC,                      /* the upper half of the status that sets a channel's program */
     SELECT_SLOT = 1, ASSIGN = 2, TEMPO_OF = 6, START_SLOT = 8, STOP_SLOT = 9, SLOT_VOLUME = 14, LOOP_START = 46, LOOP_END = 47, LABEL = 49, GOTO = 50,
-    SET_VARIABLE = 51, ADD_VARIABLE = 53, IF_MORE = 60, END_TRACK = 68
+    SET_VARIABLE = 51, ADD_VARIABLE = 53, IF_MORE = 60, IF_BITS = 63, END_TRACK = 68
 };
 
 static void open_track(Track *t, const Piece *p, int number)
@@ -458,6 +458,17 @@ static void put_control(Out *o, const MusicArea *area, int sequence, int labels,
 
         command(o, 0, area->test, 3, area->variable, area->value, labels + START);
         command(o, 0, GOTO, 1, labels + OLD + i, 0, 0);
+    }
+
+    if (area->beat != 0)
+    {
+        label[labels + OLD + i] = label[area->beat];
+        label[area->beat] = o->size - origin;
+        command(o, 0, IF_EQUAL, 3, area->room, 0, labels + OLD + i);
+        command(o, 0, IF_EQUAL, 3, SOLVED, 0, labels + OLD + i);
+        command(o, 0, IF_BITS, 3, 8, 3, labels + OLD + i);      /* 8 has the beats, and 9 the tenths of this one */
+        command(o, 0, IF_MORE, 3, 9, 0, labels + OLD + i);
+        command(o, 0, GOTO, 1, area->waits[0], 0, 0);
     }
 
     label[labels + START] = o->size - origin;

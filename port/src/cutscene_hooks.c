@@ -44,6 +44,7 @@ void GAMELOOP_Process_psx(GameTracker *gameTracker);
 void GAMELOOP_DisplayFrame_psx(GameTracker *gameTracker);
 void port_warpgate_push_covers(void);       /* warpgate_hooks.c */
 void port_warpgate_restore_covers(void);
+void port_music_after_skip(void);           /* music_change.c */
 void putVoiceCommand(XAVoiceTracker *vt, unsigned char voiceCmd, unsigned char nextVoiceStatus, int voiceCmdParam);
 
 extern GameTracker gameTrackerX;
@@ -256,6 +257,10 @@ void GAMELOOP_Process(GameTracker *gameTracker)
         if (skip_frames >= SKIP_LIMIT)
         {
             skip_gave_up = 1;
+        }
+        else
+        {
+            port_music_after_skip();
         }
     }
 }

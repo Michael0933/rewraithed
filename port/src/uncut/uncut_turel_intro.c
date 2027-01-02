@@ -10,7 +10,8 @@
  *    the camera's back and opens it again. Here it opens in one move, which goes on while the
  *    camera is on Raziel, and it shuts in one move (uncut_turel_gate.c). Turel says a line when he
  *    stands in it.
- *  - Event -2 ends with a camera that shows him. He gets down on all fours before that.
+ *  - Event -2 ends with a camera that shows him. He gets down on all fours before that. Another "solved"
+ *    flag ends his theme there, and the fight has the area's battle music (music_change.c).
  *  - He stands and breathes between his walks (uncut_turel_stand.c), or he would be on the last
  *    key of his walk for half a minute.
  *
@@ -113,7 +114,7 @@ int uncut_turel_intro(Drm *d)
     static const short view[] =
     {
         CAMERA_BACK, CAMERA(ATTR_DISTANCE), NUM(FIGHT_DISTANCE), SET, CAMERA(ATTR_TILT), NUM(FIGHT_TILT), SET,
-        CAMERA(ATTR_ROTATION), NUM(FIGHT_ROTATION), SET
+        CAMERA(ATTR_ROTATION), NUM(FIGHT_ROTATION), SET, MUSIC_SOLVED
     };
     static const Edit talk[] = { SWAP(t135, talks), SWAP(t200, gets_down), SWAP(restore, view) };
 
