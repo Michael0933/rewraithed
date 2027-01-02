@@ -12,7 +12,10 @@
  * February 16, 1999 prototype's module. This port adds the bolts, the barrier, the stun, the three hits, the teleport
  * and the order of the clips at the door.
  *
- * Called from MonsterTranslateAnim (MONAPI.c) and MON_DamageEffect (MONSTER.c) (fixups), and from uncut_possession.c.
+ * In the hall no glyph works but the plane shift, and a soul that nobody eats ends by itself (uncut_spirit.c).
+ *
+ * Called from MonsterTranslateAnim (MONAPI.c), MON_DamageEffect (MONSTER.c) and RazielQuery (RAZIEL.c) (fixups), and from
+ * uncut_possession.c, uncut_spirit.c and music_change.c.
  */
 #include "uncut_force.h"
 #include "uncut_possession.h"
@@ -193,6 +196,11 @@ static Instance *find_monster(long id)
     Instance *instance = INSTANCE_Find(id);
 
     return ((instance != NULL) && (instance->extraData != NULL) && !is_dead(instance)) ? instance : NULL;
+}
+
+int port_uncut_in_priestess_hall(const Instance *instance)
+{
+    return port_has_flag("-uncut") && (instance != NULL) && (instance->currentStreamUnitID == PRIESTESS_HALL);
 }
 
 int port_uncut_priestess_servant(Instance *instance)

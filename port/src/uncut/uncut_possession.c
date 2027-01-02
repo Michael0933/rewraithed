@@ -783,7 +783,8 @@ void port_uncut_frame(GameTracker *gameTracker)
     static int told;
     long *command = gameTracker->controlCommand[0];
     long held = command[0];
-    long pressed = held & ~previousHeld;
+    long before = previousHeld;
+    long pressed = held & ~before;
     Instance *monster;
     long far;
     short yaw;
@@ -846,11 +847,17 @@ void port_uncut_frame(GameTracker *gameTracker)
 
     if (possessed == 0)
     {
-        switch (port_uncut_bolt_frame(held, pressed))
+        /* the aim starts some frames after its buttons, and not at all when he feeds */
+        if ((held & CMD_AIM) == CMD_AIM)
+        {
+            command[1] &= ~CMD_FEED;
+        }
+
+        switch (port_uncut_bolt_frame(held, before))
         {
         case BOLT_HELD:
             /* he still aims, but Triangle would throw the bolt as the force */
-            command[1] &= ~(CMD_FEED | CMD_ATTACK | CMD_TELEKINESIS);
+            command[1] &= ~(CMD_ATTACK | CMD_TELEKINESIS);
             break;
         case BOLT_THROWN:
         case BOLT_FLIES:

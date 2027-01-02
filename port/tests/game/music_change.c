@@ -1311,6 +1311,13 @@ static void test_priestess(void)
     port_music_set(MOOD, 3);
     CHECK((aadMem->userVariables[MOOD] == 3) && (aadMem->userVariables[PIECE] == 0));
 
+    scenario = "the main menu: there is no Raziel";
+    gameTrackerX.playerInstance = NULL;
+    frames(1);
+    port_music_set(MOOD, 0);
+    CHECK((aadMem->userVariables[MOOD] == 0) && (aadMem->userVariables[PIECE] == 0));
+    gameTrackerX.playerInstance = &raziel;
+
     uncut = 0;
 }
 

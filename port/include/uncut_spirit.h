@@ -34,6 +34,8 @@ void port_uncut_spirit_hit(Instance *instance, long data);
 void port_uncut_spirit_reaver(Instance *instance);
 void port_uncut_spirit_dying(Instance *instance);
 int port_uncut_spirit_soul(Instance *instance);
+/* A soul in the material realm has faded, and turns spectral. 1: it is gone, and so is its body */
+int port_uncut_soul_ends(Instance *soul);
 void port_uncut_spirit_touch(Instance *soul);
 /* The lit blade draws a free soul in from any distance, and gets no element from it. The soul can be one that has faded
  * into the spectral realm, or one whose body is gone. */

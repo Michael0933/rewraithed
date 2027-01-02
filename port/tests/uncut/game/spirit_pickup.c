@@ -1,6 +1,8 @@
 /* The altar's gift: the pickup that teaches the Spirit Glyph (UpdateEngagementList
- * in SENSES.c), the energy of each glyph's pickup, and Raziel's save (RAZIEL.c). */
+ * in SENSES.c), and the energy of each glyph's pickup. Raziel's save, and the glyphs that he can
+ * use in the Priestess' hall (RAZIEL.c). */
 #include "uncut_glyphs.h"
+#include "uncut_priestess.h"
 #include "uncut_spirit.h"
 #include "../../common/check.h"
 #include "Game/DEBUG.h"
@@ -8,6 +10,7 @@
 #include "Game/INSTANCE.h"
 #include "Game/OBTABLE.h"
 #include "Game/PHYSOBS.h"
+#include "Game/RAZIEL/HEALTH.h"
 #include "Game/RAZIEL/RAZIEL.h"
 #include "Game/SAVEINFO.h"
 #include "Game/STATE.h"
@@ -21,8 +24,10 @@ ObjectAccess objectAccess[GLPHICON + 1];
 unsigned long debugRazielFlags1, debugRazielFlags2, debugRazielFlags3;
 
 void UpdateEngagementList(evCollideInstanceStatsData *Ptr, Player *player);
+void *port_ra_raziel(void);         /* RAZIEL.c: its own Player */
 
 static int uncut;
+static Level level;
 static Object raziel_object = { .numAnims = 231 };
 static MATRIX pose[19];
 static Instance raziel = { .object = &raziel_object, .matrix = pose };
@@ -50,6 +55,13 @@ void INSTANCE_Post(Instance *instance, int message, intptr_t data)
 {
     CHECK((instance == &thing_instance) && (message == 0x800026) && (data == 0));
     taken++;
+}
+
+Level *STREAM_GetLevelWithID(long id)
+{
+    CHECK(id == raziel.currentStreamUnitID);
+
+    return &level;
 }
 
 void HUD_Setup_Chit_Count(int chits)
@@ -163,6 +175,43 @@ static void check_old_save(void)
     }
 }
 
+/* In the Priestess' hall the glyph menu has the plane shift only, as in water and in the spectral realm */
+static void check_hall(void)
+{
+    enum { SHIFT = 1 << 24, ALL = OTHER_GLYPHS | SPIRIT_BIT, WATER = 0x40000 /* Player.Mode */, NO_SHIFT = 0x800 /* Level.unitFlags */, OTHER_ROOM = 77 };
+    static const struct { const char *name; int uncut; long room; int mode, plane, flags; unsigned long has; } rows[] =
+    {
+        { "the hall", 1, PRIESTESS_HALL, 0, 1, 0, SHIFT }, { "the room before the hall", 1, OTHER_ROOM, 0, 1, 0, ALL },
+        { "the hall without -uncut", 0, PRIESTESS_HALL, 0, 1, 0, OTHER_GLYPHS }, { "water in the hall", 1, PRIESTESS_HALL, WATER, 1, 0, SHIFT },
+        { "water in another room", 1, OTHER_ROOM, WATER, 1, 0, SHIFT }, { "a spirit in the hall", 1, PRIESTESS_HALL, 0, 2, 0, SHIFT },
+        { "a hall that forbids the shift", 1, PRIESTESS_HALL, 0, 1, NO_SHIFT, 0 }
+    };
+    Player *player = port_ra_raziel();
+    int i, glyph;
+
+    for (i = 0; i < COUNT(rows); i++)
+    {
+        scenario = rows[i].name;
+        uncut = rows[i].uncut;
+        load(ALL, 0);
+        raziel.currentStreamUnitID = rows[i].room;
+        level.unitFlags = rows[i].flags;
+        player->Mode = rows[i].mode;
+        player->CurrentPlane = rows[i].plane;
+        player->HitPoints = GetMaxHealth();         /* a spirit shifts with full health, at a portal (RAZIEL_OkToShift) */
+        player->Senses.Flags = 0x40;
+
+        for (glyph = 1; glyph <= 8; glyph++)
+        {
+            const unsigned long bit = 1 << (glyph + 17);    /* _GlyphIsGlyphUsable */
+
+            CHECK((RazielQuery(&raziel, queryGlyphStatus) & bit) == (rows[i].has & bit));
+        }
+
+        CHECK((RazielQuery(&raziel, queryRazielAbilities) & ALL) == ALL);       /* he keeps them */
+    }
+}
+
 static unsigned long knows(void)
 {
     return RazielQuery(&raziel, queryRazielAbilities);
@@ -200,6 +249,7 @@ int main(void)
 
     check_energy();
     check_old_save();
+    check_hall();
 
     puts("PASS spirit pickup");
 

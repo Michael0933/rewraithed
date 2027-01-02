@@ -1,10 +1,12 @@
 /*
  * -uncut: the bolt of soul energy with which Raziel possesses a monster.
  *
- * Feed, held while Raziel aims, puts the bolt in his hand. Without the aim it
- * goes out. When Feed is let go of, he throws it. It needs about a second to
- * the monster in the middle of the view, however far that is, and shrinks into
- * it. With no monster there it flies straight on and does nothing.
+ * Feed, held while Raziel aims, puts the bolt in his hand. The aim is the game's
+ * own (StateHandlerLookAround): he has none while he runs, jumps, strikes or is
+ * hit. Without the aim the bolt goes out. When Feed is let go of, he throws it. It
+ * needs about a second to the monster in the middle of the view, however far that
+ * is, and shrinks into it. With no monster there it flies straight on and does
+ * nothing.
  *
  * The bolt is projectile 2 of the game's force object, which the release does
  * not use. April's StateHandlerSoulSuck throws it. It has no weapon.
@@ -34,7 +36,6 @@ extern Camera theCamera;
 int rsin(int a);
 int rcos(int a);
 
-#define CMD_AIM         0x0C00      /* a game command: L2 + R2 */
 #define HAND            49
 #define BOLT_TYPE       2
 #define FORCE_THROW     4           /* RazielData.throwList */
@@ -50,7 +51,7 @@ static int phase;                   /* BOLT_... */
 static long boltID;
 static long target;                 /* the monster's introUniqueID, or 0 */
 static long left;                   /* until the bolt leaves his hand, or the end of a miss */
-static int throwing;                /* the game's own throw, which would take the bolt */
+static int looks;                   /* Raziel aims, and his arms throw nothing else */
 
 /* The game starts the bolt's own effects, which have no colour */
 static void colour(Instance *bolt, int ring)
@@ -202,16 +203,17 @@ static void take_bolt(void)
     }
 }
 
-int port_uncut_bolt_frame(long held, long pressed)
+int port_uncut_bolt_frame(long held, long before)
 {
     ThrowItem *force = ((RazielData *)gameTrackerX.playerInstance->data)->throwList[FORCE_THROW];
-    int aims = (held & CMD_AIM) == CMD_AIM;
+    /* To let go of all buttons at once is a throw. To do it in the pause is none. */
+    int aims = looks && ((((held & CMD_FEED) ? held : before) & CMD_AIM) == CMD_AIM);
     Instance *bolt;
     Instance *monster;
 
     if (phase == BOLT_NONE)
     {
-        if (aims && (pressed & CMD_FEED) && !throwing)
+        if (aims && (held & CMD_FEED))
         {
             take_bolt();
         }
@@ -223,7 +225,7 @@ int port_uncut_bolt_frame(long held, long pressed)
     monster = port_uncut_living_monster(target);
     left -= gameTrackerX.timeMult;
 
-    if ((bolt == NULL) || ((phase == BOLT_HELD) && (held & CMD_FEED) && !aims) || ((phase == BOLT_MISSES) && (left <= 0)))
+    if ((bolt == NULL) || ((phase == BOLT_HELD) && !aims) || ((phase == BOLT_MISSES) && (left <= 0)))
     {
         port_uncut_bolt_drop();
     }
@@ -346,7 +348,7 @@ void port_uncut_raziel_body(Player *player, RazielData *data)
         return;
     }
 
-    throwing = (player->State.SectionList[1].Process == StateHandlerThrow2);
+    looks = (player->State.SectionList[1].Process == StateHandlerLookAround);
 
     keep_health(player);
     pose(player, data->throwList[FORCE_THROW]);

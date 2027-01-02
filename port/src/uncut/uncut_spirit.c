@@ -17,11 +17,13 @@
  * Fixups call in from GLYPH.c (the menu and the ring), SENSES.c (the pickup)
  * and RAZIEL.c (the cast). MONMSG.c, MON_GeneralDeath and ALUKA_GeneralDeath (in
  * water) call in for the strike, the soul and the scream. SOUL_SoulSuck calls in
- * for the flight. MON_DeadEntry, MON_Dead and MON_GetSaveInfo call in for the corpse.
+ * for the flight, and SOUL_Fade for a soul that nobody ate in the Priestess' hall.
+ * MON_DeadEntry, MON_Dead and MON_GetSaveInfo call in for the corpse.
  * Glyph numbers are July's. The Spirit Glyph is 8, and its cast and ring post
  * 0x80008.
  */
 #include "uncut_spirit.h"
+#include "uncut_priestess.h"
 #include "uncut_reaver.h"
 #include "Game/FX.h"
 #include "Game/G2/ANMG2ILF.h"
@@ -690,6 +692,45 @@ const Instance *port_uncut_lit_blade(void)
     return (blade != NULL && blade->matrix != NULL && port_uncut_in_material() && (INSTANCE_Query(blade, queryReaverStatus) & 1)) ? blade : NULL;
 }
 
+/* A soul goes out of the game, and the body that it came from dissolves */
+static void end_soul(Instance *soul, Instance *body)
+{
+    if (body != NULL)
+    {
+        MonsterVars *body_vars = (MonsterVars *)body->extraData;
+
+        body_vars->soulJuice = 0;
+        body_vars->soulID = 0;
+        body_vars->auxFlags |= SPIRIT_COLLECTED;
+        port_uncut_spirit_body_cleanup(body);
+    }
+
+    SAVE_DeleteInstance(soul);
+    MON_KillMonster(soul);
+}
+
+/* The game has places for 62 objects. In the Priestess' hall each soul that nobody ate kept one, and a vampire's body
+ * another. In the third wave the bolt of possession then had no place. */
+int port_uncut_soul_ends(Instance *soul)
+{
+    Instance *body;
+
+    if (!port_uncut_in_priestess_hall(soul))
+    {
+        return 0;
+    }
+
+    body = soul_body(soul);
+
+    if (body != NULL)
+    {
+        ((MonsterVars *)body->extraData)->chance = 100;     /* no pickup (MON_BirthMana) */
+    }
+
+    end_soul(soul, body);
+    return 1;
+}
+
 int port_uncut_spirit_soul(Instance *instance)
 {
     MonsterVars *mv = (MonsterVars *)instance->extraData;
@@ -796,35 +837,24 @@ int port_uncut_spirit_soul(Instance *instance)
         }
     }
 
-    if (body != NULL)
+    if ((body != NULL) && !to_blade)
     {
-        MonsterVars *body_vars = (MonsterVars *)body->extraData;
-
-        body_vars->soulJuice = 0;
-        body_vars->soulID = 0;
-        body_vars->auxFlags |= SPIRIT_COLLECTED;
-        port_uncut_spirit_body_cleanup(body);
-
-        if (!to_blade)
+        /* The devour messages need Raziel's devour state. */
+        if (gameTrackerX.debugFlags2 & 0x800)
         {
-            /* The devour messages need Raziel's devour state. */
-            if (gameTrackerX.debugFlags2 & 0x800)
-            {
-                GainHealth(mv->soulJuice);
-                razSetPlayerEventHistory(0x1000);
-            }
+            GainHealth(mv->soulJuice);
+            razSetPlayerEventHistory(0x1000);
+        }
 
-            if (!cast.feedback)
-            {
-                cast.feedback = 1;
-                SOUND_Play3dSound(&instance->position, 8, -0x1C2, 0x50, 0xDAC);
-                GAMEPAD_Shock1(0x80, 0x5000);
-            }
+        if (!cast.feedback)
+        {
+            cast.feedback = 1;
+            SOUND_Play3dSound(&instance->position, 8, -0x1C2, 0x50, 0xDAC);
+            GAMEPAD_Shock1(0x80, 0x5000);
         }
     }
 
-    SAVE_DeleteInstance(instance);
-    MON_KillMonster(instance);
+    end_soul(instance, body);
     return 1;
 }
 

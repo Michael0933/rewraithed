@@ -86,6 +86,39 @@ static int births, shields, shielded, dust, holdsAgain, clip, clipMode, stands, 
 static void in_the_water(void) { CHECK(!"called"); }
 static void is_hit(void) { CHECK(!"called"); }
 static void moves(void) { CHECK(!"called"); }
+static void feeds(void) { CHECK(!"called"); }
+static void in_the_menu(void) { CHECK(!"called"); }
+
+static void his_state(void *process)
+{
+    player.State.SectionList[0].Process = player.State.SectionList[1].Process = process;
+}
+
+/* The camera starts the aim two frames after the buttons, and only from his plain idle clip (RAZIEL_OkToLookAround). It ends
+ * a frame after them (StateHandlerLookAround). From the idle state Feed alone is for a soul. */
+static void raziel_frame(long held)
+{
+    enum { AIM_STARTS = 2 };
+    static int aimed, ended;
+    const int aims = (held & AIM) == AIM;
+    void *state = player.State.SectionList[0].Process;
+
+    aimed = aims ? aimed + 1 : 0;
+    ended = aims ? 0 : ended + 1;
+
+    if ((state == StateHandlerIdle) && (aimed > AIM_STARTS) && (clip == STAND))
+    {
+        his_state(StateHandlerLookAround);
+        player.returnState = StateHandlerIdle;
+    }
+    else if ((state == StateHandlerLookAround) && (ended > 1))
+    {
+        his_state(StateHandlerIdle);
+        clip = STAND;
+    }
+
+    port_uncut_raziel_body(&player, &razielData);
+}
 
 static int status(void)
 {
@@ -147,8 +180,6 @@ static void objects_frame(void)
             bolt.extraData = NULL;
         }
     }
-
-    port_uncut_raziel_body(&player, &razielData);
 }
 
 static void step(long held)
@@ -165,6 +196,11 @@ static void step(long held)
         ProcessPhysicalObject(&lever, &gameTrackerX);
         monster_frame();
         objects_frame();
+    }
+
+    if (gameTrackerX.gameMode != 6)
+    {
+        raziel_frame(held);
     }
 
     frame++;
@@ -186,7 +222,7 @@ static int possesses(void)
 /* he aims, and holds Feed for so many frames */
 static void shoot(int frames)
 {
-    step(AIM);
+    steps(4, AIM);
     steps(frames, AIM | FEED);
 }
 
@@ -236,7 +272,7 @@ static void stand(const char *name, int class, int state)
     ledge = -1;
     held = NULL;
     objectAccess[19].object = &boltObject;
-    player.State.SectionList[0].Process = StateHandlerIdle;
+    his_state(StateHandlerIdle);
     clips = clipLeft = idles = walks = stuck = 0;
 
     attributes = otherAttributes = (MonsterAttributes){ .magicnum = 0xACE00065, .whatAmI = 0x402 };
@@ -757,7 +793,7 @@ static void test_aim(void)
             monster.next = &other;
         }
 
-        step(aim[i].held);
+        steps(4, aim[i].held);
         gameTrackerX.controlCommand[0][1] = FEED;
         step(aim[i].held | FEED);
         CHECK(gameTrackerX.controlCommand[0][1] == ((aim[i].held == AIM) ? 0 : FEED));      /* the press is not Raziel's */
@@ -770,7 +806,7 @@ static void test_aim(void)
 
     stand("a servant of the Priestess is not his", 6, ENABLED);
     servant = 1;
-    step(AIM);
+    steps(4, AIM);
     gameTrackerX.controlCommand[0][1] = FEED;
     step(AIM | FEED);
     steps(100, AIM);
@@ -810,7 +846,7 @@ static void test_without_uncut(void)
 
     for (i = 0; i < 100; i++)
     {
-        pad[0] = AIM | (((i > 2) && (i < 20)) ? FEED : 0);
+        pad[0] = AIM | (((i > 5) && (i < 20)) ? FEED : 0);
         memcpy(command, pad, sizeof(pad));
         step(pad[0]);
         CHECK(memcmp(command, pad, sizeof(pad)) == 0);
@@ -836,7 +872,7 @@ static void test_shot(void)
         monster.position.y = 4000;
         set_matrix(&monster, 1);
         gameTrackerX.timeMult = rate[i];
-        steps(3, AIM);
+        steps(4, AIM);
         steps(40, AIM | FEED);
         CHECK((births == 1) && (bolt.LinkParent == &raziel) && (bolt.ParentLinkNode == 49) && !(raziel.flags & 0x100) && !possesses());
         CHECK((clip == COIL) && (clipMode == 2) && !touches);
@@ -879,22 +915,18 @@ static void test_shot(void)
     frames = until_possessed(0);
     CHECK((theCamera.focusInstance == &monster) && (births == 1) && (frames >= CAST_FRAMES + FLY_FRAMES - 1) && (frames <= CAST_FRAMES + FLY_FRAMES + 2));
 
-    /* StateHandlerLookAround ends a frame after the aim, and his idle clip starts */
     stand("the end of the aim does not end the throw", 6, ENABLED);
-    player.State.SectionList[0].Process = StateHandlerLookAround;
-    player.returnState = StateHandlerIdle;
     shoot(3);
-    step(0);
-    player.State.SectionList[0].Process = StateHandlerIdle;
-    clip = STAND;
-    step(0);
-    CHECK(clip == CAST);
+    steps(3, 0);
+    CHECK((player.State.SectionList[0].Process == StateHandlerIdle) && (clip == CAST));
 
     stand("he throws the force already", 6, ENABLED);
+    steps(4, AIM);
     player.State.SectionList[1].Process = StateHandlerThrow2;
-    shoot(3);
+    step(AIM);
+    steps(3, AIM | FEED);
     CHECK(births == 0);
-    player.State.SectionList[1].Process = StateHandlerIdle;
+    his_state(StateHandlerIdle);
     shoot(1);
     CHECK(births == 1);
 
@@ -969,6 +1001,80 @@ static void test_shot(void)
     objectAccess[19].object = NULL;
     shoot(1);
     CHECK((until_possessed(AIM) == 300) && !(raziel.flags & 0x100) && (clip == STAND));
+}
+
+typedef struct
+{
+    long held;
+    int frames;
+    void *state;        /* of his, in place of the one that raziel_frame gives */
+} KeyStep;
+
+/* Feed and the aim in each order, and what else he does. Only a Raziel who aims has the bolt, and only he throws it. */
+static void test_orders(void)
+{
+    enum { Q = 0x400, PAUSE = 0x10000, LOADS = 4 };
+    static const struct { const char *name; int bolts, takes; KeyStep keys[LOADS]; } order[] =
+    {
+        { "the aim, then Feed", 1, 1, { { AIM, 15 }, { AIM | FEED, 25 }, { AIM, 10 } } },
+        { "Feed before the aim", 0, 0, { { FEED, 10, feeds }, { AIM | FEED, 25, feeds }, { AIM, 10 } } },
+        { "Feed and the aim in one frame", 1, 1, { { AIM | FEED, 25 }, { AIM, 10 } } },
+        { "Feed a frame after the aim", 1, 1, { { AIM, 1 }, { AIM | FEED, 25 }, { AIM, 10 } } },
+        { "a tap, and all let go of in one frame", 1, 1, { { AIM, 15 }, { AIM | FEED, 3 } } },
+        { "the aim let go of, Feed held", 1, 0, { { AIM, 15 }, { AIM | FEED, 25 }, { FEED, 20 } } },
+        { "the aim let go of a frame before Feed", 1, 0, { { AIM, 15 }, { AIM | FEED, 25 }, { FEED, 1 } } },
+        { "all let go of in one frame", 1, 1, { { AIM, 15 }, { AIM | FEED, 25 } } },
+        { "one trigger", 0, 0, { { Q, 15 }, { Q | FEED, 25 } } },
+        { "one trigger let go of, Feed held", 1, 0, { { AIM, 15 }, { AIM | FEED, 25 }, { Q | FEED, 20 } } },
+        { "he runs", 0, 0, { { UP, 20, moves }, { UP | AIM, 3, moves }, { UP | AIM | FEED, 25, moves }, { UP | AIM, 15, moves } } },
+        { "he runs, and lets go of the aim", 0, 0, { { UP, 20, moves }, { UP | AIM | FEED, 25, moves }, { UP | FEED, 15, moves } } },
+        { "he comes down from a jump before he lets go", 1, 1, { { UP, 10, moves }, { AIM | FEED, 12, moves }, { AIM | FEED, 12 }, { AIM, 10 } } },
+        { "he comes down after he lets go", 0, 0, { { UP, 10, moves }, { AIM | FEED, 12, moves }, { AIM, 10 } } },
+        { "he strikes first", 1, 1, { { ATTACK, 12, moves }, { AIM | FEED, 8, moves }, { AIM | FEED, 12 }, { AIM, 10 } } },
+        { "he turns with the bolt", 1, 1, { { AIM, 15 }, { AIM | FEED, 20 }, { UP | AIM | FEED, 25 }, { AIM, 10 } } },
+        { "a new aim with Feed still held", 2, 1, { { AIM | FEED, 25 }, { FEED, 20 }, { AIM | FEED, 25 }, { AIM, 10 } } },
+        { "all let go of in the pause", 1, 0, { { AIM | FEED, 25 }, { PAUSE | AIM | FEED, 5 }, { PAUSE, 20 } } },
+        { "Feed let go of in the pause", 1, 1, { { AIM | FEED, 25 }, { PAUSE | AIM, 20 }, { AIM, 10 } } },
+        { "a pause with all held", 1, 1, { { AIM | FEED, 25 }, { PAUSE | AIM | FEED, 20 }, { AIM | FEED, 5 } } },
+        { "he is hit", 1, 0, { { AIM | FEED, 25 }, { AIM | FEED, 10, is_hit } } },
+        { "he is hit as he lets go", 1, 0, { { AIM | FEED, 25 }, { AIM | FEED, 1, is_hit }, { AIM, 10 } } },
+        { "he swims", 0, 0, { { AIM, 15, in_the_water }, { AIM | FEED, 25, in_the_water } } },
+        { "he falls in the water", 1, 0, { { AIM | FEED, 25 }, { AIM | FEED, 10, in_the_water } } },
+        { "the glyph menu", 1, 0, { { AIM | FEED, 25 }, { AIM | FEED, 10, in_the_menu }, { AIM, 1, in_the_menu } } }
+    };
+    int i, k, rate;
+
+    for (i = 0; i < COUNT(order) * 2; i++)
+    {
+        rate = (i & 1) + 1;
+        stand(order[i / 2].name, 6, ENABLED);
+        gameTrackerX.timeMult = 4096 / rate;
+
+        for (k = 0; (k < LOADS) && (order[i / 2].keys[k].frames != 0); k++)
+        {
+            const KeyStep *key = &order[i / 2].keys[k];
+            int n;
+
+            his_state((key->state != NULL) ? key->state : (player.State.SectionList[0].Process == StateHandlerLookAround) ? StateHandlerLookAround : StateHandlerIdle);
+            gameTrackerX.gameMode = (key->held & PAUSE) ? 6 : 0;
+
+            for (n = 0; n < key->frames; n++)
+            {
+                long *command = gameTrackerX.controlCommand[0];
+
+                command[1] = FEED;
+                step(key->held & ~PAUSE);
+                CHECK((key->held & PAUSE) || ((key->held & AIM) != AIM) || !(command[1] & FEED));       /* he does not feed */
+                CHECK((bolt.LinkParent == NULL) || !bolt_lives() || (key->state == NULL) || (n == 0));
+            }
+        }
+
+        gameTrackerX.gameMode = 0;
+        his_state(StateHandlerIdle);
+        CHECK(births == order[i / 2].bolts);
+        CHECK((until_possessed(0) < 300) == order[i / 2].takes);
+        CHECK(births == order[i / 2].bolts);
+    }
 }
 
 /* What can happen while the bolt flies, and while he throws it */
@@ -1074,15 +1180,14 @@ static void test_poses(void)
     CHECK((stands == 0) && (clip == BORED));
 
     start("he still aims", 6, ENABLED);
-    player.State.SectionList[0].Process = StateHandlerLookAround;
-    player.returnState = StateHandlerIdle;
+    his_state(StateHandlerLookAround);
     clip = STAND;
-    step(0);
+    step(AIM);
     CHECK(clip == STASIS);
     scenario = "he aims in the water";
     player.returnState = in_the_water;
     clip = STAND;
-    step(0);
+    step(AIM);
     CHECK(clip == STAND);
 }
 
@@ -1455,6 +1560,7 @@ int main(void)
     test_ability();
     test_without_uncut();
     test_shot();
+    test_orders();
     test_shot_ends();
     test_sleeper();
     test_held();

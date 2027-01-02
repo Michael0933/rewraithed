@@ -1248,6 +1248,12 @@ game_fixup(Game/MONSTER/SOUL.c
     sucker = NULL;
 ]=])
 
+# -uncut: in the Priestess' hall a soul that nobody ate ends here, in place of its time in the
+# spectral realm (port/src/uncut/uncut_spirit.c).
+game_fixup(Game/MONSTER/SOUL.c
+    FIND    "            if (instance->fadeValue >= 4096)\n"
+    REPLACE "            extern int port_uncut_soul_ends(Instance *soul);\n\n            if ((instance->fadeValue >= 4096) && !port_uncut_soul_ends(instance))\n")
+
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "    }\n}\n\nvoid MON_Dead("
     REPLACE [=[    }
@@ -2555,6 +2561,19 @@ game_fixup(Game/CAMERA.c
 game_fixup(Game/PHYSOBS.c
     FIND    "                instance->zVel = -len;\n"
     REPLACE "                instance->zVel = -len;\n\n                {\n                    extern void port_obj_trace_shift(Instance *block, PCollideInfo *ground, int reach);\n\n                    port_obj_trace_shift(instance, &CInfo, (Old.vz - New.vz) - 320);\n                }\n")
+
+# -uncut: in the Priestess' hall Raziel has no glyph but the plane shift, as in water
+# (port/src/uncut/uncut_priestess.c).
+game_fixup(Game/RAZIEL/RAZIEL.c
+    FIND    "        if (((Raziel.Mode & 0x40000)) || (Raziel.CurrentPlane == 2))\n"
+    REPLACE "        extern int port_uncut_in_priestess_hall(const Instance *instance);\n\n        if (((Raziel.Mode & 0x40000)) || (Raziel.CurrentPlane == 2) || port_uncut_in_priestess_hall(instance))\n")
+
+# The glyph menu stops the monsters, but Raziel's messages went on in the ring that has the
+# data of theirs. An alarm that came as the menu opened was overwritten, and the game
+# crashed when the menu shut (port/src/menu_messages.c).
+game_fixup(Game/STATE.c
+    FIND    "    size = (size + 3) & ~3;\n"
+    REPLACE "    extern void *port_menu_data(int size);\n\n    size = (size + 3) & ~3;\n\n    ret = port_menu_data(size);\n\n    if (ret != NULL)\n    {\n        return ret;\n    }\n")
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     include("${PORT_DIR}/linux/fixups.cmake")

@@ -82,7 +82,7 @@ if(TARGET rewraithed-jly14)
     game_regression(priestess_object uncut/builders/priestess_object.c
         "uncut_priestess_object;uncut_spirit_cast;uncut_script;uncut_image;ANIMG2;HUMAN;INSTANCE;LOAD3D;RESOLVE" RETAIL PARTIAL)
     game_regression(voice_sound uncut/builders/voice_sound.c "uncut_voice_sound;uncut_script;uncut_image" RETAIL PARTIAL WRAP CdSearchFile)
-    game_regression(lost_music uncut/builders/lost_music.c "uncut_lost_music;uncut_image;LOAD3D;RESOLVE;SOUND;event_variable;music_change" RETAIL PARTIAL
+    game_regression(lost_music uncut/builders/lost_music.c "uncut_lost_music;uncut_image;LOAD3D;RESOLVE;SOUND;event_variable;music_change;uncut_priestess" RETAIL PARTIAL
         WRAP LOAD_DoesFileExist)
     game_regression(spirit_cast_anim uncut/builders/spirit_cast_anim.c
         "uncut_spirit_cast;uncut_image;uncut_script;LOAD3D;RESOLVE;ANIMG2;ANMG2ILF;POOLMMG2" RETAIL)
@@ -122,7 +122,7 @@ if(TARGET rewraithed-jly14)
     game_regression(scene_block uncut/game/scene_block.c "uncut_scene_block;uncut_image;LOAD3D;RESOLVE" RETAIL PARTIAL WRAP DrawSync)
     game_regression(turel_route uncut/game/turel_route.c "uncut_turel_route;MATH3D" RETAIL)
     game_regression(spirit_glyph uncut/game/spirit_glyph.c
-        "uncut_spirit;uncut_glyphs;uncut_imbue;uncut_reaver;uncut_force;GLYPH;FX;COLLIDE;MONLIB;MONSTER;HUMAN;SOUL;ANIMG2;ANMG2ILF;MATH3D;STATE;POOLMMG2;aluka"
+        "uncut_spirit;uncut_priestess;uncut_glyphs;uncut_imbue;uncut_reaver;uncut_force;GLYPH;FX;COLLIDE;MONLIB;MONSTER;HUMAN;SOUL;ANIMG2;ANMG2ILF;MATH3D;STATE;POOLMMG2;aluka"
         WRAP _FX_BuildSplinters MON_MonsterGlow FX_DoInstanceTwoSegmentGlow)
     game_regression(boss_glyphs uncut/game/boss_glyphs.c
         "uncut_spirit;uncut_glyphs;uncut_reaver;uncut_priestess;uncut_turel;uncut_turel_death;uncut_turel_shot;uncut_turel_throw;GLYPH;MONAPI;MONLIB;MONMSG;MONTABLE;MATH3D;STATE;kain;roninbss;alukabss;walboss;walbosb;skinbos" RETAIL
@@ -132,7 +132,7 @@ if(TARGET rewraithed-jly14)
     game_regression(crate_menu uncut/game/crate_menu.c "uncut_crate_menu;INSTANCE;PHYSOBS;STATE" RETAIL HASM PARTIAL      # includes RAZIEL.c
         WRAP G2EmulationInstanceInitSection G2EmulationQueryAnimation G2EmulationQueryFrame StateSwitchStateCharacterData)
     game_regression(glyphs_release uncut/game/glyphs_release.c "uncut_glyphs" RETAIL)
-    game_regression(spirit_pickup uncut/game/spirit_pickup.c "uncut_spirit;uncut_glyphs;RAZIEL;STATE" RETAIL HASM PARTIAL)
+    game_regression(spirit_pickup uncut/game/spirit_pickup.c "uncut_spirit;uncut_priestess;uncut_glyphs;RAZIEL;STATE" RETAIL HASM PARTIAL)
     game_regression(forge_voices uncut/game/forge_voices.c "uncut_content" RETAIL PARTIAL)
     game_regression(priestess uncut/game/priestess.c "uncut_glyphs;uncut_priestess;uncut_priestess_voice;uncut_force;HUMAN;MATH3D;MONAPI;MONLIB;MONMSG;MONSTER;MONTABLE;STATE;VM" RETAIL HASM PARTIAL
         WRAP G2EmulationInstanceSwitchAnimationAlpha G2EmulationInstanceSetAnimSpeed G2EmulationInstancePlayAnimation

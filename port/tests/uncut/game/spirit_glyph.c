@@ -1,4 +1,5 @@
 #include "uncut_force.h"
+#include "uncut_priestess.h"
 #include "uncut_spirit.h"
 #include "uncut_reaver.h"
 #include "../../common/psycross.h"
@@ -381,6 +382,7 @@ static void advance(int clock, int delta)
 /* Fixture world and device boundaries. Engine modules own the ring, linked
  * birth, death entry, soul state, and health calculation. */
 static int retail;              /* without -uncut */
+static int free_soul;           /* it floats by itself */
 
 int port_has_flag(const char *name)
 {
@@ -1482,6 +1484,73 @@ static void check_rising_souls(void)
     CHECK((t->soul.flags & 0x20) && (sound_calls == 0) && (Raziel.HitPoints == 100000));
 }
 
+/* A soul that nobody eats turns spectral. In the Priestess' hall it ends there, and its body goes with it. */
+static void check_souls_of_the_hall(void)
+{
+    enum { ELSEWHERE = 1, RETAIL = 2, NO_BODY = 4, HUMAN = 8, STAKED = 16, EATEN = 32, SCENE = 64, NOT_ITS_BODY = 128 };
+    static const struct { const char *name; int what, tick, ends, spectral; } row[] =
+    {
+        { "a servant's soul in the hall", 0, 4096, 1, 0 }, { "the same at 60 FPS", 0, 2048, 1, 0 }, { "a worshipper's soul", HUMAN, 4096, 1, 0 },
+        { "a worshipper's soul, and his body is gone", HUMAN | NO_BODY, 4096, 1, 0 }, { "a soul whose body has another one", NOT_ITS_BODY, 4096, 1, 0 },
+        { "the soul of one on a stake", STAKED, 4096, 1, 0 }, { "a soul that is being eaten", EATEN, 4096, 0, 0 }, { "a soul in a scene", SCENE, 4096, 0, 0 },
+        { "a soul in another room", ELSEWHERE, 4096, 0, 1 }, { "a soul in the hall without -uncut", RETAIL, 4096, 0, 1 }
+    };
+    int i;
+
+    for (i = 0; i < (int)(sizeof(row) / sizeof(row[0])); i++)
+    {
+        const int what = row[i].what;
+        static Object weapon;
+        Instance stake = { .object = &weapon, .introUniqueID = 77 };
+        int time;
+
+        reset(row[i].name);
+        Target *t = dead_target((what & HUMAN) ? 8 : 2, 280, 600);
+
+        t->soul.currentStreamUnitID = (what & ELSEWHERE) ? 77 : PRIESTESS_HALL;
+        t->soul_vars.damageTimer = 6500;                /* SOUL_Init */
+        t->soul_vars.generalTimer = 1000000;            /* it stands still */
+        t->body.flags = (what & NO_BODY) ? 0x20 : 0;
+        t->vars.held = (what & STAKED) ? &stake : NULL;
+        t->vars.soulID = (what & NOT_ITS_BODY) ? FIRST_SOUL + 1 : t->vars.soulID;
+        gameTrackerX.gameFlags = (what & SCENE) ? 0x80 : 0;
+        gameTrackerX.timeMult = row[i].tick;
+        retail = (what & RETAIL) != 0;
+        free_soul = 1;
+
+        for (time = 0; (time < 12000 * 3) && !(t->soul.flags & 0x20); time += row[i].tick * 100 / 4096)
+        {
+            gameTrackerX.currentMaterialTime = time / 3;
+
+            /* MonsterProcess */
+            if (!(what & EATEN))
+            {
+                SOUL_Idle(&t->soul);
+            }
+
+            MON_ProcessSpecialFade(&t->soul);
+            CHECK((time > 6500 * 3) || !(t->soul.flags & 0x20));    /* he has that long to eat it */
+        }
+
+        retail = free_soul = 0;
+        CHECK(((t->soul.flags & 0x20) != 0) == row[i].ends);
+        CHECK(((t->soul.flags2 & 0x8000000) != 0) == row[i].spectral);
+        CHECK((t->seen.absorbed == row[i].ends) && (t->seen.births == 1) && (t->seen.mana == 0));
+        CHECK((Raziel.HitPoints == 100000) && (sound_calls == 0) && (shocks == 0) && (history_calls == 0));
+
+        if (!row[i].ends || (what & (NO_BODY | NOT_ITS_BODY)))
+        {
+            CHECK((t->vars.soulJuice == 4096) && (t->vars.soulID != 0));
+            continue;
+        }
+
+        CHECK((t->vars.soulJuice == 0) && (t->vars.soulID == 0));
+
+        /* a human's body has its own time (HUMAN_Dead) */
+        CHECK((what & HUMAN) || (t->vars.damageTimer == MON_GetTime(&t->body)));
+    }
+}
+
 /* February 4, 1999 MON_GeneralDeathEntry (0x8008010C): damage 0x800 loops
  * AGONY with cause of death 5. The victim has no soul and knows Raziel, so
  * the ordinary death would flinch. check_fall_at_loop_point checks the fall. */
@@ -2301,6 +2370,7 @@ int main(void)
     check_touched_souls();
     check_drawn_souls();
     check_rising_souls();
+    check_souls_of_the_hall();
     check_scripts();
     check_absorption_collision();
     check_death_animation();
@@ -2435,7 +2505,7 @@ G2AnimKeylist *G2Instance_GetKeylist(Instance *instance, int id)
 
 void MORPH_SetupInstanceFlags(Instance *instance)
 {
-    CHECK(instance == &targets[0].soul && !(instance->flags2 & 0x8000000));     /* a room's own soul starts as a spectral one */
+    CHECK(instance == &targets[0].soul && (free_soul || !(instance->flags2 & 0x8000000)));     /* a room's own soul starts as a spectral one */
     morphs++;
 }
 
@@ -2531,8 +2601,8 @@ void PHYSICS_SetVAndAFromRot(Instance *instance, Rotation *rot, long v, long a)
 
 void PhysicsMove(Instance *instance, Position *position, long delta)
 {
-    CHECK(instance == &targets[0].soul && position == &instance->position && delta == 4096);
-    CHECK(!enabled || strcmp(scenario, "ordinary soul suction state") == 0);
+    CHECK(instance == &targets[0].soul && position == &instance->position && delta == (long)gameTrackerX.timeMult);
+    CHECK(!enabled || free_soul || strcmp(scenario, "ordinary soul suction state") == 0);
     ordinary_moves++;
 }
 

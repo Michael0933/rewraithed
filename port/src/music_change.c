@@ -307,11 +307,10 @@ enum { NOT_HERS, HER_PIECE, HER_BATTLE };
 /* What plays for the Priestess. It comes from the script of her hall (uncut_priestess_scene.c), as for the bosses. */
 static int priestess_plays(void)
 {
-    const Instance *raziel = gameTrackerX.playerInstance;
     const Level *level;
     int step;
 
-    if (!port_has_flag("-uncut") || (raziel == NULL) || (raziel->currentStreamUnitID != PRIESTESS_HALL))
+    if (!port_uncut_in_priestess_hall(gameTrackerX.playerInstance))
     {
         return NOT_HERS;
     }

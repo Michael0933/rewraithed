@@ -29,6 +29,9 @@ set_tests_properties(launcher PROPERTIES TIMEOUT 60 ENVIRONMENT
 # also check the game without -uncut, and spirit_glyph for the July files that its fixups change.
 function(game_regression name source modules)
     cmake_parse_arguments(PARSE_ARGV 3 arg "HASM;PARTIAL;RETAIL" "" "SOURCES;WRAP")
+    if("STATE" IN_LIST modules)
+        list(APPEND modules menu_messages)      # CIRC_Alloc calls it
+    endif()
     set(variants retail jly14)
     if(arg_RETAIL)
         set(variants retail)
@@ -130,11 +133,12 @@ if(TARGET rewraithed-jly14)
         WRAP MonsterMessage MON_PlayAnim MON_PlayAnimFromList MON_AnimPlaying MON_SetUpKnockBack)
     game_regression(worshipper_knives game/worshipper_knives.c "WORSHIP;HUMAN" PARTIAL)
     game_regression(second_hit game/second_hit.c "STATE;MATH3D" PARTIAL WRAP G2EmulationSwitchAnimation)
+    game_regression(menu_messages game/menu_messages.c "INSTANCE;MATH3D;MONAPI;MONMSG;STATE" HASM PARTIAL)
     game_regression(path_camera game/path_camera.c "CAMERA;SPLINE;MATH3D;VM" HASM PARTIAL)
     game_regression(room_change game/room_change.c "load_hooks;GAMELOOP;STRMLOAD" PARTIAL WRAP SDL_GetTicks)
     game_regression(saved_room game/saved_room.c "canyon_doors;uncut_imbue;event_variable;hints;uncut_sacrifice;uncut_saves;INSTANCE;SCRIPT;SPLINE;SAVEINFO;MATH3D" HASM PARTIAL)
     game_regression(daylight game/daylight.c
-        "daylight;GAMELOOP;STREAM;MONLIB;RAZIEL;RAZLIB;SOUND;AADLIB;event_variable;music_change;SAVEINFO;VM;warpgate_hooks" HASM PARTIAL)
+        "daylight;GAMELOOP;STREAM;MONLIB;RAZIEL;RAZLIB;SOUND;AADLIB;event_variable;music_change;uncut_priestess;SAVEINFO;VM;warpgate_hooks" HASM PARTIAL)
     game_regression(object_sounds game/object_sounds.c "GAMELOOP;INSTANCE;SOUND;STREAM;gpu_hooks" HASM PARTIAL)
     game_regression(save_menu game/save_menu.c "memcard;uncut_saves;mcardx;mcardx_table;mcardx_data;game_data;MEMCARD;MENU;SAVEINFO" PARTIAL)
     game_regression(lost_rooms game/lost_rooms.c "mod_files;uncut_files;area_convert;lost_levels;mods_folder_win32;disc_folder_win32;LOAD3D" PARTIAL
@@ -147,7 +151,7 @@ if(TARGET rewraithed-jly14)
         # no fault: with -fsanitize, GCC does not see that putCdCommand gets at most the 4 bytes of its room
         target_compile_options(test_speech_volume_${variant} PRIVATE -Wno-stringop-overflow)
     endforeach()
-    game_regression(music_change game/music_change.c "event_variable;music_change;SOUND;AADLIB;AADSEQEV;AADSQCMD;RAZIEL" PARTIAL WRAP port_event_variable)
+    game_regression(music_change game/music_change.c "event_variable;music_change;uncut_priestess;SOUND;AADLIB;AADSEQEV;AADSQCMD;RAZIEL" PARTIAL WRAP port_event_variable)
     game_regression(frame_flip game/frame_flip.c "GAMELOOP;MAIN;hasm_system" PARTIAL WRAP PutDispEnv DrawSync)
     set(settings_sources "${PORT_DIR}/shared/settings.c" "${PORT_DIR}/shared/mod_list.c" "${PORT_DIR}/shared/game_folders.c")
     game_regression(game_options game/game_options.c "game_options;language;MENU;MENUDEFS;MENUUTIL" PARTIAL SOURCES ${settings_sources})

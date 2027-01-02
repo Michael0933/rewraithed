@@ -11,6 +11,8 @@
 
 #define CMD_FEED        0x0040  /* a game command (GAMEPAD's translation of the pad): Circle */
 
+#define CMD_AIM         0x0C00  /* L2 + R2 */
+
 #define MAGIC_MONSTER   0xACE00065  /* MonsterAttributes.magicnum */
 
 #define STAYS_AWAKE     0x80    /* flags2: also far from the camera (INSTANCE_DeactivateFarInstances) */
@@ -56,9 +58,9 @@ enum
     BOLT_MISSES
 };
 
-/* One frame of the bolt, and what it does. Raziel has no controls while it is
- * thrown and flies. */
-int port_uncut_bolt_frame(long held, long pressed);
+/* One frame of the bolt, and what it does. `before`: the buttons of the last frame, also of one in the
+ * pause. Raziel has no controls while it is thrown and flies. */
+int port_uncut_bolt_frame(long held, long before);
 
 /* The bolt goes out */
 void port_uncut_bolt_drop(void);

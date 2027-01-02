@@ -84,6 +84,9 @@ enum
 /* MonsterTranslateAnim (MONAPI.c): gives the Lost Levels' priests object its function table */
 void port_uncut_priestess_bind(Object *object);
 
+/* RazielQuery (RAZIEL.c): 1 in her hall, and 0 without -uncut or for NULL */
+int port_uncut_in_priestess_hall(const Instance *instance);
+
 /* MON_DamageEffect (MONSTER.c): 1 while she possesses this monster. It shows red dots then. One that a wraith brought
  * back shows blue ones. Raziel cannot take her servant (uncut_possession.c). */
 int port_uncut_priestess_servant(Instance *instance);
