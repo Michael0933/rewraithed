@@ -4,7 +4,7 @@ import android.hardware.display.DisplayManager;
 import android.view.Display;
 import android.view.View;
 import android.widget.CheckBox;
-import android.widget.LinearLayout;
+import android.widget.GridLayout;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -83,10 +83,13 @@ public class DisplayTest {
             ThorPanel panel = new ThorPanel(context, display, new Journey());
             panel.create();
             View info = ReflectionHelpers.getField(panel, "worldInfo");
-            LinearLayout actions = ReflectionHelpers.getField(panel, "logActions");
+            GridLayout actions = ReflectionHelpers.getField(panel, "logActions");
             CheckBox health = (CheckBox) actions.getChildAt(0);
             CheckBox time = (CheckBox) actions.getChildAt(1);
             CheckBox reputation = (CheckBox) actions.getChildAt(2);
+            CheckBox lighting = (CheckBox) actions.getChildAt(3);
+            assertFalse(lighting.isChecked());
+            lighting.performClick();
             showLogs(panel, false);
             assertEquals(View.GONE, info.getVisibility());
             showLogs(panel, true);
@@ -108,6 +111,8 @@ public class DisplayTest {
             panel = new ThorPanel(context, display, new Journey());
             panel.create();
             info = ReflectionHelpers.getField(panel, "worldInfo");
+            lighting = ReflectionHelpers.getField(panel, "analogLighting");
+            assertTrue(lighting.isChecked());
             time = ReflectionHelpers.getField(panel, "showTime");
             reputation = ReflectionHelpers.getField(panel, "showReputation");
             assertFalse(time.isChecked());

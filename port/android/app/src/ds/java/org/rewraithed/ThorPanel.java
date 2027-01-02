@@ -16,6 +16,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -43,8 +44,9 @@ final class ThorPanel extends Presentation {
     private GlyphWheel wheel;
     private Atlas atlas;
     private LinearLayout game, video, worldInfo;
-    private LinearLayout logActions;
-    private CheckBox showTime, showReputation;
+    private GridLayout logActions;
+    private CheckBox showTime, showReputation, analogLighting;
+    private ThorLighting lighting;
     private Button returnToGame;
     private ReaverView reaver;
     private RelicFrame root;
@@ -172,24 +174,33 @@ final class ThorPanel extends Presentation {
         addKey(video, "30 / 60 FPS", KeyEvent.KEYCODE_F6);
         addKey(video, "Pillarbox", KeyEvent.KEYCODE_F8);
         right.addView(video);
-        logActions = new LinearLayout(getContext());
+        logActions = new GridLayout(getContext());
+        logActions.setColumnCount(2);
         android.content.SharedPreferences prefs = getContext().getSharedPreferences("thor_panel", Context.MODE_PRIVATE);
         if (prefs.contains("world_info")) {
             boolean both = prefs.getBoolean("world_info", false);
             prefs.edit().putBoolean("time_of_day", both).putBoolean("human_reputation", both)
                     .remove("world_info").apply();
         }
-        CheckBox percentage = addToggle("Health %", "health_percentage", 1);
+        CheckBox percentage = addToggle("Health %", "health_percentage");
         status.showPercentage(percentage.isChecked());
         percentage.setOnCheckedChangeListener((button, checked) -> status.showPercentage(checked));
-        showTime = addToggle("Time", "time_of_day", 0.8f);
-        showReputation = addToggle("Human reputation", "human_reputation", 1.65f);
+        showTime = addToggle("Time", "time_of_day");
+        showReputation = addToggle("Human reputation", "human_reputation");
+        analogLighting = addToggle("Analog lighting", "analog_lighting");
+        lighting = new ThorLighting(getContext().getContentResolver(), () -> ui.post(() -> {
+            if (!isShowing()) return;
+            analogLighting.setChecked(false);
+            analogLighting.setEnabled(false);
+            analogLighting.setText("Lighting unavailable");
+            prefs.edit().putBoolean("analog_lighting", false).apply();
+        }));
         right.addView(logActions);
 
         setContentView(root);
     }
 
-    private CheckBox addToggle(String label, String key, float weight) {
+    private CheckBox addToggle(String label, String key) {
         android.content.SharedPreferences prefs = getContext().getSharedPreferences("thor_panel", Context.MODE_PRIVATE);
         CheckBox toggle = new CheckBox(getContext());
         toggle.setText(label);
@@ -198,7 +209,10 @@ final class ThorPanel extends Presentation {
         toggle.setButtonTintList(ColorStateList.valueOf(CompanionPage.MINT));
         toggle.setChecked(prefs.getBoolean(key, false));
         toggle.setOnClickListener(v -> prefs.edit().putBoolean(key, toggle.isChecked()).apply());
-        logActions.addView(toggle, new LinearLayout.LayoutParams(0, -2, weight));
+        GridLayout.LayoutParams params = new GridLayout.LayoutParams();
+        params.width = 0;
+        params.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
+        logActions.addView(toggle, params);
         return toggle;
     }
 
@@ -228,6 +242,7 @@ final class ThorPanel extends Presentation {
             int previous = player[0];
             String location = readPlayer(player);
             int blade = player[7];
+            lighting.update(analogLighting.isChecked(), player[0], blade);
             if (lastBlade != blade || previous != player[0]) {
                 lastBlade = blade;
                 root.setPlane(player[0]);
@@ -346,6 +361,7 @@ final class ThorPanel extends Presentation {
     @Override
     protected void onStop() {
         ui.removeCallbacks(refresh);
+        lighting.update(false, 0, 0);
         sampler.shutdownNow();
         super.onStop();
     }

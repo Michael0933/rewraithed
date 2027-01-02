@@ -57,6 +57,18 @@ turns and tilts the camera. Hold **RB** to look around with the stick.
 Turn off **Modern controls** to use Classic and its separate camera buttons.
 Each layout remembers its own bindings. Single-screen Android starts in Classic.
 
+## AYN Thor analog lighting
+
+On the lower screen, open **Logs** and check **Analog lighting**. The setting
+is off by default and persists across launches. Both rings match the active
+Reaver. When the blade is dormant or unavailable, both rings show the realm
+(amber for Material, turquoise for Spectral).
+
+The game uses the Thor's brightness setting and restores the system ring
+colors and enabled states when you uncheck the option, leave gameplay or
+switch apps. This requires firmware that allows direct access to both stick
+LED drivers. If access fails, the checkbox shows **Lighting unavailable**.
+
 ## Rewraithed DS minimap
 
 On the second screen, a red heart marks a health piece, a blue crystal marks
