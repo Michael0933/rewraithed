@@ -9,7 +9,7 @@
  * It changes the names in Level.introList before LoadLevelObjects (STREAM.c) reads them, so
  * nobody changes before the player's eyes. A worshipper keeps the person's UniqueID.
  *
- * Called from uncut_routes.c and uncut_undercity.c at start-up, and from STREAM_FinishLoad in
+ * Called from uncut_routes.c, uncut_undercity.c and uncut_tower_window.c at start-up, and from STREAM_FinishLoad in
  * STREAM.c and INSTANCE_IntroduceSavedInstanceWithIntro in INSTANCE.c (fixups).
  */
 #include "common.h"

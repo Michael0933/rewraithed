@@ -1,5 +1,5 @@
 /*
- * -uncut: ways between rooms as in the prototypes, in seventeen groups:
+ * -uncut: ways between rooms as in the prototypes, in eighteen groups:
  *
  *  - The snow canyon leads to the Smokestack (uncut_smokestack.c), with two
  *    caves beside it (uncut_morlock_caves.c). The Smokestack has light in the
@@ -18,6 +18,7 @@
  *    (uncut_sunlight_way.c).
  *  - A pipe in the Drowned Abbey leads to the Force Glyph (uncut_force_altar.c).
  *  - The web tower in the Cathedral leads to the Sound Forge (uncut_sound_forge.c).
+ *  - A window leads into the Water Glyph's tower (uncut_tower_window.c).
  *  - A canyon leads into the Pillars, and Zephon comes before Kain (uncut_pillars_way.c).
  *  - The Smokestack leads up to Kain's Retreat (uncut_lair_retreat.c).
  *  - The Human Citadel can have worshippers at night (uncut_citadel_night.c).
@@ -178,6 +179,7 @@ static const struct
     [WAY_SUNLIGHT_GLYPH] = { { &sunlight_way_route }, "the bars in train9 lead to the Sunlight Glyph" },
     [WAY_FORCE_GLYPH] = { { &force_altar_route }, "the pipe behind aluka7 leads to the Force Glyph" },
     [WAY_SOUND_FORGE] = { { &sound_forge_route }, "the tower cathy42 leads to the Sound Forge" },
+    [WAY_TOWER] = { { &tower_window_route }, "the window of the Water Glyph's tower is open, and tower2 has no gate" },
     [WAY_PILLARS] = { { &pillars_way_route }, "the hole over pillars9 leads into the Pillars, and Zephon comes before Kain" },
     [WAY_CITADEL] = { { &citadel_route }, "worshippers in the Human Citadel at night" },
     [WAY_RETREAT] = { { &lair_retreat_route }, "two doorways, the ride up and the way down, lair2's fan, and retreat7's door" },

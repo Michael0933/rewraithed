@@ -357,12 +357,6 @@ void *SAVE_GetSavedBlock(long saveType, long extraSize)
 
 /* --- the ways --- */
 
-/* the faces of a terrain group */
-static int group_faces(Drm *d, int id)
-{
-    return g16(d, ptr(d, find_tree(d, id)) + LEAF_COUNT);
-}
-
 /* the two sides of a doorway have triggers that look at each other, with the same corners `shift` apart */
 static void check_doorway(int one, int num, int other, int there, const short shift[3])
 {

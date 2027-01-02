@@ -218,6 +218,7 @@ static const struct
     { "the Sound Forge", NULL, NULL, WAY_SOUND_FORGE },
     { "the sounding pipes", NULL, NULL, WAY_CATHEDRAL },
     { "the reed", NULL, NULL, WAY_REED },
+    { "the window of the Water Glyph's tower", NULL, NULL, WAY_TOWER },
     { "the second Kain fight", uncut_kain2, read_disc },
     { "Turel's fight", uncut_turel_scene, read_both },
     { "the themes of Turel and Dumah", boss_music, read_disc },

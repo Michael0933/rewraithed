@@ -51,7 +51,7 @@ enum
 
 /* the builders in the order of their calls: the first file for a path is the one that the game gets */
 #define FORGES          "sunlight-forge water-forge "
-#define DISC_WAYS       "pillars smokestack sound-glyph sunlight-glyph force-glyph sound-forge cathedral reed "
+#define DISC_WAYS       "pillars smokestack sound-glyph sunlight-glyph force-glyph sound-forge cathedral reed tower "
 #define TUREL           "turel priestess "
 #define UNDERCITY       "undercity citadel spirit-forge fire-forge pinnacle last-rush "
 #define PROTO_FILES     "boss-music glyph-music forge-music solved-music cast worshipper icons ramps "
@@ -74,7 +74,7 @@ static const struct
     { "the Lost Levels with -uncut", "lost", 1, 1, 1, 1, TUREL "retreat " UNDERCITY "kain3 seal lost-music " PROTO_FILES },
     { "-uncut, no builder can make its files", "", 1, 1, 1, 0,
         FORGES DISC_WAYS "kain2 " TUREL "retreat pipe-views " UNDERCITY "kain3 ending lost-music maps " PROTO_FILES },
-    { "-uncut without the prototypes", "", 1, 1, 0, 1, FORGES "kain2 " TUREL "retreat pipe-views citadel last-rush kain3 seal ending lost-music maps forge-music solved-music " },
+    { "-uncut without the prototypes", "", 1, 1, 0, 1, FORGES "tower kain2 " TUREL "retreat pipe-views citadel last-rush kain3 seal ending lost-music maps forge-music solved-music " },
     { "April's areas with -uncut", APRIL, 1, 1, 1, 1, TUREL "retreat kain3 seal lost-music " PROTO_FILES },
     { "-uncut, the third Kain fight is refused", "", 1, 1, 1, NO_FIGHT,
         FORGES DISC_WAYS "kain2 " TUREL "retreat pipe-views " UNDERCITY "kain3 ending lost-music maps " PROTO_FILES },
@@ -445,7 +445,7 @@ int uncut_way(UncutWay way, RouteRead read, UncutAddFile add, void *ctx, char *r
         [WAY_SMOKESTACK] = "smokestack", [WAY_UNDERCITY] = "undercity", [WAY_CITADEL] = "citadel", [WAY_SPIRIT_FORGE] = "spirit-forge", [WAY_FIRE_FORGE] = "fire-forge",
         [WAY_SOUND_GLYPH] = "sound-glyph", [WAY_SUNLIGHT_GLYPH] = "sunlight-glyph", [WAY_FORCE_GLYPH] = "force-glyph",
         [WAY_SOUND_FORGE] = "sound-forge", [WAY_PILLARS] = "pillars", [WAY_RETREAT] = "retreat", [WAY_KAIN3] = "kain3", [WAY_RETREAT_SEAL] = "seal",
-        [WAY_CATHEDRAL] = "cathedral", [WAY_REED] = "reed", [WAY_PINNACLE] = "pinnacle", [WAY_LAST_RUSH] = "last-rush"
+        [WAY_CATHEDRAL] = "cathedral", [WAY_REED] = "reed", [WAY_PINNACLE] = "pinnacle", [WAY_LAST_RUSH] = "last-rush", [WAY_TOWER] = "tower"
     };
     /* the files that wait until all ways have run, and what each way makes of them */
     static const struct { UncutWay way; const char *path; int from; } changes[] =
@@ -470,7 +470,7 @@ int uncut_way(UncutWay way, RouteRead read, UncutAddFile add, void *ctx, char *r
         CHECK(origin(read(ctx, NULL, path, &length)) == (waiting[i] ? waiting[i] : found_in("delv", i)));
         CHECK(origin(read(ctx, LOST, path, &length)) == found_in("elv", i));
 
-        if (!alone)         /* those five start without the prototypes' discs */
+        if (!alone && (way != WAY_TOWER))         /* those six start without the prototypes' discs */
         {
             CHECK(origin(read(ctx, APRIL, path, &length)) == '0' + PROTO_DISC_APRIL);
             CHECK(origin(read(ctx, FEBRUARY, path, &length)) == '0' + PROTO_DISC_FEBRUARY);

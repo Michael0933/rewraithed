@@ -327,7 +327,8 @@ static const Way disc_ways[] =
     { WAY_FORCE_GLYPH, "", "no way from the Drowned Abbey to the Force Glyph" },
     { WAY_SOUND_FORGE, "", "no Sound Forge", { "cathy43", "cathy44" }, "cathy42" },
     { WAY_CATHEDRAL, "", "the sounding pipes of the Cathedral stay shut" },    /* before the Pinnacle, which asks for its webs */
-    { WAY_REED, "", "no reed in the Cathedral" }              /* after them (waiting) */
+    { WAY_REED, "", "no reed in the Cathedral" },             /* after them (waiting) */
+    { WAY_TOWER, "", "no window in the Water Glyph's tower", .noPrototype = 1 }      /* before WAY_CITADEL, which also has its tower1 */
 };
 
 /* these also change the Lost Levels' own rooms */

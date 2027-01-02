@@ -307,20 +307,6 @@ static int stands_at(Drm *d, const char *name, int num, long id, int x, int y, i
     return (it != 0) && (g32(d, it + 0x14) == id) && (g16(d, it + 0x20) == x) && (g16(d, it + 0x22) == y) && (g16(d, it + 0x24) == z);
 }
 
-/* the faces of a terrain group */
-static int group_faces(Drm *d, int id)
-{
-    long tree = find_tree(d, id), leaf;
-    int faces = 0;
-
-    for (leaf = ptr(d, tree + 4); leaf < ptr(d, tree + 8); leaf += LEAF_SIZE)
-    {
-        faces += g16(d, leaf + 0xC);
-    }
-
-    return faces;
-}
-
 static int can_climb(Drm *d, long face)
 {
     return (entry_of_face(d, face)[11] << 8 & CLIMB) != 0;

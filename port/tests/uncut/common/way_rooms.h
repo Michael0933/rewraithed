@@ -217,6 +217,22 @@ static int faces_in(Drm *d, const short low[3], const short high[3])
     return found;
 }
 
+/* the faces of a terrain group */
+static int group_faces(Drm *d, int id)
+{
+    long tree = find_tree(d, id), leaf;
+    int faces = 0;
+
+    CHECK(tree != 0);
+
+    for (leaf = ptr(d, tree + TREE_LEAVES); leaf < ptr(d, tree + TREE_LEAVES_END); leaf += LEAF_SIZE)
+    {
+        faces += g16(d, leaf + LEAF_COUNT);
+    }
+
+    return faces;
+}
+
 /* The drawn face that shows half `half` of a piece: a face that leaves its leaf changes the order. */
 static long face_of(Drm *d, const Piece4 *piece, int half)
 {

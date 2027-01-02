@@ -1016,7 +1016,7 @@ static void add_file(void *ctx, const char *path, const unsigned char *data, lon
 }
 
 /* the other ways, which nobody asks for here */
-const Route oracle_route, smokestack_route, lair_light_route, undercity_route, citadel_route, last_rush_route, spirit_forge_route, fire_forge_route, sound_way_route, sunlight_way_route, force_altar_route,
+const Route oracle_route, smokestack_route, lair_light_route, undercity_route, citadel_route, tower_window_route, last_rush_route, spirit_forge_route, fire_forge_route, sound_way_route, sunlight_way_route, force_altar_route,
     sound_forge_route, pillars_way_route, lair_retreat_route, retreat_seal_route, cathedral_route, cathedral_reed_route, pinnacle_route;
 
 int build_kain3_rooms(void)

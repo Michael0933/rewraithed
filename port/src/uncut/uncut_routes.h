@@ -1,6 +1,6 @@
 /*
  * -uncut: the ways between rooms as in the prototypes (uncut_routes.c). They lead to
- * the Oracle's Cave, the Smokestack, the Undercity, three glyphs, four forges, the Pillars, Kain's Retreat,
+ * the Oracle's Cave, the Smokestack, the Undercity, four glyphs, four forges, the Pillars, Kain's Retreat,
  * the sounding pipes of the Cathedral and the Pinnacle.
  */
 #ifndef REWRAITHED_UNCUT_ROUTES_H
@@ -25,6 +25,7 @@ typedef enum
     WAY_SUNLIGHT_GLYPH,
     WAY_FORCE_GLYPH,
     WAY_SOUND_FORGE,
+    WAY_TOWER,                  /* the window of the Water Glyph's tower, and no gate in the pipe under it */
     WAY_PILLARS,                /* into the Pillars. Zephon comes before Kain */
     WAY_CITADEL,                /* the rooms of the Human Citadel load what a worshipper needs */
     WAY_RETREAT,                /* from the Smokestack up to Kain's Retreat */
@@ -108,6 +109,7 @@ extern const Route sound_way_route;     /* uncut_sound_way.c */
 extern const Route sunlight_way_route;  /* uncut_sunlight_way.c */
 extern const Route force_altar_route;   /* uncut_force_altar.c */
 extern const Route sound_forge_route;   /* uncut_sound_forge.c */
+extern const Route tower_window_route;  /* uncut_tower_window.c */
 extern const Route pillars_way_route;   /* uncut_pillars_way.c */
 extern const Route lair_retreat_route;  /* uncut_lair_retreat.c */
 extern const Route kain3_route;         /* uncut_kain3.c */
