@@ -3,11 +3,14 @@
  * organ sounds, vampires of all clans hunt Raziel on his way through the rooms with webs.
  * Zephon must be dead.
  *
- *  - Each comes back 20 seconds after his death. This is the game's own return, but he waits
- *    until the camera does not see the place. After 15 seconds he takes the place of another
- *    vampire of the room.
- *  - The lit blade takes the souls of the dead by itself, and Raziel gets no health from them. Without
- *    this, each death leaves one more soul, until the game has no place for a new object.
+ *  - Each comes back 5 seconds after his body is gone. This is the game's own return, but he waits
+ *    until the camera does not see the place. After 5 seconds more he takes the place of another
+ *    vampire of the room. When a pipe's blast starts, all who wait in its room are there at once.
+ *  - They always know where Raziel is while he is in their room. After a doorway they follow him until they forget him.
+ *  - The pipes lead Raziel to the webs (uncut_pipe_sound.c). The blast of a pipe that gets free kills all in its room
+ *    (uncut_pipe_blast.c). When the webs of a room are gone, nobody hunts him there any more.
+ *  - The lit blade takes the souls of the dead by itself. Without it, and after a blast, they rise. Raziel gets no
+ *    health from them. Without this, each death leaves one more soul, until the game has no place for a new object.
  *  - In the Pinnacle (cathy56) four at one time hunt him: at first those of the valve's scene, who die for good.
  *    Zephonim take two of their places. The other two are for a guest clan. When both guests are dead, the next clan
  *    comes. The room does not name the guests' objects: the game loads a clan when its turn comes, and the one before leaves.
@@ -33,19 +36,22 @@
 #include "Game/MATH3D.h"
 #include "Game/INSTANCE.h"
 #include "Game/MONSTER/MONAPI.h"
+#include "Game/MONSTER/MONLIB.h"
+#include "Game/MONSTER/MONSENSE.h"
 #include "Game/OBTABLE.h"
 #include "Game/PHYSICS.h"
 #include "Game/SAVEINFO.h"
-#include "Game/STATE.h"
 #include "Game/STREAM.h"
 #include "event_variable.h"
 #include "uncut_daylight.h"
 #include "uncut_last_rush.h"
+#include "uncut_reaver.h"
 #include "uncut_spirit.h"
 #include "port_options.h"
 
 #include "../hasm/hasm_bsp.h"
 #include "uncut_cathedral.h"
+#include "uncut_pipes.h"
 #include "uncut_routes.h"
 #include "uncut_script.h"
 
@@ -135,12 +141,14 @@ enum { WANDERS = 2, PURSUES = 11 };     /* MON_ChangeBehavior */
 #define NAME_SIZE       16      /* Level.objectNameList: names, then 255 */
 #define LIST_END        255
 
+#define RETURNS_AFTER   5       /* seconds */
+
 /* the numbers are longs */
 static const short hunts[] =
 {
     INI_AGE, 1, 1, 0,                   /* an adult */
     INI_BEHAVIOUR, 1, WANDERS, 0, INI_WANDERS, 1, 6000, 0, INI_TRIGGERED, 1, PURSUES, 0,
-    INI_COMES_BACK, 1, 20, 0, 0, 0
+    INI_COMES_BACK, 1, RETURNS_AFTER, 0, 0, 0
 };
 
 /* the vampires of the room `r` get the intros from `it` on */
@@ -211,7 +219,7 @@ static const short way_point[WAY_POINTS][3] =
  * for another list. */
 static int comes_back(Drm *d, long id)
 {
-    static const short command[] = { INI_COMES_BACK, 1, 20, 0, 0, 0 };
+    static const short command[] = { INI_COMES_BACK, 1, RETURNS_AFTER, 0, 0, 0 };
     const long it = intro_of(d, id), list = (it != 0) ? ptr(d, it + I_DATA) : 0;
     long end = list, data;
     int i;
@@ -377,7 +385,7 @@ static int organ_sounded(void)
 }
 
 /* The valve alone is not enough: without the third Kain fight no door is before the bridge, and Zephon can be alive. */
-static int hunt_is_on(void)
+int port_last_rush_is_on(void)
 {
     return is_made() && port_event_variable(PINNACLE, PINNACLE_EVENT, 0) && !organ_sounded() && (port_event_variable(ZEPHONS_ROOM, 4, 4) >= 2);
 }
@@ -392,6 +400,11 @@ static void open_lists(Level *level)
     const long own = level->numIntros;
     char *name = (char *)level->objectNameList;
     int i;
+
+    if (port_pipes_clear(level->streamUnitID))
+    {
+        return;
+    }
 
     for (i = 0; i < COUNT(vampire) - PEAK_ROWS; i++)        /* the Pinnacle has its hunters in its list */
     {
@@ -438,7 +451,6 @@ static void plays_theme(Level *level)
 
 static int guests;              /* the clan that hunts, or comes next */
 static int guest_came;          /* 1: one of that clan was there */
-static int arrivals;            /* a bit for each hunter who came in the last frame */
 
 /* the UniqueID of the hunter for a place of the four */
 static int hunter_of(int place, int clan)
@@ -482,7 +494,7 @@ static void fill_places(void)
     guests = 0;
     guest_came = 0;
 
-    if (!hunt_is_on())
+    if (!port_last_rush_is_on())
     {
         return;
     }
@@ -600,7 +612,7 @@ void port_last_rush_load(StreamUnit *unit)
         plays_theme(level);
     }
 
-    if (!hunt_is_on() || (_strnicmp(level->worldName, "cathy", 5) != 0))
+    if (!port_last_rush_is_on() || (_strnicmp(level->worldName, "cathy", 5) != 0))
     {
         return;
     }
@@ -625,15 +637,43 @@ void port_last_rush_load(StreamUnit *unit)
 
 int port_last_rush_forgets(SavedIntroWithIntro *saved, Intro *intro, int *deleted)
 {
-    return hunt_is_on() && is_own(intro) && port_forget_living(saved, deleted);
+    return port_last_rush_is_on() && is_own(intro) && port_forget_living(saved, deleted);
 }
 
 /* --- the return --- */
 
-#define STARES          15000   /* milliseconds until he takes another place */
+#define STARES          5000    /* milliseconds until he takes another place */
+#define LEAST_FREE      5       /* places for objects. The Reaver, a soul and a shot need one each */
 #define NO_PICTURE      0xFFFF  /* TFace.textoff */
 #define NOT_DRAWN       1       /* BSPTree.flags */
-#define LEAST_FREE      5       /* places for objects. The Reaver, a soul and a shot need one each */
+
+static int is_wall_between(const Position *from, const Position *to, PCollideInfo *hit)
+{
+    SVECTOR start = { from->x, from->y, from->z }, end = { to->x, to->y, to->z };
+
+    hit->oldPoint = &start;
+    hit->newPoint = &end;
+    hit->collideType = 1;           /* the terrain, without the objects */
+    PHYSICS_CheckLineInWorldMask(gameTrackerX.playerInstance, hit);
+
+    return hit->type != 0;
+}
+
+int port_last_rush_stops(const Position *from, const Position *to)
+{
+    PCollideInfo hit;
+
+    return is_wall_between(from, to, &hit);
+}
+
+int port_last_rush_hides(const Position *from, const Position *to)
+{
+    PCollideInfo hit;
+
+    /* The box round the bell of cathy40 is a wall that the game does not draw */
+    return is_wall_between(from, to, &hit) && ((unsigned short)((TFace *)hit.prim)->textoff != NO_PICTURE) &&
+        !(((Level *)hit.inst)->terrain->BSPTreeArray[hit.segment].flags & NOT_DRAWN);
+}
 
 /* The camera sees a part of a vampire who stands at `place`. The pictures at 4:3 and at 16:9 show the same. */
 static int is_seen(const Position *place)
@@ -652,18 +692,13 @@ static int is_seen(const Position *place)
     for (i = 0; (i < 3 * COUNT(height)) && (distance != 0); i++)
     {
         const int side = ((i / COUNT(height)) - 1) * 300;       /* square to the line of sight */
-        SVECTOR eye = { camera->position.x, camera->position.y, camera->position.z };
-        SVECTOR end = { place->x - dy * side / distance, place->y + dx * side / distance, place->z + height[i % COUNT(height)] };
-        PCollideInfo hit;
+        const Position part =
+        {
+            (short)(place->x - dy * side / distance), (short)(place->y + dx * side / distance),
+            (short)(place->z + height[i % COUNT(height)])
+        };
 
-        hit.oldPoint = &eye;
-        hit.newPoint = &end;
-        hit.collideType = 1;            /* the terrain, without the objects */
-        PHYSICS_CheckLineInWorldMask(gameTrackerX.playerInstance, &hit);
-
-        /* A wall that the game does not draw hides nobody. The box round the bell of cathy40 is one */
-        if ((hit.type == 0) || ((unsigned short)((TFace *)hit.prim)->textoff == NO_PICTURE) ||
-            (((Level *)hit.inst)->terrain->BSPTreeArray[hit.segment].flags & NOT_DRAWN))
+        if (!port_last_rush_hides(&camera->position, &part))
         {
             return 1;
         }
@@ -699,7 +734,7 @@ int port_last_rush_returns(MONAPI_Regenerator *regen, unsigned long time)
 {
     Level *level;
     Intro *his = NULL, *hidden = NULL;
-    int i;
+    int i, blast;
 
     if (!port_has_flag("-uncut") || !IS_OURS(regen->introUniqueID))
     {
@@ -731,20 +766,23 @@ int port_last_rush_returns(MONAPI_Regenerator *regen, unsigned long time)
         return 0;               /* a save can have him when this room does not. The game's loop would not end */
     }
 
-    if (!hunt_is_on())
+    blast = port_pipe_blast_state(regen->streamUnitID);
+
+    if ((blast == NO_BLAST) && (!port_last_rush_is_on() || port_pipes_clear(regen->streamUnitID)))
     {
         his->flags |= STOPPED;
         return 1;
     }
 
-    /* Nobody comes to a spirit: `time` is another clock then, and the floors have other heights */
-    if ((regen->regenTime >= time) || (gameTrackerX.gameData.asmData.MorphType != 0) || STREAM_IsMorphInProgress() ||
+    /* A blast kills those who wait too. So they come back in the one frame of BLAST_GOES, and in no other state of a blast.
+     * Nobody comes to a spirit: `time` is another clock then, and the floors have other heights */
+    if (((blast == NO_BLAST) ? (regen->regenTime >= time) : (blast != BLAST_GOES)) || !port_uncut_in_material() ||
         (gameTrackerX.instancePool->numFreeInstances < LEAST_FREE) || !is_loaded(his->name))
     {
         return 0;
     }
 
-    if (!is_free(&his->position))
+    if ((blast == NO_BLAST) && !is_free(&his->position))
     {
         const Position place = his->position;
         const Rotation turn = his->rotation;
@@ -768,13 +806,7 @@ int port_last_rush_returns(MONAPI_Regenerator *regen, unsigned long time)
         hidden->rotation = turn;
     }
 
-    /* The Pinnacle is wider than a vampire sees or hears, and the game stops one who is far away. So
-     * port_last_rush_frame tells him where Raziel is, and keeps him awake. */
-    if (his->UniqueID >= PEAK_ID)
-    {
-        arrivals |= 1 << (his->UniqueID - PEAK_ID);
-        guest_came |= is_guest(his->UniqueID);
-    }
+    guest_came |= is_guest(his->UniqueID);
 
     return 1;
 }
@@ -789,14 +821,66 @@ static int is_our_soul(const Instance *instance)
     return (instance->object == objectAccess[SOUL_OBJECT].object) && (mv != NULL) && IS_OURS(mv->soulID);
 }
 
+int port_last_rush_is_hunter(long id)
+{
+    return IS_OURS(id);
+}
+
+int port_last_rush_lives(const Instance *him)
+{
+    enum { DEAD_OR_DYING = 0x44000000 };        /* queryHitState */
+
+    return !(INSTANCE_Query((Instance *)him, queryHitState) & DEAD_OR_DYING);
+}
+
+void port_last_rush_kill(Instance *him)
+{
+    enum { BURN = 0x40017, BY_SOUND = 3 };      /* ATTR_DESTROY 259 */
+
+    INSTANCE_Post(him, BURN, BY_SOUND);
+}
+
+/* The rooms are wider than a vampire sees or hears. So he learns where Raziel is, as from the game's alarm message (MONMSG.c).
+ * His memory starts again, as when he sees Raziel (MONSENSE_SetupMIR). One who stands still does not read the message itself. */
+static void hunts_raziel(Instance *him)
+{
+    enum { HELD = 0x4 };        /* MonsterVars.mvFlags: Raziel possesses him, or a scene holds him */
+    enum { NEW = 0x100 };       /* MonsterIR.mirFlags (MONSENSE_FirstSense) */
+    enum { AWAKE = 0x80 };      /* Instance.flags2: the game does not stop him when he is far away (INSTANCE_DeactivateFarInstances) */
+    MonsterVars *mv = (MonsterVars *)him->extraData;
+    MonsterIR *memory;
+
+    if (mv->mvFlags & HELD)
+    {
+        return;
+    }
+
+    him->flags2 |= AWAKE;
+    memory = MONSENSE_SetEnemy(him, gameTrackerX.playerInstance);
+    memory->forgetTimer = MON_GetTime(him) + mv->subAttr->forgetTime * 1000;
+
+    /* The game measures the way only up to 12,000 (INSTANCE_SetStatsData). Without it he fights where he stands */
+    if (memory->mirFlags & NEW)
+    {
+        memory->distance = MATH3D_DistanceBetweenPositions(&him->position, &gameTrackerX.playerInstance->position);
+    }
+}
+
 /* The organ kills those who are in memory, as the pipes of cathy38 kill the disc's vampires. */
 void port_last_rush_frame(void)
 {
-    enum { ALARM = 0x1000011, BURN = 0x40017, BY_SOUND = 3 };   /* messages. BURN is ATTR_DESTROY 259 */
-    enum { DEAD_OR_DYING = 0x44000000, AWAKE = 0x80 };          /* queryHitState, and Instance.flags2 (INSTANCE_DeactivateFarInstances) */
     static int sounded;
+    const Instance *raziel = gameTrackerX.playerInstance;
     const int before = sounded;
+    int hunt;
     Instance *him;
+
+    if (!port_has_flag("-uncut"))
+    {
+        return;
+    }
+
+    port_pipe_blast_frame();
 
     if (!is_made())
     {
@@ -804,27 +888,32 @@ void port_last_rush_frame(void)
     }
 
     sounded = organ_sounded();
+    hunt = port_last_rush_is_on() && port_uncut_in_material();
 
     for (him = gameTrackerX.instanceList->first; him != NULL; him = him->next)
     {
         const int id = him->introUniqueID;
 
-        if (sounded && !before && IS_OURS(id) && !(INSTANCE_Query(him, queryHitState) & DEAD_OR_DYING))
+        if (sounded && !before && IS_OURS(id) && port_last_rush_lives(him))
         {
-            INSTANCE_Post(him, BURN, BY_SOUND);
+            port_last_rush_kill(him);
         }
 
         if (is_our_soul(him))
         {
-            port_uncut_spirit_draw(him);
+            if ((port_uncut_lit_blade() != NULL) && !port_pipe_blast_rises())
+            {
+                port_uncut_spirit_draw(him);
+            }
+            else
+            {
+                port_uncut_spirit_rise(him);
+            }
         }
 
-        if ((id >= PEAK_ID) && IS_HUNTER(id) && (arrivals & (1 << (id - PEAK_ID))))
+        if (hunt && IS_HUNTER(id) && (him->currentStreamUnitID == raziel->currentStreamUnitID) && port_last_rush_lives(him))
         {
-            him->flags2 |= AWAKE;
-            INSTANCE_Post(him, ALARM, SetMonsterAlarmData(gameTrackerX.playerInstance, &him->position, 0));
+            hunts_raziel(him);
         }
     }
-
-    arrivals = 0;
 }

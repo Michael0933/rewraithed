@@ -338,6 +338,9 @@ int bank_has(const Bank *bank, int id);
 /* sfx `id` of `from` joins `to`: 1, or 0 */
 int bank_add(Bank *to, const Bank *from, int id);
 
+/* The same, and it has the number `newId` there, also its wave. For a prototype's sfx that has another number on the disc */
+int bank_add_as(Bank *to, const Bank *from, int id, int newId);
+
 /* An empty bank for add_sounds: the two headers of `from`, with no sfx. The game takes a
  * .smf only with the ID of its .snf (AADLIB.c). 1, or 0. */
 int bank_seed(Bank *to, const Bank *from);

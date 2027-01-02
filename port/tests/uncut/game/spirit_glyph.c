@@ -1399,6 +1399,89 @@ static void check_drawn_souls(void)
     CHECK((t->seen.absorbed == 1) && (imbued == 0));
 }
 
+/* Without the lit blade the souls of the hunt rise, in each room and at each frame rate. Nobody has anything of it */
+static void check_rising_souls(void)
+{
+    enum { RISES = 1, NO_BODY = 2, SPECTRAL = 4, EATEN = 8, RETURNS = 16, REMOVED = 32, LIT = 64 };
+    static const struct { const char *name; int what, frame; } row[] =
+    {
+        { "a soul rises", RISES, 33 }, { "a soul rises at 60 FPS", RISES, 17 }, { "a soul rises beside the lit blade", RISES | LIT, 33 },
+        { "a soul whose body is gone rises", RISES | NO_BODY, 33 }, { "a soul that has faded rises", RISES | SPECTRAL, 33 },
+        { "a soul that Raziel eats does not rise", EATEN, 33 }, { "a soul that goes back to its body does not rise", RETURNS, 33 },
+        { "a soul that the game removes does not rise", REMOVED, 33 }
+    };
+    int i;
+
+    for (i = 0; i < (int)(sizeof(row) / sizeof(row[0])); i++)
+    {
+        const int what = row[i].what, rises = (what & RISES) != 0;
+        const long state = (what & EATEN) ? MONSTER_STATE_GRABBED : (what & RETURNS) ? MONSTER_STATE_DEAD : MONSTER_STATE_IDLE;
+        int time = 0, x, z, before, step = 0;
+
+        reset(row[i].name);
+        Target *t = dead_target(2, 9000, -7000);
+
+        t->body.flags = (what & NO_BODY) ? 0x20 : 0;
+        t->soul.flags = (what & REMOVED) ? 0x20 : 0;
+        t->soul.flags2 |= (what & SPECTRAL) ? 0x8000000 : 0;
+        t->soul.currentMainState = state;
+        t->soul.fadeValue = 4000;
+        t->vars.damageTimer = 123456789;
+        blade_on = (what & LIT) != 0;
+        x = t->soul.position.x;
+        z = before = t->soul.position.z;
+        port_uncut_spirit_rise(&t->soul);
+        CHECK(t->soul.currentMainState == (rises ? MONSTER_STATE_GRABBED : state));
+
+        if (!rises)
+        {
+            CHECK((t->vars.soulID == t->soul.introUniqueID) && (t->vars.soulJuice == 4096) && (t->soul.fadeValue == 4000));
+            continue;
+        }
+
+        CHECK(!(t->soul.flags2 & 0x8000000) && (t->soul.fadeValue == 0));
+        CHECK((what & NO_BODY) || ((t->vars.soulID == 0) && (t->vars.soulJuice == 0) && (t->vars.damageTimer == MON_GetTime(&t->body))));
+
+        while (!(t->soul.flags & 0x20))
+        {
+            CHECK((time < 2200) && (t->soul.position.x == x));
+            port_uncut_spirit_rise(&t->soul);               /* the hunt asks in each frame */
+            frame(row[i].frame);
+            time += row[i].frame;
+            CHECK((t->soul.flags & 0x20) || (t->soul.position.z - before >= step - 2));     /* never slower */
+            step = t->soul.position.z - before;
+            before = t->soul.position.z;
+            CHECK((time > 500) || (t->soul.fadeValue == 0));
+            CHECK((time < 1900) || (time > 2000) || (t->soul.fadeValue > 3700));
+        }
+
+        CHECK((time > 1950) && (abs(before - z - 2600) < 120));
+        CHECK((Raziel.HitPoints == 100000) && (history_calls == 0) && (shocks == 0) && (sound_calls == 0) && (imbued == 0) && (t->seen.births == 1));
+    }
+
+    reset("he shifts while a soul rises: it is gone");
+    Target *t = dead_target(2, 9000, 600);
+    port_uncut_spirit_rise(&t->soul);
+    frame(100);
+    CHECK(!(t->soul.flags & 0x20));
+    gameTrackerX.gameData.asmData.MorphType = 1;
+    frame(33);
+    CHECK(t->soul.flags & 0x20);
+
+    reset("the blade goes out while a soul flies to it: the soul rises from there");
+    t = dead_target(2, 9000, 600);
+    port_uncut_spirit_draw(&t->soul);
+    frame(100);
+    blade_on = 0;
+    frame(33);
+    port_uncut_spirit_rise(&t->soul);
+    CHECK(t->soul.currentMainState == MONSTER_STATE_GRABBED);
+    frame(1000);
+    CHECK(!(t->soul.flags & 0x20) && (t->soul.position.z > 600) && (sound_calls == 0));
+    frame(1100);
+    CHECK((t->soul.flags & 0x20) && (sound_calls == 0) && (Raziel.HitPoints == 100000));
+}
+
 /* February 4, 1999 MON_GeneralDeathEntry (0x8008010C): damage 0x800 loops
  * AGONY with cause of death 5. The victim has no soul and knows Raziel, so
  * the ordinary death would flinch. check_fall_at_loop_point checks the fall. */
@@ -2217,6 +2300,7 @@ int main(void)
     check_reaver_souls();
     check_touched_souls();
     check_drawn_souls();
+    check_rising_souls();
     check_scripts();
     check_absorption_collision();
     check_death_animation();

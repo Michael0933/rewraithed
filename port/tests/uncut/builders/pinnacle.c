@@ -20,7 +20,7 @@ enum { FILES = PINNACLE_FILES };
 
 /* --- the rooms --- */
 
-enum { STEAM_SFX = 71, WIND_SFX, STONE_SFX, COURTYARD_SFX, UNKNOWN_SFX, DISC_VOLUME = 90 };
+enum { STEAM_SFX = 71, WIND_SFX, STONE_SFX, COURTYARD_SFX, UNKNOWN_SFX, WEB_BURNS_SFX, DISC_VOLUME = 90 };
 
 /* The bridge: a floor in the light of its neighbours, the way to treat13, and the trigger with no signal */
 enum { FAR_END = 2 };
@@ -240,6 +240,9 @@ static void make_rooms(void)
         level[CATHY36].body[sound_record(&level[CATHY36], 0, i) + offsetof(ObjectEventSound, maxVolume)] = DISC_VOLUME;
     }
 
+    sound_object(&level[WEB], 1, 2);
+    append(&level[APRIL_CATHY8], SIZE(Level));
+    give_sounds(APRIL_CATHY8, stone, 1, WEB_BURNS_SFX, 1);
     give_sounds(SKINNR14, stone, COUNT(stone), STONE_SFX, 2);
     give_sounds(CATHY1, courtyard, COUNT(courtyard), COURTYARD_SFX, 2);
     leaf = append(&level[CATHY1], sizeof(of_the_room));
@@ -300,6 +303,11 @@ int add_pipe_sounds(Drm *d, long id, const short at[3], int note, Drm *cathy38, 
 
     return add_sounds(d, id, at, cathy38, 3250, bank, cathy38Bank);
 }
+
+/* the builder of the Cathedral tests these two. Here: who calls them, and with what */
+static int named;
+int name_web_sound(Drm *web) { return named = (web == &level[WEB]) && (web->body != NULL); }
+int add_web_sound(Bank *bank, const Bank *april) { return (april == &sounds[APRIL_CATHY8]) && bank_add(bank, april, WEB_BURNS_SFX); }
 
 /* --- the views of the Cathedral, in rooms of the test --- */
 
@@ -1065,6 +1073,10 @@ static void test_wind(void)
         CHECK(!blows(room_marker(SOFTEST)) && (count_of(FREES) == (i == 2)));
     }
 
+    scenario = "a web that is gone does not burn again";
+    burn(order[2]);
+    CHECK(*variable(PEAK_UNIT, 1, 3) == 3);
+
     scenario = "the wind and the open tunnels are there when he comes back";
 
     for (i = 0; i < 9; i++)
@@ -1568,7 +1580,7 @@ static void test_objects(void)
     }
 
     scenario = "the room's bank has the steam, the wind and the stone";
-    CHECK(bank_has(&sounds[CATHY56], STEAM_SFX) && bank_has(&sounds[CATHY56], WIND_SFX) && bank_has(&sounds[CATHY56], STONE_SFX) && (g32(d, L_SOUNDS) == 21));
+    CHECK(named && bank_has(&sounds[CATHY56], STEAM_SFX) && bank_has(&sounds[CATHY56], WIND_SFX) && bank_has(&sounds[CATHY56], STONE_SFX) && bank_has(&sounds[CATHY56], WEB_BURNS_SFX) && (g32(d, L_SOUNDS) == 20));
 
     scenario = "the first wind has the disc's volume, the soft one is softer, and he hears that of the scene everywhere";
 
@@ -1603,6 +1615,8 @@ static void no_picture(void) { memcpy(entry_at(&level[CATHY63], 12), entry_at(&l
 
 static void no_brick(void) { memcpy(entry_at(&level[CATHY8], 1), entry_at(&level[CATHY8], 0), ENTRY_SIZE); }
 
+static void no_web_wave(void) { sounds[APRIL_CATHY8].smf[0x10] = 1; }
+
 static void test_refusals(void)
 {
     static const Spoiled row[] =
@@ -1611,7 +1625,7 @@ static void test_refusals(void)
         { "another arch", other_arch, "arch" }, { "another pipe", less_pipe, "pipes" }, { "another door", other_layer, "round door" },
         { "another wall behind Zephon", other_wall, "wall behind Zephon" }, { "April's tunnel without its lower end", no_end, "cathy63" },
         { "a Zephon without his scene", no_meeting, "cathy55" }, { "no living door", no_seal, "sphincb" }, { "no vampire", no_vampire, "cathy38" },
-        { "no steam", no_steam, "sounds" }, { "no wind for the pit", no_pit_wind, "sounds" }, { "no wind for the bridge", no_wind, "the scene on the bridge" }
+        { "no steam", no_steam, "sounds" }, { "no sound of a web", no_web_wave, "sounds" }, { "no wind for the pit", no_pit_wind, "sounds" }, { "no wind for the bridge", no_wind, "the scene on the bridge" }
     };
 
     check_spoiled(row, COUNT(row));

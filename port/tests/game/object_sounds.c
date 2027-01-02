@@ -154,6 +154,15 @@ static void start(const char *name, int limit)
     }
 }
 
+/* -uncut moves the markers of the Cathedral's pipes, before the game processes them, and in the same steps */
+static int steps_told, markers_before;
+
+void port_pipe_sound_frame(int ticks)
+{
+    steps_told += ticks;
+    markers_before += markers[0].sfxTbl[0].state != 0;
+}
+
 /* until `end`, with `rate` frames a second */
 static void play(int rate, int end)
 {
@@ -162,6 +171,20 @@ static void play(int rate, int end)
         now = ++frame * 1000 / rate;
         GAMELOOP_Process_psx(&gameTrackerX);
     }
+}
+
+static void test_pipes(void)
+{
+    start("the markers of the pipes move before their sounds", 60);
+    steps_told = markers_before = 0;
+
+    while (steps_told == 0)
+    {
+        CHECK(markers[0].sfxTbl[0].state == 0);
+        play(60, now + 1);
+    }
+
+    CHECK((markers_before == 0) && (markers[0].sfxTbl[0].state != 0));
 }
 
 static void test_pace(void)
@@ -218,6 +241,7 @@ int main(void)
     GlobalSave = &save;
     GAMELOOP_AllocStaticMemory();
     test_pace();
+    test_pipes();
     test_death();
 
     return 0;

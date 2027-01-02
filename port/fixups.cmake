@@ -1789,9 +1789,10 @@ game_fixup(Game/GAMELOOP.c
 # ... and so did the sounds of objects and of a room's markers: SOUND.c counts
 # frames, and a burned enemy screamed two times. The ticks are not in SOUND.c:
 # a death calls it two times in a row, to start its sound at once.
+# -uncut: before that, the markers of the Cathedral's pipes go to their places (port/src/uncut/uncut_pipe_sound.c).
 game_fixup(Game/GAMELOOP.c
     FIND    "            for (d = 0; d < 16; d++)\n            {\n"
-    REPLACE "            extern int port_game_ticks(long *accumulator);\n            static long markerTicks;\n            int steps = port_game_ticks(&markerTicks);\n\n            while (steps-- > 0)\n            for (d = 0; d < 16; d++)\n            {\n")
+    REPLACE "            extern int port_game_ticks(long *accumulator);\n            static long markerTicks;\n            extern void port_pipe_sound_frame(int ticks);\n            int steps = port_game_ticks(&markerTicks);\n\n            port_pipe_sound_frame(steps);\n\n            while (steps-- > 0)\n            for (d = 0; d < 16; d++)\n            {\n")
 game_fixup(Game/INSTANCE.c
     FIND    "        Instance *instance;\n"
     REPLACE "        extern int port_game_ticks(long *accumulator);\n        static long soundTicks;\n        int ticks = port_game_ticks(&soundTicks);\n        int i;\n        Instance *instance;\n")

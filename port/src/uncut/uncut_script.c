@@ -1156,12 +1156,19 @@ long intro_of(Drm *d, long id)
 #define SNF_IDS         0x14
 #define SMF_COUNT       0x08
 #define SMF_RECORDS     0x10
+#define SMF_WAVE        0x02    /* AadDynSfxAttr.waveID. The game shares the waves of all banks by this number */
 #define SMF_WAVE_SIZE   0x14    /* AadDynSfxAttr.waveSize */
 #define SMF_RECORD      0x18    /* AadDynSfxAttr, then the wave */
 
 static long word(const unsigned char *p)
 {
     return p[0] | (p[1] << 8);
+}
+
+static void put_word(unsigned char *p, long v)
+{
+    p[0] = (unsigned char)v;
+    p[1] = (unsigned char)(v >> 8);
 }
 
 int bank_has(const Bank *bank, int id)
@@ -1179,7 +1186,7 @@ int bank_has(const Bank *bank, int id)
     return 0;
 }
 
-int bank_add(Bank *to, const Bank *from, int id)
+int bank_add_as(Bank *to, const Bank *from, int id, int newId)
 {
     long n = (from->smfSize >= SMF_RECORDS) ? word(from->smf + SMF_COUNT) : 0, at = SMF_RECORDS, size = 0, i;
     unsigned long wave;
@@ -1222,10 +1229,8 @@ int bank_add(Bank *to, const Bank *from, int id)
 
     to->snf = snf;
     memset(snf + SNF_IDS + ids * 2, 0, (size_t)(snfSize - SNF_IDS - ids * 2));
-    snf[SNF_IDS + ids * 2] = (unsigned char)id;
-    snf[SNF_IDS + ids * 2 + 1] = (unsigned char)(id >> 8);
-    snf[SNF_COUNT] = (unsigned char)(ids + 1);
-    snf[SNF_COUNT + 1] = (unsigned char)((ids + 1) >> 8);
+    put_word(snf + SNF_IDS + ids * 2, newId);
+    put_word(snf + SNF_COUNT, ids + 1);
     to->snfSize = snfSize;
 
     if ((smf = (unsigned char *)realloc(to->smf, (size_t)(to->smfSize + size))) == NULL)
@@ -1235,12 +1240,22 @@ int bank_add(Bank *to, const Bank *from, int id)
 
     to->smf = smf;
     memcpy(smf + to->smfSize, from->smf + at, (size_t)size);
+
+    if (newId != id)
+    {
+        put_word(smf + to->smfSize, newId);
+        put_word(smf + to->smfSize + SMF_WAVE, newId);
+    }
+
     to->smfSize += size;
-    n = word(smf + SMF_COUNT) + 1;
-    smf[SMF_COUNT] = (unsigned char)n;
-    smf[SMF_COUNT + 1] = (unsigned char)(n >> 8);
+    put_word(smf + SMF_COUNT, word(smf + SMF_COUNT) + 1);
 
     return 1;
+}
+
+int bank_add(Bank *to, const Bank *from, int id)
+{
+    return bank_add_as(to, from, id, id);
 }
 
 int bank_seed(Bank *to, const Bank *from)

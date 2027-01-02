@@ -57,6 +57,7 @@ static void give_sounds(int file, const long *id, int ids, int sfx, int count)
     b->smf[0x08] = 1;
     wave = b->smf + 0x10;
     *(short *)wave = (short)sfx;
+    *(short *)(wave + 2) = (short)(sfx - 30);      /* a wave has a number of its own */
     wave[0x14] = WAVE;
 }
 

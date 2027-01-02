@@ -53,7 +53,7 @@ if(TARGET rewraithed-jly14)
     game_regression(force_altar uncut/builders/force_altar.c "uncut_pillars_story;${room_modules}" RETAIL)
     game_regression(pillars_way uncut/builders/pillars_way.c "${room_modules}" RETAIL)
     # cathedral_pipes.c includes uncut_cathedral_pipes.c
-    game_regression(cathedral_pipes uncut/builders/cathedral_pipes.c "uncut_stage;${room_modules};CAMERA;EVENT;LOAD3D;MATH3D;RESOLVE;SIGNAL;SPLINE;VM" RETAIL HASM PARTIAL)
+    game_regression(cathedral_pipes uncut/builders/cathedral_pipes.c "uncut_spirit_cast;uncut_stage;${room_modules};CAMERA;EVENT;LOAD3D;MATH3D;RESOLVE;SIGNAL;SPLINE;VM" RETAIL HASM PARTIAL)
     # cathedral_reed.c includes uncut_cathedral_reed.c
     game_regression(cathedral_reed uncut/builders/cathedral_reed.c "uncut_stage;${room_modules};EVENT;LOAD3D;RESOLVE;SPLINE" RETAIL PARTIAL)
     # pinnacle.c includes uncut_pinnacle.c
@@ -141,7 +141,9 @@ if(TARGET rewraithed-jly14)
         WRAP G2EmulationInstancePlayAnimation G2EmulationInstanceQueryPassedFrame G2EmulationInstanceSwitchAnimationAlpha MON_ChooseCombatMove)
     game_regression(possession_health uncut/game/possession_health.c "uncut_lair_lava;uncut_possession_bolt" RETAIL PARTIAL)
     game_regression(ending_play uncut/game/ending_play.c "uncut_ending_play;uncut_view_room;LIST;LOAD3D;MATH3D" RETAIL PARTIAL)
-    game_regression(last_rush uncut/game/last_rush.c "event_variable;uncut_last_rush;uncut_citadel_night;GAMELOOP;INSTANCE;MATH3D;MONAPI;SAVEINFO;STREAM;warpgate_hooks" RETAIL PARTIAL WRAP INSTANCE_IntroduceInstance)
+    game_regression(last_rush uncut/game/last_rush.c "event_variable;uncut_last_rush;uncut_citadel_night;GAMELOOP;INSTANCE;MATH3D;MONAPI;MONSENSE;SAVEINFO;STREAM;warpgate_hooks" RETAIL PARTIAL WRAP INSTANCE_IntroduceInstance)
+    game_regression(pipe_sound uncut/game/pipe_sound.c "uncut_pipe_sound;EVENT;SOUND" RETAIL PARTIAL)
+    game_regression(pipe_blast uncut/game/pipe_blast.c "uncut_pipe_blast;event_variable;CAMERA;INSTANCE;MATH3D" RETAIL HASM PARTIAL)
     game_regression(citadel_night uncut/game/citadel_night.c "uncut_citadel_night;GAMELOOP;INSTANCE;SAVEINFO;STREAM;warpgate_hooks" RETAIL HASM PARTIAL)
     game_regression(reaver_element uncut/game/reaver_element.c "uncut_content;uncut_glyphs;uncut_imbue;uncut_reaver;uncut_spirit;STATE;MATH3D" RETAIL PARTIAL      # includes RAZIEL.c
         WRAP StateSwitchStateData)

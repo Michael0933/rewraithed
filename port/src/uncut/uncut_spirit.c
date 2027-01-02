@@ -10,7 +10,7 @@
  * from the Fire Glyph. When the ring passes a victim, its soul flies to Raziel.
  * The soul of a victim of the Spirit Reaver (uncut_reaver.c) flies into the blade.
  * So does a free soul that the blade touches (uncut_imbue.c), and each soul of the
- * hunt in the Cathedral (uncut_last_rush.c). A boss answers the glyph in his own code,
+ * hunt in the Cathedral (uncut_last_rush.c), or it rises. A boss answers the glyph in his own code,
  * and gives no soul. The scripts of the Spirit Glyph's altar and the Spirit Forge use
  * the death and the flight too (port_uncut_spirit_script).
  *
@@ -165,6 +165,7 @@ enum
 #define SPIRIT_SCREAMED  0x01000000UL
 #define SPIRIT_KEPT      0x00100000UL  /* the soul waits for a script */
 #define SPIRIT_TOUCHED   0x00400000UL  /* the soul gives the blade its element */
+#define SPIRIT_RISES     0x00200000UL  /* the soul flies up, to nobody */
 
 static struct
 {
@@ -397,6 +398,54 @@ void port_uncut_spirit_draw(Instance *soul)
         MORPH_SetupInstanceFlags(soul);
         start_flight(soul, 0, 0);
     }
+}
+
+void port_uncut_spirit_rise(Instance *soul)
+{
+    MonsterVars *mv = (MonsterVars *)soul->extraData;
+    Instance *body;
+
+    if (!is_free(soul))
+    {
+        return;
+    }
+
+    body = soul_body(soul);
+
+    if (body != NULL)
+    {
+        MonsterVars *body_vars = (MonsterVars *)body->extraData;
+
+        body_vars->soulJuice = 0;
+        body_vars->soulID = 0;
+        body_vars->damageTimer = MON_GetTime(body);     /* it dissolves now */
+    }
+
+    soul->flags2 &= ~0x8000000;
+    MORPH_SetupInstanceFlags(soul);
+    start_flight(soul, 0, 0);
+    mv->auxFlags |= SPIRIT_RISES;
+    mv->soulJuice = 0;
+    soul->fadeValue = 0;
+}
+
+/* Each frame of a soul that rises, faster and faster. A shift ends it */
+static void go_up(Instance *soul)
+{
+    enum { TIME = 2000, HEIGHT = 2600, FADES_FROM = 500 };
+    MonsterVars *mv = (MonsterVars *)soul->extraData;
+    const int elapsed = (int)(gameTrackerX.currentMaterialTime - mv->effectTimer), before = (int)mv->generalTimer2;
+
+    if ((elapsed > TIME) || (elapsed < before) || !port_uncut_in_material())
+    {
+        MON_KillMonster(soul);
+        return;
+    }
+
+    /* the heights of both frames are rounded, so no part is lost */
+    soul->position.z += (short)((long long)HEIGHT * elapsed * elapsed / (TIME * TIME) - (long long)HEIGHT * before * before / (TIME * TIME));
+    soul->fadeValue = (short)(MAX(elapsed - FADES_FROM, 0) * 4096 / (TIME - FADES_FROM));
+    mv->generalTimer2 = elapsed;
 }
 
 /* A ring from `radius` that closes on the place, 14 units in each tick. The rings of the shared effects, which a
@@ -669,6 +718,12 @@ int port_uncut_spirit_soul(Instance *instance)
     PurgeMessageQueue(&mv->messageQueue);
     if (gameTrackerX.timeMult == 0 || gameTrackerX.gameMode == 6 || (gameTrackerX.streamFlags & 0x100000))
     {
+        return 1;
+    }
+
+    if (mv->auxFlags & SPIRIT_RISES)
+    {
+        go_up(instance);
         return 1;
     }
 
