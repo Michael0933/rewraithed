@@ -737,7 +737,7 @@ static void test_first_language(void)
     CHECK(port_language() == LANGUAGE_ENGLISH);
 }
 
-/* the texts of the menus and hints. The line is that of the Remaster's list, which has 310 of them here */
+/* the texts of the menus and hints. The line is that of the Remaster's list */
 static void test_texts(void)
 {
 #define LONG_LINE THOUSAND "end"
@@ -777,6 +777,7 @@ static void test_texts(void)
         { TEXT_ACHIEVEMENTS, -1, NULL, "logros" },
         { TEXT_ICONS, -1, NULL, "iconos" },
         { TEXT_KEYBOARD, 84, "teclas", "teclas" },
+        { TEXT_SKIP, -1, NULL, "omitir" },
         { LOCALSTR_Hint44, 225, THOUSAND, HUNDRED "abcdefghij klmnopqr" },     /* as much as a hint has room for */
     };
     static char bytes[8000];
@@ -786,7 +787,7 @@ static void test_texts(void)
     bytes[0] = '\0';
     strcat(bytes, "\xEF\xBB\xBF");
 
-    for (line = 0; line <= 310; line++)
+    for (line = 0; line <= 411; line++)
     {
         for (i = 0; i < COUNT(row); i++)
         {
@@ -823,6 +824,7 @@ static void test_texts(void)
     CHECK(port_language_use(LANGUAGE_ENGLISH));
     CHECK((strcmp(localstr_get(LOCALSTR_back), "disc 3") == 0) && (strcmp(port_text(TEXT_CLASSIC), "classic") == 0));
     CHECK((strcmp(port_text(TEXT_ACHIEVEMENTS), "achievements") == 0) && (strcmp(port_text(TEXT_DAY_NIGHT), "day/night cycle") == 0));
+    CHECK(strcmp(port_text(TEXT_SKIP), "skip") == 0);
 
     scenario = "a list that is cut off, or gone: the game's words and ours";
     write_text("lost/text/es/STRINGS.TXT", "\r\n\r\n\r\nVol");

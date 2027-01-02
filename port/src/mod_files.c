@@ -754,7 +754,7 @@ static void add_achievement_pictures(void)
     int april = port_has_flag("-uncut") && proto_disc_locate(PROTO_DISC_APRIL, image, sizeof(image), problem, sizeof(problem));
 
     printf("[rewraithed] achievements: %d pictures\n", port_achievement_pictures(port_mod_read_disc, april ? port_mod_read_proto : NULL, image, rgba));
-    PsyX_PortSetExtTexture(PORT_PICTURE_SLOT, rgba, PICTURE_TEXTURE, PICTURE_TEXTURE);
+    PsyX_PortSetExtTexture(PORT_PICTURE_SLOT + PORT_PICTURES_ACHIEVEMENTS, rgba, PICTURE_TEXTURE, PICTURE_TEXTURE);
 }
 
 /* For LOAD_ChangeDirectoryByID: the index in the directory table that stands

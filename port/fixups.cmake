@@ -744,7 +744,8 @@ psycross_fixup(pad/PsyX_pad.cpp
     FIND    "\tif (g_sdlKeyboardState[mapping.kc_start])//START\n\t\tret &= ~0x8;\n\n\treturn ret;"
     REPLACE "\tif (g_sdlKeyboardState[mapping.kc_start])//START\n\t\tret &= ~0x8;\n\n\tret &= PsyX_PortExtraButtons();\n\n\treturn ret;")
 
-# The device that the player uses, for the icons in the hints (PsyX_PortNoteDevice).
+# PsyX_PortNoteDevice: the device that the player uses, for the icons in the hints, and the new
+# presses, for the prompt in a scene.
 psycross_fixup(pad/PsyX_pad.cpp
     FIND    "void PsyX_Pad_InternalPadUpdates()\n{"
     REPLACE "extern \"C\" void PsyX_PortNoteDevice(u_short keys, SDL_GameController* pad);\n\nvoid PsyX_Pad_InternalPadUpdates()\n{")
@@ -777,7 +778,7 @@ game_fixup(Game/GAMELOOP.c
 
 game_fixup(Game/GAMELOOP.c
     FIND    "void GAMELOOP_ChangeMode()\n"
-    REPLACE "int port_debug_key_pressed(void);\n\nvoid GAMELOOP_ChangeMode()\n")
+    REPLACE "int port_debug_key_pressed(void);\nint port_in_scene(void);\n\nvoid GAMELOOP_ChangeMode()\n")
 
 # Mouse look (port/src/input_hooks.c): while aiming or looking around, the
 # mouse turns Raziel's view as the analog stick does.
@@ -1892,11 +1893,11 @@ game_fixup(Game/GAMELOOP.c
 # whose saved display list was then drawn without end: the window froze.
 # It does nothing there now (port_debug_key_pressed still runs each frame).
 # Nor while Raziel stands in a warp gate choosing a destination (the menu
-# opened then crashed the game), nor during an in-engine cutscene (Raziel's
-# control taken away and the camera on a cinematic path).
+# opened then crashed the game), nor in a scene (port_in_scene,
+# cutscene_hooks.c).
 game_fixup(Game/GAMELOOP.c
     FIND    "        if ((((controlCommand[1] & 0x60) == 0x60) && (!(controlCommand[0] & 0xF))) || port_debug_key_pressed())\n"
-    REPLACE "        if (((((controlCommand[1] & 0x60) == 0x60) && (!(controlCommand[0] & 0xF))) || port_debug_key_pressed()) && (gameTrackerX.gameMode != 6) && (WARPGATE_IsWarpgateInUse() == 0) && !(((gameTrackerX.gameFlags & 0x10) != 0) && (theCamera.mode == 5)))\n")
+    REPLACE "        if (((((controlCommand[1] & 0x60) == 0x60) && (!(controlCommand[0] & 0xF))) || port_debug_key_pressed()) && (gameTrackerX.gameMode != 6) && (WARPGATE_IsWarpgateInUse() == 0) && !port_in_scene())\n")
 
 # 60 FPS: Constrict. Raziel's path is sampled on 30-per-second game ticks
 # (ProcessConstrict, gameFramePassed), and the sample that closes a circle

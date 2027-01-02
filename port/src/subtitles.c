@@ -16,7 +16,6 @@
 #include "common.h"
 #include "Game/GAMELOOP.h"
 #include "Game/VOICEXA.h"
-#include "Game/DRAW.h"
 #include "Game/MENU/MENU.h"
 
 #include "language.h"
@@ -204,18 +203,6 @@ static int voice_time(void)
 
 /* --- drawing --- */
 
-/* DisplayHintBox (MENU.c) has the height of one row. This is the same box for more */
-static void draw_high_box(int width, int y0, int y1)
-{
-    int x0 = 251 - width / 2, x1 = 261 + width / 2, middle = (y0 + y1) / 2, i;
-
-    for (i = 0; i < 2; i++)
-    {
-        DRAW_TranslucentQuad(x0 - 14, middle, x0, y1, x0, y0, x1, y1, 0, 0, 0, 0, gameTrackerX.primPool, &gameTrackerX.drawOT[1]);
-        DRAW_TranslucentQuad(x0, y0, x1, y1, x1, y0, x1 + 14, middle, 0, 0, 0, 0, gameTrackerX.primPool, &gameTrackerX.drawOT[1]);
-    }
-}
-
 static void draw_line(const char *line)
 {
     static const SmallColour bright = { 128, 128, 128 };
@@ -239,7 +226,7 @@ static void draw_line(const char *line)
     }
     else
     {
-        draw_high_box(widest, y - 2 - 2 * accents, y + rows * step + 1);
+        port_small_box(widest, y - 2 - 2 * accents, y + rows * step + 1);
     }
 }
 

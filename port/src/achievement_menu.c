@@ -55,18 +55,6 @@ static const SmallColour bright = { 128, 128, 128 }, heading = { 102, 102, 102 }
 static const SmallColour gold = { 160, 154, 70 };
 static const SmallColour chosen_back = { 28, 31, 45 }, line = { 60, 63, 82 }, bar = { 170, 176, 215 };
 
-static void draw_block(float x0, float y0, float x1, float y1, SmallColour c)
-{
-    POLY_F4 *poly = (POLY_F4 *)port_small_polygon(BACK, 5);
-
-    if (poly != NULL)
-    {
-        poly->code = 0x28;
-        setRGB0(poly, c.r, c.g, c.b);
-        setXY4(poly, nearest(x0), nearest(y0), nearest(x1), nearest(y0), nearest(x0), nearest(y1), nearest(x1), nearest(y1));
-    }
-}
-
 static void draw_text_left_of(const char *text, float x, float y, float scale, SmallColour c)
 {
     port_small_text(text, strlen(text), x - port_small_text_width(text, strlen(text), scale), y, scale, c);
@@ -106,7 +94,7 @@ static void draw_picture(const AchievementRow *r, float x, float y, float height
         setSemiTrans(poly, 1);
         setUV4(poly, u, v, u + PICTURE_SIZE, v, u, v + PICTURE_SIZE, u + PICTURE_SIZE, v + PICTURE_SIZE);
         poly->clut = 1;                                     /* its alpha counts (mist.c) */
-        poly->tpage = (unsigned short)(PORT_PAGE_OUTSIDE | PORT_PAGE_PICTURES | 0x4000 | (2 << 7));
+        poly->tpage = (unsigned short)(PORT_PAGE_OUTSIDE | PORT_PAGE_PICTURES | PORT_PICTURES_ACHIEVEMENTS | 0x4000 | (2 << 7));
     }
 }
 
@@ -169,7 +157,7 @@ static void draw_row(const Layout *l, int row, float y, int lit)
 
     if (lit)
     {
-        draw_block(l->left - 3, y - 0.5f, right - 6, y + l->step - 1, chosen_back);
+        port_small_block(BACK, l->left - 3, y - 0.5f, right - 6, y + l->step - 1, chosen_back);
     }
 
     draw_picture(&r, l->left, y, height, l->scale);
@@ -224,7 +212,7 @@ static void draw_done(const Layout *l, int lit)
 
     if (lit)
     {
-        draw_block(x - 10, l->done - 2, x + width + 9, l->done + 13 * scale, chosen_back);
+        port_small_block(BACK, x - 10, l->done - 2, x + width + 9, l->done + 13 * scale, chosen_back);
     }
 
     port_small_text(text, length, x, l->done, scale, lit ? bright : dull);
@@ -252,12 +240,12 @@ static void draw_list(const Layout *l, int on_done)
         draw_row(l, first + i, y + i * l->step, !on_done && (first + i == chosen));
     }
 
-    draw_block(right - 3, at, right - 2, at + part, bar);
-    draw_block(right - 3, y, right - 2, y + height, line);
+    port_small_block(BACK, right - 3, at, right - 2, at + part, bar);
+    port_small_block(BACK, right - 3, y, right - 2, y + height, line);
 
     if (l->side == 0)
     {
-        draw_block(l->left, y + height + 2, l->right, y + height + 3, line);
+        port_small_block(BACK, l->left, y + height + 2, l->right, y + height + 3, line);
     }
 
     draw_done(l, on_done);
@@ -409,7 +397,7 @@ int port_achievement_menu_no_health(void)
         return 0;
     }
 
-    draw_block(0, 0, 0, 0, dark);
+    port_small_block(BACK, 0, 0, 0, 0, dark);
 
     return 1;
 }

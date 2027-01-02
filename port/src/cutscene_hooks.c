@@ -10,6 +10,10 @@
  * and the script commands that do the same), puts the camera on a cinematic
  * path (mode 5), and gives control back when the scene is over. Only under1's
  * opening checks a skip switch (ATTR_SKIP_PUPPET_SHOW, set in main_hooks.c).
+ * In some scenes the camera leaves its path and follows something (train5's
+ * sluagh). Others have only the black bars. So a scene starts with mode 5 or the
+ * bars, and lasts until control is back (port_in_scene, which the debug menu's
+ * key asks too). Without mode 5 and bars it is a short wait, at a lever.
  *
  * So a skipped scene is played out unseen: from the frame it is skipped, the
  * game updates without drawing, with voices off (a script waits for each
@@ -27,9 +31,11 @@
 #include "achievement_list.h"
 #include "achievement_menu.h"
 #include "Game/CAMERA.h"
+#include "Game/SAVEINFO.h"
 #include "Game/STREAM.h"
 #include "Game/VOICEXA.h"
 #include "port_options.h"
+#include "skip_prompt.h"
 #include "subtitles.h"
 
 unsigned short CINE_Pad(int pad);           /* CINEPSX.c: the pad's buttons, active-low */
@@ -43,7 +49,6 @@ void putVoiceCommand(XAVoiceTracker *vt, unsigned char voiceCmd, unsigned char n
 extern GameTracker gameTrackerX;
 extern XAVoiceTracker voiceTracker;
 
-#define SKIP_HOLD_MS            1000        /* how long Cross is held to skip */
 #define PAD_CROSS               0x4000
 #define SKIP_UPDATES_PER_FRAME  2000        /* about a minute of scene a frame */
 #define SKIP_LIMIT              (30 * 60 * 5)   /* give up after 5 minutes of game time in one scene */
@@ -54,6 +59,7 @@ static int skip_active;             /* playing out a skipped scene */
 static long skip_frames;
 static unsigned long skip_voice_flag;   /* debugFlags 0x80000 (voices on) before the scene */
 static Uint32 hold_since;           /* when Cross was pressed in this scene, 0 if not held */
+static int hold_shown;              /* ms of the hold in the last picture (skip_prompt.c) */
 static int skip_held;               /* from a skip until the player has control */
 static int skip_gave_up;            /* this scene ran past SKIP_LIMIT: it plays as it is */
 
@@ -75,10 +81,15 @@ static int skip_all(void)
     return flag || ((gameTrackerX.debugFlags2 & DEBUG2_SKIP_ALL) != 0);
 }
 
-static int in_cutscene(void)
+/* Also called from GAMELOOP_ChangeMode (fixup) */
+int port_in_scene(void)
 {
-    return ((gameTrackerX.gameFlags & 0x10) != 0) && (theCamera.mode == 5) &&
-           (gameTrackerX.gameMode != 6) && (gameTrackerX.levelDone == 0);
+    static int scene;       /* it has started */
+
+    scene = ((gameTrackerX.gameFlags & 0x10) != 0) && (gameTrackerX.levelDone == 0) &&
+            (scene || (theCamera.mode == 5) || ((GlobalSave->flags & 0x1) != 0));
+
+    return scene && (gameTrackerX.gameMode == 0);     /* no menu */
 }
 
 /* A scene that carries a gliding Raziel, up or down: the cathedral's shaft
@@ -91,17 +102,23 @@ static int flight_scene(void)
     return (unit == -4784) || (unit == -4575) || (unit == -29623);
 }
 
+/* A skipped scene can lead into one that carries Raziel: the player sees that one */
+static int skip_goes_on(void)
+{
+    return port_in_scene() && (skip_all() || !flight_scene()) && (skip_frames < SKIP_LIMIT);
+}
+
 static int cross_held(void)
 {
     return !(CINE_Pad(0) & PAD_CROSS) || !(CINE_Pad(1) & PAD_CROSS);
 }
 
-/* 1 once Cross has been held long enough in this scene */
-static int held_to_skip(void)
+/* ms, at least 1 while Cross is held. scene: one that it skips */
+static int hold_time(int scene)
 {
     Uint32 now = SDL_GetTicks();
 
-    if (!cross_held() || flight_scene())
+    if (!scene || !cross_held())
     {
         hold_since = 0;
         return 0;
@@ -112,7 +129,7 @@ static int held_to_skip(void)
         hold_since = now ? now : 1;
     }
 
-    return (now - hold_since) >= SKIP_HOLD_MS;
+    return MAX((int)(now - hold_since), 1);
 }
 
 static void skip_start(void)
@@ -154,6 +171,8 @@ static void skip_end(void)
 
 void GAMELOOP_DisplayFrame(GameTracker *gameTracker)
 {
+    int scene;
+
     if (skip_drawing_off)
     {
         return;
@@ -164,6 +183,10 @@ void GAMELOOP_DisplayFrame(GameTracker *gameTracker)
 #endif
     port_achievement_menu_before_draw();
     port_subtitles_draw();
+
+    scene = port_in_scene() && !skip_all() && !skip_gave_up && !flight_scene();
+    hold_shown = hold_time(scene);
+    port_skip_prompt_draw(scene, hold_shown);
 
     /* the warp gates' swirls drawn behind their frames' edges (warpgate_hooks.c) */
     port_warpgate_push_covers();
@@ -185,15 +208,14 @@ void GAMELOOP_Process(GameTracker *gameTracker)
     {
         GAMELOOP_Process_psx(gameTracker);
 
-        if (!in_cutscene())
+        if (!port_in_scene())
         {
-            hold_since = 0;
             skip_gave_up = 0;
             note_held();
             return;
         }
 
-        if (skip_gave_up || (!skip_all() && !held_to_skip()))
+        if (skip_gave_up || (!skip_all() && (hold_shown < SKIP_HOLD_MS)))
         {
             return;
         }
@@ -205,7 +227,7 @@ void GAMELOOP_Process(GameTracker *gameTracker)
     skip_drawing_off = 1;
     gameTrackerX.decoupleGame = 0;
 
-    for (i = 0; (i < SKIP_UPDATES_PER_FRAME) && in_cutscene() && (skip_frames < SKIP_LIMIT); i++)
+    for (i = 0; (i < SKIP_UPDATES_PER_FRAME) && skip_goes_on(); i++)
     {
         GAMELOOP_Process_psx(gameTracker);
         skip_frames++;
@@ -214,7 +236,7 @@ void GAMELOOP_Process(GameTracker *gameTracker)
     skip_drawing_off = 0;
     gameTrackerX.decoupleGame = by_clock;
 
-    if (!in_cutscene() || (skip_frames >= SKIP_LIMIT))
+    if (!skip_goes_on())
     {
         /* every update swaps the draw page, its draw list and its primitive
          * pool (ResetPrimPool) as if it was shown: after an odd number of
