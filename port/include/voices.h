@@ -2,7 +2,8 @@
 #ifndef REWRAITHED_VOICES_H
 #define REWRAITHED_VOICES_H
 
-/* A line starts (VOICEXA.c), with its length on the disc. It returns the length of the sound that plays. */
+/* A line starts (VOICEXA.c), with its length on the disc. It returns how long the game
+ * plays it: the length of the sound, or less for a voice that -uncut ends early (port_uncut_voice_end). */
 int port_voices_line(int voice, int sectors);
 
 /* a movie of the disc starts (main_hooks.c) */

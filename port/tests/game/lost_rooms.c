@@ -19,6 +19,7 @@
 #include "uncut_forge_music.h"
 #include "uncut_forges.h"
 #include "uncut_glyph_music.h"
+#include "uncut_guard_scene.h"
 #include "uncut_ids.h"
 #include "uncut_kain2.h"
 #include "uncut_lost_music.h"
@@ -54,6 +55,7 @@ enum
 /* the builders in the order of their calls: the first file for a path is the one that the game gets */
 #define FORGES          "sunlight-forge water-forge "
 #define DISC_WAYS       "relic pillars smokestack sound-glyph sunlight-glyph force-glyph sound-forge cathedral reed tower "
+#define KAIN2           "kain2 tomb-guard "
 #define TUREL           "turel priestess "
 #define UNDERCITY       "undercity citadel spirit-forge fire-forge pinnacle last-rush "
 #define PROTO_FILES     "boss-music glyph-music forge-music solved-music cast worshipper icons ramps sparks "
@@ -70,18 +72,18 @@ static const struct
 } starts[] =
 {
     { "the game", "", 1, 0, 1, 1, "" },
-    { "-uncut", "", 1, 1, 1, 1, FORGES DISC_WAYS "kain2 " TUREL "retreat pipe-views " UNDERCITY "kain3 seal ending lost-music maps " PROTO_FILES },
-    { "-uncut without the Lost Levels", "", 0, 1, 1, 1, DISC_WAYS "kain2 maps " PROTO_FILES },
+    { "-uncut", "", 1, 1, 1, 1, FORGES DISC_WAYS KAIN2 TUREL "retreat pipe-views " UNDERCITY "kain3 seal ending lost-music maps " PROTO_FILES },
+    { "-uncut without the Lost Levels", "", 0, 1, 1, 1, DISC_WAYS KAIN2 "maps " PROTO_FILES },
     { "the Lost Levels", "lost", 1, 0, 1, 1, "" },
     { "the Lost Levels with -uncut", "lost", 1, 1, 1, 1, TUREL "retreat " UNDERCITY "kain3 seal lost-music " PROTO_FILES },
     { "-uncut, no builder can make its files", "", 1, 1, 1, 0,
-        FORGES DISC_WAYS "kain2 " TUREL "retreat pipe-views " UNDERCITY "kain3 ending lost-music maps " PROTO_FILES },
-    { "-uncut without the prototypes", "", 1, 1, 0, 1, FORGES "tower kain2 " TUREL "retreat pipe-views citadel last-rush kain3 seal ending lost-music maps forge-music solved-music " },
+        FORGES DISC_WAYS KAIN2 TUREL "retreat pipe-views " UNDERCITY "kain3 ending lost-music maps " PROTO_FILES },
+    { "-uncut without the prototypes", "", 1, 1, 0, 1, FORGES "tower " KAIN2 TUREL "retreat pipe-views citadel last-rush kain3 seal ending lost-music maps forge-music solved-music " },
     { "April's areas with -uncut", APRIL, 1, 1, 1, 1, TUREL "retreat kain3 seal lost-music " PROTO_FILES },
     { "-uncut, the third Kain fight is refused", "", 1, 1, 1, NO_FIGHT,
-        FORGES DISC_WAYS "kain2 " TUREL "retreat pipe-views " UNDERCITY "kain3 ending lost-music maps " PROTO_FILES },
+        FORGES DISC_WAYS KAIN2 TUREL "retreat pipe-views " UNDERCITY "kain3 ending lost-music maps " PROTO_FILES },
     { "-uncut, the Pinnacle is refused", "", 1, 1, 1, NO_PINNACLE,
-        FORGES DISC_WAYS "kain2 " TUREL "retreat pipe-views " UNDERCITY "kain3 seal ending lost-music maps " PROTO_FILES },
+        FORGES DISC_WAYS KAIN2 TUREL "retreat pipe-views " UNDERCITY "kain3 seal ending lost-music maps " PROTO_FILES },
     { "the E3 demo", E3_AREAS, 1, 0, 1, 1, "" },
     { "the E3 demo with -uncut", E3_AREAS, 1, 1, 1, 1, TUREL "retreat kain3 seal lost-music " PROTO_FILES },
     { "an old conversion of the E3 demo", E3_AREAS, 1, 0, 1, OLD_DEMO, "" },
@@ -351,6 +353,7 @@ static int build(const char *name, UncutReadFile read, const char *order, UncutA
 BUILDER(uncut_sunlight_forge, "sunlight-forge", "sd", FIRST_FILE)
 BUILDER(uncut_water_forge, "water-forge", "u", FIRST_FILE)
 BUILDER(uncut_kain2, "kain2", "d", FIRST_FILE)
+BUILDER(uncut_guard_scene, "tomb-guard", "d", FIRST_FILE)
 BUILDER(uncut_turel_scene, "turel", "ld", FIRST_FILE)
 BUILDER(uncut_priestess_object, "priestess", "ld", FIRST_FILE)
 BUILDER(uncut_forge_music, "forge-music", "d", THEME_FILE)

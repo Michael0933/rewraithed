@@ -19,6 +19,7 @@
 #include "uncut_forge_music.h"
 #include "uncut_forges.h"
 #include "uncut_glyph_music.h"
+#include "uncut_guard_scene.h"
 #include "uncut_kain2.h"
 #include "uncut_lost_music.h"
 #include "uncut_monster_clip.h"
@@ -277,6 +278,9 @@ static const Builder water_forge = { uncut_water_forge, read_water, DISC_AREAS |
 static const Builder kain2 = { uncut_kain2, port_mod_read_disc, DISC_AREAS,
     "-uncut's second Kain fight", "after the second Kain fight, ", "the second Kain fight ends the game: " };
 
+static const Builder guard_scene = { uncut_guard_scene, port_mod_read_disc, DISC_AREAS,
+    "-uncut's tomb guardian", "the tomb guardian's scene ", "the tomb guardian's scene has its old length: " };
+
 /* also with a prototype's areas or the Lost Levels chosen: the arena and all rooms beside it are the Lost Levels' */
 static const Builder turel = { uncut_turel_scene, read_lost_or_disc, LOST_READY,
     "-uncut's Turel fight", "Turel's fight, ", "no Turel fight: " };
@@ -484,6 +488,7 @@ void port_uncut_files_first(void)
     }
 
     start(&kain2);
+    start(&guard_scene);
     start(&turel);
     start(&priestess);
 

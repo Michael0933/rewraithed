@@ -7,6 +7,7 @@
 #include "port/cd_drive.h"
 #include "settings.h"
 #include "subtitle_files.h"
+#include "uncut_content.h"
 #include "voice_files.h"
 #include "voices.h"
 #include "Game/GAMELOOP.h"
@@ -54,6 +55,12 @@ int port_has_flag(const char *name) { (void)name; return 0; }
 int port_sr2_movie_play(const char *name, unsigned short mask) { (void)name, (void)mask; return 0; }
 int port_dc_movie_play(const char *name, unsigned short mask) { (void)name, (void)mask; return 0; }
 int port_pc_movie_play(const char *name, unsigned short mask) { (void)name, (void)mask; return 0; }
+
+/* a voice that -uncut ends early: its sectors for each language that is heard. -1: none */
+static int cut_voice = -1;
+static const int cut_end[LANGUAGE_COUNT] = { [LANGUAGE_ENGLISH] = 170, [LANGUAGE_GERMAN] = 240 };
+
+int port_uncut_voice_end(int voice, int language, int sectors) { return (voice == cut_voice) ? cut_end[language] : sectors; }
 
 /* --- the decoder. A file is "VOICE <frames> <rate> <sign>" --- */
 
@@ -389,9 +396,9 @@ static void whole_line(int voice, int language, int frames, int sign)
     }
     else
     {
-        int length = check_frames(0, 0, sign);
+        int length = check_frames(0, 0, sign), late = (voice == cut_voice) ? RATE / 30 : 0;     /* the game ends it with a tick */
 
-        CHECK((length <= frames) && (length > frames - LATEST * SECTOR));
+        CHECK((length <= frames + late) && (length > frames - LATEST * SECTOR));
     }
 }
 
@@ -588,6 +595,26 @@ static void test_play(void)
     GERMAN_LINE(LINE);
 }
 
+/* A voice ends before its sound does, at the place for the language that is heard. The next one is whole. */
+static void test_early_end(void)
+{
+    start("an early end: an English line", LANGUAGE_ENGLISH);
+    cut_voice = LINE;
+    whole_line(LINE, LANGUAGE_ENGLISH, cut_end[LANGUAGE_ENGLISH] * SECTOR, 1);
+    ENGLISH_LINE(OTHER);
+
+    start("an early end: a dub", LANGUAGE_GERMAN);
+    whole_line(LINE, LANGUAGE_GERMAN, cut_end[LANGUAGE_GERMAN] * SECTOR, 1);
+    whole_line(OTHER, LANGUAGE_GERMAN, SHORT, -1);
+
+    scenario = "an early end: the dub has no file, so the line is English";
+    write_text(COPY("FEMALE10.OGG"), NULL);
+    whole_line(LINE, LANGUAGE_ENGLISH, cut_end[LANGUAGE_ENGLISH] * SECTOR, 1);
+    write_sound(COPY("FEMALE10.OGG"), LONG, RATE, 1);
+    cut_voice = -1;
+    GERMAN_LINE(LINE);
+}
+
 /* The place in the intro's file, from the right side: 100 frames have one value */
 static void check_intro(void)
 {
@@ -692,6 +719,7 @@ int main(void)
     test_copy();
     test_damaged();
     test_play();
+    test_early_end();
     test_clocks();
     test_movies();
 

@@ -722,3 +722,29 @@ void add_unit_file(UncutAddFile add, void *ctx, const char *unit, const char *ex
     area_path(unit, ext, path, sizeof(path));
     add(ctx, path, data, size);
 }
+
+int change_unit(UncutReadFile read, UncutAddFile add, void *ctx, const char *unit, int (*change)(Drm *d))
+{
+    long size, outSize;
+    unsigned char *data = read_unit_file(read, ctx, unit, "drm", &size), *out = NULL;
+    Drm d = { 0 };
+    int made;
+
+    if ((data != NULL) && level_load(&d, data, size) && change(&d))
+    {
+        out = drm_save(&d, &outSize);
+    }
+
+    made = (out != NULL);
+
+    if (made)
+    {
+        add_unit_file(add, ctx, unit, "drm", out, outSize);
+    }
+
+    drm_free(&d);
+    free(data);
+    free(out);
+
+    return made;
+}

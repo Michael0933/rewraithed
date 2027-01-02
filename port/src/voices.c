@@ -3,7 +3,7 @@
  * Soul Reaver 1 & 2 Remastered (voice_files.c) in place of the disc's sound. English, a
  * language without files, and a file that is missing or does not open play from the disc.
  *
- *  - port_voices_line chooses the sound of a line, and returns its length. So the game's queue, the
+ *  - port_voices_line chooses the sound of a line, and returns how long it plays. So the game's queue, the
  *    scenes and the subtitles wait for the line that is heard. Called from voiceCmdPlay (VOICEXA.c, fixup).
  *  - port_voices_movie chooses the sound of a movie of the disc. Called from CINE_Play (main_hooks.c).
  *  - port_voices_start, port_voices_found and port_voices_use are for the player's choice. Called from
@@ -17,6 +17,7 @@
 #include "port/spu_hooks.h"
 #include "Game/VOICEXA.h"
 #include "settings.h"
+#include "uncut_content.h"
 #include "voice_files.h"
 #include "voices.h"
 
@@ -180,7 +181,7 @@ int port_voices_line(int voice, int sectors)
 {
     int frames = play_file(voice, voiceTracker.xaFileInfo[voice >> 4].startPos, 0);
 
-    return (frames > 0) ? (frames + SECTOR_FRAMES - 1) / SECTOR_FRAMES : sectors;
+    return port_uncut_voice_end(voice, spoken, (frames > 0) ? (frames + SECTOR_FRAMES - 1) / SECTOR_FRAMES : sectors);
 }
 
 void port_voices_movie(char *name)

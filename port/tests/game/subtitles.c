@@ -9,6 +9,7 @@
 #include "settings.h"
 #include "subtitle_files.h"
 #include "subtitles.h"
+#include "uncut_content.h"
 #include "Game/VOICEXA.h"
 #include "Game/LOCAL/LOCALSTR.h"
 #include "Game/MENU/MENUDEFS.h"
@@ -36,6 +37,7 @@ static PrimPool pool;
 static unsigned long *table[4];
 static int boxes, dual_shock;
 static int spoken, dub;     /* the language that is heard, and its sectors */
+static int early_end;       /* the sectors of a voice that -uncut ends before its sound does. 0: none */
 static struct { int x[4], y[4]; } box[4];
 
 const char *port_ini_path(void) { return ini; }
@@ -46,7 +48,9 @@ int GAMEPAD_ControllerIsDualShock(void) { return dual_shock; }
 int GAMEPAD_DualShockEnabled(void) { return 1; }
 void SpuSetCommonAttr(SpuCommonAttr *attr) { (void)attr; }
 int port_voices_spoken(void) { return spoken; }
-int port_voices_line(int voice, int sectors) { (void)voice; return (spoken == LANGUAGE_ENGLISH) ? sectors : dub; }
+static int sound_length(int sectors) { return (spoken == LANGUAGE_ENGLISH) ? sectors : dub; }
+int port_voices_line(int voice, int sectors) { (void)voice; return early_end ? early_end : sound_length(sectors); }
+int port_uncut_voice_whole(int voice, int sectors) { return early_end ? sound_length(voiceList[voice].length) : sectors; }
 unsigned long SndPlay(unsigned int sample) { (void)sample; return 0; }
 int *port_daylight_option(void) { return &port_settings.dayNight; }
 void port_daylight_update(void) { }
@@ -1048,6 +1052,51 @@ static void test_dub(void)
     SHOWS("two");
 }
 
+/* The voice ends before its last words: after 3 s of 4, and a dub after 5 s of 8 */
+static void test_early_end(void)
+{
+    static const struct { const char *name; int language, end; const char *text; int second; } row[] =
+    {
+        { "the voice ends early: no text from its end on", LANGUAGE_ENGLISH, 3000, "one\n[0:02:000] two\n[0:03:000] three\n[0:03:500]", 2000 },
+        { "a dub ends early: the whole dub gives the times", LANGUAGE_SPANISH, 5000, "one\n[0:02:000] two\n[0:02:600] three", 4000 },
+    };
+    int i, k;
+
+    write_text(DUB_LINE, NULL);
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        begin(row[i].name);
+        spoken = row[i].language;
+        early_end = row[i].end * SECOND / 1000 + 8;     /* the game ends a voice 8 sectors early */
+        write_text(LINE_FILE, row[i].text);
+        speak(LINE);
+        hear(row[i].second - 50);
+        SHOWS("one");
+        hear(row[i].second + 50);
+        SHOWS("two");
+        hear(row[i].end - 20);
+        SHOWS("two");
+        CHECK(voiceTracker.voiceStatus == PLAYS);
+        hear(row[i].end + 20);
+        tick();
+        CHECK(voiceTracker.voiceStatus == 0);
+
+        for (k = 0; k < 30; k++)
+        {
+            frame();
+            SHOWS("two");
+            gameTrackerX.fps30Count++;
+        }
+
+        frame();
+        SHOWS_NOTHING();
+    }
+
+    early_end = 0;
+    spoken = LANGUAGE_ENGLISH;
+}
+
 int main(void)
 {
     char command[100];
@@ -1072,6 +1121,7 @@ int main(void)
     test_times();
     test_language_option();
     test_dub();
+    test_early_end();
 
     snprintf(command, sizeof(command), "rm -r %s", folder);
     CHECK(system(command) == 0);

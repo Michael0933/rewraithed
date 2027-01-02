@@ -9,30 +9,19 @@
  * Called from uncut_files.c at start-up.
  */
 #include <stdio.h>
-#include <stdlib.h>
 
 #include "uncut_forges.h"
 
+static int fit_water_forge(Drm *d)
+{
+    return time_forge_scene(d) && fit_forge_press(d);
+}
+
 int uncut_water_forge(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t reportSize)
 {
-    long size, outSize;
-    unsigned char *data = read_unit_file(read, ctx, "aluka47", "drm", &size), *out = NULL;
-    Drm d = { 0 };
+    const int made = change_unit(read, add, ctx, "aluka47", fit_water_forge);
 
-    if ((data != NULL) && level_load(&d, data, size) && time_forge_scene(&d) && fit_forge_press(&d))
-    {
-        out = drm_save(&d, &outSize);
-    }
+    snprintf(report, reportSize, made ? "its scene and its button are as the others'" : "the Lost Levels' aluka47 is not as expected (Load Lost Levels makes it)");
 
-    if (out != NULL)
-    {
-        add_unit_file(add, ctx, "aluka47", "drm", out, outSize);
-    }
-
-    snprintf(report, reportSize, (out != NULL) ? "its scene and its button are as the others'" : "the Lost Levels' aluka47 is not as expected (Load Lost Levels makes it)");
-    drm_free(&d);
-    free(data);
-    free(out);
-
-    return out != NULL;
+    return made;
 }

@@ -17,6 +17,7 @@
 #include "uncut_forge_music.h"
 #include "uncut_forges.h"
 #include "uncut_glyph_music.h"
+#include "uncut_guard_scene.h"
 #include "uncut_ids.h"
 #include "uncut_kain2.h"
 #include "uncut_lost_music.h"
@@ -233,6 +234,7 @@ static const struct
     { "the reed", NULL, NULL, WAY_REED },
     { "the window of the Water Glyph's tower", NULL, NULL, WAY_TOWER },
     { "the second Kain fight", uncut_kain2, read_disc },
+    { "the tomb guardian's scene", uncut_guard_scene, read_disc },
     { "Turel's fight", uncut_turel_scene, read_both },
     { "the themes of Turel and Dumah", boss_music, read_disc },
     { "the tomb's music at the Sound Glyph", glyph_music, read_disc },
@@ -432,6 +434,50 @@ static void *load(unsigned char *file, long size)
     free(place);
 
     return file;
+}
+
+static const unsigned char *body_of(const unsigned char *file) { return file + ((*(const long *)file + 512) / 512) * 512 * 4; }
+
+/* The tomb with the shorter scene is the disc's, but for the script of the scene and the place of marker 17 */
+static void test_guard_room(void)
+{
+    static const char path[] = "\\kain2\\area\\boss\\bin\\boss2.drm";
+    const Made *m = &made[find_made(path, 0, count)];
+    const unsigned char *old, *new = body_of(m->data);
+    unsigned char *file, *copy;
+    long size, length, script = 0, marker = 0, i;
+    const Level *level;
+
+    scenario = "the tomb";
+    file = read_disc(NULL, path, &size);
+    old = body_of(file);
+    length = size - (old - file);
+    copy = memcpy(malloc((size_t)size), file, (size_t)size);
+    level = load(copy, size);
+
+    for (i = 0; i < level->PuzzleInstances->numPuzzles; i++)
+    {
+        const Event *event = level->PuzzleInstances->eventInstances[i];
+
+        script = (event->eventNumber == -1) ? (const unsigned char *)event->actionList - copy : script;
+    }
+
+    for (i = 0; i < level->numIntros; i++)
+    {
+        const Intro *intro = &level->introList[i];
+
+        marker = ((strcmp(intro->name, "marker") == 0) && (intro->intronum == 17)) ? (const unsigned char *)&intro->position - copy : marker;
+    }
+
+    CHECK((script != 0) && (marker != 0) && (m->size - (new - m->data) > length));
+
+    for (i = 0; i < length; i++)
+    {
+        CHECK((old[i] == new[i]) || ((i >= script) && (i < script + 4)) || ((i >= marker) && (i < marker + (long)sizeof(Position))));
+    }
+
+    free(copy);
+    free(file);
 }
 
 /* the room `name` ("lair33") as the game would load it, or NULL for one that nobody made */
@@ -2253,6 +2299,7 @@ int main(void)
     test_blind_clips();
     test_builders();
     test_pictures();            /* before the loader changes the files that the builders made */
+    test_guard_room();
     test_files();
     scenario = "retail";
     test_blocks(&worlds[DISC_ONLY]);

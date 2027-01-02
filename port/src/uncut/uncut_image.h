@@ -245,6 +245,9 @@ void area_path(const char *unit, const char *ext, char *out, size_t size);
 unsigned char *read_unit_file(UncutReadFile read, void *ctx, const char *unit, const char *ext, long *size);
 void add_unit_file(UncutAddFile add, void *ctx, const char *unit, const char *ext, const unsigned char *data, long size);
 
+/* The room `unit` with the changes of `change`, which returns 0 for a room that is not as expected: 1, or 0 with no file */
+int change_unit(UncutReadFile read, UncutAddFile add, void *ctx, const char *unit, int (*change)(Drm *d));
+
 /* what a texture entry reads of the unit's texture block. A block's x is the entry's less BLOCK_W */
 typedef struct
 {

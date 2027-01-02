@@ -23,6 +23,7 @@
 #include "small_text.h"
 #include "subtitle_files.h"
 #include "subtitles.h"
+#include "uncut_content.h"
 #include "voice_files.h"
 #include "voices.h"
 
@@ -121,7 +122,7 @@ static void load_text(void)
     static char spoken_text[SUBTITLE_FILE_SIZE];
 
     SubtitleEntry own[SUBTITLE_ENTRIES];
-    int length = voiceTracker.endSector - voice_start(), spoken = port_voices_spoken(), i;
+    int length = voiceTracker.endSector - voice_start(), whole = port_uncut_voice_whole(voice, length), spoken = port_voices_spoken(), i;
     int words = (spoken != LANGUAGE_ENGLISH) && voice_file_text(voice, spoken, spoken_text);
 
     loaded = 1;
@@ -137,13 +138,20 @@ static void load_text(void)
 
         if (spoken != LANGUAGE_ENGLISH)
         {
-            subtitle_file_times(entries, entry_count, own, subtitle_file_entries(spoken_text, own), (double)length / voiceList[voice].length);
+            subtitle_file_times(entries, entry_count, own, subtitle_file_entries(spoken_text, own), (double)whole / voiceList[voice].length);
         }
     }
 
     for (i = 0; i < entry_count; i++)
     {
         port_font_text(entries[i].text);
+    }
+
+    /* A voice that ends before its last words (port_uncut_voice_end) does not show them. The texts of a whole
+     * voice all stay: an empty one after its end clears the screen. */
+    while ((length < whole) && (entry_count > 0) && (entries[entry_count - 1].from >= (length - LAST_SECTORS) * 1000 / SECTORS))
+    {
+        entry_count--;
     }
 
     divide_long_texts(length);
