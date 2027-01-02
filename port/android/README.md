@@ -57,9 +57,19 @@ turns and tilts the camera. Hold **RB** to look around with the stick.
 Turn off **Modern controls** to use Classic and its separate camera buttons.
 Each layout remembers its own bindings. Single-screen Android starts in Classic.
 
+## Companion tabs
+
+The lower screen keeps **Collectibles**, **Map** and **Options** visible.
+Tap the map preview to open the map controls. Tap **Back** or **Map** to
+return to the preview. **Collectibles** keeps each unlocked ability and
+Reaver in its own slot. Before a game loads, both tabs show the journal cover.
+
+**Options** contains the companion settings and video controls. Open **Logs**
+there to see performance metrics and recent messages.
+
 ## AYN Thor analog lighting
 
-On the lower screen, open **Logs** and check **Analog lighting**. The setting
+On the lower screen, open **Options** and check **Analog lighting**. The setting
 is off by default and persists across launches. Both rings match the active
 Reaver. When the blade is dormant or unavailable, both rings show the realm
 (amber for Material, turquoise for Spectral).

@@ -8,7 +8,7 @@
 
 While the [decompilation](https://github.com/fmil95/soul-re) that this port is based on wasn't done with AI and is in fact one of the oldest matching decomps for PSX, this project uses coding agents under an *"AI is the shield, humans are the spear"* motto. In this case, AI is used to expedite the porting and SDK development processes in order to allow more time for testing and devising strategies for reinserting cut content into the game without disrupting gameplay balance and filling any necessary gaps along the way for the stuff that remained incomplete in the early console prototypes. 
 
-The **1999-07-14** prototype build requires your own dump of the prototype. The [Android builds](#android) use the US PlayStation retail disc.
+The port currently works only with the **1999-07-14** build of the game, for which you'll have to provide your own dump of the prototype.
 
 The **Uncut** mode requires the US PlayStation retail disc, your own dumps of the **1999-02-04**, **1999-02-16**, **1999-04-14** and **1999-05-12** prototypes, and your own copies of *Soul Reaver 1 & 2 Remastered* and *Legacy of Kain: Defiance Remastered*. The **subtitles**, and the menus in French, German, Italian and Spanish, only require *Soul Reaver 1 & 2 Remastered*. The lines that only Uncut plays need their subtitles in a separate download.
 
@@ -45,23 +45,6 @@ cmake --build build --config Release
 ```
 
 You can set the config parameter above to Debug instead of Release to compile an unoptimized binary. The executables are written to the `build/<config>` path. SDL2 and OpenAL Soft are downloaded automatically during configuration.
-
-## Windows minimap
-
-In the Windows launcher, open **QoLs**, set **Enable minimap** to **Yes**, then click **OK**. The map starts visible each session. Change the keyboard shortcuts for each layout under **Keyboard and Mouse**.
-
-| Action | Keyboard | Modern controller |
-| --- | --- | --- |
-| Show or hide | M | Hold LB / L1 for half a second |
-| Cycle size (1× → 1.5× → 2× → 1×) | G | Tap LB / L1 |
-| Zoom in | = | Click the right stick (R3) |
-| Zoom out | - | Click the left stick (L3) |
-
-Resizing keeps the map anchored in the lower-left corner and preserves your zoom level. If the map is hidden, the first tap restores its previous size.
-
-The controller shortcuts use the physical buttons. If you bind one to a gameplay action, that action takes priority. Classic keeps its original controller bindings.
-
-The map follows Raziel with north at the top. Gold diamonds mark passages, red hearts mark health pieces, blue crystals mark Eldritch energy upgrades and purple stars mark glyphs. A small arrow indicates a pickup above or below you. Markers disappear as you collect items. To hide them all while keeping passage markers, set **Show collectibles on minimap** to **No** in **QoLs**. The map covers the current room and its loaded neighbours.
 
 ## Linux
 

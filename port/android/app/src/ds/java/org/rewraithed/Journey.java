@@ -11,6 +11,9 @@ import java.util.LinkedHashMap;
 
 /** Live inventory comes from Raziel. The journal only supplies observed locations. */
 final class Journey {
+    // Raziel.Abilities bits 0–5, plus Uncut's possession and two amplifications.
+    // Bit 6, elemental Reavers and glyphs are not individual powers here.
+    static final int POWER_MASK = 0x3f | 0x80 | 0x100 | 0x200;
     static final class Room {
         final String name, region;
         int gate, fragments, glyphs, powers, energy;
@@ -84,6 +87,7 @@ final class Journey {
             long id = ((long)s[22] << 32) | (s[21] & 0xffffffffL);
             key = id == 0 ? null : Long.toHexString(id);
             if (loading) {
+                abilities = 0;
                 rooms.clear();
                 route.clear();
                 restore("");
@@ -100,7 +104,7 @@ final class Journey {
             room.fragments += Math.max(0, s[5] - fragments);
             int learned = s[6] & ~glyphs;
             room.glyphs |= learned;
-            room.powers |= s[8] & ~abilities & 63;
+            room.powers |= s[8] & ~abilities & POWER_MASK;
             // Glyphs themselves add capacity. Only standalone increases are upgrades.
             if (learned == 0 && s[4] > capacity) room.energy++;
         }

@@ -8,12 +8,14 @@ import android.graphics.Paint;
 
 /** The live map and the collection share the right side of the Thor. */
 final class Atlas extends CompanionPage {
-    private static final String[] POWERS = {"Phase", "Climb", "Force", "Reaver", "Swim", "Constrict"};
+    // Indexed by the bit in Raziel.Abilities. Bit 6 is unused.
+    private static final String[] POWERS = {"Phase", "Climb", "Force", "Reaver", "Swim", "Constrict",
+            null, "Possession", "Force+", "Reaver+"};
     private final Journey journey;
-    private static final int HEIGHT = 545;
+    private static final int HEIGHT = 500;
     private final RoomMap map;
     private final ReaverView reaver;
-    private final Runnable openMap, openLogs;
+    private final Runnable openMap;
     private boolean showJournal;
     private final AbilityIcons icons = new AbilityIcons();
     private final SoulStatus status;
@@ -65,11 +67,10 @@ final class Atlas extends CompanionPage {
     }
 
     Atlas(Context context, Journey journey, SoulStatus status, GlyphWheel wheel, RoomMap map,
-          ReaverView reaver, Runnable openMap, Runnable openLogs) {
+          ReaverView reaver, Runnable openMap) {
         super(context, HEIGHT);
         this.map = map;
         this.openMap = openMap;
-        this.openLogs = openLogs;
         this.reaver = reaver;
 
         this.status = status;
@@ -77,21 +78,14 @@ final class Atlas extends CompanionPage {
         this.journey = journey;
     }
 
-    @Override void tap(float x, float y) {
-        if (showJournal) {
-            showJournal = false;
-        } else if (y >= 495) {
-            if (x >= 250) {
-                openLogs.run();
-                return;
-            }
-            if (emblems[0] == null) loadEmblems();
-            showJournal = true;
-        } else {
-            openMap.run();
-            return;
-        }
+    void showJournal(boolean show) {
+        if (show && emblems[0] == null) loadEmblems();
+        showJournal = show;
         invalidate();
+    }
+
+    @Override void tap(float x, float y) {
+        if (!showJournal) openMap.run();
     }
 
     private void drawJournal(Canvas c) {
@@ -131,16 +125,22 @@ final class Atlas extends CompanionPage {
         c.translate(0, 165);
         line(c, 244, 182, 244, 331, LINE);
         text(c, "Abilities", 370, 187, 18, GOLD, TITLE);
-        for (int i = 0; i < POWERS.length; ++i) {
-            int x = 287 + (i % 3) * 83, y = 224 + (i / 3) * 72;
-            boolean unlocked = (journey.abilities & (1 << i)) != 0;
-            icons.draw(c, i, x, y, unlocked);
-            text(c, POWERS[i], x, y + 32, 15, unlocked ? MINT : MUTED, TITLE);
-        }
+        drawAbilities(c, journey.abilities);
         text(c, "Unlocked Reavers", 120, 187, 18, GOLD, TITLE);
         reaver.drawUnlocked(c, journey.abilities);
         c.restore();
-        text(c, "Tap to return", 250, 530, 16, GOLD, TITLE);
+    }
+
+    void drawAbilities(Canvas c, int abilities) {
+        if ((abilities & Journey.POWER_MASK) == 0) text(c, "None yet", 370, 262, 15, MUTED, TITLE);
+        for (int bit = 0; bit < POWERS.length; ++bit) {
+            if (POWERS[bit] == null || (abilities & (1 << bit)) == 0) continue;
+            // Skip the reserved bit even when all other powers are unlocked.
+            int slot = bit < 6 ? bit : bit - 1;
+            float x = 287 + (slot % 3) * 83, y = 208 + (slot / 3) * 48;
+            icons.draw(c, bit, x, y, .78f);
+            text(c, POWERS[bit], x, y + 25, 14, MINT, TITLE);
+        }
     }
 
     private void divider(Canvas c, float y) {
@@ -157,17 +157,6 @@ final class Atlas extends CompanionPage {
         }
     }
 
-    private void button(Canvas c, float x, String title) {
-        ink.setStyle(Paint.Style.FILL);
-        ink.setColor(0xb5101717);
-        c.drawRoundRect(x - 119, 501, x + 119, 544, 4, 4, ink);
-        ink.setStyle(Paint.Style.STROKE);
-        ink.setStrokeWidth(1);
-        ink.setColor(LINE);
-        c.drawRoundRect(x - 119, 501, x + 119, 544, 4, 4, ink);
-        text(c, title, x, 529, 19, GOLD, TITLE);
-    }
-
     @Override void drawPage(Canvas c) {
         divider(c, 2);
         if (showJournal) {
@@ -179,7 +168,5 @@ final class Atlas extends CompanionPage {
         line(c, 5, 5, 5, 495, LINE);
         line(c, 495, 5, 495, 495, LINE);
         divider(c, 495);
-        button(c, 125, "Collectibles");
-        button(c, 375, "Logs");
     }
 }

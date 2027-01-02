@@ -1,10 +1,12 @@
 package org.rewraithed;
 
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.hardware.display.DisplayManager;
 import android.view.Display;
 import android.view.View;
 import android.widget.CheckBox;
-import android.widget.GridLayout;
+import android.widget.LinearLayout;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -15,7 +17,6 @@ import org.robolectric.annotation.Implementation;
 import org.robolectric.annotation.Implements;
 import org.robolectric.shadows.ShadowDisplayManager;
 import org.robolectric.util.ReflectionHelpers;
-import org.robolectric.util.ReflectionHelpers.ClassParameter;
 
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
@@ -23,6 +24,117 @@ import static org.robolectric.Shadows.shadowOf;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
 public class DisplayTest {
+    private static class Labels extends Canvas {
+        final java.util.Map<String, android.graphics.PointF> positions = new java.util.LinkedHashMap<>();
+
+        @Override public void drawText(String label, float x, float y, Paint paint) {
+            positions.put(label, new android.graphics.PointF(x, y));
+        }
+    }
+
+    @Test public void onlyAcquiredPowersAppearAndKeepTheirSlots() {
+        Atlas atlas = new Atlas(RuntimeEnvironment.getApplication(), new Journey(),
+                null, null, null, null, null);
+        Labels full = new Labels();
+        atlas.drawAbilities(full, -1);
+        String[] powers = {"Phase", "Climb", "Force", "Reaver", "Swim", "Constrict",
+                "Possession", "Force+", "Reaver+"};
+        assertArrayEquals(powers, full.positions.keySet().toArray());
+        assertEquals(9, new java.util.HashSet<>(full.positions.values()).size());
+        for (int slot = 0; slot < powers.length; ++slot) {
+            Labels one = new Labels();
+            atlas.drawAbilities(one, 1 << (slot < 6 ? slot : slot + 1));
+            String name = powers[slot];
+            assertEquals(java.util.Collections.singletonMap(name, full.positions.get(name)), one.positions);
+        }
+        Labels none = new Labels();
+        atlas.drawAbilities(none, 0x40 | (1 << 15) | (1 << 25));
+        assertArrayEquals(new String[]{"None yet"}, none.positions.keySet().toArray());
+    }
+
+    @Test public void reaversKeepTheirSlotsAcrossUnlocks() {
+        ReaverView blades = new ReaverView(RuntimeEnvironment.getApplication());
+        Labels full = new Labels(), early = new Labels();
+        blades.drawUnlocked(full, -1);
+        blades.drawUnlocked(early, 8 | (1 << 17));
+        assertArrayEquals(new String[]{"Spectral", "Material", "Sound"}, early.positions.keySet().toArray());
+        early.positions.forEach((name, point) -> assertEquals(full.positions.get(name), point));
+    }
+
+    @Test public void journalTracksUncutPowersAndClearsOnLoad() {
+        Journey journey = new Journey();
+        int[] player = new int[RoomMap.PLAYER_WORDS];
+        player[0] = 1;
+        journey.record(player, "room\nregion");
+        player[8] = 0x3c0 | (1 << 17);
+        journey.record(player, "room\nregion");
+        assertEquals(0x380, journey.route.get(0).powers);
+        player[23]++;
+        player[0] = 0;
+        journey.record(player, "");
+        assertEquals(0, journey.abilities);
+    }
+
+    @Test public void tabsStayAvailableOnCoverInSubmenusAndDuringPlay() {
+        int id = ShadowDisplayManager.addDisplay("w1240dp-h1080dp");
+        try {
+            android.app.Application context = RuntimeEnvironment.getApplication();
+            Display display = context.getSystemService(DisplayManager.class).getDisplay(id);
+            ThorPanel panel = new ThorPanel(context, display, new Journey());
+            panel.create();
+            JournalCover cover = ReflectionHelpers.getField(panel, "cover");
+            View optionsTab = ReflectionHelpers.getField(panel, "optionsTab");
+            View mapTab = ReflectionHelpers.getField(panel, "mapTab");
+            View collectiblesTab = ReflectionHelpers.getField(panel, "collectiblesTab");
+            View options = ReflectionHelpers.getField(panel, "options");
+            View back = ReflectionHelpers.getField(panel, "backToOptions");
+            View output = ReflectionHelpers.getField(panel, "output");
+            LinearLayout settings = ReflectionHelpers.getField(panel, "settings");
+            Atlas atlas = ReflectionHelpers.getField(panel, "atlas");
+            RoomMap map = ReflectionHelpers.getField(panel, "map");
+            View blade = ReflectionHelpers.getField(panel, "reaver");
+            assertEquals(View.VISIBLE, cover.getVisibility());
+            assertTrue(mapTab.isSelected());
+            assertEquals(View.GONE, blade.getVisibility());
+            collectiblesTab.performClick();
+            assertTrue(collectiblesTab.isSelected());
+            assertEquals(View.VISIBLE, cover.getVisibility());
+            optionsTab.performClick();
+            assertTrue(optionsTab.isSelected());
+            assertEquals(View.GONE, cover.getVisibility());
+            assertEquals(View.VISIBLE, options.getVisibility());
+            settings.getChildAt(settings.getChildCount() - 1).performClick();
+            assertEquals(View.VISIBLE, output.getVisibility());
+            assertEquals(View.GONE, options.getVisibility());
+            assertTrue(optionsTab.isSelected());
+            back.performClick();
+            assertEquals(View.VISIBLE, options.getVisibility());
+            assertEquals(View.GONE, output.getVisibility());
+            mapTab.performClick();
+            panel.setPlaying(true);
+            assertEquals(View.GONE, cover.getVisibility());
+            assertEquals(View.VISIBLE, blade.getVisibility());
+            atlas.tap(250, 250);
+            assertEquals(View.VISIBLE, map.getVisibility());
+            assertTrue(mapTab.isSelected());
+            map.tap(45, 28);
+            assertEquals(View.VISIBLE, atlas.getVisibility());
+            android.graphics.Bitmap[] emblems = ReflectionHelpers.getField(atlas, "emblems");
+            emblems[0] = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888);
+            collectiblesTab.performClick();
+            atlas.tap(250, 250);
+            assertTrue(collectiblesTab.isSelected());
+            assertFalse(mapTab.isSelected());
+            assertEquals(View.GONE, map.getVisibility());
+            assertTrue((boolean)ReflectionHelpers.getField(atlas, "showJournal"));
+            panel.setPlaying(false);
+            assertEquals(View.VISIBLE, cover.getVisibility());
+        } finally {
+            ShadowDisplayManager.removeDisplay(id);
+        }
+    }
+
+
     @Implements(ThorPanel.class)
     public static class PanelShadow {
         static int request;
@@ -82,30 +194,31 @@ public class DisplayTest {
             Display display = context.getSystemService(DisplayManager.class).getDisplay(id);
             ThorPanel panel = new ThorPanel(context, display, new Journey());
             panel.create();
+            panel.setPlaying(true);
             View info = ReflectionHelpers.getField(panel, "worldInfo");
-            GridLayout actions = ReflectionHelpers.getField(panel, "logActions");
-            CheckBox health = (CheckBox) actions.getChildAt(0);
-            CheckBox time = (CheckBox) actions.getChildAt(1);
-            CheckBox reputation = (CheckBox) actions.getChildAt(2);
-            CheckBox lighting = (CheckBox) actions.getChildAt(3);
+            LinearLayout actions = ReflectionHelpers.getField(panel, "settings");
+            CheckBox health = (CheckBox) actions.getChildAt(1);
+            CheckBox time = (CheckBox) actions.getChildAt(2);
+            CheckBox reputation = (CheckBox) actions.getChildAt(3);
+            CheckBox lighting = (CheckBox) actions.getChildAt(4);
             assertFalse(lighting.isChecked());
             lighting.performClick();
-            showLogs(panel, false);
+            tab(panel, "mapTab");
             assertEquals(View.GONE, info.getVisibility());
-            showLogs(panel, true);
+            tab(panel, "optionsTab");
             time.performClick();
             assertFalse(health.isChecked());
             assertEquals(View.GONE, info.getVisibility());
-            showLogs(panel, false);
+            tab(panel, "mapTab");
             assertEquals(View.VISIBLE, info.getVisibility());
             assertWorldLabels(panel, View.VISIBLE, View.GONE);
-            showLogs(panel, true);
+            tab(panel, "optionsTab");
             reputation.performClick();
-            showLogs(panel, false);
+            tab(panel, "mapTab");
             assertWorldLabels(panel, View.VISIBLE, View.VISIBLE);
-            showLogs(panel, true);
+            tab(panel, "optionsTab");
             time.performClick();
-            showLogs(panel, false);
+            tab(panel, "mapTab");
             assertWorldLabels(panel, View.GONE, View.VISIBLE);
 
             panel = new ThorPanel(context, display, new Journey());
@@ -117,10 +230,10 @@ public class DisplayTest {
             reputation = ReflectionHelpers.getField(panel, "showReputation");
             assertFalse(time.isChecked());
             assertTrue(reputation.isChecked());
-            showLogs(panel, true);
+            tab(panel, "optionsTab");
             assertEquals(View.GONE, info.getVisibility());
             reputation.performClick();
-            showLogs(panel, false);
+            tab(panel, "mapTab");
             assertEquals(View.GONE, info.getVisibility());
         } finally {
             ShadowDisplayManager.removeDisplay(id);
@@ -134,8 +247,9 @@ public class DisplayTest {
         assertEquals(reputation, humans.getVisibility());
     }
 
-    private static void showLogs(ThorPanel panel, boolean logs) {
-        ReflectionHelpers.callInstanceMethod(panel, "showLogs", ClassParameter.from(boolean.class, logs));
+    private static void tab(ThorPanel panel, String name) {
+        View button = ReflectionHelpers.getField(panel, name);
+        button.performClick();
     }
 
     @Test public void onlyActiveSecondaryThorScreenGetsThePanel() {

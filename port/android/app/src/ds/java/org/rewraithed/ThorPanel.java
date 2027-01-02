@@ -16,7 +16,8 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.CheckBox;
-import android.widget.GridLayout;
+import android.widget.ScrollView;
+import android.graphics.drawable.GradientDrawable;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -43,13 +44,20 @@ final class ThorPanel extends Presentation {
     private final Journey journey;
     private GlyphWheel wheel;
     private Atlas atlas;
-    private LinearLayout game, video, worldInfo;
-    private GridLayout logActions;
+    private enum Page { COLLECTIBLES, MAP, MAP_DETAIL, OPTIONS, LOGS }
+    private Page page = Page.MAP;
+    private LinearLayout worldInfo, settings;
+    private ScrollView options;
+    private Button collectiblesTab, mapTab, optionsTab;
     private CheckBox showTime, showReputation, analogLighting;
     private ThorLighting lighting;
-    private Button returnToGame;
+    private Button backToOptions;
     private ReaverView reaver;
     private RelicFrame root;
+    private LinearLayout left;
+    private View separator;
+    private JournalCover cover;
+    private boolean playing;
     private int lastBlade = -2, lastTimeOfDay = Integer.MIN_VALUE, lastOpinion = Integer.MIN_VALUE;
     private volatile boolean logVisible;
     private final File folder;
@@ -82,22 +90,9 @@ final class ThorPanel extends Presentation {
         header.setGravity(Gravity.CENTER_VERTICAL);
         reaver = new ReaverView(getContext());
 
-        returnToGame = new Button(getContext());
-        returnToGame.setAllCaps(false);
-        returnToGame.setTextSize(12);
-        returnToGame.setTypeface(Typeface.SERIF, Typeface.BOLD);
-        returnToGame.setTextColor(0xffebce92);
-        android.graphics.drawable.GradientDrawable plaque = new android.graphics.drawable.GradientDrawable();
-        plaque.setColor(0xb5101717);
-        plaque.setStroke(2, 0xff9b794b);
-        returnToGame.setBackground(plaque);
-        returnToGame.setMinimumHeight(0);
-        returnToGame.setMinHeight(0);
-        returnToGame.setPadding(inset, inset / 2, inset, inset / 2);
-        returnToGame.setText("Back to game");
-        returnToGame.setOnClickListener(v -> showLogs(false));
+        backToOptions = button("Back to options", Page.OPTIONS);
         header.addView(metrics, new LinearLayout.LayoutParams(0, -2, 1));
-        header.addView(returnToGame);
+        header.addView(backToOptions);
         metrics.setGravity(Gravity.CENTER);
         place = new TextView(getContext());
         place.setTypeface(Typeface.SERIF, Typeface.BOLD);
@@ -109,10 +104,10 @@ final class ThorPanel extends Presentation {
         header.addView(place, new LinearLayout.LayoutParams(0, -2, 1));
 
         LinearLayout body = new LinearLayout(getContext());
-        LinearLayout left = new LinearLayout(getContext());
+        left = new LinearLayout(getContext());
         left.setOrientation(LinearLayout.VERTICAL);
         body.addView(left, new LinearLayout.LayoutParams(0, -1, 37));
-        View separator = new View(getContext());
+        separator = new View(getContext());
         separator.setBackgroundColor(CompanionPage.LINE);
         LinearLayout.LayoutParams rule = new LinearLayout.LayoutParams(2, -1);
         rule.setMargins(inset / 2, inset, inset / 2, inset);
@@ -153,14 +148,13 @@ final class ThorPanel extends Presentation {
 
         left.addView(status.energyView, new LinearLayout.LayoutParams(-1, 0, 56));
 
-        game = new LinearLayout(getContext());
-        map = new RoomMap(getContext(), () -> showMap(false));
+        map = new RoomMap(getContext(), () -> select(Page.MAP));
         atlas = new Atlas(getContext(), journey, status, wheel, map, reaver,
-                () -> showMap(true), () -> showLogs(true));
-        game.addView(atlas, -1, -1);
-        game.addView(map, -1, -1);
-        showMap(false);
-        right.addView(game, new LinearLayout.LayoutParams(-1, 0, 1));
+                () -> select(Page.MAP_DETAIL));
+        cover = new JournalCover(getContext());
+        right.addView(cover, new LinearLayout.LayoutParams(-1, 0, 1));
+        right.addView(atlas, new LinearLayout.LayoutParams(-1, 0, 1));
+        right.addView(map, new LinearLayout.LayoutParams(-1, 0, 1));
         output = new TextView(getContext());
         output.setTypeface(Typeface.MONOSPACE);
         output.setTextColor(0xffcbdbd7);
@@ -169,23 +163,26 @@ final class ThorPanel extends Presentation {
         output.setPadding(0, 0, 0, inset);
         right.addView(output, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        video = new LinearLayout(getContext());
+        options = new ScrollView(getContext());
+        settings = new LinearLayout(getContext());
+        settings.setOrientation(LinearLayout.VERTICAL);
+        options.addView(settings, -1, -2);
+        right.addView(options, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout video = new LinearLayout(getContext());
         addKey(video, "VSync", KeyEvent.KEYCODE_F5);
         addKey(video, "30 / 60 FPS", KeyEvent.KEYCODE_F6);
         addKey(video, "Pillarbox", KeyEvent.KEYCODE_F8);
-        right.addView(video);
-        logActions = new GridLayout(getContext());
-        logActions.setColumnCount(2);
         android.content.SharedPreferences prefs = getContext().getSharedPreferences("thor_panel", Context.MODE_PRIVATE);
         if (prefs.contains("world_info")) {
             boolean both = prefs.getBoolean("world_info", false);
             prefs.edit().putBoolean("time_of_day", both).putBoolean("human_reputation", both)
                     .remove("world_info").apply();
         }
-        CheckBox percentage = addToggle("Health %", "health_percentage");
+        addHeading("Companion");
+        CheckBox percentage = addToggle("Health percentage", "health_percentage");
         status.showPercentage(percentage.isChecked());
         percentage.setOnCheckedChangeListener((button, checked) -> status.showPercentage(checked));
-        showTime = addToggle("Time", "time_of_day");
+        showTime = addToggle("Time of day", "time_of_day");
         showReputation = addToggle("Human reputation", "human_reputation");
         analogLighting = addToggle("Analog lighting", "analog_lighting");
         lighting = new ThorLighting(getContext().getContentResolver(), () -> ui.post(() -> {
@@ -195,52 +192,115 @@ final class ThorPanel extends Presentation {
             analogLighting.setText("Lighting unavailable");
             prefs.edit().putBoolean("analog_lighting", false).apply();
         }));
-        right.addView(logActions);
+        addHeading("Video");
+        settings.addView(video);
+        video.setPadding(0, 0, 0, inset);
+        settings.addView(button("Logs  \u203a", Page.LOGS), -1, -2);
 
+        LinearLayout tabs = new LinearLayout(getContext());
+        collectiblesTab = button("Collectibles", Page.COLLECTIBLES);
+        mapTab = button("Map", Page.MAP);
+        optionsTab = button("Options", Page.OPTIONS);
+        for (Button tab : new Button[]{collectiblesTab, mapTab, optionsTab}) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1);
+            params.setMargins(inset / 6, 0, inset / 6, 0);
+            tabs.addView(tab, params);
+        }
+        LinearLayout.LayoutParams bar = new LinearLayout.LayoutParams(-1, inset * 4);
+        bar.topMargin = inset / 2;
+        right.addView(tabs, bar);
+        select(page);
         setContentView(root);
+    }
+
+    private void addHeading(String label) {
+        TextView heading = new TextView(getContext());
+        heading.setText(label);
+        heading.setTypeface(CompanionPage.TITLE);
+        heading.setTextColor(CompanionPage.GOLD);
+        heading.setTextSize(15);
+        heading.setGravity(Gravity.CENTER);
+        heading.setAccessibilityHeading(true);
+        settings.addView(heading, -1, -2);
     }
 
     private CheckBox addToggle(String label, String key) {
         android.content.SharedPreferences prefs = getContext().getSharedPreferences("thor_panel", Context.MODE_PRIVATE);
         CheckBox toggle = new CheckBox(getContext());
         toggle.setText(label);
-        toggle.setTextSize(12);
+        toggle.setTextSize(13);
+        toggle.setMinHeight(Math.round(44 * getContext().getResources().getDisplayMetrics().density));
         toggle.setTextColor(CompanionPage.PAPER);
         toggle.setButtonTintList(ColorStateList.valueOf(CompanionPage.MINT));
         toggle.setChecked(prefs.getBoolean(key, false));
         toggle.setOnClickListener(v -> prefs.edit().putBoolean(key, toggle.isChecked()).apply());
-        GridLayout.LayoutParams params = new GridLayout.LayoutParams();
-        params.width = 0;
-        params.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
-        logActions.addView(toggle, params);
+        settings.addView(toggle, -1, -2);
         return toggle;
     }
 
-    private void showMap(boolean open) {
-        atlas.setVisibility(open ? View.GONE : View.VISIBLE);
-        map.setVisibility(open ? View.VISIBLE : View.GONE);
-        if (!open) map.followPlayer();
+    private Button button(String label, Page target) {
+        Button button = new Button(getContext());
+        button.setAllCaps(false);
+        button.setText(label);
+        button.setTypeface(CompanionPage.TITLE);
+        button.setSingleLine();
+        button.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        button.setPadding(12, 4, 12, 4);
+        button.setOnClickListener(v -> select(target));
+        highlight(button, false);
+        return button;
     }
 
-    private void showLogs(boolean logs) {
+    private static void highlight(Button button, boolean selected) {
+        button.setSelected(selected);
+        button.setTextColor(selected ? CompanionPage.DARK : CompanionPage.GOLD);
+        GradientDrawable plaque = new GradientDrawable();
+        plaque.setColor(selected ? CompanionPage.GOLD : 0xb5101717);
+        plaque.setCornerRadius(6);
+        plaque.setStroke(2, selected ? CompanionPage.PAPER : CompanionPage.LINE);
+        button.setBackground(plaque);
+    }
+
+    private void select(Page next) {
+        if (page == Page.MAP_DETAIL && next != page) map.followPlayer();
+        page = next;
+        boolean journal = page == Page.COLLECTIBLES;
+        boolean logs = page == Page.LOGS;
+        boolean controls = logs || page == Page.OPTIONS;
         logVisible = logs;
-        logActions.setVisibility(logs ? View.VISIBLE : View.GONE);
-        returnToGame.setVisibility(logs ? View.VISIBLE : View.GONE);
-        game.setVisibility(logs ? View.GONE : View.VISIBLE);
+        highlight(collectiblesTab, journal);
+        highlight(mapTab, !controls && !journal);
+        highlight(optionsTab, controls);
+        cover.showJournal(journal);
+        cover.setVisibility(!playing && !controls ? View.VISIBLE : View.GONE);
+        left.setVisibility(playing ? View.VISIBLE : View.GONE);
+        separator.setVisibility(playing ? View.VISIBLE : View.GONE);
+        reaver.setVisibility(playing ? View.VISIBLE : View.GONE);
+        atlas.showJournal(playing && journal);
+        atlas.setVisibility(playing && (journal || page == Page.MAP) ? View.VISIBLE : View.GONE);
+        map.setVisibility(playing && page == Page.MAP_DETAIL ? View.VISIBLE : View.GONE);
+        options.setVisibility(page == Page.OPTIONS ? View.VISIBLE : View.GONE);
+        backToOptions.setVisibility(logs ? View.VISIBLE : View.GONE);
         output.setVisibility(logs ? View.VISIBLE : View.GONE);
-        video.setVisibility(logs ? View.VISIBLE : View.GONE);
-        place.setVisibility(logs ? View.GONE : View.VISIBLE);
+        place.setVisibility(playing && !controls ? View.VISIBLE : View.GONE);
         clockView.setVisibility(showTime.isChecked() ? View.VISIBLE : View.GONE);
         reputationView.setVisibility(showReputation.isChecked() ? View.VISIBLE : View.GONE);
-        worldInfo.setVisibility(!logs && (showTime.isChecked() || showReputation.isChecked())
+        worldInfo.setVisibility(playing && !controls && (showTime.isChecked() || showReputation.isChecked())
                 ? View.VISIBLE : View.GONE);
         metrics.setVisibility(logs ? View.VISIBLE : View.GONE);
+    }
+
+    void setPlaying(boolean active) {
+        if (playing == active) return;
+        playing = active;
+        select(!active && page == Page.MAP_DETAIL ? Page.MAP : page);
     }
 
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
             int previous = player[0];
             String location = readPlayer(player);
+            setPlaying(player[0] != 0 && player[9] != -1);
             int blade = player[7];
             lighting.update(analogLighting.isChecked(), player[0], blade);
             if (lastBlade != blade || previous != player[0]) {
@@ -350,7 +410,7 @@ final class ThorPanel extends Presentation {
     @Override
     protected void onStart() {
         super.onStart();
-        showLogs(logVisible);
+        select(page);
         refresh.run();
         previousTime = SystemClock.elapsedRealtime();
         previousFrames = frameCount();

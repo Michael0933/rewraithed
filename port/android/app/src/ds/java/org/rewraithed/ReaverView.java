@@ -55,13 +55,13 @@ final class ReaverView extends View {
         pen.setTextAlign(Paint.Align.CENTER);
         pen.setTypeface(CompanionPage.TITLE);
         pen.setTextSize(15);
-        int count = 0;
         // The forge flags follow REAVER_BIT in uncut_reaver.h. Picking up
         // the base weapon grants both realm forms, including on debug starts.
         for (int id = 1; id < BLADES.length; id++) {
             if ((abilities & 8) == 0) break;
             if (id > 2 && (abilities & (1 << (id + 9))) == 0) continue;
-            float x = 60 + (count % 2) * 119, y = 206 + (count / 2) * 36;
+            int slot = id - 1;
+            float x = 60 + (slot % 2) * 119, y = 206 + (slot / 2) * 36;
             c.save();
             c.translate(x - 43, y - 7);
             c.scale(.41f, .41f);
@@ -73,9 +73,8 @@ final class ReaverView extends View {
             c.restore();
             pen.setColor(TINTS[id]);
             c.drawText(BLADES[id], x, y + 20, pen);
-            count++;
         }
-        if (count == 0) {
+        if ((abilities & 8) == 0) {
             pen.setColor(CompanionPage.MUTED);
             c.drawText("None yet", 120, 262, pen);
         }
