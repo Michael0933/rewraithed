@@ -1089,7 +1089,7 @@ game_fixup(Game/RAZIEL/RAZIEL.c
 
 # The menu draws the glyph of each slot. "n + 1)" is the glyph number in
 # four places of the loop. FX_MakeGlyphIcon draws the Spirit Glyph as glyph
-# 8 (cell 7).
+# 8.
 game_fixup(Game/GLYPH.c
     FIND    "    for (n = 0; n < 7; rot -= 585, n++)\n    {\n"
     REPLACE "    for (n = 0; n < port_uncut_glyphs(); rot -= port_uncut_glyph_step(), n++)\n    {\n        int glyph = port_uncut_slot_glyph(n);\n")
@@ -1182,10 +1182,11 @@ game_fixup(Game/FX.c
     FIND    "    if (gameTrackerX.gameData.asmData.MorphTime != 1000)\n    {\n        unsigned long *colorPtr;"
     REPLACE "    if (blast->instance != NULL && gameTrackerX.gameData.asmData.MorphTime != 1000)\n    {\n        unsigned long *colorPtr;")
 
-# Its icon: the sheet's eighth cell, in April's Spirit Glyph colours.
+# Its icon is beside the Reaver's pictures (port_uncut_spirit_icon), as the sheet's
+# eighth cell is the energy counter's. It has April's Spirit Glyph colours.
 game_fixup(Game/FX.c
     FIND    "    if (glyphObject == NULL)\n    {\n        return;\n    }\n\n    if (glyphnum == 7)\n"
-    REPLACE "    if (glyphObject == NULL)\n    {\n        return;\n    }\n\n    if (glyphnum == 8)\n    {\n        texture = FX_GetTextureObject(glyphObject, 0, 7);\n    }\n    else if (glyphnum == 7)\n")
+    REPLACE "    if (glyphObject == NULL)\n    {\n        return;\n    }\n\n    if (glyphnum == 8)\n    {\n        extern TextureMT3 *port_uncut_spirit_icon(void);\n\n        texture = port_uncut_spirit_icon();\n\n        if (texture == NULL)\n        {\n            return;\n        }\n    }\n    else if (glyphnum == 7)\n")
 
 game_fixup(Game/FX.c
     FIND    "    glyphnum *= 4;\n\n    color_array = glyphtunedata->color_array;\n"

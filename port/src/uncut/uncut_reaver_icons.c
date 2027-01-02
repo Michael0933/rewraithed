@@ -5,18 +5,22 @@
  *
  * April's sreavr.drm has the picture as a second model, a texture (sreavr.crm)
  * and the colours of its corners after the colours of the blades. At start-up
- * the three go into the disc's object, which has none of them. The picture
- * takes 16 x 34 of the video memory for objects. Without a place there, or
- * without the April disc, the pause screen has no pictures.
+ * the three go into the disc's object, which has none of them.
+ *
+ * Under the picture is the Spirit Glyph's icon for the glyph menu, the fifth one of
+ * April's glphicon.crm. The disc's own sheet is full, and the game keeps the Reaver's
+ * object in memory. The two take 16 x 66 of the video memory for objects. Without a
+ * place there, or without the April disc, the game does not show them.
  *
  * April's test of the abilities is two bits off, and lights Sunlight for the
  * Spectral Reaver. Here each picture shows its own element.
  *
- * Called from uncut_files.c at start-up, and from HUD_Draw
- * (GLYPH.c, fixup).
+ * Called from uncut_files.c at start-up, and from HUD_Draw (GLYPH.c) and
+ * FX_MakeGlyphIcon (FX.c) through fixups.
  */
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "common.h"
 #include "Game/CAMERA.h"
@@ -48,6 +52,14 @@ extern GameTracker gameTrackerX;
 #define TEXTURE_FACES   2
 #define FACE_TEXTURES   3
 
+/* April's sheet of icons has the block's width. A palette is one row of it, and the first one is in the last row */
+#define ROW_BYTES       (BLOCK_WIDTH * 2)
+#define SHEET_ROWS      256
+#define GLYPH_ROWS      31
+#define GLYPH_SPIRIT    4       /* its place in the sheet */
+#define PALETTE_ROW     (BLOCK_HEIGHT + GLYPH_ROWS)
+#define BOTH_ROWS       (PALETTE_ROW + 1)
+
 /* --- start-up --- */
 
 static int has_block(Drm *d, int x, int y, int w, int h)
@@ -62,6 +74,21 @@ static void copy_ptr(Drm *d, long at, long to)
 {
     p32(d, at, to);
     add_reloc(d, at);
+}
+
+/* The last texture of the model: the whole icon, in additive colour as the disc's icons. FX_SetupPolyGT4 makes
+ * the square from these three corners. */
+static void add_glyph_texture(Drm *d)
+{
+    long at = append(d, sizeof(TextureMT3));
+    const int right = BLOCK_WIDTH * 4 - 1, top = BLOCK_HEIGHT << 8, bottom = (PALETTE_ROW - 1) << 8;
+
+    p16(d, at + offsetof(TextureMT3, u0), bottom);
+    p16(d, at + offsetof(TextureMT3, u1), right | top);
+    p16(d, at + offsetof(TextureMT3, u2), top);
+    p16(d, at + offsetof(TextureMT3, clut), (PALETTE_ROW << 6) | (BLOCK_W >> 4));
+    p16(d, at + offsetof(TextureMT3, tpage), PAGE_CLEAR | (BLOCK_W >> 6));
+    p32(d, at + offsetof(TextureMT3, color), 0x36808080);
 }
 
 static int add_picture(Drm *d, Drm *april)
@@ -88,10 +115,11 @@ static int add_picture(Drm *d, Drm *april)
     model = append(d, sizeof(Model));
     faces = copy_in(d, april, ptr(april, from + offsetof(Model, faceList)), TEXTURE_FACES * (long)sizeof(MFace));
     textures = copy_in(d, april, first, bytes);
+    add_glyph_texture(d);
     p32(d, model + offsetof(Model, numFaces), TEXTURE_FACES);
     copy_ptr(d, model + offsetof(Model, faceList), faces);
     copy_ptr(d, model + offsetof(Model, startTextures), textures);
-    copy_ptr(d, model + offsetof(Model, endTextures), textures + bytes);
+    copy_ptr(d, model + offsetof(Model, endTextures), textures + bytes + (long)sizeof(TextureMT3));
 
     for (i = 0; i < TEXTURE_FACES; i++)
     {
@@ -122,41 +150,56 @@ static int add_picture(Drm *d, Drm *april)
     p16(d, offsetof(Object, vramSize), 0);
     p16(d, offsetof(Object, vramSize) + 2, 0);
     p16(d, offsetof(Object, vramSize) + 4, BLOCK_WIDTH);
-    p16(d, offsetof(Object, vramSize) + 6, BLOCK_HEIGHT);
+    p16(d, offsetof(Object, vramSize) + 6, BOTH_ROWS);
 
     return !d->bad && !april->bad;
+}
+
+/* April's picture of the Reaver, and the icon with its palette under it */
+static void join_textures(unsigned char *out, const unsigned char *picture, const unsigned char *sheet)
+{
+    unsigned char *rows = out + CRM_HEADER;
+
+    memcpy(out, picture, CRM_HEADER + BLOCK_HEIGHT * ROW_BYTES);
+    out[CRM_HEIGHT] = BOTH_ROWS;
+    memcpy(rows + BLOCK_HEIGHT * ROW_BYTES, sheet + CRM_HEADER + GLYPH_SPIRIT * GLYPH_ROWS * ROW_BYTES, GLYPH_ROWS * ROW_BYTES);
+    memcpy(rows + PALETTE_ROW * ROW_BYTES, sheet + CRM_HEADER + (SHEET_ROWS - 1 - GLYPH_SPIRIT) * ROW_BYTES, ROW_BYTES);
 }
 
 int uncut_reaver_icons(UncutReadFile readMain, UncutReadFile readApril, UncutAddFile add, void *ctx,
                        char *report, size_t reportSize)
 {
-    long mainSize = 0, aprilSize = 0, textureSize = 0, size;
+    long mainSize = 0, aprilSize = 0, pictureSize = 0, sheetSize = 0, size;
     unsigned char *mainFile = readMain(ctx, UNCUT_SREAVR_DRM, &mainSize), *aprilFile = readApril(ctx, UNCUT_SREAVR_DRM, &aprilSize);
-    unsigned char *texture = readApril(ctx, UNCUT_SREAVR_CRM, &textureSize), *out = NULL;
+    unsigned char *picture = readApril(ctx, UNCUT_SREAVR_CRM, &pictureSize), *sheet = readApril(ctx, UNCUT_GLPHICON_CRM, &sheetSize), *out = NULL;
+    unsigned char texture[CRM_HEADER + BOTH_ROWS * ROW_BYTES];
     Drm d = { 0 }, april = { 0 };
 
-    if ((texture != NULL) && (textureSize == CRM_HEADER + BLOCK_WIDTH * BLOCK_HEIGHT * 2) && drm_load(&d, mainFile, mainSize) &&
+    if ((picture != NULL) && (pictureSize == CRM_HEADER + BLOCK_HEIGHT * ROW_BYTES) &&
+        (sheetSize == CRM_HEADER + SHEET_ROWS * ROW_BYTES) && drm_load(&d, mainFile, mainSize) &&
         drm_load(&april, aprilFile, aprilSize) && add_picture(&d, &april) && ((out = drm_save(&d, &size)) != NULL))
     {
+        join_textures(texture, picture, sheet);
         add(ctx, UNCUT_SREAVR_DRM, out, size);
-        add(ctx, UNCUT_SREAVR_CRM, texture, textureSize);
+        add(ctx, UNCUT_SREAVR_CRM, texture, sizeof(texture));
     }
 
-    snprintf(report, reportSize, "%s", (out != NULL) ? "the pictures of the Reavers in the pause screen" :
-        "the Reaver of the disc or of the April disc is not as expected");
+    snprintf(report, reportSize, "%s", (out != NULL) ? "the pictures of the Reavers in the pause screen, and the Spirit Glyph's icon" :
+        "no pictures of the Reavers and no Spirit Glyph icon: the files of the disc or of the April disc are not as expected");
     free(out);
     drm_free(&d);
     drm_free(&april);
     free(mainFile);
     free(aprilFile);
-    free(texture);
+    free(picture);
+    free(sheet);
 
     return out != NULL;
 }
 
 /* --- in play --- */
 
-/* the Reaver's object, when its picture is in video memory */
+/* the Reaver's object, when its pictures are in video memory */
 static Object *picture(void)
 {
     Object *object = (Object *)objectAccess[SREAVR].object;
@@ -173,6 +216,13 @@ static Object *picture(void)
     }
 
     return NULL;
+}
+
+TextureMT3 *port_uncut_spirit_icon(void)
+{
+    Object *object = picture();
+
+    return (object != NULL) ? object->modelList[ICON_MODEL]->endTextures - 1 : NULL;
 }
 
 void port_uncut_reaver_hud(void)

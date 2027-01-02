@@ -23,6 +23,9 @@ void port_mod_new_unit(const char *unit, const char *source);
 unsigned char *port_mod_read_disc(void *ctx, const char *path, long *size);
 unsigned char *port_mod_read_proto(void *image, const char *path, long *size);
 
+/* a copy of a file that the game gets in place of the disc's, or NULL */
+unsigned char *port_mod_read_served(void *ctx, const char *path, long *size);
+
 /* 1 if the player chose no earlier areas. port_earlier_areas_on is not the opposite: it
  * is 0 for the Lost Levels. */
 int port_mod_disc_areas(void);

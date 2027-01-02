@@ -545,6 +545,45 @@ void read_tex(const unsigned char *e, Tex *x)
     x->clutW = (mode == 0) ? 16 : 256;
 }
 
+int crm_load(CrmBlock *b, UncutReadFile read, void *ctx, const char *path)
+{
+    long size = 0;
+    unsigned char *data = read(ctx, path, &size);
+
+    memset(b, 0, sizeof(*b));
+
+    if ((data == NULL) || (size < CRM_HEADER))
+    {
+        free(data);
+        return 0;
+    }
+
+    b->data = data;
+    b->width = data[CRM_WIDTH] | (data[CRM_WIDTH + 1] << 8);
+    b->height = data[CRM_HEIGHT] | (data[CRM_HEIGHT + 1] << 8);
+
+    if ((long long)b->width * b->height * 2 > size - CRM_HEADER)
+    {
+        b->width = 0;
+    }
+
+    return 1;
+}
+
+int crm_word(const CrmBlock *b, int x, int y)
+{
+    const unsigned char *at = &b->data[CRM_HEADER + (y * b->width + x) * 2];
+
+    return ((x >= 0) && (x < b->width) && (y >= 0) && (y < b->height)) ? (at[0] | (at[1] << 8)) : 0;
+}
+
+int crm_texel(const CrmBlock *b, int palette, int x, int y)
+{
+    const int index = (crm_word(b, x / 4, y) >> ((x % 4) * 4)) & 15;
+
+    return crm_word(b, (palette & 63) * 16 - BLOCK_W + index, palette >> 6);
+}
+
 void copy_rect(unsigned short *to, int tx, int ty, const unsigned short *from, int fx, int fy, int w, int h)
 {
     int j;

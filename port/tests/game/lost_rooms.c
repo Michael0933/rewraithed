@@ -26,6 +26,8 @@
 #include "uncut_priestess_object.h"
 #include "uncut_ramp_clips.h"
 #include "uncut_reaver_icons.h"
+#include "uncut_spirit_relic.h"
+#include "bc7.h"
 #include "uncut_ending.h"
 #include "uncut_pipe_views.h"
 #include "uncut_routes.h"
@@ -51,10 +53,10 @@ enum
 
 /* the builders in the order of their calls: the first file for a path is the one that the game gets */
 #define FORGES          "sunlight-forge water-forge "
-#define DISC_WAYS       "pillars smokestack sound-glyph sunlight-glyph force-glyph sound-forge cathedral reed tower "
+#define DISC_WAYS       "relic pillars smokestack sound-glyph sunlight-glyph force-glyph sound-forge cathedral reed tower "
 #define TUREL           "turel priestess "
 #define UNDERCITY       "undercity citadel spirit-forge fire-forge pinnacle last-rush "
-#define PROTO_FILES     "boss-music glyph-music forge-music solved-music cast worshipper icons ramps "
+#define PROTO_FILES     "boss-music glyph-music forge-music solved-music cast worshipper icons ramps sparks "
 
 #define NO_FIGHT        2
 #define NO_PINNACLE     3
@@ -126,6 +128,8 @@ static const struct
     { "a theme that the player has too", THEME_FILE, 0, "m", "mmmmmmmmmmmmm" },
     { "an object of April that the player has too", UNCUT_MORLOCK_DRM, 0, "m", "mmmmmmmmmmmmm" },
     { "an object of April", LAST_FILE, 0, "", "-bb-b--bbb-b-" },
+    { "the Spirit Glyph's relic, which waits for the way with its altar", UNCUT_ISPIRIT_DRM, 0, "", "-bb-----bb---" },
+    { "its picture", UNCUT_ISPIRIT_CRM, 0, "", "-bb-----bb---" },
     { "a room that lends its directory", "\\kain2\\area\\pillars\\bin\\pillars6.drm", 1, "", "ddddddddddddd" },
     { "a room that lends it to two rooms", "\\kain2\\area\\nightb\\bin\\nightb11.drm", 1, "", "ddddddddddddd" },
     { "the room that lends it to the Sound Glyph's", "\\kain2\\area\\soundg\\bin\\soundg3.drm", 1, "", "ddddddddddddd" },
@@ -157,10 +161,6 @@ static const struct { const char *unit, *source, *builder; } borrowed[] =
 #define MANY_FILES  5000
 #define MANY_START  1
 
-/* the sheet of the glyphs' icons: a row of 32 bytes for half a row of texels or a palette */
-#define SHEET   "\\kain2\\object\\glphicon\\glphicon.crm"
-enum { SHEET_HEAD = 36, SHEET_ROW = 32, SHEET_ROWS = 256, SHEET_SIZE = SHEET_HEAD + SHEET_ROWS * SHEET_ROW };
-
 PortSettings port_settings;
 
 static int now;             /* the start */
@@ -174,22 +174,7 @@ static void put32(int at, long v)
     memcpy((unsigned char *)disc + at, &v, 4);
 }
 
-/* each row has its own number in April's sheet, and 1 in the disc's */
-static void make_sheet(unsigned char *sheet, int april)
-{
-    int row;
-
-    memset(sheet, 0, SHEET_HEAD);
-    sheet[SHEET_HEAD - 8] = 16;
-    sheet[SHEET_HEAD - 3] = 256 >> 8;
-
-    for (row = 0; row < SHEET_ROWS; row++)
-    {
-        memset(sheet + SHEET_HEAD + row * SHEET_ROW, april ? row : 1, SHEET_ROW);
-    }
-}
-
-static void put_directory(int dir, const char *path, int list, int file, long size)
+static void put_directory(int dir, const char *path, int list, int file)
 {
     char unit[16];
 
@@ -199,7 +184,7 @@ static void put_directory(int dir, const char *path, int list, int file, long si
     put32(HEAD + dir * 8 + 4, list);
     put32(list, 1);
     put32(list + HEAD, LOAD_HashName((char *)path));
-    put32(list + HEAD + 4, size);
+    put32(list + HEAD + 4, 4);
     put32(list + HEAD + 8, file);
 }
 
@@ -211,14 +196,12 @@ static void make_disc(void)
     {
         if (cases[i].onDisc)
         {
-            put_directory(dirs++, cases[i].path, (1 + i) * SECTOR, file, 4);
+            put_directory(dirs++, cases[i].path, (1 + i) * SECTOR, file);
             put32(file, DISC);
         }
     }
 
-    put_directory(dirs++, SHEET, (1 + i) * SECTOR, file, SHEET_SIZE);
-    CHECK(file + SHEET_SIZE <= (int)sizeof(disc));
-    make_sheet((unsigned char *)disc + file, 0);
+    CHECK(file <= (int)sizeof(disc));
     put32(0, dirs);
 }
 
@@ -284,18 +267,12 @@ ProtoDisc proto_disc_by_date(const char *date)
 
 unsigned char *proto_disc_read(const char *image, const char *path, long *size)
 {
-    unsigned char *data = malloc(SHEET_SIZE);
+    unsigned char *data = malloc(1);
 
+    (void)path;
     CHECK((data != NULL) && starts[now].discs);
     *size = 1;
     data[0] = image[0];
-
-    if (strcmp(path, SHEET) == 0)
-    {
-        CHECK(image[0] == '0' + PROTO_DISC_APRIL);
-        *size = SHEET_SIZE;
-        make_sheet(data, 1);
-    }
 
     return data;
 }
@@ -519,6 +496,41 @@ PROTO_BUILDER(uncut_monster_clip, PROTO_DISC_APRIL, "morlock", LAST_FILE)
 PROTO_BUILDER(uncut_worshipper_clip, PROTO_DISC_APRIL, "worshipper", LAST_FILE)
 PROTO_BUILDER(uncut_reaver_icons, PROTO_DISC_APRIL, "icons", LAST_FILE)
 PROTO_BUILDER(uncut_ramp_clips, PROTO_DISC_APRIL, "ramps", LAST_FILE)
+PROTO_BUILDER(uncut_spirit_sparks, PROTO_DISC_APRIL, "sparks", LAST_FILE)
+
+/* The Remaster is there for some starts. The relic gets its picture then */
+static int has_remaster(void) { return starts[now].made == 1; }
+
+int __wrap_lost_levels_find_remaster(char *out, size_t size)
+{
+    snprintf(out, size, "remaster");
+    return has_remaster();
+}
+
+unsigned char *port_bc7_read(const char *path, int width, int height)
+{
+    CHECK(has_remaster() && (strcmp(path, "remaster\\TEX\\GSPIRIT_1_D.DDS") == 0) && (width == SPIRIT_SKIN_SIDE) && (height == SPIRIT_SKIN_SIDE));
+    return malloc(1);
+}
+
+int uncut_spirit_relic(UncutReadFile read, UncutReadFile readProto, UncutAddFile add, void *ctx, const unsigned char *skin, char *report, size_t size)
+{
+    int i, made = build_from(PROTO_DISC_APRIL, "relic", read, readProto, add, UNCUT_ISPIRIT_DRM, ctx, report, size);
+
+    CHECK((skin != NULL) == has_remaster());
+
+    if (made)
+    {
+        add_mark(add, UNCUT_ISPIRIT_CRM, BUILT, ctx);
+    }
+
+    for (i = 0; i < COUNT(cases); i++)
+    {
+        waiting[i] = (made && (strncmp(cases[i].path, UNCUT_ISPIRIT_DRM, strlen(UNCUT_ISPIRIT_DRM) - 4) == 0)) ? BUILT : waiting[i];
+    }
+
+    return made;
+}
 
 int uncut_new_ids(const char *path, unsigned char *data, long size) { (void)path, (void)data, (void)size; return 0; }
 void uncut_map_files_add(const char *path, const unsigned char *data, long size) { (void)path, (void)data, (void)size; }
@@ -527,14 +539,13 @@ int uncut_map_files_write(char *report, size_t size) { return build("maps", NULL
 static int pictures_made;
 
 /* It reads the disc before the game does: each file that is there, and no other one */
-int port_achievement_pictures(UncutReadFile readMain, UncutReadFile readApril, void *april, unsigned char *rgba)
+int port_achievement_pictures(UncutReadFile readMain, UncutReadFile readServed, unsigned char *rgba)
 {
     int i;
 
     (void)rgba;
     pictures_made++;
-    CHECK((readApril != NULL) == (starts[now].uncut && starts[now].discs));
-    CHECK((readApril == NULL) || (origin(readApril(april, LAST_FILE, &(long){ 0 })) == '0' + PROTO_DISC_APRIL));
+    CHECK((readServed != NULL) == (starts[now].uncut != 0));
 
     for (i = 0; i < COUNT(cases); i++)
     {
@@ -543,6 +554,16 @@ int port_achievement_pictures(UncutReadFile readMain, UncutReadFile readApril, v
 
         CHECK((data != NULL) == (cases[i].onDisc != 0));
         CHECK((data == NULL) || ((size == 4) && (data[0] == DISC)));
+        free(data);
+
+        if (readServed == NULL)
+        {
+            continue;
+        }
+
+        data = readServed(NULL, cases[i].path, &size);
+        CHECK((data != NULL) == (port_mod_has_file(cases[i].path) != 0));
+        CHECK((data == NULL) || ((data[0] == port_mod_file_data(cases[i].path, &size)[0]) && (data != port_mod_file_data(cases[i].path, &size))));
         free(data);
     }
 
@@ -675,24 +696,6 @@ static int borrows(const char *unit, const char *source)
     return 0;
 }
 
-/* the eighth picture of the sheet and its palette are April's fifth, and the others stay */
-static void check_icon(int changed)
-{
-    BigFileEntry *entry = LOAD_GetBigFileEntryByHash(LOAD_HashName(SHEET));
-    int row;
-
-    CHECK((entry != NULL) && (entry->fileLen == SHEET_SIZE));
-
-    for (row = 0; row < SHEET_ROWS; row++)
-    {
-        int at = SHEET_HEAD + row * SHEET_ROW, last = at + SHEET_ROW - 1;
-        int expected = !changed ? 1 : ((row >= 7 * 31) && (row < 8 * 31)) ? row - 3 * 31 : (row == 255 - 7) ? 255 - 4 : 1;
-
-        CHECK(sector(entry->filePos + at)[at % SECTOR] == expected);
-        CHECK(sector(entry->filePos + last)[last % SECTOR] == expected);
-    }
-}
-
 /* each report is the end of one line of -uncut in the log */
 static void check_log(const char *file)
 {
@@ -787,7 +790,6 @@ static int start(void)
         CHECK(borrows(borrowed[i].unit, borrowed[i].source) == expected);
     }
 
-    check_icon(starts[now].uncut && starts[now].discs);
     check_log(log);
 
     return faults;

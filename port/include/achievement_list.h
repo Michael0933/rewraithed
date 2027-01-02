@@ -5,7 +5,7 @@
  * with RetroAchievements (port/src/achievements.c). */
 
 /* Their pictures (port/src/achievement_pictures.c): the emblems of the warp gates, the glyphs
- * of the glyph menu, and the medals of their altars. Then objects, and April's Reaver. */
+ * of the glyph menu, and the medals of their altars. Then objects, April's Reaver, and the Spirit Glyph's medal. */
 typedef enum
 {
     PICTURE_GATE_UNDER3, PICTURE_GATE_OUT10, PICTURE_GATE_CATHY58, PICTURE_GATE_ADD6,
@@ -18,7 +18,7 @@ typedef enum
     PICTURE_ZEPHON, PICTURE_MORLOCK, PICTURE_RAHAB, PICTURE_DUMAH, PICTURE_WORSHIPPER,
     PICTURE_HEALTH, PICTURE_ENERGY, PICTURE_HUNTER, PICTURE_FLAME, PICTURE_SKINNER, PICTURE_RONIN,
     PICTURE_SLUAGH, PICTURE_REAVER_SUNLIGHT, PICTURE_REAVER_WATER, PICTURE_REAVER_STONE,
-    PICTURE_REAVER_SPIRIT, PICTURE_REAVER_SOUND, PICTURE_REAVER_SPECTRAL,
+    PICTURE_REAVER_SPIRIT, PICTURE_REAVER_SOUND, PICTURE_REAVER_SPECTRAL, PICTURE_MEDAL_SPIRIT,
     PICTURE_COUNT
 } AchievementPicture;
 

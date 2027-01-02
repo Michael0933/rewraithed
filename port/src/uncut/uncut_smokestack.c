@@ -18,8 +18,8 @@
  *    part of this way, because they share texture blocks with the canyon.
  *  - The scenes at the Spirit Glyph's altar (uncut_spirit_altar.c).
  *  - The Smokestack's puzzle with the water (uncut_morlock_water.c).
- *  - The Spirit Glyph's pickup at the altar (ispirit) is from April's disc. The
- *    retail disc lacks it.
+ *  - The Spirit Glyph's pickup at the altar (ispirit) is that of uncut_spirit_relic.c. Without it,
+ *    this way is off too.
  *  - lair9's three doors sink, and have an emblem (uncut_lair_doors.c).
  *  - The doors, the dials and the device have sounds, and a dial's scene shows the door that
  *    it opens (uncut_lair_scenes.c).
@@ -977,7 +977,7 @@ const Route smokestack_route =
         { "mrlock7", NULL, NULL, READ_LEVEL },
         { "mrlock8", NULL, NULL, READ_LEVEL },
         { "nighta5", NULL, NULL, READ_LEVEL | READ_SOUNDS },
-        { "ispirit", "ispirit", APRIL, NEW_LEVEL | NEW_BLOCK },     /* the Spirit Glyph's pickup, which the disc lacks */
+        { "ispirit", "ispirit", NULL, READ_LEVEL },     /* the Spirit Glyph's pickup, for which the altar waits */
         { "lair7", NULL, FEBRUARY_16, READ_LEVEL },     /* these have the paths of the dials */
         { "lair17", NULL, FEBRUARY_16, READ_LEVEL },
         { "lair21", NULL, FEBRUARY_16, READ_LEVEL },

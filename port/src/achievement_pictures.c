@@ -4,7 +4,8 @@
  *  - The silver emblem of each place, from the room of its warp gate.
  *  - The glyphs of the glyph menu, and the medals of the glyphs.
  *  - Faces of monsters, and other objects.
- *  - The April 14, 1999 prototype's picture of the Reaver, in the colours of each element.
+ *  - The April 14, 1999 prototype's picture of the Reaver, in the colours of each element, and
+ *    its icon of the Spirit Glyph. Without -uncut, the swirl of the glyph menu is there.
  *
  * The main menu has none of these objects in video memory. So the pieces come from the
  * player's discs at start-up. They go into one texture of the port's own (port/textures.h),
@@ -16,6 +17,7 @@
 #include "achievement_pictures.h"
 #include "uncut_reaver.h"
 #include "uncut_reaver_icons.h"
+#include "uncut_spirit_relic.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -70,7 +72,6 @@ static const Piece pieces[] =
     { PICTURE_GLYPH_FIRE, OBJECT("glphicon"), 0x3ee0, 0, 124, 63, 31, WHOLE },
     { PICTURE_GLYPH_SUNLIGHT, OBJECT("glphicon"), 0x3ea0, 0, 155, 63, 31, WHOLE },
     { PICTURE_GLYPH_BLANK, OBJECT("glphicon"), 0x3e60, 0, 186, 63, 31, WHOLE },
-    { PICTURE_GLYPH_SPIRIT, OBJECT("glphicon"), 0x3e20, 0, 217, 63, 31, WHOLE },
     { PICTURE_MEDAL_FIRE, OBJECT("gfire"), 0x2021, 0, 0, 128, 128, SHAPE },
     { PICTURE_MEDAL_SUNLIGHT, OBJECT("gsnlght"), 0x2021, 0, 0, 128, 128, SHAPE },
     { PICTURE_MEDAL_WATER, OBJECT("gwater"), 0x2060, 0, 0, 128, 128, SHAPE },
@@ -118,6 +119,16 @@ static const struct
     { PICTURE_GATE_CATHY62, "cathy62", { { 0x31fa, 128, 128 }, { 0x31ba, 128, 192 } } }
 };
 
+/* Without -uncut, the glyph menu's swirl is in place of the Spirit Glyph's icon */
+static const Piece swirl = { PICTURE_GLYPH_SPIRIT, OBJECT("glphicon"), 0x3e20, 0, 217, 63, 31, WHOLE };
+
+/* The Spirit Glyph's icon and its medal, as -uncut serves them */
+static const Piece served_pieces[] =
+{
+    { PICTURE_GLYPH_SPIRIT, UNCUT_SREAVR_CRM, 0x1060, 0, 34, 63, 31, WHOLE },
+    { PICTURE_MEDAL_SPIRIT, UNCUT_ISPIRIT_CRM, 0x2021, 0, 0, 128, 128, SHAPE }
+};
+
 /* April's picture of the Reaver, with the colours that its object has */
 static const Piece reaver = { PICTURE_REAVER_SPECTRAL, UNCUT_SREAVR_CRM, 0x20, 0, 2, 31, 32, WHOLE };
 
@@ -132,54 +143,6 @@ static const struct
 };
 
 #define LENGTH(list)    ((int)(sizeof(list) / sizeof((list)[0])))
-#define FIRST_PAGE_X    512     /* the block's place in video memory */
-
-typedef struct
-{
-    unsigned char *data;
-    int width, height;          /* in halfwords */
-} Block;
-
-/* The caller frees `data`, which is NULL without the file */
-static int load_block(Block *b, UncutReadFile read, void *ctx, const char *path)
-{
-    long size = 0;
-    unsigned char *data = read(ctx, path, &size);
-
-    memset(b, 0, sizeof(*b));
-
-    if ((data == NULL) || (size < CRM_HEADER))
-    {
-        free(data);
-        return 0;
-    }
-
-    b->data = data;
-    b->width = data[CRM_HEADER - 8] | (data[CRM_HEADER - 7] << 8);
-    b->height = data[CRM_HEADER - 4] | (data[CRM_HEADER - 3] << 8);
-
-    if ((long long)b->width * b->height * 2 > size - CRM_HEADER)
-    {
-        b->width = 0;           /* a damaged file: nothing of it is read */
-    }
-
-    return 1;
-}
-
-/* a halfword of the block, or 0, which is a clear texel */
-static int halfword(const Block *b, int x, int y)
-{
-    const unsigned char *at = &b->data[CRM_HEADER + (y * b->width + x) * 2];
-
-    return ((x >= 0) && (x < b->width) && (y >= 0) && (y < b->height)) ? (at[0] | (at[1] << 8)) : 0;
-}
-
-static int texel(const Block *b, int palette, int x, int y)
-{
-    int index = (halfword(b, x / 4, y) >> ((x % 4) * 4)) & 15;
-
-    return halfword(b, (palette & 63) * 16 - FIRST_PAGE_X + index, palette >> 6);
-}
 
 /* --- the outline --- */
 
@@ -286,7 +249,7 @@ static unsigned char *pixel(unsigned char *rgba, AchievementPicture picture, int
 
 /* The piece into a part of its picture: 1 if one of its texels is not clear. The alpha tells
  * how much of a texel the piece covers. */
-static int draw_piece(unsigned char *rgba, const Block *b, const Piece *p, const Part *to)
+static int draw_piece(unsigned char *rgba, const CrmBlock *b, const Piece *p, const Part *to)
 {
     int x, y, i, seen = 0;
 
@@ -301,7 +264,7 @@ static int draw_piece(unsigned char *rgba, const Block *b, const Piece *p, const
             {
                 int u = (x * SAMPLES + i % SAMPLES) * p->width / (to->width * SAMPLES);
                 int v = (y * SAMPLES + i / SAMPLES) * p->height / (to->height * SAMPLES);
-                int c = texel(b, p->palette, p->x + u, p->y + v);
+                int c = crm_texel(b, p->palette, p->x + u, p->y + v);
 
                 if ((c != 0) && is_covered(u, v))
                 {
@@ -325,7 +288,7 @@ static int draw_piece(unsigned char *rgba, const Block *b, const Piece *p, const
     return seen != 0;
 }
 
-static int draw_emblem(unsigned char *rgba, int n, const Block *b)
+static int draw_emblem(unsigned char *rgba, int n, const CrmBlock *b)
 {
     int i, seen = 0;
 
@@ -369,16 +332,16 @@ static void tint(unsigned char *rgba, AchievementPicture picture, const unsigned
     }
 }
 
-static int draw_reavers(unsigned char *rgba, UncutReadFile readApril, void *april)
+static int draw_reavers(unsigned char *rgba, UncutReadFile readServed)
 {
     long size = 0, tune, i, k;
-    unsigned char *file = readApril(april, UNCUT_SREAVR_DRM, &size);
+    unsigned char *file = readServed(NULL, UNCUT_SREAVR_DRM, &size);
     unsigned long colour[4];
     Drm object = { 0 };
-    Block b;
+    CrmBlock b;
     int count = 0;
 
-    if (load_block(&b, readApril, april, UNCUT_SREAVR_CRM) && (file != NULL) && drm_load(&object, file, size) &&
+    if (crm_load(&b, readServed, NULL, UNCUT_SREAVR_CRM) && (file != NULL) && drm_load(&object, file, size) &&
         ((tune = ptr(&object, offsetof(Object, data))) != 0))
     {
         for (i = 0; i <= LENGTH(reavers); i++)
@@ -393,7 +356,7 @@ static int draw_reavers(unsigned char *rgba, UncutReadFile readApril, void *apri
             for (k = 0; k < 4; k++)
             {
                 colour[k] = g32(&object, tune + ((i < LENGTH(reavers)) ? (long)offsetof(ReaverTuneData, icon_colors) + ((reavers[i].element - REAVER_FIRST) * 4 + k) * 4
-                                                                      : (long)offsetof(ReaverTuneData, spectralInnerGlowColor)));
+                                                                      : (long)offsetof(ReaverTuneData, materialInnerGlowColor)));
             }
 
             if (!object.bad && draw_piece(rgba, &b, &p, &parts[WHOLE]))
@@ -416,28 +379,25 @@ static void tell_missing(const char *file)
     printf("[rewraithed] achievements: no picture from %s\n", file);
 }
 
-int port_achievement_pictures(UncutReadFile readMain, UncutReadFile readApril, void *april,
-                              unsigned char rgba[PICTURE_TEXTURE * PICTURE_TEXTURE * 4])
+/* the pieces of a list, each from its file: how many pictures there are */
+static int draw_pieces(unsigned char *rgba, const Piece *list, int length, UncutReadFile read)
 {
     const char *open = "";
-    char path[64];
-    Block b = { 0 };
+    CrmBlock b = { 0 };
     int i, count = 0;
 
-    memset(rgba, 0, PICTURE_TEXTURE * PICTURE_TEXTURE * 4);
-
-    for (i = 0; i < LENGTH(pieces); i++)
+    for (i = 0; i < length; i++)
     {
-        const Piece *p = &pieces[i];
+        const Piece *p = &list[i];
 
         if (strcmp(open, p->file) != 0)
         {
             free(b.data);
-            load_block(&b, readMain, NULL, p->file);
+            crm_load(&b, read, NULL, p->file);
             open = p->file;
         }
 
-        find_faces(p, readMain, NULL);
+        find_faces(p, read, NULL);
 
         if ((b.data != NULL) && draw_piece(rgba, &b, p, &parts[p->part]))
         {
@@ -452,11 +412,23 @@ int port_achievement_pictures(UncutReadFile readMain, UncutReadFile readApril, v
     free(b.data);
     face_count = 0;
 
+    return count;
+}
+
+int port_achievement_pictures(UncutReadFile readMain, UncutReadFile readServed, unsigned char rgba[PICTURE_TEXTURE * PICTURE_TEXTURE * 4])
+{
+    char path[64];
+    CrmBlock b;
+    int i, count, drawn;
+
+    memset(rgba, 0, PICTURE_TEXTURE * PICTURE_TEXTURE * 4);
+    count = draw_pieces(rgba, pieces, LENGTH(pieces), readMain);
+
     for (i = 0; i < LENGTH(emblems); i++)
     {
         area_path(emblems[i].room, "crm", path, sizeof(path));
 
-        if (load_block(&b, readMain, NULL, path) && draw_emblem(rgba, i, &b))
+        if (crm_load(&b, readMain, NULL, path) && draw_emblem(rgba, i, &b))
         {
             count++;
         }
@@ -468,16 +440,18 @@ int port_achievement_pictures(UncutReadFile readMain, UncutReadFile readApril, v
         free(b.data);
     }
 
-    if (readApril != NULL)
+    if (readServed == NULL)
     {
-        i = draw_reavers(rgba, readApril, april);
-        count += i;
-
-        if (i == 0)
-        {
-            tell_missing(UNCUT_SREAVR_CRM);
-        }
+        return count + draw_pieces(rgba, &swirl, 1, readMain);
     }
 
-    return count;
+    count += draw_pieces(rgba, served_pieces, LENGTH(served_pieces), readServed);
+    drawn = draw_reavers(rgba, readServed);
+
+    if (drawn == 0)
+    {
+        tell_missing(UNCUT_SREAVR_CRM);
+    }
+
+    return count + drawn;
 }

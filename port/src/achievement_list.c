@@ -231,7 +231,7 @@ static const Achievement list[ROW_COUNT] =
     [ROW_U_ORDER] = { "u_order", "Free Will", "Defeat Zephon before you meet Kain",
       10, HIDDEN, UNCUT, PICTURE_ZEPHON },
     [ROW_U_SPIRIT] = { "u_spirit", "Lore of Spirit", "Find the Spirit Glyph",
-      10, HIDDEN, UNCUT, PICTURE_GLYPH_SPIRIT, .abilities = ABILITY(25) },
+      10, HIDDEN, UNCUT, PICTURE_MEDAL_SPIRIT, .abilities = ABILITY(25) },
     [ROW_U_GLYPHS] = { "u_glyphs", "Forbidden Truths", "Find all seven glyphs",
       25, HIDDEN, UNCUT, PICTURE_GLYPH_BLANK,
       .abilities = ABILITY(18) | ABILITY(19) | ABILITY(20) | ABILITY(21) | ABILITY(22) | ABILITY(23) | ABILITY(25) },

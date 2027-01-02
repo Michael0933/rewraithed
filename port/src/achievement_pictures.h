@@ -13,10 +13,9 @@
 #define PICTURE_V(picture)  ((picture) / PICTURE_COLUMNS * PICTURE_PITCH)
 #define PICTURE_TEXTURE     256     /* both sides. The rest is empty */
 
-/* All pictures as one RGBA texture, from the disc and, for -uncut's rows, from the April
- * disc (`readApril`, or NULL). It returns how many there are. One that is missing leaves
- * its place empty, and the log names its file. */
-int port_achievement_pictures(UncutReadFile readMain, UncutReadFile readApril, void *april,
-                              unsigned char rgba[PICTURE_TEXTURE * PICTURE_TEXTURE * 4]);
+/* All pictures as one RGBA texture, from the disc (`readMain`). `readServed` reads what -uncut made.
+ * It is NULL without -uncut. It returns how many there are. One that is missing leaves its place
+ * empty, and the log names its file. */
+int port_achievement_pictures(UncutReadFile readMain, UncutReadFile readServed, unsigned char rgba[PICTURE_TEXTURE * PICTURE_TEXTURE * 4]);
 
 #endif

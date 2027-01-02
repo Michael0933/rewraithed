@@ -25,6 +25,7 @@
 #include "uncut_ramp_clips.h"
 #include "uncut_reaver.h"
 #include "uncut_reaver_icons.h"
+#include "uncut_spirit_relic.h"
 #include "uncut_routes.h"
 #include "uncut_script.h"
 #include "uncut_solved_music.h"
@@ -165,6 +166,17 @@ static int reaver_icons(UncutReadFile read, UncutAddFile add, void *ctx, char *r
     return uncut_reaver_icons(read, read_april, add, ctx, report, size);
 }
 
+/* with the sign of April's menu, as a player without the Remaster gets it */
+static int spirit_relic(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t size)
+{
+    return uncut_spirit_relic(read, read_april, add, ctx, NULL, report, size);
+}
+
+static int spirit_sparks(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t size)
+{
+    return uncut_spirit_sparks(read, read_april, add, ctx, report, size);
+}
+
 static int ramp_clips(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t size)
 {
     return uncut_ramp_clips(read, read_april, add, ctx, report, size);
@@ -211,6 +223,7 @@ static const struct
     { "the Sunlight Forge", uncut_sunlight_forge, read_sunlight },
     { "the Water Forge's scene", uncut_water_forge, read_water },
     { "the way into the Pillars", NULL, NULL, WAY_PILLARS },
+    { "the Spirit Glyph's relic", spirit_relic, read_disc },
     { "the ways to the Smokestack and the Oracle's Cave", NULL, NULL, WAY_SMOKESTACK },
     { "the way to the Sound Glyph", NULL, NULL, WAY_SOUND_GLYPH },
     { "the way to the Sunlight Glyph", NULL, NULL, WAY_SUNLIGHT_GLYPH },
@@ -241,7 +254,8 @@ static const struct
     { "a possessed Turelim's arms", monster_clip, read_disc },
     { "a possessed worshipper's arms", worshipper_clip, read_disc },
     { "April's pictures of the Reavers", reaver_icons, read_disc },
-    { "a block on a ramp", ramp_clips, read_disc }
+    { "a block on a ramp", ramp_clips, read_disc },
+    { "the sparks of the Spirit Glyph's relic", spirit_sparks, read_disc }
 };
 
 typedef struct
@@ -268,12 +282,13 @@ static int find_made(const char *path, int from, int to)
 }
 
 /* The third Kain fight, the door before the bridge, the way over the bridge and the reed change these (uncut_files.c). They
- * read the files of earlier builders, and their own replace them */
+ * read the files of earlier builders, and their own replace them. The Smokestack's way asks for the relic. */
 static int waits(const char *path)
 {
     return (strstr(path, "\\retreat\\") != NULL) || (strstr(path, "\\treat11.") != NULL) || (strstr(path, "\\treat12.crm") != NULL) ||
         (strstr(path, "\\treat14.") != NULL) || (strstr(path, "\\cathy55.drm") != NULL) || (strstr(path, "\\cathy65.") != NULL) ||
-        (strstr(path, "\\cathy19.drm") != NULL) || (strstr(path, "\\cathy19.crm") != NULL) || (strstr(path, "\\cathy21.crm") != NULL);
+        (strstr(path, "\\cathy19.drm") != NULL) || (strstr(path, "\\cathy19.crm") != NULL) || (strstr(path, "\\cathy21.crm") != NULL) ||
+        (strstr(path, "\\ispirit.") != NULL);
 }
 
 /* `ctx` has the number of files that earlier builders made. NULL: only the player's own files */
@@ -2155,8 +2170,8 @@ static void test_pictures(void)
     int i, colours;
 
     scenario = "the pictures of the achievements";
-    CHECK(port_achievement_pictures(read_disc, NULL, NULL, rgba) == PICTURE_REAVER_SUNLIGHT);
-    CHECK(port_achievement_pictures(read_disc, read_april, NULL, uncut) == PICTURE_COUNT);
+    CHECK(port_achievement_pictures(read_disc, NULL, rgba) == PICTURE_REAVER_SUNLIGHT);
+    CHECK(port_achievement_pictures(read_disc, read_served, uncut) == PICTURE_COUNT);
 
     for (i = 0; i < PICTURE_COUNT; i++)
     {
@@ -2173,10 +2188,14 @@ static void test_pictures(void)
         }
     }
 
+    scenario = "the Spirit Glyph's icon is in place of the swirl";
+    i = ((PICTURE_V(PICTURE_GLYPH_SPIRIT) + PICTURE_SIZE / 2) * PICTURE_TEXTURE + PICTURE_U(PICTURE_GLYPH_SPIRIT)) * 4;
+    CHECK(memcmp(&rgba[i], &uncut[i], PICTURE_SIZE * 4) != 0);
+
     scenario = "the pictures without their files";
-    CHECK(port_achievement_pictures(read_nothing, read_nothing, NULL, rgba) == 0);
-    CHECK(port_achievement_pictures(read_half, read_nothing, NULL, rgba) == 0);
-    CHECK(port_achievement_pictures(read_wide, read_nothing, NULL, rgba) == 0);
+    CHECK(port_achievement_pictures(read_nothing, read_nothing, rgba) == 0);
+    CHECK(port_achievement_pictures(read_half, read_nothing, rgba) == 0);
+    CHECK(port_achievement_pictures(read_wide, read_nothing, rgba) == 0);
 
     for (i = 0; i < (int)sizeof(rgba); i++)
     {
@@ -2230,10 +2249,10 @@ int main(void)
 
     free(file);
 
-    test_pictures();
     test_glyphs();
     test_blind_clips();
     test_builders();
+    test_pictures();            /* before the loader changes the files that the builders made */
     test_files();
     scenario = "retail";
     test_blocks(&worlds[DISC_ONLY]);

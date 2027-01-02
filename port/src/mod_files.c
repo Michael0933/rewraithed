@@ -756,11 +756,9 @@ static void add_uncut_lost_units(void)
 static void add_achievement_pictures(void)
 {
     static unsigned char rgba[PICTURE_TEXTURE * PICTURE_TEXTURE * 4];
-    char image[600];
-    char problem[700];
-    int april = port_has_flag("-uncut") && proto_disc_locate(PROTO_DISC_APRIL, image, sizeof(image), problem, sizeof(problem));
 
-    printf("[rewraithed] achievements: %d pictures\n", port_achievement_pictures(port_mod_read_disc, april ? port_mod_read_proto : NULL, image, rgba));
+    printf("[rewraithed] achievements: %d pictures\n",
+        port_achievement_pictures(port_mod_read_disc, port_has_flag("-uncut") ? port_mod_read_served : NULL, rgba));
     PsyX_PortSetExtTexture(PORT_PICTURE_SLOT + PORT_PICTURES_ACHIEVEMENTS, rgba, PICTURE_TEXTURE, PICTURE_TEXTURE);
 }
 
@@ -907,6 +905,16 @@ const unsigned char *port_mod_file_data(const char *game_path, long *size)
     *size = m->length;
 
     return m->data;
+}
+
+unsigned char *port_mod_read_served(void *ctx, const char *path, long *size)
+{
+    const unsigned char *data = port_mod_file_data(path, size);
+    unsigned char *copy = (data != NULL) ? (unsigned char *)malloc(*size) : NULL;
+
+    (void)ctx;
+
+    return (copy != NULL) ? memcpy(copy, data, *size) : NULL;
 }
 
 /* -uncut: the uncut rooms' objects get UniqueIDs of their own (uncut_ids.c), also in

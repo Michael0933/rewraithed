@@ -4,6 +4,11 @@ target_include_directories(test_memory PRIVATE "${PORT_DIR}/include")
 target_link_libraries(test_memory PRIVATE winhttp)
 add_test(NAME memory COMMAND ${PORT_TEST_RUNNER} $<TARGET_FILE:test_memory>)
 
+add_executable(test_bc7 native/bc7.c "${PORT_DIR}/src/bc7.c")
+target_compile_options(test_bc7 PRIVATE -UNDEBUG)
+target_include_directories(test_bc7 PRIVATE "${PORT_DIR}/include")
+add_test(NAME bc7 COMMAND ${PORT_TEST_RUNNER} $<TARGET_FILE:test_bc7>)
+
 add_executable(test_proto_disc native/proto_disc.c "${PORT_DIR}/shared/proto_disc.c" "${PORT_DIR}/shared/proto_areas.c"
     "${PORT_DIR}/shared/proto_convert.c" "${PORT_DIR}/shared/game_folders.c")
 target_compile_options(test_proto_disc PRIVATE -UNDEBUG -Wno-format-truncation "SHELL:-include '${LINUX_DIR}/include/port/linux_crt.h'")
@@ -142,7 +147,7 @@ if(TARGET rewraithed-jly14)
     game_regression(object_sounds game/object_sounds.c "GAMELOOP;INSTANCE;SOUND;STREAM;gpu_hooks" HASM PARTIAL)
     game_regression(save_menu game/save_menu.c "memcard;uncut_saves;mcardx;mcardx_table;mcardx_data;game_data;MEMCARD;MENU;SAVEINFO" PARTIAL)
     game_regression(lost_rooms game/lost_rooms.c "mod_files;uncut_files;area_convert;lost_levels;mods_folder_win32;disc_folder_win32;LOAD3D" PARTIAL
-        WRAP CdSearchFile lost_levels_ready LOAD_InitCdLoader_psx LOAD_GetBigFileEntryByHash_psx)
+        WRAP CdSearchFile lost_levels_ready lost_levels_find_remaster LOAD_InitCdLoader_psx LOAD_GetBigFileEntryByHash_psx)
     game_regression(e3_levels game/e3_levels.c "area_convert;e3_levels;lost_levels;proto_areas;proto_disc;proto_convert;game_folders;defiance_level" RETAIL PARTIAL
         WRAP GetModuleFileNameA port_fopen)
     game_regression(path_signal game/path_signal.c "path_signal;SIGNAL" PARTIAL)

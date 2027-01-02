@@ -9,6 +9,7 @@
  * Called from LOAD_InitCdLoader and the code that serves the Lost Levels (mod_files.c).
  */
 #include "common.h"
+#include "bc7.h"
 #include "lost_levels.h"
 #include "proto_disc.h"
 #include "../mod_files.h"
@@ -28,6 +29,7 @@
 #include "uncut_routes.h"
 #include "uncut_solved_music.h"
 #include "uncut_spirit_cast.h"
+#include "uncut_spirit_relic.h"
 #include "uncut_turel_scene.h"
 #include "port_options.h"
 
@@ -105,7 +107,7 @@ static unsigned char *read_sunlight(void *ctx, const char *path, long *size)
 /* Five ways change rooms of earlier builders: the third Kain fight, the door behind it, the way over the
  * bridge, the reed of the Cathedral, and the hunt in it. The first file for a path is the one that the game
  * gets. So these files wait until all ways have run. A way reads the one that waits in place of the
- * disc's, and a later file replaces it. */
+ * disc's, and a later file replaces it. The Spirit Glyph's relic waits for the way with its altar. */
 static struct
 {
     const char *path, *from;
@@ -123,7 +125,7 @@ static struct
     { "\\kain2\\area\\cathy\\bin\\cathy19.crm" }, { "\\kain2\\area\\cathy\\bin\\cathy21.crm" },
     { "\\kain2\\area\\cathy\\bin\\cathy8.drm" }, { "\\kain2\\area\\cathy\\bin\\cathy38.drm" }, { "\\kain2\\area\\cathy\\bin\\cathy40.drm" },
     { "\\kain2\\area\\cathy\\bin\\cathy67.drm" }, { "\\kain2\\area\\cathy\\bin\\cathy68.drm" }, { "\\kain2\\area\\cathy\\bin\\cathy69.drm" },
-    { "\\kain2\\area\\cathy\\bin\\cathy56.drm" }
+    { "\\kain2\\area\\cathy\\bin\\cathy56.drm" }, { UNCUT_ISPIRIT_DRM }, { UNCUT_ISPIRIT_CRM }
 };
 
 #define WAITING     ((int)(sizeof(waiting) / sizeof(waiting[0])))
@@ -182,9 +184,10 @@ static unsigned char *read_waiting(const char *path, long *size)
 static unsigned char *read_changed(void *ctx, const char *path, long *size)
 {
     unsigned char *data = read_waiting(path, size);
-    const unsigned char *served = (data == NULL) ? port_mod_file_data(path, size) : NULL;
 
-    return (data != NULL) ? data : (served != NULL) ? copy_of(served, *size) : port_mod_read_disc(ctx, path, size);
+    data = (data != NULL) ? data : port_mod_read_served(ctx, path, size);
+
+    return (data != NULL) ? data : port_mod_read_disc(ctx, path, size);
 }
 
 /* the same, and the rooms that only the Lost Levels have */
@@ -422,7 +425,8 @@ static void start_april_objects(void)
         { UNCUT_MORLOCK_DRM, uncut_monster_clip, "", "" },
         { UNCUT_WRSHP_DRM, uncut_worshipper_clip, "", "" },
         { UNCUT_SREAVR_DRM, uncut_reaver_icons, "", "" },
-        { UNCUT_PATHS_DRM, uncut_ramp_clips, "", "ramps stop the blocks: " }
+        { UNCUT_PATHS_DRM, uncut_ramp_clips, "", "ramps stop the blocks: " },
+        { UNCUT_PARTICLE_DRM, uncut_spirit_sparks, "", "" }
     };
     char image[600];
     char report[700];
@@ -441,64 +445,24 @@ static void start_april_objects(void)
     }
 }
 
-/* --- the Spirit Glyph's icon (uncut_spirit.c) ---
- * The menu draws it from the eighth cell of the glyph icon sheet, an unused swirl. That
- * cell and its palette get the Spirit Glyph's icon from April's sheet (its fifth cell).
- * A glphicon.crm in the mods folder comes first. tools/uncut_spirit_icon.py does the same. */
-#define ICON_SHEET          "\\kain2\\object\\glphicon\\glphicon.crm"
-#define ICON_SHEET_SIZE     8228
-#define ICON_HEADER         36      /* file header and the image block's */
-#define ICON_ROW            32      /* 64 4-bit texels, or a 16-colour palette */
-#define ICON_CELL_ROWS      31
-#define ICON_SWIRL          7
-#define ICON_APRIL_SPIRIT   4
-
-static int icon_sheet_ok(const unsigned char *sheet, long size)
+/* Its sign is in the Remaster's picture, or in April's icon without the Remaster */
+static void start_spirit_relic(void)
 {
-    return (sheet != NULL) && (size == ICON_SHEET_SIZE) &&
-           ((sheet[ICON_HEADER - 8] | (sheet[ICON_HEADER - 7] << 8)) == 16) &&
-           ((sheet[ICON_HEADER - 4] | (sheet[ICON_HEADER - 3] << 8)) == 256);
-}
+    char image[600], folder[FOLDER_PATH], path[FOLDER_PATH + 32], report[700];
+    unsigned char *skin = NULL;
+    int made;
 
-static void make_spirit_icon(void)
-{
-    char image[600];
-    char problem[700];
-    unsigned char *sheet;
-    unsigned char *april;
-    long sheetSize = 0;
-    long aprilSize = 0;
-
-    if (port_mod_has_file(ICON_SHEET))
+    if (lost_levels_find_remaster(folder, sizeof(folder)))
     {
-        return;
+        snprintf(path, sizeof(path), "%s\\TEX\\GSPIRIT_1_D.DDS", folder);
+        skin = port_bc7_read(path, SPIRIT_SKIN_SIDE, SPIRIT_SKIN_SIDE);
     }
 
-    if (!proto_disc_locate(PROTO_DISC_APRIL, image, sizeof(image), problem, sizeof(problem)))
-    {
-        printf("[rewraithed] -uncut: no Spirit Glyph icon: %s\n", problem);
-        return;
-    }
-
-    sheet = port_mod_read_disc(NULL, ICON_SHEET, &sheetSize);
-    april = proto_disc_read(image, ICON_SHEET, &aprilSize);
-
-    if (icon_sheet_ok(sheet, sheetSize) && icon_sheet_ok(april, aprilSize))
-    {
-        memcpy(sheet + ICON_HEADER + ICON_SWIRL * ICON_CELL_ROWS * ICON_ROW,
-            april + ICON_HEADER + ICON_APRIL_SPIRIT * ICON_CELL_ROWS * ICON_ROW, ICON_CELL_ROWS * ICON_ROW);
-        memcpy(sheet + ICON_HEADER + (255 - ICON_SWIRL) * ICON_ROW,
-            april + ICON_HEADER + (255 - ICON_APRIL_SPIRIT) * ICON_ROW, ICON_ROW);
-
-        port_mod_add_data(ICON_SHEET, sheet, sheetSize, "the Spirit Glyph icon from the April prototype");
-    }
-    else
-    {
-        printf("[rewraithed] -uncut: no Spirit Glyph icon: the glyph icon sheets are not as expected\n");
-    }
-
-    free(sheet);
-    free(april);
+    served_from = "-uncut's relic";
+    made = proto_disc_locate(PROTO_DISC_APRIL, image, sizeof(image), report, sizeof(report)) &&
+        uncut_spirit_relic(port_mod_read_disc, port_mod_read_proto, add, image, skin, report, sizeof(report));
+    printf("[rewraithed] -uncut: %s%s\n", made ? "" : "no relic for the Spirit Glyph: ", report);
+    free(skin);
 }
 
 /* --- the three turns --- */
@@ -515,6 +479,7 @@ void port_uncut_files_first(void)
 
     if (port_mod_disc_areas())
     {
+        start_spirit_relic();
         start_ways(disc_ways, sizeof(disc_ways) / sizeof(disc_ways[0]));
     }
 
@@ -588,7 +553,6 @@ void port_uncut_files_last(void)
 {
     if (port_has_flag("-uncut"))
     {
-        make_spirit_icon();
         start_may_music();
         start(&forge_music);
         start(&solved_music);

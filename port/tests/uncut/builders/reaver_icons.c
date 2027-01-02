@@ -1,6 +1,7 @@
-/* uncut_reaver_icons.c: April's picture of the Reaver joins the disc's object, and the pause screen shows it six times. The two
- * objects are small ones of the test's own. The result goes through the game's loader (RESOLVE.c), its video memory code
- * (AdjustVramCoordsObject) and its HUD (GLYPH.c, HUD_Draw). */
+/* uncut_reaver_icons.c: April's picture of the Reaver joins the disc's object, and the pause screen shows it six times. April's icon
+ * of the Spirit Glyph is under it, and the glyph menu shows that (FX.c, FX_MakeGlyphIcon). The two objects are small ones of the
+ * test's own. The result goes through the game's loader (RESOLVE.c), its video memory code (AdjustVramCoordsObject) and its HUD
+ * (GLYPH.c, HUD_Draw). */
 #include "common.h"
 #include "Game/CAMERA.h"
 #include "Game/FONT.h"
@@ -17,10 +18,11 @@
 
 #include <stddef.h>
 
-enum { TEXTURES = 6, FACES = 2, WIDTH = 16, HEIGHT = 34, CRM = 36 + WIDTH * HEIGHT * 2, TUNE = 0x60, PAUSE = 6 };
+enum { TEXTURES = 6, FACES = 2, WIDTH = 16, HEIGHT = 34, HEADER = 36, ROW = WIDTH * 2, CRM = HEADER + HEIGHT * ROW, TUNE = 0x60, PAUSE = 6 };
+enum { ICON_ROWS = 31, SHEET = HEADER + 256 * ROW, BOTH = HEIGHT + ICON_ROWS + 1 };     /* April's sheet has eight icons, then their palettes from the last row up */
 
-static unsigned char *picture, *served[2];      /* April's texture. The object and the texture that are served */
-static long pictureSize, servedSize[2];
+static unsigned char *picture, *sheet, *served[2];      /* April's two textures. The object and the texture that are served */
+static long pictureSize, sheetSize, servedSize[2];
 
 /* The colour of a corner of an icon (0 to 5) */
 static long corner(int icon, int n)
@@ -92,12 +94,30 @@ static void make_object(int april)
 
 static void make_files(void)
 {
+    int row;
+
     make_object(0);
     make_object(1);
     free(picture);
+    free(sheet);
     picture = malloc(CRM);
+    sheet = malloc(SHEET);
     memset(picture, 0x5A, CRM);
+    memset(sheet, 0xEE, HEADER);
     pictureSize = CRM;
+    sheetSize = SHEET;
+
+    for (row = 0; row < 4; row++)
+    {
+        static const int block[4] = { 0, 0, WIDTH, HEIGHT };    /* its place and size end the header */
+
+        memcpy(picture + HEADER - 16 + row * 4, &block[row], 4);
+    }
+
+    for (row = 0; row < 256; row++)
+    {
+        memset(sheet + HEADER + row * ROW, row, ROW);
+    }
 }
 
 static unsigned char *read_main(void *ctx, const char *path, long *length)
@@ -113,6 +133,12 @@ static unsigned char *read_april(void *ctx, const char *path, long *length)
     int texture = strcmp(path, UNCUT_SREAVR_CRM) == 0;
 
     (void)ctx;
+
+    if (strcmp(path, UNCUT_GLPHICON_CRM) == 0)
+    {
+        return copy_of(sheet, sheetSize, length);
+    }
+
     CHECK(texture || (strcmp(path, UNCUT_SREAVR_DRM) == 0));
 
     return texture ? copy_of(picture, pictureSize, length) : copy_of(file[APRIL], size[APRIL], length);
@@ -140,8 +166,8 @@ static int build(void)
 
     ok = uncut_reaver_icons(read_main, read_april, add_file, NULL, report, sizeof(report));
     CHECK((ok == (served[0] != NULL)) && (ok == (served[1] != NULL)));
-    CHECK(strcmp(report, ok ? "the pictures of the Reavers in the pause screen" :
-        "the Reaver of the disc or of the April disc is not as expected") == 0);
+    CHECK(strcmp(report, ok ? "the pictures of the Reavers in the pause screen, and the Spirit Glyph's icon" :
+        "no pictures of the Reavers and no Spirit Glyph icon: the files of the disc or of the April disc are not as expected") == 0);
 
     return ok;
 }
@@ -229,6 +255,24 @@ static int is_dark(const POLY_GT4 *p)
     return (p->r0 == 0x18) && (p->g0 == 0x18) && (p->b0 == 0x18) && ((*(long *)&p->r3 & 0xFFFFFF) == 0x181818);
 }
 
+/* The Reaver's picture stays, then come the fifth icon and its palette */
+static void check_texture(const unsigned char *out)
+{
+    static const int block[4] = { 0, 0, WIDTH, BOTH };
+    int row;
+
+    CHECK(memcmp(out, picture, HEADER - 16) == 0);
+    CHECK(memcmp(out + HEADER - 16, block, sizeof(block)) == 0);
+    CHECK(memcmp(out + HEADER, picture + HEADER, HEIGHT * ROW) == 0);
+
+    for (row = HEIGHT; row < BOTH; row++)
+    {
+        int from = (row == BOTH - 1) ? 251 : 4 * 31 + row - HEIGHT;
+
+        CHECK((out[HEADER + row * ROW] == from) && (out[HEADER + row * ROW + ROW - 1] == from));
+    }
+}
+
 static void test_picture(void)
 {
     ReaverTuneData *tune;
@@ -239,14 +283,15 @@ static void test_picture(void)
     scenario = "the picture joins the disc's object";
     make_files();
     CHECK(build());
-    CHECK((servedSize[1] == CRM) && (memcmp(served[1], picture, CRM) == 0));
+    CHECK(servedSize[1] == HEADER + BOTH * ROW);
+    check_texture(served[1]);
     object = (Object *)served[0];
     LOAD_RelocBinaryData((long *)served[0], servedSize[0]);
     CHECK((object->numModels == 2) && (object->vramSize.x == 0) && (object->vramSize.y == 0));
-    CHECK((object->vramSize.w == WIDTH) && (object->vramSize.h == HEIGHT));
+    CHECK((object->vramSize.w == WIDTH) && (object->vramSize.h == BOTH));
     CHECK((object->modelList[0]->numFaces == 0) && (object->modelList[0]->startTextures == NULL));
     CHECK((object->modelList[1]->numSegments == 0) && (object->modelList[1]->numFaces == FACES));
-    CHECK(object->modelList[1]->endTextures - object->modelList[1]->startTextures == TEXTURES);
+    CHECK(object->modelList[1]->endTextures - object->modelList[1]->startTextures == TEXTURES + 1);
     tune = (ReaverTuneData *)object->data;
 
     for (i = 0; i < TUNE / 4; i++)
@@ -266,6 +311,47 @@ static void test_picture(void)
     trackers[7].vramBlock = &trackers;
     gameTrackerX.GlobalObjects = trackers;
     gameTrackerX.playerInstance = &raziel;
+}
+
+/* The glyph menu shows the whole icon in April's two greens, or nothing */
+static void test_menu(void)
+{
+    static GlyphTuneData menu_tune;
+    static Object menu = { .data = &menu_tune };
+    static PrimPool pool;
+    static unsigned long *ot[64];
+    Position at = { 100, 50, 0 };
+    POLY_GT4 *p = drawn;
+    int i;
+
+    for (i = 0; i < 4; i++)
+    {
+        static const char *const what[] = { "the Spirit Glyph's icon", "a dark icon", "no place in video memory for the icon", "no Reaver, no icon" };
+
+        scenario = what[i];
+        memset(drawn, 0, sizeof(drawn));
+        trackers[7].vramBlock = (i == 2) ? NULL : &trackers;
+        ((Object *)served[0])->numModels = (i == 3) ? 1 : 2;
+        gameTrackerX.primPool = &pool;
+        gameTrackerX.drawOT = ot;
+        pool.nextPrim = (unsigned long *)drawn;
+        pool.lastPrim = (unsigned long *)&drawn[COUNT(drawn)];
+        FX_MakeGlyphIcon(&at, &menu, 16, 8, i != 1);
+        CHECK((POLY_GT4 *)pool.nextPrim - drawn == (i < 2));
+    }
+
+    trackers[7].vramBlock = &trackers;
+    ((Object *)served[0])->numModels = 2;
+
+    scenario = "the place and the colours of the icon";
+    pool.nextPrim = (unsigned long *)drawn;
+    FX_MakeGlyphIcon(&at, &menu, 16, 8, 1);
+
+    /* 64 to the right and 32 down in video memory, as above */
+    CHECK((p->u0 == 0) && (p->v0 == 32 + HEIGHT) && (p->u3 == 63) && (p->v3 == 32 + HEIGHT + 30));
+    CHECK((p->clut == (((32 + BOTH - 1) << 6) | (576 >> 4))) && ((p->tpage & 0x1F) == 9));
+    CHECK(((p->tpage & 0x60) == 0x20) && (p->code & 2));        /* additive */
+    CHECK((p->r0 == 0x2F) && (p->g0 == 0x85) && (p->b0 == 0x2D) && (p->r3 == 0x17) && (p->g3 == 0xE9) && (p->b3 == 0x3F));
 }
 
 static void test_pause(void)
@@ -383,6 +469,14 @@ static void test_refusals(void)
     picture = NULL;
     CHECK(!build());
 
+    scenario = "the sheet of icons has another size, or is missing";
+    make_files();
+    sheetSize = SHEET - 2;
+    CHECK(!build());
+    free(sheet);
+    sheet = NULL;
+    CHECK(!build());
+
     for (i = 0; i < 2; i++)
     {
         scenario = "an object is cut short, or missing";
@@ -398,6 +492,7 @@ static void test_refusals(void)
 int main(void)
 {
     test_picture();
+    test_menu();
     test_pause();
     test_refusals();
     puts("PASS reaver icons");

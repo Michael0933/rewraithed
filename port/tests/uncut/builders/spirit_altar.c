@@ -22,8 +22,8 @@ static Drm level[FILES];
 #define ALTAR_X         -7810
 #define ALTAR_Y         7808
 #define ALTAR_Z         2891
-#define GLYPH_Z         2880    /* the glyph is drawn 352 over its place */
-#define DRAWN_OVER      352
+#define GLYPH_Z         2880    /* the old pickup was drawn higher than its place */
+#define BURST_HEIGHT    352
 #define HALL_FLOOR      2560
 #define STAND_X         7331    /* where Raziel stands in the disc's room */
 #define STAND_Y         4
@@ -41,7 +41,7 @@ static const SmallObject sanctuary_object[] =
 static const SmallObject sunlight_object[] =
 {
     { "marker", 11, 40, { STAND_X, STAND_Y, STAND_Z }, 0 }, { "glfhost", 0, 41, { STAND_X, STAND_Y, STAND_Z }, 0 }, { "eaggotr", 1, 42, { 4000, 0, 11520 }, 0 },
-    { "gsnlght", 3, 43, { STAND_X, STAND_Y, 13000 }, 0 }, { "campath", 3, 44, { 0 }, 0 }, { "campath", 4, 45, { 0 }, 0 }
+    { "gsnlght", 3, 43, { STAND_X, STAND_Y, 13000 }, 0 }, { "gsnlght", 2, 46, { 0 }, 0 }, { "campath", 3, 44, { 0 }, 0 }, { "campath", 4, 45, { 0 }, 0 }
 };
 static const Piece4 hall_piece[] = { { { { -9000, 3000, HALL_FLOOR }, { -3000, 3000, HALL_FLOOR }, { -3000, 9000, HALL_FLOOR }, { -9000, 9000, HALL_FLOOR } }, 0, NULL } };
 static const SmallRoom plan[FILES] =
@@ -53,6 +53,36 @@ static const SmallRoom plan[FILES] =
 #define FROM_STAND(x, y, z)     { STAND_X + (x), STAND_Y + (y), STAND_Z + (z) }
 static const PathKey sunlight_eye[] = { { 60, FROM_STAND(-1000, 0, 100) }, { 40, FROM_STAND(0, 1000, 300) }, { 0, FROM_STAND(-2000, 0, 500) } };
 static const PathKey sunlight_target[] = { { 50, FROM_STAND(0, 0, 700) }, { 0, FROM_STAND(-100, 0, 800) } };
+
+/* The glyph over the disc's altar: down and up, and one turn in the same time */
+enum { TURN_TICKS = 80, DOWN = 30 };
+static const PathKey sunlight_relic[] = { { 50, FROM_STAND(0, 0, 400) }, { 30, FROM_STAND(0, 0, 400 - DOWN) }, { 0, FROM_STAND(0, 0, 400) } };
+
+static void hang_relic(Drm *d)
+{
+    static const short origin[3], turn[3][5] = { { TURN_TICKS / 2, 0, 0, 0, 4096 }, { TURN_TICKS / 2, 0, 0, 4096, 0 }, { 0, 0, 0, 0, -4096 } };
+    const long it = find_intro(d, "gsnlght", 2);
+    long multi, spline, keys;
+    int i, k;
+
+    put_path(d, it, "gsnlght", 2, 46, origin, sunlight_relic, COUNT(sunlight_relic));
+    multi = ptr(d, it + I_PATH) + offsetof(MultiSpline, rotational);
+    spline = append(d, sizeof(RSpline));
+    keys = append(d, 3 * sizeof(SplineRotKey));
+    p32(d, multi, spline);
+    add_reloc(d, multi);
+    p32(d, spline, keys);
+    add_reloc(d, spline);
+    p16(d, spline + offsetof(RSpline, numkeys), 3);
+
+    for (i = 0; i < 3; i++)
+    {
+        for (k = 0; k < 5; k++)
+        {
+            p16(d, keys + i * (long)sizeof(SplineRotKey) + k * 2, turn[i][k]);
+        }
+    }
+}
 
 /* February's scripts: what hides the altar's objects, the harm of the light, and its scene, which goes */
 static void add_february(Drm *d)
@@ -148,6 +178,7 @@ static void make_rooms(void)
     give_loaded_signal(SANCTUARY);
     put_camera(sun, find_intro(sun, "campath", 3), 3, 44, origin, sunlight_eye, COUNT(sunlight_eye));
     put_camera(sun, find_intro(sun, "campath", 4), 4, 45, origin, sunlight_target, COUNT(sunlight_target));
+    hang_relic(sun);
     p32(sun, find_intro(sun, "gsnlght", 3) + I_FLAGS, 0x80);
     p32(sun, find_intro(sun, "eaggotr", 1) + I_FLAGS, 0x80);
     add_sunlight_scene(sun);
@@ -212,7 +243,7 @@ static Intro *path(const char *name, int num) { return find_intro(ALTAR_UNIT, ne
 static void start(const char *name)
 {
     static unsigned char *built;
-    Prop prop[INSTANCES] = { { 0, SKINNER }, { 0, SOUL }, { 0, GLYPH }, { 0, LIGHT } };
+    Prop prop[INSTANCES] = { { 0, SKINNER }, { 0, SOUL }, { 0, 0 }, { 0, LIGHT } };
     long size;
 
     scenario = name;
@@ -221,6 +252,7 @@ static void start(const char *name)
     CHECK(built != NULL);
     load_unit(ALTAR_UNIT, built, size);
     free(built);
+    prop[GLYPH_PROP].id = new_id("ISPIRIT", 0);
     prop[CIRCLING_PROP].id = new_id("ISPIRIT", 3);
     prop[HOST_PROP].id = new_id("glfhost", 0);
     prop[REFILL_PROP].id = new_id("eaggotr", 1);
@@ -231,6 +263,14 @@ static void start(const char *name)
     raziel.position.x = -4553;          /* at the entrance */
     raziel.position.y = 5373;
     raziel.position.z = HALL_FLOOR;
+}
+
+/* the glyph's path runs, and starts again at its end */
+static int turns_without_end(void)
+{
+    const MultiSpline *path_of = path("ISPIRIT", 0)->multiSpline;
+
+    return (props[GLYPH_PROP].flags & 0x2000000) && (path_of->positional->flags & 2) && (path_of->rotational->flags & 2);
 }
 
 static void test_sacrifice(void)
@@ -282,7 +322,9 @@ static void test_sacrifice(void)
            "spirit soul#0 270\n"
            "wait 12\n"
            "effect comblst#1 27 shown\n"
-           "wait 88\n"
+           "wait 14\n"
+           "spline ISPIRIT#0 frame 0\n"
+           "wait 74\n"
            "camera restore\n"
            "post raziel 4000e 0\n"
            "broadcast 10 4000e 0\n");
@@ -291,6 +333,7 @@ static void test_sacrifice(void)
     scenario = "the glyph waits for him, and has no scene before he takes it";
     run(300);
     CHECK((trace[0] == 0) && !hidden(GLYPH_PROP) && (variables()[3] == 0));
+    CHECK(turns_without_end());
 }
 
 static void test_taking(void)
@@ -328,7 +371,8 @@ static void test_taking(void)
     variables()[PLACE_DONE] = 1;
     room_loads(ALTAR_UNIT);
     run(100);
-    CHECK(!hidden(GLYPH_PROP) && hidden(LIGHT_PROP) && hidden(SOUL_PROP) && hidden(REFILL_PROP) && (variables()[3] == 0) && (trace[0] == 0));
+    CHECK(!hidden(GLYPH_PROP) && hidden(LIGHT_PROP) && hidden(SOUL_PROP) && hidden(REFILL_PROP) && (variables()[3] == 0) && turns_without_end());
+    expect("spline ISPIRIT#0 frame 0\n");
 
     scenario = "a save of an older version, with the glyph on the altar: the scene plays when he takes it";
     abilities = SPIRIT_ABILITY;
@@ -341,7 +385,13 @@ static void test_taking(void)
     room_loads(ALTAR_UNIT);
     CHECK(!hidden(REFILL_PROP) && hidden(CIRCLING_PROP));
     run(400);
-    CHECK((variables()[3] == 1) && (trace[0] == 0) && (gameTrackerX.gameFlags == 0));
+    CHECK((variables()[3] == 1) && (gameTrackerX.gameFlags == 0) && (trace[0] == 0));
+    CHECK(hidden(GLYPH_PROP));          /* and he cannot take a second one */
+
+    start("a save from the end of the sacrifice, with the glyph in sight: the scene comes again, so the glyph goes");
+    props[GLYPH_PROP].flags &= ~0x800;
+    room_loads(ALTAR_UNIT);
+    CHECK(hidden(GLYPH_PROP));
 }
 
 static void test_light(void)
@@ -392,13 +442,26 @@ static int frames_of(const Intro *in)
 
 static void test_paths(void)
 {
-    enum { HIPS = 860, TAKES = 170 };
+    enum { HIPS = 860, TAKES = 160 };       /* the relic's pickup distance */
     static const struct { int eye, target, ticks; } shot[] = { { 3, 4, 75 }, { 5, 6, 150 }, { 7, 8, 200 } };
-    Intro *soul, *circling;
-    double at[3], look[3];
+    Intro *soul, *circling, *glyph;
+    double at[3], look[3], high;
     int i, f, last;
 
-    start("the soul rises from the body to the place where the glyph is drawn, and does not jump");
+    start("the glyph turns over the altar as the disc's relic does, and goes down and up");
+    glyph = path("ISPIRIT", 0);
+    CHECK(frames_of(glyph) == TURN_TICKS);
+    point_of(glyph, 0, at);
+    high = at[2];
+    CHECK((at[0] == 0) && (at[1] == 0) && (high > 330) && (high < 350) && (glyph->position.z == ALTAR_Z + high));
+    point_of(glyph, 50, at);
+    CHECK((at[0] == 0) && (at[1] == 0) && (at[2] == high - DOWN));
+    point_of(glyph, TURN_TICKS, at);
+    CHECK(at[2] == high);
+    CHECK((glyph->multiSpline->rotational->numkeys == 3) && (glyph->multiSpline->rotational->key[0].count == TURN_TICKS / 2));
+    CHECK((glyph->multiSpline->rotational->key[1].q.z == 4096) && (glyph->multiSpline->rotational->key[2].q.w == -4096));
+
+    scenario = "the soul rises from the body to the glyph's place, and does not jump";
     soul = path("soul", 0);
     circling = path("ISPIRIT", 3);
     last = frames_of(soul);
@@ -411,7 +474,7 @@ static void test_paths(void)
 
         point_of(soul, f, next);
         CHECK((fabs(next[0]) < 5) && (fabs(next[1]) < 5) && (fabs(next[2] - at[2]) < 20));
-        CHECK((f < 100) || (fabs(next[2] - (GLYPH_Z + DRAWN_OVER - ALTAR_Z)) < 25));
+        CHECK((f < 100) || (fabs(next[2] - high) < 25));
         at[2] = next[2];
     }
 
@@ -422,10 +485,10 @@ static void test_paths(void)
     {
         point_of(circling, f, at);
         CHECK((hypot(at[0], at[1]) > 2 * TAKES) || (f > last - 14));
-        CHECK((at[2] > 500) && (at[2] < 1100));
+        CHECK((at[2] > 900) && (at[2] < 1400));
     }
 
-    CHECK((hypot(at[0], at[1]) < 5) && (fabs(at[2] - HIPS) < 100) && (last <= 107));       /* he takes it in the 107 ticks that the disc's scene waits */
+    CHECK((hypot(at[0], at[1]) < 5) && (fabs(at[2] - HIPS) < TAKES - 30) && (last <= 107));       /* he takes it in the 107 ticks that the disc's scene waits */
     CHECK(circling->flags & 0x80);
 
     for (i = 0; i < COUNT(shot); i++)
@@ -473,18 +536,23 @@ static void test_objects(void)
     CHECK((g16(d, refill + I_PLACE + 4) == HALL_FLOOR) && (g32(d, refill + I_FLAGS) & 0x80));
     CHECK((g16(d, refill + I_PLACE) > -7000) && (g16(d, refill + I_PLACE + 2) < 7000));       /* not in the altar */
 
-    scenario = "the burst is where the glyph is drawn";
+    scenario = "the burst is where the glyph is";
     i = find_intro(d, "comblst", 1);
-    CHECK((g16(d, i + I_PLACE) == ALTAR_X) && (g16(d, i + I_PLACE + 2) == ALTAR_Y) && (abs(g16(d, i + I_PLACE + 4) - GLYPH_Z - DRAWN_OVER) < 20));
+    CHECK((g16(d, i + I_PLACE) == ALTAR_X) && (g16(d, i + I_PLACE + 2) == ALTAR_Y) && (abs(g16(d, i + I_PLACE + 4) - ALTAR_Z - BURST_HEIGHT) < 20));
 
-    scenario = "the old objects keep their UniqueIDs, and no two have the same";
-    CHECK((g32(d, find_intro(d, "soul", 0) + I_ID) == SOUL) && (g32(d, find_intro(d, "ISPIRIT", 0) + I_ID) == GLYPH));
+    scenario = "the old objects keep their UniqueIDs";
+    CHECK((g32(d, find_intro(d, "soul", 0) + I_ID) == SOUL));
+    scenario = "a save has the pickup that had no path, at rest. So the glyph has another UniqueID, and is hidden at first";
+    i = find_intro(d, "ISPIRIT", 0);
+    CHECK((g32(d, i + I_ID) != GLYPH) && (g32(d, i + I_FLAGS) & 0x80));
+
+    scenario = "no two objects have the same UniqueID";
 
     for (i = 0; i < g32(d, T(d) + T_NUMINTROS); i++)
     {
         long id = g32(d, ptr(d, T(d) + T_INTROS) + i * INTRO_SIZE + I_ID);
 
-        CHECK((i < COUNT(sanctuary_object)) || ((id >= 7520) && (id <= 7539)));
+        CHECK((id == g32(d, find_intro(d, "ISPIRIT", 0) + I_ID)) || (i < COUNT(sanctuary_object)) || ((id >= 7520) && (id <= 7539)));
 
         for (k = 0; k < i; k++)
         {
@@ -519,7 +587,7 @@ static void test_refusals(void)
         { "no light", rename_intro, SANCTUARY, "hitme", 0 }, { "no place on the altar", rename_intro, SANCTUARY, "marker", 2 }, { "no scene", other_event, SANCTUARY, NULL, 1 },
         { "no harm", other_event, SANCTUARY, NULL, 2 }, { "nothing at the load", other_event, SANCTUARY, NULL, 3 }, { "a scene of two actions", two_actions, SANCTUARY, NULL, 1 },
         { "two actions at the load", two_actions, SANCTUARY, NULL, 3 }, { "harm at any place", no_condition, SANCTUARY, NULL, 2 },
-        { "no second glyph", rename_intro, SUNLIGHT, "gsnlght", 3 }, { "no place for him", rename_intro, SUNLIGHT, "marker", 11 }, { "no clips", rename_intro, SUNLIGHT, "glfhost", 0 },
+        { "no second glyph", rename_intro, SUNLIGHT, "gsnlght", 3 }, { "no glyph that turns", rename_intro, SUNLIGHT, "gsnlght", 2 }, { "no place for him", rename_intro, SUNLIGHT, "marker", 11 }, { "no clips", rename_intro, SUNLIGHT, "glfhost", 0 },
         { "no refill", rename_intro, SUNLIGHT, "eaggotr", 1 }, { "no camera", rename_intro, SUNLIGHT, "campath", 3 }, { "no target", rename_intro, SUNLIGHT, "campath", 4 },
         { "a camera without a time", still_camera, SUNLIGHT, "campath", 3 }, { "no sound", no_sound, SUNLIGHT, NULL, 0 }, { "no bank", no_bank, SUNLIGHT, NULL, 0 },
         { "no scene on the disc", other_event, SUNLIGHT, NULL, 1 }, { "a shorter scene on the disc", short_scene, SUNLIGHT, NULL, 1 }

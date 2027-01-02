@@ -10,6 +10,8 @@
  *    glyph rooms, read from the Sunlight Glyph's room (sunrm1). As there, a second glyph circles
  *    Raziel and comes in to him, and a refill is in the hall afterwards.
  *
+ * The glyph at the altar turns, and goes up and down, as that of the same room.
+ *
  * The altar hurts Raziel until the glyph is there. A glyph that he left at the altar is still
  * there after a return. The room has the music of the glyph rooms, with the sounds of the
  * Smokestack (uncut_smokestack.c).
@@ -21,8 +23,9 @@
 #include "uncut_spirit.h"
 #include "uncut_stage.h"
 
-/* UniqueIDs. A save does not know that one over 6655 is gone. So the circling glyph, which Raziel takes, is hidden at each load */
-enum { CAMERAS = 7520, CIRCLING = CAMERAS + 8, STAND, HOST, REFILL, BURST, SOUNDS };
+/* UniqueIDs. A save does not know that one over 6655 is gone. So the glyphs, which Raziel takes, are hidden at each load.
+ * The one at the altar has a new ID, or an old save keeps it at rest, as the pickup that had no path. */
+enum { CAMERAS = 7520, CIRCLING = CAMERAS + 8, STAND, HOST, REFILL, BURST, SOUNDS, GLYPH };
 #define OBJECTS         (SOUNDS - CAMERAS)      /* the sounds are no object */
 #define FIRST_CAMERA    3       /* February's scene has campath 1 and 2 */
 
@@ -37,15 +40,19 @@ enum { CAMERAS = 7520, CIRCLING = CAMERAS + 8, STAND, HOST, REFILL, BURST, SOUND
 #define TAKING_SOUNDS   4512    /* and its sound marker */
 #define TURN            1536    /* from sunrm1 to this room, of 4096: away from the pillars */
 
+#define RELIC           2       /* the sunrm1 glyph that turns over its altar */
+#define GLYPH_HEIGHT    341     /* of ours over the altar */
+#define HIGHEST         352     /* the soul comes so far, and the burst is there */
 
-#define DRAWN_OVER      352     /* the glyph is drawn so far over its place */
+/* on its path from the start, without an end */
+#define TURNS(id)       ON_PATH(id, ATTR_FRAME, 0), ON_PATH(id, ATTR_MODE, 2), ON_PATH(id, ATTR_START, 1)
 
 typedef struct
 {
     Stage s;
     Drm *sunlight;                          /* sunrm1 */
     long stand;                             /* its marker 11: Raziel stands there in its scene */
-    long skinner, spot, light, soul, glyph; /* the room's own objects: their UniqueIDs. `spot` is marker 2, on the altar */
+    long skinner, spot, light, soul;        /* the room's own objects: their UniqueIDs. `spot` is marker 2, on the altar */
     short at[3];                            /* the place of `spot` */
 } Altar;
 
@@ -72,26 +79,46 @@ static void altar_shot(Altar *a, const PathKey *eye, const PathKey *target)
     stage_shot(&a->s, at[0], at[1]);
 }
 
+/* The glyph gets the path of the disc's, which goes down and up in one turn */
+static void hang_glyph(Altar *a)
+{
+    const short at[3] = { a->at[0], a->at[1], (short)(a->at[2] + GLYPH_HEIGHT) };
+    Drm *d = a->s.d;
+    const long it = find_intro(d, "ISPIRIT", 0);
+
+    if (!copy_object(d, it, a->sunlight, "gsnlght", RELIC, at))
+    {
+        d->bad = 1;
+        return;
+    }
+
+    set_name16(d, it, "ISPIRIT");
+    p32(d, it + I_NUMBER, 0);
+    p32(d, it + I_ID, GLYPH);
+    p32(d, it + I_FLAGS, 0x80);         /* hidden, until the room's scripts show it */
+}
+
 static void add_objects(Altar *a)
 {
     /* Raziel floats 860 over the altar. If he touched the glyph on his way up, it would be gone, and the
      * scene would wait for its path without an end. So it circles him, and comes in at the end. */
     static const PathKey circle[] =
     {
-        { 30, { -430, 0, 930 } }, { 17, { -330, 330, 900 } }, { 15, { 0, 450, 800 } }, { 15, { 440, 0, 700 } },
-        { 15, { 0, -430, 660 } }, { 12, { -300, -200, 650 } }, { 0, { 0, 0, 770 } }
+        { 30, { -430, 0, 1282 } }, { 17, { -330, 330, 1252 } }, { 15, { 0, 450, 1152 } }, { 15, { 440, 0, 1052 } },
+        { 15, { 0, -430, 1012 } }, { 12, { -300, -200, 1002 } }, { 0, { 0, 0, 973 } }
     };
     static const PathKey rises[] =
     {
-        { 45, { 0, 0, 110 } }, { 25, { 0, 0, 300 } }, { 20, { 0, 0, DRAWN_OVER } }, { 25, { 0, 0, 335 } },
-        { 25, { 0, 0, DRAWN_OVER } }, { 0, { 0, 0, 341 } }
+        { 45, { 0, 0, 110 } }, { 25, { 0, 0, 300 } }, { 20, { 0, 0, HIGHEST } }, { 25, { 0, 0, 335 } },
+        { 25, { 0, 0, HIGHEST } }, { 0, { 0, 0, GLYPH_HEIGHT } }
     };
     static const short refill[3] = { -6010, 6008, 2560 };
-    const short burst[3] = { a->at[0], a->at[1], (short)(a->at[2] + DRAWN_OVER) };
+    const short burst[3] = { a->at[0], a->at[1], (short)(a->at[2] + HIGHEST) };
     PathKey key[PATH_KEYS];
     Stage *s = &a->s;
     Drm *d = s->d, *sunlight = a->sunlight;
 
+    hang_glyph(a);
     from_altar(a, circle, key);
     stage_way(s, CIRCLING, "ISPIRIT", 3, key, g32(sunlight, find_intro(sunlight, "gsnlght", 3) + I_FLAGS));
     stage_take(s, sunlight, "marker", 11, STAND, 11, a->at, g16(sunlight, a->stand + I_TURN) + TURN);
@@ -110,14 +137,14 @@ static void start_room(Altar *a)
     Stage *s = &a->s;
 
     stage_event(s, ROOM_STARTS);
-    WORDS(s, GONE(a->light), GONE(a->soul), GONE(CIRCLING));
+    WORDS(s, GONE(a->light), GONE(a->soul), GONE(CIRCLING), GONE(GLYPH));
     ACTION_IF(s, ROOM_LOADED);
-    WORDS(s, GONE(a->glyph));
-    ACTION_IF(s, ROOM_LOADED, IS(GLYPH_THERE, 0));
     WORDS(s, BECOMES(GLYPH_TAKEN, 1));
     ACTION_IF(s, ROOM_LOADED, HAS_ABILITY(SPIRIT_ABILITY));
     WORDS(s, SHOW(REFILL));
     ACTION_IF(s, ROOM_LOADED, IS(GLYPH_TAKEN, 1));
+    WORDS(s, SHOW(GLYPH), TURNS(GLYPH));
+    ACTION_IF(s, ROOM_LOADED, IS(GLYPH_THERE, 1), IS(GLYPH_TAKEN, 0));
 }
 
 static void add_sacrifice(Altar *a)
@@ -137,7 +164,7 @@ static void add_sacrifice(Altar *a)
     WORDS(s, TIMER(35), DESTROYS(a->skinner, SPIRIT_DEATH), TIMER(115));
     altar_shot(a, soul_eye, soul_target);
     WORDS(s, SHOW(a->soul), DESTROYS(a->soul, SPIRIT_WAITS), ON_PATH(a->soul, ATTR_FRAME, 0), ON_PATH(a->soul, ATTR_START, 1), TIMER(100));
-    WORDS(s, DESTROYS(a->soul, SPIRIT_RINGS), TIMER(12), EFFECT(BURST, 27), TIMER(14), SHOW(a->glyph), TIMER(4), GONE(a->soul), TIMER(10),
+    WORDS(s, DESTROYS(a->soul, SPIRIT_RINGS), TIMER(12), EFFECT(BURST, 27), TIMER(14), SHOW(GLYPH), TURNS(GLYPH), TIMER(4), GONE(a->soul), TIMER(10),
           GONE(a->light), TIMER(60));
     WORDS(s, CAMERA(ATTR_RESTOREMODE), END, PLAYER, ATTR(ATTR_STARTCONTROL), END, GAME, ATTR(ATTR_STARTALLMONSTERCONTROL), END,
           GAME, ATTR(ATTR_SCREENWIPE), 11, 15, END, BECOMES(GLYPH_THERE, 1));
@@ -217,9 +244,8 @@ int spirit_altar(Drm *d, Drm *sunlight, Bank *bank, const Bank *sunlightBank)
     a.spot = object_id(d, "marker", 2);
     a.light = object_id(d, "hitme", 0);
     a.soul = object_id(d, "soul", 0);
-    a.glyph = object_id(d, "ISPIRIT", 0);
 
-    if (d->bad || (scenes == 0) || (start == 0) || (find_event(d, ALTAR_HURTS) == 0) ||
+    if (d->bad || (find_intro(d, "ISPIRIT", 0) == 0) || (scenes == 0) || (start == 0) || (find_event(d, ALTAR_HURTS) == 0) ||
         (d->body[scenes + E_NUMACTIONS] != 1) || (d->body[start + E_NUMACTIONS] != 1) || !end_harm(d))
     {
         return 0;

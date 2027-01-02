@@ -168,6 +168,8 @@ typedef void (*UncutAddFile)(void *ctx, const char *path, const unsigned char *d
 #define BLOCK_W         512
 #define BLOCK_H         256
 #define CRM_HEADER      36
+#define CRM_WIDTH       (CRM_HEADER - 8)                /* of the block, in words */
+#define CRM_HEIGHT      (CRM_HEADER - 4)
 #define CRM_SIZE        (CRM_HEADER + BLOCK_W * BLOCK_H * 2)
 
 #define COUNT(w)        ((int)(sizeof(w) / sizeof((w)[0])))
@@ -251,6 +253,22 @@ typedef struct
 } Tex;
 
 void read_tex(const unsigned char *e, Tex *x);
+
+/* A texture file (.crm) of any size. A damaged one has the width 0, and all its words are 0 */
+typedef struct
+{
+    unsigned char *data;        /* the whole file. The caller frees it */
+    int width, height;          /* of the block, in words */
+} CrmBlock;
+
+/* 0, and no `data`, without the file */
+int crm_load(CrmBlock *b, UncutReadFile read, void *ctx, const char *path);
+
+/* a word of the block, or 0 outside it, which is a clear texel */
+int crm_word(const CrmBlock *b, int x, int y);
+
+/* the colour of a texel of 16 colours. `palette` is the game's CLUT word */
+int crm_texel(const CrmBlock *b, int palette, int x, int y);
 
 /* a rectangle of one block to a place of another */
 void copy_rect(unsigned short *to, int tx, int ty, const unsigned short *from, int fx, int fy, int w, int h);

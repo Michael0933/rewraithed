@@ -1204,6 +1204,13 @@ Instance *razGetHeldItem(void)
     return NULL;
 }
 
+/* the menu's drawing (reaver_icons.c) */
+TextureMT3 *port_uncut_spirit_icon(void)
+{
+    CHECK(!"called");
+    return NULL;
+}
+
 int port_daylight_always(const Level *room)
 {
     (void)room;
