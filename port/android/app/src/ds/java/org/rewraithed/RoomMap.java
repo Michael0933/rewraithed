@@ -25,7 +25,8 @@ final class RoomMap extends CompanionPage {
     private static final int PICKUP_COUNT = 41, PICKUPS = 42, MAX_PICKUPS = 32;
     static final int TIME_OF_DAY = PICKUPS + 4 * MAX_PICKUPS;
     static final int HUMAN_OPINION = TIME_OF_DAY + 1;
-    static final int PLAYER_WORDS = HUMAN_OPINION + 1;
+    static final int GLYPH_ORDER = HUMAN_OPINION + 1;
+    static final int PLAYER_WORDS = GLYPH_ORDER + 8;
     private static final String[] PICKUP_NAMES = {
         "Health piece", "Eldritch energy upgrade", "Force Glyph", "Stone Glyph",
         "Sound Glyph", "Water Glyph", "Fire Glyph", "Sunlight Glyph", null, "Spirit Glyph"

@@ -207,6 +207,10 @@ void port_panel_glyphs(Instance *instance)
         have_icons = host_panel_icons(vram, FX_GetTextureObject(instance->object, 0, 0), tune->color_array);
     }
     int count = port_uncut_glyphs();
+    /* One-based glyph IDs in menu order. Zero marks the unused retail slot. */
+    state[PANEL_GLYPH_ORDER + 7] = 0;
+    for (int i = 0; i < count; ++i)
+        state[PANEL_GLYPH_ORDER + i] = port_uncut_slot_glyph(i);
     for (int i = 0; i < count; ++i)
         state[13 + i] = port_uncut_glyph_cost(tune->glyph_costs, i + 1);
     /* Query 19 dereferences the player level. During transfers it can be absent.

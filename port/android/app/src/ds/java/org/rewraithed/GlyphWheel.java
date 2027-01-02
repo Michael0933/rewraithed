@@ -9,7 +9,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 
-/** Indices follow GLYPH.c. Uncut inserts Spirit before Shift in display order. */
+/** Icons, masks and costs use GLYPH.c IDs. Only positions follow menu order. */
 final class GlyphWheel extends CompanionPage {
     static final String[] NAMES = {"Force", "Stone", "Sound", "Water", "Fire", "Sunlight", "Shift", "Spirit"};
     private final float[] x = new float[8], y = new float[8];
@@ -25,9 +25,28 @@ final class GlyphWheel extends CompanionPage {
     private float rotation = 6;
     private int slots = 7;
 
-    // Swap the final two entries in either direction, matching port_uncut_slot_glyph.
-    int ringIndex(int index) {
-        return slots == 8 && index >= 6 ? 13 - index : index;
+    private final int[] glyphAt = {0, 1, 2, 3, 4, 5, 6, 7};
+    private final int[] ringIndex = {0, 1, 2, 3, 4, 5, 6, 7};
+
+    int glyphAt(int position) { return glyphAt[position]; }
+
+    private void updateOrder(int[] state) {
+        int start = RoomMap.GLYPH_ORDER;
+        if (state[start] == 0) return; // No menu published yet.
+        int count = state[start + 7] == 0 ? 7 : 8;
+        boolean changed = count != slots;
+        for (int i = 0; i < count; ++i) {
+            int glyph = state[start + i] - 1;
+            changed |= glyphAt[i] != glyph;
+            glyphAt[i] = glyph;
+            ringIndex[glyph] = i;
+        }
+        if (!changed) return;
+        swing.cancel();
+        slots = count;
+        if (focused >= slots) focused = 6;
+        rotation = ringIndex[focused];
+        invalidate();
     }
 
     int collectibleCount() { return slots - 1; }
@@ -51,7 +70,7 @@ final class GlyphWheel extends CompanionPage {
     private void focus(int slot, int direction) {
         if (focused == slot) return;
         focused = slot;
-        float delta = ringIndex(slot) - rotation;
+        float delta = ringIndex[slot] - rotation;
         while (delta > slots / 2f) delta -= slots;
         while (delta < -slots / 2f) delta += slots;
         // Preserve the swipe direction even if the nearest owned slot is over half a turn away.
@@ -75,14 +94,7 @@ final class GlyphWheel extends CompanionPage {
             status.setManaIcon(Bitmap.createBitmap(pixels, 7 * 48 * 48, 48, 48, 48, Bitmap.Config.ARGB_8888));
             invalidate();
         }
-        int count = state[20] > 0 ? 8 : 7;
-        if (count != slots) {
-            swing.cancel();
-            slots = count;
-            if (focused >= slots) focused = 6;
-            rotation = ringIndex(focused);
-            invalidate();
-        }
+        updateOrder(state);
         int mask = state[0] == 0 ? 0 : (state[8] >>> 18) & ((1 << slots) - 1);
         if (selected == state[11] && energy == state[3] && owned == mask && usable == state[12]) {
             int i = 0;
@@ -92,7 +104,7 @@ final class GlyphWheel extends CompanionPage {
         if (mask != owned && (mask & (1 << focused)) == 0) {
             swing.cancel();
             focused = (mask & 64) != 0 || mask == 0 ? 6 : Integer.numberOfTrailingZeros(mask);
-            rotation = ringIndex(focused);
+            rotation = ringIndex[focused];
         }
         if (state[11] != 0 && selected != state[11] && (mask & (1 << (state[11] - 1))) != 0)
             focus(state[11] - 1);
@@ -114,7 +126,7 @@ final class GlyphWheel extends CompanionPage {
     @Override void swipe(int direction) {
         if (Integer.bitCount(owned) < 2) return;
         for (int step = 1; step < slots; ++step) {
-            int slot = ringIndex((ringIndex(focused) - step * direction + slots) % slots);
+            int slot = glyphAt((ringIndex[focused] - step * direction + slots) % slots);
             if (unlocked(slot)) {
                 choose(slot, direction);
                 return;
@@ -138,14 +150,14 @@ final class GlyphWheel extends CompanionPage {
             }
         }
         if (nearest < 0 && Math.hypot(px - 105, py - 90) < 33) nearest = focused;
-        if (nearest < 0) return;
+        if (nearest < 0 || !unlocked(nearest)) return;
+        // Only a wheel tap changes focus. The health spiral casts Shift in place.
+        focus(nearest);
         cast(nearest);
     }
 
     private void cast(int nearest) {
-        if (!unlocked(nearest)) return;
-        focus(nearest);
-        if (energy < costs[nearest]) return;
+        if (!unlocked(nearest) || energy < costs[nearest]) return;
         if ((usable & (1 << nearest)) != 0) ThorPanel.selectGlyph(-nearest - 1);
     }
 
@@ -166,7 +178,7 @@ final class GlyphWheel extends CompanionPage {
         c.drawOval(30, 31, 180, 149, ink);
         c.drawOval(35, 35, 175, 145, ink);
         for (int i = 0; i < slots; i++) {
-            double angle = (ringIndex(i) - rotation) * 2 * Math.PI / slots;
+            double angle = (ringIndex[i] - rotation) * 2 * Math.PI / slots;
             float depth = (float)Math.cos(angle);
             // As in GlyphDrawMenu, the next slot is to the left.
             x[i] = 105 - (float)Math.sin(angle) * 75;
@@ -205,8 +217,5 @@ final class GlyphWheel extends CompanionPage {
         String price = costs[focused] == 0 ? "Free" : costs[focused] + " energy";
         text(c, NAMES[focused], 105, 85, 16, PAPER, TITLE);
         text(c, price, 105, 103, 11, LILAC, Typeface.DEFAULT);
-        String hint = energy < costs[focused] ? "Need more energy"
-                : (usable & (1 << focused)) == 0 ? "Unavailable here" : "Tap to cast";
-        text(c, hint, 105, 196, 12, GOLD, Typeface.DEFAULT_BOLD);
     }
 }

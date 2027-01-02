@@ -111,7 +111,7 @@ final class Atlas extends CompanionPage {
             int row = i / glyphColumns;
             int width = row == 0 ? glyphColumns : glyphs - glyphColumns;
             float x = 250 + (i % glyphColumns - (width - 1) / 2f) * 41;
-            wheel.drawCollected(c, wheel.ringIndex(i), x, 94 + row * 42);
+            wheel.drawCollected(c, wheel.glyphAt(i), x, 94 + row * 42);
         }
         status.drawUpgrades(c, upgrades, 250 + column, 94);
         divider(c, 165);
