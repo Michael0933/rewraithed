@@ -13,7 +13,7 @@ enum { ALMA, ALSP, UWMA, UWSP, CTMA, CTSP, KNMA, KNSP, PLMA, PLSP, WCMA, WCSP, U
 
 #include "../common/music_file.h"
 
-enum { DUMAH_COUNT = 104, HAS_GLYPH = 110, FORGE_USED = 116, GLYPH_ROOM = 125 };   /* variables of the music */
+enum { DUMAH_COUNT = 104, HAS_GLYPH = 110, HAS_WATER = 115, FORGE_USED };   /* variables of the music */
 /* alma's sequences, alsp's 5, plma's 3, plsp's 4, uwma's 3 and 4, uwsp's 3 */
 enum { PUZZLE = 4, USED = 5, SPECTRAL = 6, HER_MATERIAL, HER_SPECTRAL, GLYPH, GLYPH_TAKEN, GLYPH_SPECTRAL };
 /* OTHER_PIECE: the Priestess' or the Fire Glyph's. That one has a second part */
@@ -32,7 +32,8 @@ static const MusicShape shape[FILES] =
 
 static const MusicPlaces places[FILES] =
 {
-    [CTMA] = { 45, 5, 51, 46 }, [CTSP] = { 45, 5, 51, 46 }, [KNMA] = { 17, 5, 26, 21, 0, 33 }, [KNSP] = { 18, 5, 27, 22, 0, 33 }, [PLMA] = { 27, 5, 36, 31 }, [PLSP] = { 27, 5, 35, 30 },
+    [CTMA] = { 45, 5, 51, 46, .entry = 42, .second = 43, .room = GLYPH_ROOM, .solved = HAS_WATER, .first = 4 },
+    [CTSP] = { 45, 5, 51, 46, .entry = 41, .second = 42, .room = GLYPH_ROOM, .solved = HAS_WATER, .first = 4 }, [KNMA] = { 17, 5, 26, 21, 0, 33 }, [KNSP] = { 18, 5, 27, 22, 0, 33 }, [PLMA] = { 27, 5, 36, 31 }, [PLSP] = { 27, 5, 35, 30 },
     [WCMA] = { 24, 5, 35, 30 }, [WCSP] = { 24, 5, 32, 27 }, [UCMA] = { 19, 5, 0, 20, DUMAH_COUNT }, [UCSP] = { 19, 5, 0, 21 }
 };
 
@@ -186,18 +187,19 @@ static void test_rooms(void)
     enum { IN = FORGE_ROOM, A = AREA_PLAYS, P = PUZZLE_PLAYS, U = USED_PLAYS };
     static const struct { const char *name; int spectral, mood, before; struct { int variable, value, plays; } step[5]; int after; } room[] =
     {
-        { "from the door until Raziel goes out of the used forge", 0, 0, 0, { { IN, 1, P }, { SOLVED, 1, U }, { MOOD, 3, U }, { IN, 0, A }, { IN, 1, A } }, 1 },
-        { "an enemy sees Raziel at the door", 0, 3, 0, { { IN, 1, P }, { SOLVED, 1, U }, { IN, 0, A }, { IN, 1, A }, { MOOD, 0, A } }, 1 },
+        { "from the door until Raziel goes out of the used forge", 0, 0, 0, { { IN, 1, P }, { SOLVED, 1, U }, { MOOD, 3, U }, { IN, 0, A }, { IN, 1, U } }, 1 },
+        { "an enemy sees Raziel at the door", 0, 3, 0, { { IN, 1, P }, { SOLVED, 1, U }, { IN, 0, A }, { IN, 1, U }, { MOOD, 0, U } }, 1 },
         { "in combat", 0, 4, 0, { { IN, 1, P }, { MOOD, 0, P }, { MOOD, 4, P }, { SOLVED, 1, U }, { IN, 0, A } }, 1 },
         { "Raziel goes out and in before he uses it", 0, 0, 0, { { IN, 1, P }, { IN, 0, A }, { IN, 1, P }, { IN, 0, A }, { MOOD, 4, A } }, 0 },
-        { "a save from after the forge", 0, 0, 1, { { IN, 1, A }, { MOOD, 3, A }, { MOOD, 4, A }, { IN, 0, A }, { MOOD, 0, A } }, 1 },
-        { "from a room where the area's music waits at its fourth place", 0, 0, 0, { { PLACE, 1, A }, { IN, 1, P }, { SOLVED, 1, U }, { IN, 0, A }, { IN, 1, A } }, 1 },
+        { "a save from after the forge", 0, 0, 1, { { IN, 1, U }, { MOOD, 3, U }, { MOOD, 4, U }, { IN, 0, A }, { MOOD, 0, A } }, 1 },
+        { "and with an enemy at the door", 0, 3, 1, { { IN, 1, U }, { IN, 0, A }, { MOOD, 4, A }, { IN, 1, U }, { IN, 0, A } }, 1 },
+        { "from a room where the area's music waits at its fourth place", 0, 0, 0, { { PLACE, 1, A }, { IN, 1, P }, { SOLVED, 1, U }, { IN, 0, A }, { IN, 1, U } }, 1 },
         { "a boss's flag is not the forge's", 0, 0, 0, { { BATTLE_ROOM, 1, A }, { MOOD, 3, A }, { MOOD, 4, A }, { BATTLE_ROOM, 0, A }, { MOOD, 0, A } }, 0 },
-        { "spectral, from the door on", 1, 0, 0, { { IN, 1, P }, { MOOD, 4, P }, { IN, 0, A }, { IN, 1, P }, { SOLVED, 1, A } }, 1 },
+        { "spectral, from the door on", 1, 0, 0, { { IN, 1, P }, { MOOD, 4, P }, { SOLVED, 1, P }, { IN, 0, A }, { IN, 1, P } }, 1 },
         { "spectral, an enemy sees Raziel at the door", 1, 3, 0, { { IN, 1, P }, { MOOD, 0, P }, { MOOD, 3, P }, { IN, 0, A }, { MOOD, 0, A } }, 0 },
         { "spectral, in combat", 1, 4, 0, { { IN, 1, P }, { MOOD, 0, P }, { IN, 0, A }, { MOOD, 4, A }, { IN, 1, P } }, 0 },
-        { "spectral, from the fourth place", 1, 0, 0, { { PLACE, 1, A }, { IN, 1, P }, { IN, 0, A }, { IN, 1, P }, { SOLVED, 1, A } }, 1 },
-        { "spectral, after the forge was used", 1, 0, 1, { { IN, 1, A }, { MOOD, 3, A }, { MOOD, 4, A }, { IN, 0, A }, { MOOD, 0, A } }, 1 }
+        { "spectral, from the fourth place", 1, 0, 0, { { PLACE, 1, A }, { IN, 1, P }, { IN, 0, A }, { IN, 1, P }, { SOLVED, 1, P } }, 1 },
+        { "spectral, after the forge was used", 1, 0, 1, { { IN, 1, P }, { MOOD, 3, P }, { MOOD, 4, P }, { IN, 0, A }, { MOOD, 0, A } }, 1 }
     };
     static char name[100];
     int i, k, file;
@@ -484,25 +486,62 @@ static void test_priestess(void)
     }
 }
 
+/* The Water Glyph is in the City's area. Its theme is the files' own, and comes back with the glyph, beside the forge and her piece */
+static void test_water_glyph(void)
+{
+    enum { THEME = 4, TAKEN };
+    int file;
+
+    new_files();
+    CHECK(build());
+
+    for (file = CTMA; file <= CTSP; file++)
+    {
+        AadSequenceSlot **slot = aadMem->sequenceSlots;
+
+        scenario = shape[file].name;
+        start(file);
+        aadMem->userVariables[GLYPH_ROOM] = 1;
+        beats(9);
+        CHECK((slot[1]->status & 1) && (slot[1]->sequenceNumberAssigned == THEME) && !(slot[2]->status & 1));
+        aadMem->userVariables[GLYPH_ROOM] = 0;
+        beats(9);
+        CHECK(now_plays(file) == AREA_PLAYS);
+        aadMem->userVariables[FORGE_ROOM] = 1;
+        beats(9);
+        CHECK(now_plays(file) == PUZZLE_PLAYS);
+        aadMem->userVariables[FORGE_ROOM] = 0;
+        aadMem->userVariables[GLYPH_ROOM] = aadMem->userVariables[HAS_WATER] = 1;
+        beats(18);
+        CHECK(!(slot[1]->status & 1) && (slot[2]->status & 1) && (slot[2]->sequenceNumberAssigned == TAKEN));
+        aadMem->userVariables[GLYPH_ROOM] = 0;
+        beats(9);
+        CHECK(now_plays(file) == AREA_PLAYS);
+        aadMem->userVariables[PRIESTESS_MUSIC] = 1;
+        beats(9);
+        CHECK((now_plays(file) == OTHER_PIECE) && (aadMem->userVariables[FORGE_USED] == 0));
+    }
+}
+
 /* The Fire Glyph's room: a variable gets a value, and what plays 9 beats later */
 static void test_fire_glyph_room(void)
 {
     enum { IN = GLYPH_ROOM, A = AREA_PLAYS, G = OTHER_PIECE, T = OTHER_SECOND };
     static const struct { const char *name; int file, mood, before; struct { int variable, value, plays; } step[6]; int after; } room[] =
     {
-        { "from the door until Raziel goes out with the glyph", KNMA, 0, 0, { { IN, 1, G }, { SOLVED, 1, T }, { MOOD, 3, T }, { IN, 0, A }, { IN, 1, A }, { MOOD, 4, A } }, 1 },
-        { "the script gives its flag two times", KNMA, 0, 0, { { IN, 1, G }, { SOLVED, 1, T }, { SOLVED, 1, T }, { IN, 0, A }, { IN, 1, A }, { IN, 0, A } }, 2 },
+        { "from the door until Raziel goes out with the glyph", KNMA, 0, 0, { { IN, 1, G }, { SOLVED, 1, T }, { MOOD, 3, T }, { IN, 0, A }, { IN, 1, T }, { MOOD, 4, T } }, 1 },
+        { "the script gives its flag two times", KNMA, 0, 0, { { IN, 1, G }, { SOLVED, 1, T }, { SOLVED, 1, T }, { IN, 0, A }, { IN, 1, T }, { IN, 0, A } }, 2 },
         { "Raziel goes out and in before he has it", KNMA, 0, 0, { { IN, 1, G }, { IN, 0, A }, { IN, 1, G }, { MOOD, 3, G }, { IN, 0, A }, { MOOD, 0, A } }, 0 },
-        { "an enemy sees him at the door", KNMA, 3, 0, { { IN, 1, G }, { MOOD, 0, G }, { SOLVED, 1, T }, { IN, 0, A }, { MOOD, 3, A }, { IN, 1, A } }, 1 },
+        { "an enemy sees him at the door", KNMA, 3, 0, { { IN, 1, G }, { MOOD, 0, G }, { SOLVED, 1, T }, { IN, 0, A }, { MOOD, 3, A }, { IN, 1, T } }, 1 },
         { "in combat", KNMA, 4, 0, { { IN, 1, G }, { MOOD, 0, G }, { MOOD, 4, G }, { IN, 0, A }, { IN, 1, G }, { SOLVED, 1, T } }, 1 },
-        { "a save with the glyph", KNMA, 0, 1, { { IN, 1, A }, { MOOD, 3, A }, { MOOD, 4, A }, { IN, 0, A }, { MOOD, 0, A }, { IN, 1, A } }, 1 },
+        { "a save with the glyph", KNMA, 0, 1, { { IN, 1, T }, { MOOD, 3, T }, { MOOD, 4, T }, { IN, 0, A }, { MOOD, 0, A }, { IN, 1, T } }, 1 },
         { "the Fire Forge comes after the glyph", KNMA, 0, 0, { { IN, 1, G }, { SOLVED, 1, T }, { IN, 0, A }, { FORGE_ROOM, 1, PUZZLE_PLAYS }, { SOLVED, 1, USED_PLAYS }, { FORGE_ROOM, 0, A } }, 1 },
-        { "he comes from the Pillars", KNMA, 0, 0, { { PLACE, 1, A }, { IN, 1, G }, { SOLVED, 1, T }, { IN, 0, A }, { IN, 1, A }, { IN, 0, A } }, 1 },
-        { "spectral, he comes from the Pillars", KNSP, 0, 0, { { PLACE, 1, A }, { IN, 1, G }, { IN, 0, A }, { IN, 1, G }, { SOLVED, 1, A }, { IN, 0, A } }, 1 },
-        { "spectral, until he has the glyph", KNSP, 0, 0, { { IN, 1, G }, { MOOD, 4, G }, { IN, 0, A }, { IN, 1, G }, { SOLVED, 1, A }, { IN, 0, A } }, 1 },
+        { "he comes from the Pillars", KNMA, 0, 0, { { PLACE, 1, A }, { IN, 1, G }, { SOLVED, 1, T }, { IN, 0, A }, { IN, 1, T }, { IN, 0, A } }, 1 },
+        { "spectral, he comes from the Pillars", KNSP, 0, 0, { { PLACE, 1, A }, { IN, 1, G }, { IN, 0, A }, { IN, 1, G }, { SOLVED, 1, G }, { IN, 0, A } }, 1 },
+        { "spectral, also when he has the glyph", KNSP, 0, 0, { { IN, 1, G }, { MOOD, 4, G }, { SOLVED, 1, G }, { IN, 0, A }, { IN, 1, G }, { IN, 0, A } }, 1 },
         { "spectral, an enemy sees him at the door", KNSP, 3, 0, { { IN, 1, G }, { MOOD, 0, G }, { IN, 0, A }, { MOOD, 3, A }, { IN, 1, G }, { IN, 0, A } }, 0 },
         { "spectral, in combat", KNSP, 4, 0, { { IN, 1, G }, { IN, 0, A }, { MOOD, 0, A }, { FORGE_ROOM, 1, PUZZLE_PLAYS }, { FORGE_ROOM, 0, A }, { IN, 1, G } }, 0 },
-        { "spectral, a save with the glyph", KNSP, 0, 1, { { IN, 1, A }, { MOOD, 3, A }, { MOOD, 4, A }, { IN, 0, A }, { MOOD, 0, A }, { IN, 1, A } }, 1 }
+        { "spectral, a save with the glyph", KNSP, 0, 1, { { IN, 1, G }, { MOOD, 3, G }, { MOOD, 4, G }, { IN, 0, A }, { MOOD, 0, A }, { IN, 1, G } }, 1 }
     };
     int i, k;
 
@@ -630,6 +669,7 @@ int main(void)
     test_notes();
     test_areas();
     test_priestess();
+    test_water_glyph();
     test_fire_glyph_room();
     test_fire_glyph_notes();
     test_refusals();

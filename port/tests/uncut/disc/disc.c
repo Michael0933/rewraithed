@@ -23,6 +23,7 @@
 #include "uncut_ramp_clips.h"
 #include "uncut_reaver_icons.h"
 #include "uncut_routes.h"
+#include "uncut_solved_music.h"
 #include "uncut_glyphs.h"
 #include "uncut_spirit_cast.h"
 #include "uncut_turel_scene.h"
@@ -218,6 +219,7 @@ static const struct
     { "the themes of Turel and Dumah", boss_music, read_disc },
     { "the tomb's music at the Sound Glyph", glyph_music, read_disc },
     { "the forges' music", uncut_forge_music, read_disc },
+    { "the used forges and glyph rooms", uncut_solved_music, read_disc },
     { "the Priestess' object", uncut_priestess_object, read_both },
     { "the way to the Retreat", NULL, NULL, WAY_RETREAT },
     { "the third Kain fight", NULL, NULL, WAY_KAIN3 },      /* it changes the rooms of the way before it (waits) */

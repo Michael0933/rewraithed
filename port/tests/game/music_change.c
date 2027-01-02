@@ -36,17 +36,20 @@ static int uncut;
 
 int port_has_flag(const char *name) { return uncut && (strcmp(name, "-uncut") == 0); }
 
-/* the Pinnacle's valve, and the Sound Glyph's puzzle in soundg5: in the room or in the save (event_variable.c) */
-static int way = 1, valve, sound_glyph;
+enum { STONE11 = 6450, TOWER8 = -7531, SOUNDG5 = -17475 };      /* the puzzles of glyphs whose theme starts in a room before */
+
+/* the Pinnacle's valve, and one of these puzzles: in the room or in the save (event_variable.c) */
+static int way = 1, valve, glyph_state;
+static long glyph_unit;
 
 int uncut_way_made(UncutWay asked) { CHECK(asked == WAY_PINNACLE); return way; }
 
 int __wrap_port_event_variable(long unit, int event, int variable)
 {
-    if (unit == -17475)
+    if ((glyph_unit != 0) && (unit == glyph_unit))
     {
         CHECK((event == 1) && (variable == 0));
-        return sound_glyph;
+        return glyph_state;
     }
 
     CHECK((unit == -4743) && (event == 4) && (variable == 0));
@@ -55,7 +58,7 @@ int __wrap_port_event_variable(long unit, int event, int variable)
 }
 
 /* the music's variables */
-enum { MOOD = 0, PLAY_ON = 3, BEATS = 8, FADE = 11, SKINNER_COUNT = 105, UNDERWORLD_DONE = 110, SMOKESTACK_DONE, GLYPH_DONE = 114, FORGE_DONE = 116, SOLVED = 120, GLYPH_SEEN = 122, IN_BATTLE = 124, IN_GLYPH, IN_FORGE, END_NOW };
+enum { MOOD = 0, PLAY_ON = 3, BEATS = 8, FADE = 11, SKINNER_COUNT = 105, UNDERWORLD_DONE = 110, SMOKESTACK_DONE, STONE_DONE, GLYPH_DONE = 114, WATER_DONE, FORGE_DONE, SOLVED = 120, GLYPH_SEEN = 122, IN_BATTLE = 124, IN_GLYPH, IN_FORGE, END_NOW };
 
 enum { COMBAT = 0x10, FORGE_ROOM = 0x100, GLYPH_ROOM = 0x200, BATTLE_ROOM = 0x400, SHAFT = 0x4000 };
 
@@ -1117,14 +1120,23 @@ static void test_forge(void)
     uncut = 0;
 }
 
-/* The Sound Glyph's flag is in soundg4 already, and the script that knows of the glyph is in soundg5 */
-static void test_sound_glyph(void)
+/* The flag of these glyphs is in the rooms before too, and the script that knows of the glyph is in the last one */
+static void test_rooms_before(void)
 {
     enum { NO_CHANGE = 9 };
-    static const struct { const char *name; long unit; int uncut, state, expected; } room[] =
+    static const struct { const char *name; long unit, of; int variable, uncut, state, expected; } room[] =
     {
-        { "soundg4, before the glyph", -17476, 1, 2, 0 }, { "soundg4, he has the glyph", -17476, 1, 3, 1 }, { "the disc's soundg4", -17476, 0, 3, NO_CHANGE },
-        { "soundg5, before the glyph", -17475, 1, 2, 0 }, { "soundg5, he has the glyph", -17475, 1, 3, 1 }, { "the disc's soundg5", -17475, 0, 3, NO_CHANGE }
+        { "soundg4, before the glyph", -17476, SOUNDG5, GLYPH_DONE, 1, 2, 0 }, { "soundg4, he has the glyph", -17476, SOUNDG5, GLYPH_DONE, 1, 3, 1 },
+        { "the disc's soundg4", -17476, SOUNDG5, GLYPH_DONE, 0, 3, NO_CHANGE },
+        { "soundg5, before the glyph", SOUNDG5, SOUNDG5, GLYPH_DONE, 1, 2, 0 }, { "soundg5, he has the glyph", SOUNDG5, SOUNDG5, GLYPH_DONE, 1, 3, 1 },
+        { "the disc's soundg5", SOUNDG5, SOUNDG5, GLYPH_DONE, 0, 3, NO_CHANGE },
+        { "stone9, before the glyph", 6448, STONE11, STONE_DONE, 1, 1, 0 }, { "stone9, he has the glyph", 6448, STONE11, STONE_DONE, 1, 2, 1 },
+        { "stone10, before the glyph", 6449, STONE11, STONE_DONE, 1, 1, 0 }, { "stone10, he has the glyph", 6449, STONE11, STONE_DONE, 1, 2, 1 },
+        { "stone11, before the glyph", STONE11, STONE11, STONE_DONE, 1, 1, 0 }, { "stone11, he has the glyph", STONE11, STONE11, STONE_DONE, 1, 2, 1 },
+        { "the disc's Stone Glyph", STONE11, STONE11, STONE_DONE, 0, 2, NO_CHANGE }, { "a room beside the Stone Glyph's", 6447, STONE11, STONE_DONE, 1, 2, NO_CHANGE },
+        { "tower7, before the glyph", -7532, TOWER8, WATER_DONE, 1, 1, 0 }, { "tower7, he has the glyph", -7532, TOWER8, WATER_DONE, 1, 2, 1 },
+        { "tower8, before the glyph", TOWER8, TOWER8, WATER_DONE, 1, 1, 0 }, { "tower8, he has the glyph", TOWER8, TOWER8, WATER_DONE, 1, 2, 1 },
+        { "the disc's Water Glyph", TOWER8, TOWER8, WATER_DONE, 0, 2, NO_CHANGE }, { "a room beside the Water Glyph's", -7533, TOWER8, WATER_DONE, 1, 2, NO_CHANGE }
     };
     static Event event;
     static struct { long count; Event *event[1]; } list = { 1, { &event } };
@@ -1135,16 +1147,18 @@ static void test_sound_glyph(void)
         scenario = room[i].name;
         start();
         uncut = room[i].uncut;
-        sound_glyph = room[i].state;
-        event = (Event){ .eventNumber = 1, .eventVariables = { (room[i].unit == -17475) ? room[i].state : 5 - room[i].state } };     /* soundg4's own event 1 is about its gate */
+        glyph_unit = room[i].of;
+        glyph_state = room[i].state;
+        event = (Event){ .eventNumber = 1, .eventVariables = { (room[i].unit == room[i].of) ? room[i].state : 5 - room[i].state } };     /* soundg4's own event 1 is about its gate */
         level.streamUnitID = raziel.currentStreamUnitID = room[i].unit;
         level.PuzzleInstances = (EventPointers *)&list;
-        aadMem->userVariables[GLYPH_DONE] = NO_CHANGE;
+        aadMem->userVariables[room[i].variable] = NO_CHANGE;
         enter("aa", GLYPH_ROOM);
         frames(1);
-        CHECK(aadMem->userVariables[GLYPH_DONE] == room[i].expected);
+        CHECK(aadMem->userVariables[room[i].variable] == room[i].expected);
     }
 
+    glyph_unit = 0;
     uncut = 0;
 }
 
@@ -1317,7 +1331,7 @@ int main(void)
     test_load_game();
     test_battle();
     test_forge();
-    test_sound_glyph();
+    test_rooms_before();
     test_pinnacle();
     test_priestess();
 

@@ -16,10 +16,10 @@
  *    selects the battle's theme by the count. The count comes from the room's script, as a
  *    save has the script and not the count.
  *  - Into a forge, with -uncut: the music remembers one used forge for all of them, and the
- *    Force Glyph's altar has the Abbey's forge. So this comes from the room's script too.
- *  - Into the Sunlight Glyph's room, with -uncut: the same, as it has the Underworld's music.
- *    Without the way to it (uncut_sunlight_way.c) it can have the Smokestack's music. Into the
- *    Spirit Glyph's, the Fire Glyph's (Kain's music) and the Sound Glyph's too, for a save.
+ *    Force Glyph's altar has the Abbey's forge. So this comes from the room's script too, also
+ *    after a load. A used forge has its theme for after the forging (uncut_music.c).
+ *  - Into a glyph's room, with -uncut: the same for each glyph. The Sunlight Glyph's room has the
+ *    Underworld's music. Without the way to it (uncut_sunlight_way.c) it can have the Smokestack's.
  *  - In the Priestess' hall, with -uncut: her piece from the shutting gate until Raziel can
  *    move in her first wave. Then the area's battle music until she is dead, also when he
  *    looks at no enemy.
@@ -55,6 +55,7 @@
 #include "uncut_priestess.h"
 #include "uncut_priestess_music.h"
 #include "uncut_routes.h"
+#include "uncut_solved_music.h"  /* SMOKESTACK_SOLVED, STONE_SOLVED, WATER_SOLVED: and at the other glyphs */
 
 #include <stdio.h>
 #include <string.h>
@@ -74,7 +75,6 @@ enum
     PLAY_ON = 3,                /* a room where the theme of the glyph room next to it plays on */
     BEATS = 8,                  /* of the theme that plays, or of the transition */
     FADE = 11,                  /* the volume of the combat's theme after the combat */
-    SMOKESTACK_SOLVED = 111,    /* the Smokestack's theme plays in its glyph room */
     SOLVED = 120,
     SEEN_GLYPH_ROOM = 122,      /* a control track's copy of GLYPH_ROOM */
     BATTLE_ROOM = 124,
@@ -138,8 +138,13 @@ static const struct
     { -10920, 3, 1, SMOKESTACK_SOLVED },    /* mrlock8, the Spirit Glyph: he has it */
     { 9100, 0, 3, GLYPH_SOLVED },           /* sunrm1, the Sunlight Glyph */
     { 9100, 0, 3, SMOKESTACK_SOLVED },      /* and without the way to it */
+    { 6450, 0, 2, STONE_SOLVED },           /* stone11, the Stone Glyph */
+    { 6448, 0, 2, STONE_SOLVED, 6450 },     /* stone9 and stone10, the rooms before it, where the theme starts */
+    { 6449, 0, 2, STONE_SOLVED, 6450 },
+    { -7531, 0, 2, WATER_SOLVED },          /* tower8, the Water Glyph */
+    { -7532, 0, 2, WATER_SOLVED, -7531 },   /* tower7, the same */
     { -17475, 0, 3, TOMB_SOLVED },          /* soundg5, the Sound Glyph */
-    { -17476, 0, 3, TOMB_SOLVED, -17475 }   /* soundg4, the hall before it, where the theme starts */
+    { -17476, 0, 3, TOMB_SOLVED, -17475 }   /* soundg4, the same */
 };
 
 /* a variable of the room's event `number`, or -1 without that event */

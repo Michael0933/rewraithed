@@ -29,6 +29,7 @@
 #include "uncut_ending.h"
 #include "uncut_pipe_views.h"
 #include "uncut_routes.h"
+#include "uncut_solved_music.h"
 #include "uncut_spirit_cast.h"
 #include "uncut_turel_scene.h"
 #include "../common/check.h"
@@ -53,7 +54,7 @@ enum
 #define DISC_WAYS       "pillars smokestack sound-glyph sunlight-glyph force-glyph sound-forge cathedral reed "
 #define TUREL           "turel priestess "
 #define UNDERCITY       "undercity citadel spirit-forge fire-forge pinnacle last-rush "
-#define PROTO_FILES     "boss-music glyph-music forge-music cast worshipper icons ramps "
+#define PROTO_FILES     "boss-music glyph-music forge-music solved-music cast worshipper icons ramps "
 
 #define NO_FIGHT        2
 #define NO_PINNACLE     3
@@ -72,7 +73,7 @@ static const struct
     { "the Lost Levels with -uncut", "lost", 1, 1, 1, 1, TUREL "retreat " UNDERCITY "kain3 seal lost-music " PROTO_FILES },
     { "-uncut, no builder can make its files", "", 1, 1, 1, 0,
         FORGES DISC_WAYS "kain2 " TUREL "retreat pipe-views " UNDERCITY "kain3 ending lost-music maps " PROTO_FILES },
-    { "-uncut without the prototypes", "", 1, 1, 0, 1, FORGES "kain2 " TUREL "retreat pipe-views citadel last-rush kain3 seal ending lost-music maps forge-music " },
+    { "-uncut without the prototypes", "", 1, 1, 0, 1, FORGES "kain2 " TUREL "retreat pipe-views citadel last-rush kain3 seal ending lost-music maps forge-music solved-music " },
     { "April's areas with -uncut", APRIL, 1, 1, 1, 1, TUREL "retreat kain3 seal lost-music " PROTO_FILES },
     { "-uncut, the third Kain fight is refused", "", 1, 1, 1, NO_FIGHT,
         FORGES DISC_WAYS "kain2 " TUREL "retreat pipe-views " UNDERCITY "kain3 ending lost-music maps " PROTO_FILES },
@@ -357,6 +358,7 @@ BUILDER(uncut_kain2, "kain2", "d", FIRST_FILE)
 BUILDER(uncut_turel_scene, "turel", "ld", FIRST_FILE)
 BUILDER(uncut_priestess_object, "priestess", "ld", FIRST_FILE)
 BUILDER(uncut_forge_music, "forge-music", "d", THEME_FILE)
+BUILDER(uncut_solved_music, "solved-music", "d", THEME_FILE)
 
 static void add_mark(UncutAddFile add, const char *path, int from, void *ctx)
 {

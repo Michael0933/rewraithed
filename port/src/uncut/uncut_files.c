@@ -26,6 +26,7 @@
 #include "uncut_ramp_clips.h"
 #include "uncut_reaver_icons.h"
 #include "uncut_routes.h"
+#include "uncut_solved_music.h"
 #include "uncut_spirit_cast.h"
 #include "uncut_turel_scene.h"
 #include "port_options.h"
@@ -288,6 +289,9 @@ static const Builder ending = { uncut_ending, read_changed_or_lost, DISC_AREAS |
 
 /* a music file in the mods folder comes first */
 static const Builder forge_music = { uncut_forge_music, port_mod_read_disc, 0, "-uncut's music", "the forges' music: ", "the forges' music: " };
+
+/* after the other music, which has some of the same files with more in them */
+static const Builder solved_music = { uncut_solved_music, port_mod_read_disc, 0, "-uncut's music", "the used forges and glyph rooms: ", "the used forges and glyph rooms: " };
 
 static void start(const Builder *b)
 {
@@ -586,6 +590,7 @@ void port_uncut_files_last(void)
         make_spirit_icon();
         start_may_music();
         start(&forge_music);
+        start(&solved_music);
         start_april_objects();
     }
 }
