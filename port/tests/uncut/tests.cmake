@@ -130,8 +130,8 @@ if(TARGET rewraithed-jly14)
         WRAP G2EmulationInstancePlayAnimation PHYSICS_CheckLineInWorldMask)
     game_regression(crate_menu uncut/game/crate_menu.c "uncut_crate_menu;INSTANCE;PHYSOBS;STATE" RETAIL HASM PARTIAL      # includes RAZIEL.c
         WRAP G2EmulationInstanceInitSection G2EmulationQueryAnimation G2EmulationQueryFrame StateSwitchStateCharacterData)
-    game_regression(glyphs_release uncut/game/glyphs_release.c "uncut_glyphs;uncut_image" RETAIL)
-    game_regression(spirit_pickup uncut/game/spirit_pickup.c "uncut_spirit;uncut_glyphs;uncut_image;RAZIEL;STATE" RETAIL HASM PARTIAL)
+    game_regression(glyphs_release uncut/game/glyphs_release.c "uncut_glyphs" RETAIL)
+    game_regression(spirit_pickup uncut/game/spirit_pickup.c "uncut_spirit;uncut_glyphs;RAZIEL;STATE" RETAIL HASM PARTIAL)
     game_regression(forge_voices uncut/game/forge_voices.c "uncut_content" RETAIL PARTIAL)
     game_regression(priestess uncut/game/priestess.c "uncut_glyphs;uncut_priestess;uncut_priestess_voice;uncut_force;HUMAN;MATH3D;MONAPI;MONLIB;MONMSG;MONSTER;MONTABLE;STATE;VM" RETAIL HASM PARTIAL
         WRAP G2EmulationInstanceSwitchAnimationAlpha G2EmulationInstanceSetAnimSpeed G2EmulationInstancePlayAnimation

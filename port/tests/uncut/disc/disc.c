@@ -1044,15 +1044,16 @@ static Prop *find_prop(const char *name)
     return prop;
 }
 
-/* Raziel can cast each glyph as soon as he has it, and a loaded save gets the energy of the disc's pickups. */
+/* Each pickup brings the energy of one cast, and Sunlight, the first one, of four. A loaded save gets the same. */
 static void test_glyphs(void)
 {
     static const char *const pickups[] = { "gforce", "gstone", "gsound", "gwater", "gfire", "gsnlght" };
-    const GlyphTuneData *tune = (GlyphTuneData *)((Object *)find_prop("glphicon")->file)->data;
+    Object *menu = (Object *)find_prop("glphicon")->file;
+    const GlyphTuneData *tune = (GlyphTuneData *)menu->data;
     int i, all = 0;
 
     scenario = "the glyphs' costs and pickups";
-    CHECK(port_uncut_glyph_pickups(read_disc, NULL));
+    objectAccess[GLPHICON].object = menu;
 
     for (i = 0; i < COUNT(pickups); i++)
     {
@@ -1062,7 +1063,7 @@ static void test_glyphs(void)
 
         CHECK((pickup->collectClass == 3) && (ability == 1UL << (18 + i)));
         CHECK(energy == port_uncut_glyph_energy_max(ability, 0));
-        CHECK((tune->glyph_costs[i] > 0) && (energy >= port_uncut_glyph_cost(tune->glyph_costs, i + 1)));
+        CHECK((tune->glyph_costs[i] > 0) && (energy == port_uncut_glyph_cost(tune->glyph_costs, i + 1) * ((i == 5) ? 4 : 1)));
         CHECK((tune->glyph_range[i] > 0) && (port_uncut_glyph_range(tune->glyph_range, i + 1) > 0));
         all += energy;
     }

@@ -4,6 +4,7 @@
 #include "../../common/check.h"
 #include "uncut_content.h"
 #include "daylight.h"
+#include "uncut_glyphs.h"
 #include "uncut_reaver.h"
 #ifdef VERSION_RETAIL
 #include "Game/RAZIEL/RAZIEL.c"
@@ -30,6 +31,8 @@ static InstanceList nobody;             /* no soul: spirit_glyph.c has them */
 static BSPTree tree;                    /* no ray: imbue_ray.c has them */
 static Terrain terrain = { .BSPTreeArray = &tree, .numBSPTrees = 1 };
 static ReaverTuneData blade_colors;
+static GlyphTuneData glyph_costs;       /* a loaded save reads them. He has no glyph here */
+static Object glyph_menu = { .data = &glyph_costs };
 static int uncut, lit, drawn, shown;    /* the Reaver's own number (REAVER.c) */
 
 int port_has_flag(const char *name)
@@ -600,6 +603,7 @@ int main(void)
     int i;
 
     objectAccess[22].object = &source_object;
+    objectAccess[GLPHICON].object = &glyph_menu;
 
     for (i = 0; i < COUNT(elements); i++)
     {

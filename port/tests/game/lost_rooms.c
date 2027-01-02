@@ -19,7 +19,6 @@
 #include "uncut_forge_music.h"
 #include "uncut_forges.h"
 #include "uncut_glyph_music.h"
-#include "uncut_glyphs.h"
 #include "uncut_ids.h"
 #include "uncut_kain2.h"
 #include "uncut_lost_music.h"
@@ -504,16 +503,6 @@ int uncut_new_ids(const char *path, unsigned char *data, long size) { (void)path
 void uncut_map_files_add(const char *path, const unsigned char *data, long size) { (void)path, (void)data, (void)size; }
 int uncut_map_files_write(char *report, size_t size) { return build("maps", NULL, "", NULL, NULL, NULL, report, size); }
 
-static int glyphs_read;
-
-int port_uncut_glyph_pickups(UncutReadFile read, void *ctx)
-{
-    CHECK((read != NULL) && (ctx == NULL));
-    glyphs_read++;
-
-    return 1;
-}
-
 static int pictures_made;
 
 /* It reads the disc before the game does: each file that is there, and no other one */
@@ -743,7 +732,6 @@ static int start(void)
     LOAD_InitCdLoader("\\BIGFILE.DAT;1", "\\VOICE.XA;1");
     fflush(stdout);
     scenario = starts[now].what;
-    CHECK(glyphs_read == starts[now].uncut);        /* the pickups of the disc, for an old save */
     CHECK(pictures_made == PORT_RETAIL);
 
     if (strcmp(called, starts[now].builders) != 0)
