@@ -102,6 +102,11 @@ if(TARGET rewraithed-jly14)
     set_source_files_properties(
         "${LINUX_DIR}/src/psx_rng.c"
         "${LINUX_DIR}/src/startup.c"
+        "${PORT_DIR}/shared/area_convert.c"
+        "${PORT_DIR}/shared/e3_levels.c"
+        "${PORT_DIR}/shared/proto_areas.c"
+        "${PORT_DIR}/shared/proto_convert.c"
+        "${PORT_DIR}/shared/defiance_level.c"
         "${PORT_DIR}/shared/game_folders.c"
         "${PORT_DIR}/shared/lost_levels.c"
         "${PORT_DIR}/shared/mod_list.c"
@@ -132,8 +137,11 @@ if(TARGET rewraithed-jly14)
         "daylight;GAMELOOP;STREAM;MONLIB;RAZIEL;RAZLIB;SOUND;AADLIB;event_variable;music_change;SAVEINFO;VM;warpgate_hooks" HASM PARTIAL)
     game_regression(object_sounds game/object_sounds.c "GAMELOOP;INSTANCE;SOUND;STREAM;gpu_hooks" HASM PARTIAL)
     game_regression(save_menu game/save_menu.c "memcard;uncut_saves;mcardx;mcardx_table;mcardx_data;game_data;MEMCARD;MENU;SAVEINFO" PARTIAL)
-    game_regression(lost_rooms game/lost_rooms.c "mod_files;uncut_files;lost_levels;mods_folder_win32;disc_folder_win32;LOAD3D" PARTIAL
+    game_regression(lost_rooms game/lost_rooms.c "mod_files;uncut_files;area_convert;lost_levels;mods_folder_win32;disc_folder_win32;LOAD3D" PARTIAL
         WRAP CdSearchFile lost_levels_ready LOAD_InitCdLoader_psx LOAD_GetBigFileEntryByHash_psx)
+    game_regression(e3_levels game/e3_levels.c "area_convert;e3_levels;lost_levels;proto_areas;proto_disc;proto_convert;game_folders;defiance_level" RETAIL PARTIAL
+        WRAP GetModuleFileNameA port_fopen)
+    game_regression(path_signal game/path_signal.c "path_signal;SIGNAL" PARTIAL)
     game_regression(speech_volume game/speech_volume.c "MENUDEFS;SOUND;VOICEXA" SOURCES "${PORT_DIR}/src/spu.c")
     foreach(variant IN ITEMS retail jly14)
         # no fault: with -fsanitize, GCC does not see that putCdCommand gets at most the 4 bytes of its room
@@ -158,9 +166,9 @@ if(TARGET rewraithed-jly14)
     game_regression(achievement_list game/achievement_list.c "achievement_list;event_variable;replace_file;uncut_glyphs;uncut_reaver;uncut_reaver_blast;SAVEINFO;EVENT;MONMSG;MONSTER;MONLIB;SLUAGH;STATE" RETAIL
         HASM PARTIAL WRAP MON_PlayAnim MON_SetUpKnockBack)
     game_regression(achievement_menu game/achievement_menu.c "achievement_list;event_variable;achievement_menu;language;small_text;replace_file;FONT;MENU;MENUDEFS;MENUUTIL" RETAIL PARTIAL)
-    game_regression(subtitles game/subtitles.c "subtitles;language;game_options;small_text;subtitle_files;voice_files;lost_levels;LOCALSTR;FONT;MENU;MENUDEFS;MENUUTIL;VOICEXA" PARTIAL SOURCES ${settings_sources}
+    game_regression(subtitles game/subtitles.c "subtitles;language;game_options;small_text;subtitle_files;voice_files;area_convert;lost_levels;LOCALSTR;FONT;MENU;MENUDEFS;MENUUTIL;VOICEXA" PARTIAL SOURCES ${settings_sources}
         WRAP GetModuleFileNameA port_fopen)
-    game_regression(voices game/voices.c "voices;voice_files;subtitle_files;lost_levels;main_hooks;spu;cd_drive;VOICEXA" PARTIAL SOURCES ${settings_sources}
+    game_regression(voices game/voices.c "voices;voice_files;subtitle_files;area_convert;lost_levels;main_hooks;spu;cd_drive;VOICEXA" PARTIAL SOURCES ${settings_sources}
         WRAP GetModuleFileNameA port_fopen CdSearchFile SDL_OpenAudioDevice)
     foreach(variant IN ITEMS retail jly14)
         target_compile_options(test_voices_${variant} PRIVATE -Wno-stringop-overflow)     # as test_speech_volume

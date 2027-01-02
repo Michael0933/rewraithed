@@ -46,7 +46,7 @@ enum { SECTOR = 2048, BIGFILE = 40, SECTORS = 80, HEAD = 4, ENTRY = 16 };
 enum
 {
     NOWHERE = '-', DISC = 'd', LOST_FOLDER = 'l', EDIT = 'e', UNCUT = 'u', SUNLIGHT = 's', VISION = 'v', MODS = 'm', BUILT = 'b', FIGHT = 'f', HUNT = 'h',
-    BRIDGE = 'p', MUSIC = 'n', DOOR = 'a', REED = 'r'
+    CHOSEN = 'c', BRIDGE = 'p', MUSIC = 'n', DOOR = 'a', REED = 'r'
 };
 
 /* the builders in the order of their calls: the first file for a path is the one that the game gets */
@@ -58,11 +58,12 @@ enum
 
 #define NO_FIGHT        2
 #define NO_PINNACLE     3
+#define OLD_DEMO        4
 
 static const struct
 {
     const char *what, *areas;
-    int lostReady, uncut, discs, made;      /* the prototypes' discs are there, the builders make their files. NO_FIGHT, NO_PINNACLE: all but that one */
+    int lostReady, uncut, discs, made;      /* the prototypes' discs are there, the builders make their files. NO_FIGHT, NO_PINNACLE: all but that one. OLD_DEMO: the demo is from an older version */
     const char *builders;
 } starts[] =
 {
@@ -79,6 +80,9 @@ static const struct
         FORGES DISC_WAYS "kain2 " TUREL "retreat pipe-views " UNDERCITY "kain3 ending lost-music maps " PROTO_FILES },
     { "-uncut, the Pinnacle is refused", "", 1, 1, 1, NO_PINNACLE,
         FORGES DISC_WAYS "kain2 " TUREL "retreat pipe-views " UNDERCITY "kain3 seal ending lost-music maps " PROTO_FILES },
+    { "the E3 demo", E3_AREAS, 1, 0, 1, 1, "" },
+    { "the E3 demo with -uncut", E3_AREAS, 1, 1, 1, 1, TUREL "retreat kain3 seal lost-music " PROTO_FILES },
+    { "an old conversion of the E3 demo", E3_AREAS, 1, 0, 1, OLD_DEMO, "" },
 };
 
 #define FIRST_FILE      "\\kain2\\object\\first\\first.drm"
@@ -96,44 +100,46 @@ static const struct
 {
     const char *what, *path;
     int onDisc;
-    const char *folders;        /* the folders that have it: LOST_FOLDER, EDIT, UNCUT, SUNLIGHT, VISION, MODS */
+    const char *folders;        /* the folders that have it: LOST_FOLDER, EDIT, UNCUT, SUNLIGHT, VISION, MODS, and CHOSEN for the chosen maps */
     char from[COUNT(starts) + 1];       /* where the game gets it, for each start */
 } cases[] =
 {
-    { "a room that the disc lacks", MRLOCK "mrlock12.drm", 0, "l", "-l-lllllll" },
-    { "a room that the disc has", MRLOCK "mrlock1.drm", 1, "l", "dddddddddd" },
-    { "the pictures of a room that the disc has", MRLOCK "mrlock1.crm", 1, "l", "dddddddddd" },
-    { "a starting place that the disc also has", "\\kain2\\area\\city\\bin\\city4.drm", 1, "l", "dddllddddd" },
-    { "an object", "\\kain2\\object\\grate\\grate.drm", 0, "l", "-l-lllllll" },
-    { "the player's edit of a room that the disc has", MRLOCK "mrlock2.drm", 1, "le", "dddeeddddd" },
-    { "a room of the disc that -uncut changes", "\\kain2\\area\\aluka\\bin\\aluka47.drm", 1, "u", "dudduuuuuu" },
-    { "a room of the disc in the mods folder", MRLOCK "mrlock7.drm", 1, "lm", "mmmmmmmmmm" },
-    { "the Lost Levels' forge, whose pictures move for -uncut", "\\kain2\\area\\forge\\bin\\forge6.drm", 0, "ls", "-l-lllllll" },
-    { "a vision, which is only for a builder", "\\kain2\\area\\movie\\bin\\movie4.drm", 0, "v", "----------" },
-    { "a voice of a dub, which the game opens by itself", "\\voices\\de\\FEMALE10.OGG", 0, "l", "----------" },
-    { "a text of a voice, which the game opens by itself", "\\text\\de\\FEMALE10.TXT", 0, "l", "----------" },
-    { "a file of the builders that come first", FIRST_FILE, 0, "ulem", "mbbebubbbb" },
-    { "a file of the Lost Levels' builders", LOST_FILE, 0, "lem", "mbmebebbbb" },
-    { "a room of the Retreat that the third Kain fight changes", WAITS, 0, "l", "-f-lflffbf" },
-    { "a room that waits for the fight, which leaves it", WAITS_TOO, 0, "l", "-b-lblbbbb" },
-    { "the room of the door that opens after the fight. Without the fight it has no door", DOOR_FILE, 0, "l", "-a-lalaaba" },
-    { "a theme that the player has too", THEME_FILE, 0, "m", "mmmmmmmmmm" },
-    { "an object of April that the player has too", UNCUT_MORLOCK_DRM, 0, "m", "mmmmmmmmmm" },
-    { "an object of April", LAST_FILE, 0, "", "-bb-b--bbb" },
-    { "a room that lends its directory", "\\kain2\\area\\pillars\\bin\\pillars6.drm", 1, "", "dddddddddd" },
-    { "a room that lends it to two rooms", "\\kain2\\area\\nightb\\bin\\nightb11.drm", 1, "", "dddddddddd" },
-    { "the room that lends it to the Sound Glyph's", "\\kain2\\area\\soundg\\bin\\soundg3.drm", 1, "", "dddddddddd" },
-    { "the room that lends it to the Sunlight Glyph's", "\\kain2\\area\\cathy\\bin\\cathy72.drm", 1, "", "dddddddddd" },
-    { "the room that lends it to the Sound Forge's", "\\kain2\\area\\cathy\\bin\\cathy42.drm", 1, "", "dddddddddd" },
-    { "the room that lends it to the Undercity's", "\\kain2\\area\\city\\bin\\city11.drm", 1, "", "dddddddddd" },
-    { "the bridge, which the way over it changes after another builder", BRIDGE_FILE, 0, "l", "-p-lpnbbpb" },
-    { "Zephon's room, which it changes too", NEST_FILE, 1, "m", "mpbmpmmmpb" },
-    { "the reed's room, which has the ring before that", REED_ROOM("cathy65.drm"), 1, "", "drrdddddrr" },
-    { "its pictures", REED_ROOM("cathy65.crm"), 1, "", "drrdddddrr" },
-    { "the fans' room, which has a pipe before that, and vampires after it", REED_ROOM("cathy19.drm"), 1, "", "dhrdhdhdhh" },
-    { "a room with a pipe and with vampires", REED_ROOM("cathy38.drm"), 1, "", "dhbdhdhdhh" },
-    { "the fans' pictures", REED_ROOM("cathy19.crm"), 1, "", "drrdddddrr" },
-    { "the pictures of a room that shows both", REED_ROOM("cathy21.crm"), 1, "", "drrdddddrr" },
+    { "a room that the disc lacks", MRLOCK "mrlock12.drm", 0, "l", "-l-lllllll-l-" },
+    { "a room that the disc has", MRLOCK "mrlock1.drm", 1, "l", "ddddddddddddd" },
+    { "the pictures of a room that the disc has", MRLOCK "mrlock1.crm", 1, "l", "ddddddddddddd" },
+    { "a starting place that the disc also has", "\\kain2\\area\\city\\bin\\city4.drm", 1, "l", "dddlldddddddd" },
+    { "an object", "\\kain2\\object\\grate\\grate.drm", 0, "l", "-l-lllllll-l-" },
+    { "the player's edit of a room that the disc has", MRLOCK "mrlock2.drm", 1, "le", "dddeedddddddd" },
+    { "a room of the disc that -uncut changes", "\\kain2\\area\\aluka\\bin\\aluka47.drm", 1, "u", "dudduuuuuudud" },
+    { "the pictures of a chosen room that -uncut changes", "\\kain2\\area\\aluka\\bin\\aluka14.crm", 1, "uc", "dudduuucuuccd" },
+    { "an object of a chosen room that -uncut and the Lost Levels have too", "\\kain2\\object\\funnel\\funnel.drm", 0, "ulc", "-u-luuuuuucc-" },
+    { "a room of the disc in the mods folder", MRLOCK "mrlock7.drm", 1, "lm", "mmmmmmmmmmmmm" },
+    { "the Lost Levels' forge, whose pictures move for -uncut", "\\kain2\\area\\forge\\bin\\forge6.drm", 0, "ls", "-l-lllllll-l-" },
+    { "a vision, which is only for a builder", "\\kain2\\area\\movie\\bin\\movie4.drm", 0, "v", "-------------" },
+    { "a voice of a dub, which the game opens by itself", "\\voices\\de\\FEMALE10.OGG", 0, "l", "-------------" },
+    { "a text of a voice, which the game opens by itself", "\\text\\de\\FEMALE10.TXT", 0, "l", "-------------" },
+    { "a file of the builders that come first", FIRST_FILE, 0, "ulem", "mbbebubbbbmbm" },
+    { "a file of the Lost Levels' builders", LOST_FILE, 0, "lem", "mbmebebbbbmbm" },
+    { "a room of the Retreat that the third Kain fight changes", WAITS, 0, "l", "-f-lflffbf-f-" },
+    { "a room that waits for the fight, which leaves it", WAITS_TOO, 0, "l", "-b-lblbbbb-b-" },
+    { "the room of the door that opens after the fight. Without the fight it has no door", DOOR_FILE, 0, "l", "-a-lalaaba-a-" },
+    { "a theme that the player has too", THEME_FILE, 0, "m", "mmmmmmmmmmmmm" },
+    { "an object of April that the player has too", UNCUT_MORLOCK_DRM, 0, "m", "mmmmmmmmmmmmm" },
+    { "an object of April", LAST_FILE, 0, "", "-bb-b--bbb-b-" },
+    { "a room that lends its directory", "\\kain2\\area\\pillars\\bin\\pillars6.drm", 1, "", "ddddddddddddd" },
+    { "a room that lends it to two rooms", "\\kain2\\area\\nightb\\bin\\nightb11.drm", 1, "", "ddddddddddddd" },
+    { "the room that lends it to the Sound Glyph's", "\\kain2\\area\\soundg\\bin\\soundg3.drm", 1, "", "ddddddddddddd" },
+    { "the room that lends it to the Sunlight Glyph's", "\\kain2\\area\\cathy\\bin\\cathy72.drm", 1, "", "ddddddddddddd" },
+    { "the room that lends it to the Sound Forge's", "\\kain2\\area\\cathy\\bin\\cathy42.drm", 1, "", "ddddddddddddd" },
+    { "the room that lends it to the Undercity's", "\\kain2\\area\\city\\bin\\city11.drm", 1, "", "ddddddddddddd" },
+    { "the bridge, which the way over it changes after another builder", BRIDGE_FILE, 0, "l", "-p-lpnbbpb-b-" },
+    { "Zephon's room, which it changes too", NEST_FILE, 1, "m", "mpbmpmmmpbmmm" },
+    { "the reed's room, which has the ring before that", REED_ROOM("cathy65.drm"), 1, "", "drrdddddrrddd" },
+    { "its pictures", REED_ROOM("cathy65.crm"), 1, "", "drrdddddrrddd" },
+    { "the fans' room, which has a pipe before that, and vampires after it", REED_ROOM("cathy19.drm"), 1, "", "dhrdhdhdhhddd" },
+    { "a room with a pipe and with vampires", REED_ROOM("cathy38.drm"), 1, "", "dhbdhdhdhhddd" },
+    { "the fans' pictures", REED_ROOM("cathy19.crm"), 1, "", "drrdddddrrddd" },
+    { "the pictures of a room that shows both", REED_ROOM("cathy21.crm"), 1, "", "drrdddddrrddd" },
 };
 
 /* the new rooms, whose directory each one borrows, and the builder that makes them */
@@ -242,12 +248,25 @@ const char *port_arg(const char *name) { return (strcmp(name, "-earlierareas") =
 int port_has_flag(const char *name) { return starts[now].uncut && (strcmp(name, "-uncut") == 0); }
 int __wrap_lost_levels_ready(void) { return starts[now].lostReady; }
 int mod_folders_list(FolderMod *out, int max) { (void)out, (void)max; return 0; }
-void proto_areas_folder(const char *date, char *out, size_t size) { (void)date; snprintf(out, size, "none"); }
+int e3_levels_ready(void) { return starts[now].made != OLD_DEMO; }
+void proto_areas_folder(const char *date, char *out, size_t size) { (void)date; snprintf(out, size, "%s\\chosen", root); }
 
+/* the disc comes before a prototype's objects, but not before those of the demo */
 int proto_areas_read(const char *date, ProtoAreasUnit unit, ProtoAreasFile file, void *ctx)
 {
-    (void)unit, (void)file, (void)ctx;
-    CHECK(strcmp(date, APRIL) == 0);
+    int i, demo = strcmp(date, E3_AREAS) == 0;
+
+    (void)unit;
+    CHECK(demo || (strcmp(date, APRIL) == 0));
+
+    for (i = 0; (file != NULL) && (i < COUNT(cases)); i++)
+    {
+        if (strchr(cases[i].folders, CHOSEN) != NULL)
+        {
+            file(ctx, cases[i].path, 1, 0, !demo && (strstr(cases[i].path, "\\object\\") != NULL));
+        }
+    }
+
     return 1;
 }
 
@@ -535,7 +554,7 @@ int port_achievement_pictures(UncutReadFile readMain, UncutReadFile readApril, v
 static const char *folder_of(int from)
 {
     return (from == LOST_FOLDER) ? "lost" : (from == EDIT) ? "lost/mods" : (from == UNCUT) ? "lost/uncut" :
-        (from == SUNLIGHT) ? "lost/sunlight" : (from == VISION) ? "lost/movie" : "mods";
+        (from == SUNLIGHT) ? "lost/sunlight" : (from == VISION) ? "lost/movie" : (from == CHOSEN) ? "chosen" : "mods";
 }
 
 static void make_folder(void)

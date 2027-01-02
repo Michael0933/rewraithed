@@ -15,7 +15,7 @@ def compile_helper(work):
     shared = ROOT / "port/shared"
     sources = [ROOT / "port/android/prepare_uncut.c"]
     sources.extend(shared / (name + ".c") for name in
-                   ("game_folders", "proto_disc", "lost_levels", "defiance_level",
+                   ("game_folders", "proto_disc", "area_convert", "lost_levels", "defiance_level",
                     "subtitle_files", "settings"))
     cl = ["cl", "/nologo", "/O2", "/std:c11", "/D_CRT_SECURE_NO_WARNINGS",
           "/I" + str(shared), *sources, "advapi32.lib", "user32.lib", "/Fe:prepare.exe"]

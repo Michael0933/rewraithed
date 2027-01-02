@@ -14,7 +14,7 @@ if(TARGET rewraithed-jly14)
         PROPERTIES COMPILE_OPTIONS -Wno-implicit-function-declaration)
 
     # the port's files that make level files
-    set(room_modules "uncut_link;uncut_place;uncut_textures;uncut_script;uncut_image;lost_levels;game_folders")
+    set(room_modules "uncut_link;uncut_place;uncut_textures;uncut_script;uncut_image;area_convert;lost_levels;game_folders")
     game_regression(kain2_chrono uncut/builders/kain2_chrono.c "uncut_kain2;uncut_pillars_story;uncut_script;uncut_image;EVENT;LOAD3D;RESOLVE;SPLINE" RETAIL)
     game_regression(turel_scene uncut/builders/turel_scene.c
         "uncut_turel_banners;uncut_turel_end;uncut_turel_gate;uncut_turel_intro;uncut_turel_scene;uncut_turel_stand;uncut_turel_water;uncut_february_water;uncut_spirit_cast;${room_modules};ANIMG2;EVENT;LOAD3D;RESOLVE;SPLINE" RETAIL)
@@ -70,7 +70,7 @@ if(TARGET rewraithed-jly14)
         "uncut_february_water;uncut_morlock_water;${room_modules};EVENT;LOAD3D;PIPE3D;RESOLVE;SAVEINFO;SPLINE" RETAIL PARTIAL)
     # undercity.c includes uncut_undercity_rooms.c
     game_regression(undercity uncut/builders/undercity.c
-        "uncut_citadel_night;uncut_undercity;uncut_undercity_water;uncut_routes;${room_modules};proto_convert;CAMERA;COLLIDE;EVENT;INSTANCE;LOAD3D;MATH3D;RESOLVE;SAVEINFO;SIGNAL;SPLINE" RETAIL HASM PARTIAL WRAP lost_levels_sixteen_colours)
+        "uncut_citadel_night;uncut_undercity;uncut_undercity_water;uncut_routes;${room_modules};proto_convert;CAMERA;COLLIDE;EVENT;INSTANCE;LOAD3D;MATH3D;RESOLVE;SAVEINFO;SIGNAL;SPLINE" RETAIL HASM PARTIAL WRAP area_convert_sixteen_colours)
     # retreat_seal.c includes uncut_retreat_seal.c
     game_regression(retreat_seal uncut/builders/retreat_seal.c "uncut_reaver_door;uncut_stage;${room_modules};EVENT;LOAD3D;RESOLVE;SPLINE" RETAIL PARTIAL)
     # under_priestess.c includes uncut_under_priestess.c

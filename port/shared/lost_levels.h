@@ -10,12 +10,7 @@
  * lost\units.txt for the units the disc lacks (port/src/mod_files.c). The
  * game serves those files while LostLevels is on in rewraithed.ini.
  *
- * The Remaster's units are PSX levels already; their textures are not: they
- * point into the Remaster's 256x256 16-bit texture pages (TEXTURES.BIG and
- * the others). The converter cuts out what the faces use, encodes it as the
- * PSX does (4-bit and 8-bit textures with colour tables) and lays it out in
- * each unit's 512x256 texture block, its neighbours' textures with it
- * (tools/lost_levels/ll_area.py is the same converter in Python).
+ * area_convert.h converts the units and their textures.
  *
  * One more comes from Legacy of Kain: Defiance Remastered: Cathedral
  * Pinnacle, the cut cathy56 (defiance_level.h). The others don't need it,
@@ -48,6 +43,12 @@ unsigned char *lost_levels_read_file(const char *path, long *size);
 /* a file of `a` and then `b` (NULL, 0 for none), and the folders on its way: 1, or 0 when a part of it failed */
 int lost_levels_write_file(const char *path, const void *a, size_t aSize, const void *b, size_t bSize);
 
+/* the number by which the game finds a unit (LOAD_HashUnit) */
+int lost_levels_unit_number(const char *name);
+
+/* the version in a conversion's index (<folder>\index.txt), or 0 if it is not finished */
+int lost_levels_index_version(const char *folder);
+
 /* 1 if the Lost Levels are converted already, by this version of the
  * conversion. -uncut requires it (port/src/pc_main.c). */
 int lost_levels_ready(void);
@@ -68,8 +69,5 @@ int lost_levels_check_remaster(const char *folder, char *out, size_t size);
  * per step. Returns 1 when done; `report` says what went wrong if not. */
 typedef void (*LostLevelsProgress)(void *ctx, const char *text);
 int lost_levels_extract(const char *remaster, LostLevelsProgress progress, void *ctx, char *report, size_t reportSize);
-
-/* `pix` with at most 16 colours, as the conversion does it, and the colours */
-void lost_levels_sixteen_colours(unsigned short *pix, int w, int h, unsigned short colours[16]);
 
 #endif

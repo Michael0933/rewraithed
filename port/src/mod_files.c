@@ -397,6 +397,7 @@ unsigned char *port_mod_read_proto(void *image, const char *path, long *size)
  * altogether comes from the prototype. */
 #include "proto_areas.h"
 #include "lost_levels.h"
+#include "e3_levels.h"
 
 #define MAX_EARLIER_UNITS 1024
 
@@ -642,6 +643,12 @@ static void add_earlier_areas(void)
         port_scan_folder(earlier_folder, add_lost_file, NULL);
         printf("[rewraithed] lost levels: from %s\n", earlier_folder);
         earlier_folder[0] = '\0';
+        return;
+    }
+
+    if ((strcmp(date, E3_AREAS) == 0) && !e3_levels_ready())
+    {
+        printf("[rewraithed] E3 demo: not converted yet, or by an older version (Load E3 Demo in the launcher)\n");
         return;
     }
 
@@ -989,7 +996,7 @@ void port_mod_patch_sector(int lba, unsigned char *data)
 void LOAD_InitCdLoader(char *bigFileName, char *voiceFileName)
 {
     CdlFILE fp;
-    int i;
+    int i, ownMaps;
 
     if (CdSearchFile(&fp, bigFileName) != NULL)
     {
@@ -1004,8 +1011,21 @@ void LOAD_InitCdLoader(char *bigFileName, char *voiceFileName)
          * directory is the current one) */
         read_disc_directories();
         port_uncut_files_first();
-        add_uncut_lost_files();
+        ownMaps = !port_mod_disc_areas() && (_stricmp(chosen_areas(), "lost") != 0);
+
+        if (!ownMaps)
+        {
+            add_uncut_lost_files();
+        }
+
         add_earlier_areas();
+
+        /* it changes rooms of the disc and of the Lost Levels, so the chosen maps of a prototype or of the E3 demo come first */
+        if (ownMaps)
+        {
+            add_uncut_lost_files();
+        }
+
         add_uncut_lost_units();
         add_uncut_ids();
         write_uncut_map_files();

@@ -3277,18 +3277,17 @@ static void check_pictures(void)
 
 /* A refusal serves no picture. To find the best 16 colours of each picture would take most of the test's time. */
 static int refusing;
-void __real_lost_levels_sixteen_colours(unsigned short *pix, int w, int h, unsigned short colours[16]);
+int __real_area_convert_sixteen_colours(unsigned short *pix, int w, int h, unsigned short colours[16]);
 
-void __wrap_lost_levels_sixteen_colours(unsigned short *pix, int w, int h, unsigned short colours[16])
+int __wrap_area_convert_sixteen_colours(unsigned short *pix, int w, int h, unsigned short colours[16])
 {
     if (refusing)
     {
         memset(pix, 0, (size_t)(w * h) * sizeof(*pix));
+        return 0;
     }
-    else
-    {
-        __real_lost_levels_sixteen_colours(pix, w, h, colours);
-    }
+
+    return __real_area_convert_sixteen_colours(pix, w, h, colours);
 }
 
 static void check_refusal(const char *why)

@@ -2907,37 +2907,6 @@ static unsigned char *body_bytes(const Body *d, long *size)
     return out;
 }
 
-/* LOAD_HashUnit */
-static int hash_unit(const char *name)
-{
-    int last = 0;
-    int h = 0;
-    int num = 0;
-    int flag = 0;
-    const char *c;
-
-    for (c = name; *c != '\0'; c++)
-    {
-        if ((*c >= '0') && (*c <= '9'))
-        {
-            num = num * 10 + (*c - '0');
-        }
-        else
-        {
-            int val = *c - (((*c >= 'A') && (*c <= 'Z')) ? 'A' : 'a');
-
-            h <<= 2;
-            h += flag ? ((val - last) << 5) : (val - last);
-            flag ^= 1;
-            last = val;
-        }
-    }
-
-    h += num;
-    h &= 0xFFFF;
-    return (h & 0x8000) ? h - 0x10000 : h;
-}
-
 /* --- putting it together --- */
 
 static ProtoBigFile *open_retail_disc(void)
@@ -3823,7 +3792,7 @@ bsp_done:
         }
 
         memcpy(d.b + wn, DEFIANCE_UNIT, sizeof(DEFIANCE_UNIT));
-        wr32(d.b + 0xF8, (uint32_t)hash_unit(DEFIANCE_UNIT));
+        wr32(d.b + 0xF8, (uint32_t)lost_levels_unit_number(DEFIANCE_UNIT));
     }
 
     /* no objects but Raziel */

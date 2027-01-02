@@ -11,7 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "lost_levels.h"
+#include "area_convert.h"
 #include "uncut_link.h"
 
 static unsigned short *block_of(unsigned char *image)
@@ -98,7 +98,7 @@ static void write_image(const LinkRoom *room, int rooms, const ImageMove *m, uns
         memmove(texel + (m->h / 2) * m->w, texel + (m->h / 2 + gone) * m->w, (size_t)((m->h - m->h / 2 - gone) * m->w) * sizeof(*texel));
     }
 
-    lost_levels_sixteen_colours(texel, m->w, new_lines(m), colours);
+    area_convert_sixteen_colours(texel, m->w, new_lines(m), colours);
 
     for (r = 0; r < rooms; r++)
     {

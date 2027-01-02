@@ -2115,6 +2115,16 @@ game_fixup(Game/COLLIDE.c
 game_fixup(Game/SIGNAL.c
     FIND    "long SIGNAL_HandleStreamLevel(Instance *instance, Signal *signal)\n"
     REPLACE "extern WarpRoom port_warp_rooms[16];\n#define WarpRoomArray port_warp_rooms\n\nlong SIGNAL_HandleStreamLevel(Instance *instance, Signal *signal)\n")
+# The signal 27 of the E3 demo's rooms, "start spline" (path_signal.c)
+game_fixup(Game/SIGNAL.c
+    FIND    "SignalInfo signalInfoList[27] = {\n"
+    REPLACE "extern long port_path_signal(Instance *instance, Signal *signal);\n\nSignalInfo signalInfoList[28] = {\n")
+game_fixup(Game/SIGNAL.c
+    FIND    "    { SIGNAL_HandleSetCameraDistance, 1, 1, NULL },\n"
+    REPLACE "    { SIGNAL_HandleSetCameraDistance, 1, 1, NULL },\n    { port_path_signal, 1, 1, SIGNAL_RelocateCamera },\n")
+game_fixup(Game/SIGNAL.c
+    FIND    "(signalNumber < 27)"
+    REPLACE "(signalNumber < 28)")
 # The camera crossing a warp gate whose destination isn't loaded (left
 # active after leaving the room and coming back; the Lost Levels' Undercity
 # gate stands where the camera can cross it): as an inactive gate, not a

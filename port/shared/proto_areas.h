@@ -16,13 +16,16 @@
 #define REWRAITHED_PROTO_AREAS_H
 
 #include <stddef.h>
+#include <stdio.h>
 
 #include "proto_disc.h"  /* PROTO_DATE_SIZE */
 
 #define PROTO_UNIT_SIZE 16
+#define E3_AREAS        "e3"        /* in place of a date: the levels of the E3 demo (e3_levels.h) */
 
 /* "<proto folder>\<date>\areas", in the proto folder that has them: the one next to
- * the game, or the one that the user chose (from older versions, which wrote there) */
+ * the game, or the one that the user chose (from older versions, which wrote there).
+ * For E3_AREAS "e3", next to the game */
 void proto_areas_folder(const char *date, char *out, size_t size);
 
 /* Unpacks the archives and extracts the maps of every prototype whose maps
@@ -55,5 +58,8 @@ int proto_areas_dates(char (*dates)[PROTO_DATE_SIZE], int max);
 typedef void (*ProtoAreasUnit)(void *ctx, const char *unit, int startable);
 typedef void (*ProtoAreasFile)(void *ctx, const char *gamePath, long length, unsigned long checksum, int object);
 int proto_areas_read(const char *date, ProtoAreasUnit unitCb, ProtoAreasFile fileCb, void *ctx);
+
+/* the index line of a file: `kind` is "file" or "object" */
+void proto_areas_index_file(FILE *index, const char *kind, const char *path, const unsigned char *data, long size);
 
 #endif

@@ -59,8 +59,18 @@ static long le32(const unsigned char *p)
 void proto_areas_folder(const char *date, char *out, size_t size)
 {
     char folders[PROTO_FOLDERS][FOLDER_PATH];
-    int count = proto_folders(folders);
-    int i;
+    int count, i;
+
+    if (strcmp(date, E3_AREAS) == 0)
+    {
+        char own[MAX_PATH];
+
+        game_folder_own(own, sizeof(own));
+        snprintf(out, size, "%s\\" E3_AREAS, own);
+        return;
+    }
+
+    count = proto_folders(folders);
 
     for (i = 0; i < count; i++)
     {
@@ -752,6 +762,11 @@ static unsigned long checksum(const unsigned char *data, long size)
     return sum;
 }
 
+void proto_areas_index_file(FILE *index, const char *kind, const char *path, const unsigned char *data, long size)
+{
+    fprintf(index, "%s %s %ld %lu\n", kind, path, size, checksum(data, size));
+}
+
 static int compare_units(const void *a, const void *b)
 {
     const char *x = (const char *)a;
@@ -790,7 +805,7 @@ static int write_file(const char *folder, const char *path, const char *kind, FI
 
     if ((f != NULL) && (fwrite(data, 1, (size_t)size, f) == (size_t)size))
     {
-        fprintf(index, "%s %s %ld %lu\n", kind, path, size, checksum(data, size));
+        proto_areas_index_file(index, kind, path, data, size);
         ok = 1;
     }
 
@@ -894,7 +909,7 @@ static int copy_file(ProtoBigFile *bf, const char *folder, const char *path, con
 
     if ((f != NULL) && (fwrite(data, 1, (size_t)size, f) == (size_t)size))
     {
-        fprintf(index, "%s %s %ld %lu\n", kind, path, size, checksum(data, size));
+        proto_areas_index_file(index, kind, path, data, size);
         ok = 1;
     }
 

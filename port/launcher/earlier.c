@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "defiance_level.h"
+#include "e3_levels.h"
 #include "find_folder.h"
 #include "game_folders.h"
 #include "earlier.h"
@@ -32,6 +33,10 @@ void earlier_date_text(const char *date, wchar_t *out, int size)
     if (strcmp(date, "lost") == 0)
     {
         _snwprintf(out, size, L"Lost Levels");
+    }
+    else if (strcmp(date, E3_AREAS) == 0)
+    {
+        _snwprintf(out, size, L"E3 Demo");
     }
     else if ((sscanf(date, "%d-%d-%d", &y, &m, &d) == 3) && (m >= 1) && (m <= 12))
     {
@@ -472,13 +477,66 @@ int earlier_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     return result;
 }
 
-/* --- Load Lost Levels --- */
+/* --- Load Lost Levels and Load E3 Demo --- */
+
+/* levels that the Remaster has, and the window to choose one */
+typedef struct
+{
+    const char *areas;          /* s->earlierAreas */
+    const LostLevel *levels;
+    int count;
+    const wchar_t *title;
+    const wchar_t *source;      /* when the Remaster isn't found */
+    const wchar_t *converting;
+    const wchar_t *failed;
+    const wchar_t *choose;
+    const wchar_t *note;
+} LevelList;
+
+static const LevelList lost_list = {
+    "lost", lost_levels, LOST_LEVEL_COUNT, L"Load Lost Levels", L"The Lost Levels come from its files.",
+    L"Converting the Lost Levels from Soul Reaver 1 & 2 Remastered, once: their textures are laid out as the "
+        L"PlayStation's. This can take a minute or two.",
+    L"The Lost Levels couldn't be converted.",
+    L"The cut areas that Soul Reaver 1 & 2 Remastered and Defiance Remastered bring back. Choose one to start in:",
+    L"Not done yet: the textures of their own objects (doors, levers, bosses), animated textures, and sound.",
+};
+
+static const LevelList e3_list = {
+    E3_AREAS, e3_levels, E3_LEVEL_COUNT, L"Load E3 Demo", L"The E3 demo's levels come from its files.",
+    L"Converting the E3 demo's levels from Soul Reaver 1 & 2 Remastered, once: their textures are laid out as the "
+        L"PlayStation's.",
+    L"The E3 demo's levels couldn't be converted.",
+    L"The levels of the game's E3 demo, which Soul Reaver 1 & 2 Remastered has. Choose one to start in:",
+    L"The demo has no scripts, so doors and puzzles may do nothing. With -swim in Parameters, Raziel can cross its water.",
+};
+
+const char *earlier_area_name(const PortSettings *s)
+{
+    const LevelList *l = (strcmp(s->earlierAreas, E3_AREAS) == 0) ? &e3_list : &lost_list;
+    int i;
+
+    for (i = 0; (strcmp(s->earlierAreas, l->areas) == 0) && (i < l->count); i++)
+    {
+        if (_stricmp(l->levels[i].unit, s->area) == 0)
+        {
+            return l->levels[i].name;
+        }
+    }
+
+    return s->area;
+}
 
 static char remaster_folder[MAX_PATH];
 
 static int convert_lost_levels(ProtoAreasProgress progress, void *ctx, char *report, size_t reportSize)
 {
     return lost_levels_extract(remaster_folder, progress, ctx, report, reportSize);
+}
+
+static int convert_e3_levels(ProtoAreasProgress progress, void *ctx, char *report, size_t reportSize)
+{
+    return e3_levels_extract(remaster_folder, progress, ctx, report, reportSize);
 }
 
 /* is `folder` the game's? `out` gets the folder with its files */
@@ -515,12 +573,16 @@ static int ask_game_folder(HWND owner, const wchar_t *title, const wchar_t *ques
 }
 
 /* the Remaster's folder, from Steam or chosen by hand */
-static int find_remaster(HWND owner)
+static int find_remaster(HWND owner, const LevelList *l)
 {
+    wchar_t question[300];
+
+    _snwprintf(question, 300, L"Soul Reaver 1 & 2 Remastered wasn't found in Steam's libraries. %s\n\n"
+        L"Choose the folder it is installed in (Soul Reaver I-II)?", l->source);
+    question[299] = L'\0';
+
     return lost_levels_find_remaster(remaster_folder, sizeof(remaster_folder)) ||
-        ask_game_folder(owner, L"Load Lost Levels",
-            L"Soul Reaver 1 & 2 Remastered wasn't found in Steam's libraries. The Lost Levels come from "
-            L"its files.\n\nChoose the folder it is installed in (Soul Reaver I-II)?",
+        ask_game_folder(owner, l->title, question,
             L"The folder Soul Reaver 1 & 2 Remastered is installed in (Soul Reaver I-II)",
             L"the Remaster's files (TEXTURES.BIG and the AREA folder, in Soul Reaver I-II\\1)",
             lost_levels_check_remaster, remaster_folder, sizeof(remaster_folder));
@@ -574,28 +636,31 @@ static LRESULT CALLBACK lost_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
-int lost_levels_convert(HWND owner, HFONT font, int dpi)
+/* Finds the Remaster and converts the levels with `work`. If that fails, it says why and returns 0 */
+static int convert(HWND owner, const LevelList *l, Work work, HFONT font, int dpi)
 {
     char report[4096];
+    wchar_t text[4300];
 
-    if (!find_remaster(owner))
+    if (!find_remaster(owner, l))
     {
         return 0;
     }
 
-    if (!run_work(owner, L"Load Lost Levels", L"Converting the Lost Levels from Soul Reaver 1 & 2 Remastered, "
-        L"once: their textures are laid out as the PlayStation's. This can take a minute or two.",
-        L"Reading the Remaster's areas...", convert_lost_levels, report, sizeof(report), font, dpi))
+    if (!run_work(owner, l->title, l->converting, L"Reading the Remaster's areas...", work, report, sizeof(report), font, dpi))
     {
-        wchar_t text[4300];
-
-        _snwprintf(text, 4300, L"The Lost Levels couldn't be converted.\n\n%hs", report);
+        _snwprintf(text, 4300, L"%s\n\n%hs", l->failed, report);
         text[4299] = L'\0';
-        MessageBoxW(owner, text, L"Load Lost Levels", MB_ICONWARNING);
+        MessageBoxW(owner, text, l->title, MB_ICONWARNING);
         return 0;
     }
 
     return 1;
+}
+
+int lost_levels_convert(HWND owner, HFONT font, int dpi)
+{
+    return convert(owner, &lost_list, convert_lost_levels, font, dpi);
 }
 
 static char defiance_folder[MAX_PATH];
@@ -644,7 +709,8 @@ int defiance_level_convert(HWND owner, const wchar_t *title)
     return ok;
 }
 
-int lost_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
+/* the window of a list: the number of the chosen level, or -1 */
+static int choose_level(HWND owner, const PortSettings *s, const LevelList *l, HFONT font, int dpi)
 {
     HINSTANCE inst = GetModuleHandleW(NULL);
     LostState state;
@@ -653,26 +719,19 @@ int lost_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     HWND c;
     int i;
 
-    if (!lost_levels_ready() && !lost_levels_convert(owner, font, dpi))
-    {
-        return 0;
-    }
-
     memset(&state, 0, sizeof(state));
     state.chosen = -1;
     lst = &state;
 
-    hwnd = popup_open(owner, L"RewraithedLost", lost_proc, L"Load Lost Levels", 340, 444, dpi);
+    hwnd = popup_open(owner, L"RewraithedLost", lost_proc, l->title, 340, 444, dpi);
 
-    c = CHILD(L"STATIC", L"The cut areas that Soul Reaver 1 & 2 Remastered and Defiance Remastered bring back. "
-        L"Choose one to start in:", 0, 16, 12, 308, 36, 0);
+    c = CHILD(L"STATIC", l->choose, 0, 16, 12, 308, 36, 0);
     FONT(c);
     state.list = CHILD(L"LISTBOX", L"", LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_BORDER | WS_TABSTOP,
         16, 54, 308, 292, ID_MAPS);
     FONT(state.list);
 
-    c = CHILD(L"STATIC", L"Not done yet: the textures of their own objects (doors, levers, bosses), animated "
-        L"textures, and sound.", 0, 16, 352, 308, 44, ID_NOTE);
+    c = CHILD(L"STATIC", l->note, 0, 16, 352, 308, 44, ID_NOTE);
     FONT(c);
 
     state.load = CHILD(L"BUTTON", L"Load", WS_TABSTOP | BS_DEFPUSHBUTTON, 148, 404, 84, 30, ID_LOAD);
@@ -681,26 +740,26 @@ int lost_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     FONT(c);
 
     /* the group as a heading, then its levels */
-    for (i = 0; i < LOST_LEVEL_COUNT; i++)
+    for (i = 0; i < l->count; i++)
     {
         wchar_t text[96];
         int row;
 
-        if (strcmp(group, lost_levels[i].group) != 0)
+        if (strcmp(group, l->levels[i].group) != 0)
         {
-            group = lost_levels[i].group;
+            group = l->levels[i].group;
             _snwprintf(text, 96, L"%hs", group);
             text[95] = L'\0';
             row = (int)SendMessageW(state.list, LB_ADDSTRING, 0, (LPARAM)text);
             SendMessageW(state.list, LB_SETITEMDATA, row, (LPARAM)-1);
         }
 
-        _snwprintf(text, 96, L"      %hs", lost_levels[i].name);
+        _snwprintf(text, 96, L"      %hs", l->levels[i].name);
         text[95] = L'\0';
         row = (int)SendMessageW(state.list, LB_ADDSTRING, 0, (LPARAM)text);
         SendMessageW(state.list, LB_SETITEMDATA, row, (LPARAM)i);
 
-        if ((strcmp(s->earlierAreas, "lost") == 0) && (_stricmp(s->area, lost_levels[i].unit) == 0))
+        if ((strcmp(s->earlierAreas, l->areas) == 0) && (_stricmp(s->area, l->levels[i].unit) == 0))
         {
             SendMessageW(state.list, LB_SETCURSEL, row, 0);
         }
@@ -710,7 +769,34 @@ int lost_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
     popup_run(owner, hwnd, &state.done, 1);
     lst = NULL;
 
-    if ((state.done == 1) && (state.chosen >= 0) && (_stricmp(lost_levels[state.chosen].unit, DEFIANCE_UNIT) == 0) &&
+    return state.chosen;
+}
+
+static int load_level(PortSettings *s, const LevelList *l, int level)
+{
+    if (level < 0)
+    {
+        return 0;
+    }
+
+    snprintf(s->earlierAreas, sizeof(s->earlierAreas), "%s", l->areas);
+    snprintf(s->area, sizeof(s->area), "%s", l->levels[level].unit);
+
+    return 1;
+}
+
+int lost_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
+{
+    int level;
+
+    if (!lost_levels_ready() && !lost_levels_convert(owner, font, dpi))
+    {
+        return 0;
+    }
+
+    level = choose_level(owner, s, &lost_list, font, dpi);
+
+    if ((level >= 0) && (_stricmp(lost_levels[level].unit, DEFIANCE_UNIT) == 0) &&
         !(defiance_level_find(owner, L"Load Lost Levels", L"Cathedral Pinnacle comes from Legacy of Kain: Defiance "
             L"Remastered, which wasn't found in Steam's libraries.\n\nChoose the folder it is installed in?") &&
             defiance_level_convert(owner, L"Load Lost Levels")))
@@ -718,14 +804,13 @@ int lost_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
         return 0;
     }
 
-    if ((state.done == 1) && (state.chosen >= 0))
-    {
-        snprintf(s->earlierAreas, sizeof(s->earlierAreas), "lost");
-        snprintf(s->area, sizeof(s->area), "%s", lost_levels[state.chosen].unit);
-        return 1;
-    }
+    return load_level(s, &lost_list, level);
+}
 
-    return 0;
+int e3_load_dialog(HWND owner, PortSettings *s, HFONT font, int dpi)
+{
+    return (e3_levels_ready() || convert(owner, &e3_list, convert_e3_levels, font, dpi)) &&
+        load_level(s, &e3_list, choose_level(owner, s, &e3_list, font, dpi));
 }
 
 #undef FONT

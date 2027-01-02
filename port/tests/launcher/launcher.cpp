@@ -5,6 +5,7 @@
 extern "C"
 {
 #include "controls.h"
+#include "e3_levels.h"
 #include "editor.h"
 #include "joystick.h"
 #include "lost_levels.h"
@@ -300,7 +301,7 @@ static void play(const char *name, const std::function<void()> &run, Steps steps
                              }
                              return;
                          }
-                         for (const char *title : {"Update", "QoLs", "-uncut", "Game Version", "Lost Levels", "Load Lost Levels", "Cathedral Pinnacle",
+                         for (const char *title : {"Update", "QoLs", "-uncut", "Game Version", "Lost Levels", "Load Lost Levels", "Load E3 Demo", "Cathedral Pinnacle",
                                                    "Rewraithed Editor", "Rewraithed Launcher"})
                          {
                              if (QWidget *w = window(title))
@@ -1441,6 +1442,114 @@ static void uncut(QApplication &app)
     check(game.started(), "the game starts with that disc");
 }
 
+/* the row "Load" of the main window: what it puts in the Area list, and the two windows with the Remaster's levels */
+static void levels(QApplication &app)
+{
+    UncutGame game;
+    QWidget *main = nullptr;
+    const auto steam = game.path(".local/share/Steam/steamapps/common/Soul Reaver I-II/1");
+    const auto area = [&] { return beside<QComboBox>(main, "Area")->currentText(); };
+    const auto run = [&](const char *name, const char *opens, Steps steps)
+    {
+        steps.prepend([&main, opens]
+                      {
+                          main = window("Rewraithed Launcher");
+                          if (main)
+                          {
+                              QTimer::singleShot(0, main, [=, &main] { press(button(main, opens), opens); });
+                          }
+                          return main != nullptr;
+                      });
+        play(name, [&] { startLauncher(app); }, steps);
+    };
+    /* selects the row with this text in the list, and presses a button. A heading cannot be loaded */
+    const auto chooses = [](const char *title, const char *row, const char *answer, bool loads = true)
+    {
+        return [=]
+        {
+            QWidget *w = window(title);
+            auto *list = w ? w->findChild<QListWidget *>() : nullptr;
+            if (!list || qobject_cast<QMessageBox *>(w))
+            {
+                return false;
+            }
+            for (int i = 0; i < list->count(); i++)
+            {
+                if (list->item(i)->text() == row)
+                {
+                    list->setCurrentRow(i);
+                }
+            }
+            check(list->currentItem() && list->currentItem()->text() == row, row);
+            check(button(w, "Load")->isEnabled() == loads, qPrintable(QString("Load with the row ") + row));
+            return press(button(w, answer), answer);
+        };
+    };
+    const auto shown = [&](const QString &text)
+    {
+        return [&, text]
+        {
+            check(area() == text, qPrintable("the Area list: " + area() + ", not " + text));
+            return true;
+        };
+    };
+    const auto row = [&]
+    {
+        static const char *const names[] = {"Earlier Areas", "Lost Levels", "E3 Demo", "Focus Game Window"};
+        QAbstractButton *last = nullptr;
+        for (const char *name : names)
+        {
+            QAbstractButton *b = button(main, name);
+            check(b && (!last || b->x() >= last->x() + last->width()), name);
+            check(b && b->fontMetrics().horizontalAdvance(name) + 4 <= b->width(), qPrintable(QString("the text fits: ") + name));
+            last = b;
+        }
+        return true;
+    };
+    const QString remaster = "Soul Reaver 1 & 2 Remastered wasn't found in Steam's libraries. The E3 demo's levels come from its files.\n\n"
+        "Choose the folder it is installed in (Soul Reaver I-II)?";
+    const QString none = "Default (from the disc)";
+
+    game.writeIni("");
+    run("no Remaster for the demo", "E3 Demo", {row, message("Load E3 Demo", remaster, "No"), shown(none)});
+
+    QDir().mkpath(steam + "/AREA");
+    write(steam + "/TEXTURES.BIG", "");
+    run("a Remaster without the demo", "E3 Demo",
+        {message("Load E3 Demo", "The E3 demo's levels couldn't be converted.\n\nThis Remaster doesn't have the E3 demo's levels (its folder "
+                 "AREA_E3).", "OK"), shown(none)});
+
+    const auto demo = [&](int version) { write(game.path("e3/index.txt"), "version " + QByteArray::number(version) + "\nformat 1\n"); };
+    QDir(game.folder.path()).mkdir("e3");
+    int version = 1;
+    for (demo(version); !e3_levels_ready() && version < 1000; demo(version))
+    {
+        version++;
+    }
+    run("Cancel", "E3 Demo", {chooses("Load E3 Demo", "      Hub", "Cancel"), shown(none)});
+    run("a heading", "E3 Demo", {chooses("Load E3 Demo", "Stone Glyph", "Cancel", false), shown(none)});
+    run("a level of the demo", "E3 Demo",
+        {chooses("Load E3 Demo", "      Water Forge", "Load"), shown("E3 Demo: Water Forge"), [&] { return press(button(main, "Play"), "Play"); }});
+    check(game.started() && game.chosen("EarlierAreas") == "e3" && game.chosen("Area") == "aluka13", "the game starts there");
+    run("the same one the next time", "E3 Demo", {[&]
+                                                  {
+                                                      QWidget *w = window("Load E3 Demo");
+                                                      auto *list = w ? w->findChild<QListWidget *>() : nullptr;
+                                                      check(!list || (list->currentItem() && list->currentItem()->text() == "      Water Forge"), "it is selected");
+                                                      return list && press(button(w, "Cancel"), "Cancel");
+                                                  },
+                                                  shown("E3 Demo: Water Forge")});
+
+    game.readyLostLevels();
+    run("a Lost Level in its place", "Lost Levels",
+        {chooses("Load Lost Levels", "      Main Chamber", "Load"), shown("Lost Levels: Main Chamber"), [&] { return press(button(main, "Play"), "Play"); }});
+    check(game.started() && game.chosen("EarlierAreas") == "lost" && game.chosen("Area") == "undrct1", "the game starts in the Undercity");
+
+    QDir(steam).removeRecursively();
+    demo(version + 1);
+    run("another version's conversion", "E3 Demo", {message("Load E3 Demo", remaster, "No"), shown("Lost Levels: Main Chamber")});
+}
+
 /* the free space of each drive: win32.c takes this function, not libc's */
 static unsigned long long freeSpace = 1ull << 40;
 extern "C" int statvfs(const char *, struct statvfs *disk) noexcept
@@ -1956,10 +2065,10 @@ int main(int argc, char **argv)
     owner = CreateWindowExW(0, L"Owner", L"", 0, 0, 0, 100, 100, nullptr, nullptr, nullptr, nullptr);
 
     qputenv("APPDIR", QFile::encodeName(QCoreApplication::applicationDirPath()));
-    if (argc > 1)       /* "test_launcher editor": only this part, for its mutations */
+    if (argc > 1)       /* "test_launcher editor" or "test_launcher levels": only this part, for its mutations */
     {
         update_build = "";
-        editor(app);
+        *argv[1] == 'l' ? levels(app) : editor(app);
         return failures != 0;
     }
     findGame();
@@ -1976,6 +2085,7 @@ int main(int argc, char **argv)
     clearAnswers();
     update_build = "";
     uncut(app);
+    levels(app);
     editor(app);
     qputenv("APPIMAGE", image);
     QFile file(iniPath());

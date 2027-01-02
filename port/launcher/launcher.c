@@ -23,6 +23,7 @@
 #include "joystick.h"
 #include "qols.h"
 #include "ra_window.h"
+#include "e3_levels.h"
 #include "earlier.h"
 #include "lost_levels.h"
 #include "mods_window.h"
@@ -40,7 +41,7 @@ enum
     ID_FILTERING, ID_AA, ID_AREA,
     ID_SKIP, ID_DITHER, ID_PRELOAD_YES, ID_PRELOAD_NO, ID_DEBUG_YES, ID_DEBUG_NO,
     ID_LOG_YES, ID_LOG_NO, ID_DISCORD_YES, ID_DISCORD_NO, ID_DC_YES, ID_DC_NO, ID_SR2_YES, ID_SR2_NO, ID_MOV_DC, ID_MOV_PC, ID_MOV_PSX, ID_NOLB_YES, ID_NOLB_NO, ID_FPS, ID_CONTROLS, ID_JOYSTICK,
-    ID_PARAMS, ID_PLAY, ID_UPDATE, ID_QOLS, ID_ACHIEVEMENTS, ID_FOCUS, ID_LOAD_EARLIER, ID_LOAD_LOST, ID_MODS, ID_GAME_VERSION,
+    ID_PARAMS, ID_PLAY, ID_UPDATE, ID_QOLS, ID_ACHIEVEMENTS, ID_FOCUS, ID_LOAD_EARLIER, ID_LOAD_LOST, ID_LOAD_E3, ID_MODS, ID_GAME_VERSION,
     ID_EDITOR,
 };
 
@@ -473,7 +474,7 @@ static void build_ui(HWND hwnd)
     lbl = label(hwnd, L"Achievements", 336, y, 82);
     control(hwnd, L"BUTTON", L"Log-in to RetroAchievements", BS_PUSHBUTTON | WS_TABSTOP, 422, y, 206, 26, ID_ACHIEVEMENTS);
     option_tip(hwnd, lbl, ID_ACHIEVEMENTS, 0, L"Sign in to RetroAchievements and earn the US release's achievements (casual mode). "
-        L"They are off with the July 14 prototype, Earlier Areas or Lost Levels, an Area to start in, any Parameters, "
+        L"They are off with the July 14 prototype, Earlier Areas, Lost Levels or the E3 Demo, an Area to start in, any Parameters, "
         L"the debug menu, and once a cheat code is entered.");
     control(hwnd, L"BUTTON", L"QoLs", BS_PUSHBUTTON | WS_TABSTOP, 488, 496, 64, 26, ID_QOLS);
 #ifdef _WIN32
@@ -484,23 +485,29 @@ static void build_ui(HWND hwnd)
     control(hwnd, L"BUTTON", L"Mods", BS_PUSHBUTTON | WS_TABSTOP, 560, 496, 80, 26, ID_MODS);
     tooltip(hwnd, GetDlgItem(hwnd, ID_MODS), L"Optional changes to the game, from the mods folder next to it.");
 
-    /* the prototypes' maps, for the Area list */
-    control(hwnd, L"BUTTON", L"Load Earlier Areas", BS_PUSHBUTTON | WS_TABSTOP, 24, 496, 140, 26, ID_LOAD_EARLIER);
-    tooltip(hwnd, GetDlgItem(hwnd, ID_LOAD_EARLIER),
-        L"Choose a prototype and one of its maps to start in, as with Area. Its maps then stand in for the game's "
-        L"own wherever you go. The prototypes you put in the proto folder next to the game (their .7z or .zip "
-        L"archives, with the date in their names) are unpacked and their maps copied out first.");
-    control(hwnd, L"BUTTON", L"Load Lost Levels", BS_PUSHBUTTON | WS_TABSTOP, 170, 496, 130, 26, ID_LOAD_LOST);
-    tooltip(hwnd, GetDlgItem(hwnd, ID_LOAD_LOST),
-        L"Choose one of the Lost Levels to start in: the areas cut from the game that Soul Reaver 1 & 2 Remastered "
-        L"brings back (the Undercity, the Smokestack, Kain's Retreat and the Forges). They are converted from "
-        L"your Steam installation of the Remaster the first time.");
-
     /* --- bottom: the Area list as wide as its longest name, then Parameters
-     * up to the buttons --- */
+     * up to the buttons. Above it what Load puts in that list, up to Focus Game Window --- */
     {
         int areaWidth = area_list_width(hwnd);
         int paramsX = 64 + areaWidth + 12;
+        int third = (paramsX + 60 - 64 - 2 * 6) / 3;
+
+        label(hwnd, L"Load", 24, 497, 36);
+        control(hwnd, L"BUTTON", L"Earlier Areas", BS_PUSHBUTTON | WS_TABSTOP, 64, 496, third + 8, 26, ID_LOAD_EARLIER);
+        tooltip(hwnd, GetDlgItem(hwnd, ID_LOAD_EARLIER),
+            L"Choose a prototype and one of its maps to start in, as with Area. Its maps then stand in for the game's "
+            L"own wherever you go. The prototypes you put in the proto folder next to the game (their .7z or .zip "
+            L"archives, with the date in their names) are unpacked and their maps copied out first.");
+        control(hwnd, L"BUTTON", L"Lost Levels", BS_PUSHBUTTON | WS_TABSTOP, 78 + third, 496, third, 26, ID_LOAD_LOST);
+        tooltip(hwnd, GetDlgItem(hwnd, ID_LOAD_LOST),
+            L"Choose one of the Lost Levels to start in: the areas cut from the game that Soul Reaver 1 & 2 Remastered "
+            L"brings back (the Undercity, the Smokestack, Kain's Retreat and the Forges). They are converted from "
+            L"your Steam installation of the Remaster the first time.");
+        control(hwnd, L"BUTTON", L"E3 Demo", BS_PUSHBUTTON | WS_TABSTOP, 84 + 2 * third, 496, third - 8, 26, ID_LOAD_E3);
+        tooltip(hwnd, GetDlgItem(hwnd, ID_LOAD_E3),
+            L"Choose one of the levels of the game's E3 demo to start in: older versions of its areas around a hub, which "
+            L"Soul Reaver 1 & 2 Remastered has. They are converted from your Steam installation of the Remaster the "
+            L"first time.");
 
         combo_row(hwnd, L"Area", 24, 529, 36, 64, areaWidth, ID_AREA,
             L"Starts the game straight in the chosen area. Default starts where the disc does.");
@@ -615,19 +622,8 @@ static void area_other_items(void)
         wchar_t date[32];
         wchar_t text[64];
 
-        const LostLevel *lost = lost_level_by_unit(settings.area);
-
         earlier_date_text(settings.earlierAreas, date, 32);
-
-        if ((strcmp(settings.earlierAreas, "lost") == 0) && (lost != NULL))
-        {
-            _snwprintf(text, 64, L"%s: %hs", date, lost->name);
-        }
-        else
-        {
-            _snwprintf(text, 64, L"%s: %hs", date, settings.area);
-        }
-
+        _snwprintf(text, 64, L"%s: %hs", date, earlier_area_name(&settings));
         text[63] = L'\0';
         combo_add(ID_AREA, text);
     }
@@ -1057,6 +1053,10 @@ static int play(void)
         {
             wcscat(list, L"\n\u2022 Lost Levels are loaded");
         }
+        else if (strcmp(settings.earlierAreas, E3_AREAS) == 0)
+        {
+            wcscat(list, L"\n\u2022 the E3 Demo is loaded");
+        }
         else if (settings.earlierAreas[0] != '\0')
         {
             wcscat(list, L"\n\u2022 Earlier Areas are loaded");
@@ -1426,6 +1426,13 @@ static LRESULT CALLBACK main_proc_options(HWND hwnd, UINT msg, WPARAM wp, LPARAM
             return 0;
         case ID_LOAD_LOST:
             if (lost_load_dialog(hwnd, &settings, ui_font, dpi))
+            {
+                area_other_items();
+                combo_set(ID_AREA, COUNT(launcher_areas) + 1);
+            }
+            return 0;
+        case ID_LOAD_E3:
+            if (e3_load_dialog(hwnd, &settings, ui_font, dpi))
             {
                 area_other_items();
                 combo_set(ID_AREA, COUNT(launcher_areas) + 1);
