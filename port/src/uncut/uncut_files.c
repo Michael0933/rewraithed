@@ -269,7 +269,7 @@ static const Builder sunlight_forge = { uncut_sunlight_forge, read_sunlight, DIS
 
 /* before the Lost Levels' own aluka47 (add_uncut_lost_files) */
 static const Builder water_forge = { uncut_water_forge, read_water, DISC_AREAS | LOST_READY,
-    "-uncut's Water Forge", "the Water Forge's scene, ", "the Water Forge's scene has its old length: " };
+    "-uncut's Water Forge", "the Water Forge, ", "the Water Forge is as the Lost Levels have it: " };
 
 static const Builder kain2 = { uncut_kain2, port_mod_read_disc, DISC_AREAS,
     "-uncut's second Kain fight", "after the second Kain fight, ", "the second Kain fight ends the game: " };
@@ -314,14 +314,14 @@ typedef struct
 {
     UncutWay way;
     const char *made, *off;
-    const char *unit[2], *source;
+    const char *unit[3], *source;
     int noPrototype;                    /* 1: it reads the disc and the Lost Levels only */
 } Way;
 
 static const Way disc_ways[] =
 {
     { WAY_PILLARS, "", "Kain comes before Zephon", { "pillars7" }, "pillars6" },      /* first: others ask for it */
-    { WAY_SMOKESTACK, "", "no way to the Smokestack", { "adda1", "adda2" }, "nightb11" },     /* adda1 takes nightb11's place */
+    { WAY_SMOKESTACK, "", "no way to the Smokestack", { "adda1", "adda2", "nightb7" }, "nightb11" },     /* adda1 takes nightb11's place */
     { WAY_SOUND_GLYPH, "", "no way from the Pillars to the Sound Glyph", { "soundg1", "soundg2" }, "soundg3" },
     { WAY_SUNLIGHT_GLYPH, "", "no way from the Underworld to the Sunlight Glyph", { "train10", "fill5" }, "cathy72" },
     { WAY_FORCE_GLYPH, "", "no way from the Drowned Abbey to the Force Glyph" },
@@ -369,7 +369,7 @@ static void start_ways(const Way *way, int count)
             continue;
         }
 
-        for (i = 0; (i < 2) && (way->unit[i] != NULL); i++)
+        for (i = 0; (i < COUNT(way->unit)) && (way->unit[i] != NULL); i++)
         {
             port_mod_new_unit(way->unit[i], way->source);
         }

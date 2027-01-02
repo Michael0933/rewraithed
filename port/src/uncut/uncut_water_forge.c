@@ -1,6 +1,6 @@
 /*
  * -uncut: the Water Forge's scene (aluka47) ends sooner when nobody speaks, and the second part of
- * the forge's music starts with Raziel's strike.
+ * the forge's music starts with Raziel's strike. The button works as at the other forges (fit_forge_press).
  *
  * Load Lost Levels makes the room. Its scene is as long as the Elder God's line (lost_levels.c,
  * forge_voice), and does not tell the music of the strike. This file changes a copy of the room as
@@ -19,7 +19,7 @@ int uncut_water_forge(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
     unsigned char *data = read_unit_file(read, ctx, "aluka47", "drm", &size), *out = NULL;
     Drm d = { 0 };
 
-    if ((data != NULL) && level_load(&d, data, size) && time_forge_scene(&d))
+    if ((data != NULL) && level_load(&d, data, size) && time_forge_scene(&d) && fit_forge_press(&d))
     {
         out = drm_save(&d, &outSize);
     }
@@ -29,7 +29,7 @@ int uncut_water_forge(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
         add_unit_file(add, ctx, "aluka47", "drm", out, outSize);
     }
 
-    snprintf(report, reportSize, (out != NULL) ? "as long as the others'" : "the Lost Levels' aluka47 is not as expected (Load Lost Levels makes it)");
+    snprintf(report, reportSize, (out != NULL) ? "its scene and its button are as the others'" : "the Lost Levels' aluka47 is not as expected (Load Lost Levels makes it)");
     drm_free(&d);
     free(data);
     free(out);

@@ -378,7 +378,7 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
 
     p32(forge, L_UNIT_FLAGS, g32(forge, L_UNIT_FLAGS) | FLAG_FORGE);
 
-    if (!add_objects(forge, &level[FEBRUARY_CATHY44]) || !renumber_intros(passage_room, FIRST_ID + OBJECTS) || !fit_forge_scene(forge, ABILITY) || !widen_forge_place(forge) || !add_strike(forge))
+    if (!add_objects(forge, &level[FEBRUARY_CATHY44]) || !renumber_intros(passage_room, FIRST_ID + OBJECTS) || !fit_forge_scene(forge, ABILITY) || !fit_forge_press(forge) || !add_strike(forge))
     {
         return "the contents of cathy44 are not as expected";
     }

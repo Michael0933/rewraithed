@@ -994,7 +994,7 @@ game_fixup(Game/MONSTER/MONMSG.c
 
 game_fixup(Game/GAMEPAD.c
     FIND    "    GAMEPAD_Commands((long(*)[5])gameTracker->controlCommand, (long(*)[5])gameTracker->controlData, 1);\n}\n"
-    REPLACE "    GAMEPAD_Commands((long(*)[5])gameTracker->controlCommand, (long(*)[5])gameTracker->controlData, 1);\n\n    {\n        extern void port_uncut_frame(GameTracker *gameTracker);\n\n        port_uncut_frame(gameTracker);\n    }\n}\n")
+    REPLACE "    GAMEPAD_Commands((long(*)[5])gameTracker->controlCommand, (long(*)[5])gameTracker->controlData, 1);\n\n    {\n        extern void port_uncut_frame(GameTracker *gameTracker);\n        extern void port_hint_frame(void);\n\n        port_uncut_frame(gameTracker);\n        port_hint_frame();\n    }\n}\n")
 
 # NULL read: a possessed monster (-uncut) far from Raziel attacks with no enemy.
 # The game's own AI never does. The end of a swing marks the enemy, and a hit
@@ -1466,14 +1466,14 @@ game_fixup(Game/EVENT.c
     FIND    "    for (i = 0; i < 5; i++)\n    {\n        memset(&WaterLevelArray[i], sizeof(WaterLevelProcess), 0);"
     REPLACE "    for (i = 0; i < WATER_MOVES; i++)\n    {\n        memset(&WaterLevelArray[i], 0, sizeof(WaterLevelProcess));")
 
-# -uncut: the hints of the sacrifice and of possession are not in the disc's texts (port_uncut_hint_text). In all
+# The port's own hints are not in the disc's texts (port_hint_text, port/src/hints.c). In all
 # hints, port_button_text has the buttons of the player's own pad or keyboard (button_icons.c).
 game_fixup(Game/EVENT.c
     FIND    "localstr_get(gHintSystem.stringNumber)"
-    REPLACE "port_button_text(port_uncut_hint_text(localstr_get(gHintSystem.stringNumber)))")
+    REPLACE "port_button_text(port_hint_text(localstr_get(gHintSystem.stringNumber)))")
 game_fixup(Game/EVENT.c
     FIND    "void HINT_ResetHint()\n"
-    REPLACE "extern const char *port_button_text(const char *text);\nextern const char *port_uncut_hint_text(const char *text);\nextern int port_uncut_spirit_script(Instance *instance, long number);\nextern int port_ending_script(Instance *instance, long number);\n\nvoid HINT_ResetHint()\n")
+    REPLACE "extern const char *port_button_text(const char *text);\nextern const char *port_hint_text(const char *text);\nextern int port_uncut_spirit_script(Instance *instance, long number);\nextern int port_ending_script(Instance *instance, long number);\n\nvoid HINT_ResetHint()\n")
 
 # -uncut: the forges' scenes speak only at the first forge Raziel imbues a
 # reaver in (port_uncut_forge_voice, uncut_content.c); a skipped voice is -1.

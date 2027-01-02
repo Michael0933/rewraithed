@@ -1,18 +1,23 @@
 /*
- * -uncut: the Stone Forge in Dumah's area. The February 16 prototype had it in
- * nightb7, a room of its own beside nightb5. The disc has a hall there, nightb10.
- * This file puts the forge's altar into that hall:
+ * -uncut: the Stone Forge in Dumah's area. The February 16 prototype has it in nightb7,
+ * a room of its own beside nightb5. The disc has the hall nightb10 there. This file puts
+ * nightb7 in its place:
  *
- *  - The altar stands at the far end of the hall, in front of the energy recharger. It
- *    is a round step with a raised stone and a column of light. A wall was behind it,
- *    so its back is a copy of its front. The column goes up to the hall's ceiling.
- *  - The hall's floor ends at the step.
- *  - The scene starts as the other forges' do (fit_forge_scene). It gives the Stone
- *    Reaver (uncut_content.c).
+ *  - nightb5's trigger for nightb7 is still on the disc, without a room behind it. It gets
+ *    one again, and the one for nightb10 loses its own.
+ *  - nightb7's end at nightb5 was open beside the arch. It gets walls there, and its floor
+ *    meets nightb5's.
+ *  - The column of light is in front of the walls behind it. In the prototype they hid
+ *    parts of it.
+ *  - The room has nightb5's fog, so one sees the forge from its doorway.
+ *  - Raziel stands nearer to the raised stone than in the prototype, and his blade goes
+ *    into it. The scene starts as the other forges' do (fit_forge_scene). It gives the
+ *    Stone Reaver (uncut_content.c).
+ *  - The energy recharger of nightb10 comes along. uncut_oracle_route.c brings its two ronins.
  *  - The forge's source of the element (mstone) is there too (uncut_reaver.c).
- *  - The hall has the forge's music (uncut_forge_music.c).
+ *  - The room has the forge's music (uncut_forge_music.c).
  *
- * Called from uncut_oracle_route.c, which has the pictures.
+ * Called from uncut_oracle_route.c, which has the pictures: those of nightb10.
  */
 #include <stdlib.h>
 #include <string.h>
@@ -21,82 +26,72 @@
 #include "uncut_routes.h"
 #include "uncut_script.h"
 
-#define FIRST_ID        6670    /* UniqueIDs: nobody can kill these objects */
+#define FIRST_ID        7774    /* UniqueIDs: nobody can kill these objects */
 #define ABILITY         14      /* the Stone Reaver's */
 #define PASS_THROUGH    0x2000  /* TextureFT3.attr: only the light's faces have it here */
 
-/* nightb7's floor is at 0. Its place in the hall: the altar's middle is on the hall's axis. */
-#define FLOOR           -2240
-#define CEILING         2240
-static const int altar_shift[3] = { 240, 225, FLOOR };
-static const int back_shift[3] = { 6598, -225, FLOOR };     /* after half a turn, the back meets the front corner on corner */
+/* --- the doorway --- */
 
-/* --- the shape --- */
+enum { DOORWAY = 41, NIGHTB5_DOORWAY = 40, NIGHTB10_DOORWAY = 97 };
 
-static const short step_low[3] = { 2280, -1095, -10 }, step_high[3] = { 3205, 645, 170 };
-static const short stone_low[3] = { 3178, -960, 155 }, stone_high[3] = { 3895, 510, 355 };
-static const short top_low[3] = { 2280, -1095, 161 }, top_high[3] = { 3205, 645, 161 };
+#define LIGHT_REACH     400     /* so far into the room nightb5's light goes */
 
-/* TFace.sortPush: the game draws a face behind all that is nearer than its farthest
- * corner. Each step moves that by 16. The hall's arch is nearer to the light than
- * nightb7's walls were, and would hide parts of it. */
-#define LIGHT_PUSH      -40
+static int open_doorway(Drm *d, Drm *nightb5)
+{
+    static const short corner[3] = { 15244, -3360, -2656 };
 
-enum { STEP = 1, TREAD = 2, STONE = 4, LIGHT = 8 };
+    return number_trigger(nightb5, corner, NIGHTB5_DOORWAY) && close_doorway(nightb5, NIGHTB10_DOORWAY) &&
+        link_doorway(nightb5, NIGHTB5_DOORWAY, "nightb7", DOORWAY) && link_doorway(d, DOORWAY, "nightb5", NIGHTB5_DOORWAY);
+}
+
+/* The arch of nightb5 goes from -1233 to 687, up to 1174 and then inwards. The room's end wall starts at 1279,
+ * and its floor is over nightb5's, which is at -106. No corner is on one of the trigger's, which have no light
+ * (add_quads). */
+static int close_end(Drm *d)
+{
+#define END_WALL(y, z)  { -3232, y, z }
+#define STONE           128, 64         /* the wall's picture */
+    static const CornerMove floor[] = { { { -3220, -776, -83 }, { -12, 0, -23 } }, { { -3220, -224, -83 }, { -12, 0, -23 } }, { { -3220, 326, -83 }, { -12, 0, -23 } } };
+    static const short corner[][3] =
+    {
+        END_WALL(-1497, 1279), END_WALL(-1180, 1279), END_WALL(-1233, 1174), END_WALL(-1497, 560), END_WALL(-1232, 560), END_WALL(-1497, -106),
+        END_WALL(-1232, -106), END_WALL(-1232, -40), END_WALL(-776, -106),
+        { -3235, 1057, 1279 }, END_WALL(634, 1279), END_WALL(687, 1174), END_WALL(1057, 560), END_WALL(687, 560), END_WALL(1057, -106),
+        END_WALL(687, -106), END_WALL(687, -54), END_WALL(326, -106)
+    };
+    static const Quad quad[] =
+    {
+        { { 5, 6, 4, 3 }, STONE }, { { 3, 4, 2, 0 }, STONE }, { { 2, 1, 0, 0 }, STONE },
+        { { 15, 14, 12, 13 }, STONE }, { { 13, 12, 9, 11 }, STONE }, { { 11, 9, 10, 10 }, STONE },
+        { { 8, 6, 7, 7 }, STONE }, { { 15, 17, 16, 16 }, STONE }       /* the floor's edge, seen from nightb5 */
+    };
+
+    return move_corners(d, 0, floor, COUNT(floor), 0) && add_quads(d, corner, COUNT(corner), quad, COUNT(quad));
+#undef STONE
+#undef END_WALL
+}
+
+/* --- the light --- */
+
+/* TFace.sortPush of the light's parts (push_faces): in front of the walls behind it, and its top also in
+ * front of the ceiling. The scene's camera is near the lower parts, which would vanish with that of the top. */
+#define LIGHT_PUSH      -12
+#define TOP_PUSH        -40
 
 static int is_light(Drm *d, long face)
 {
     return (g16(d, face + F_ENTRY) != -1) && (g16(d, ptr(d, T(d) + T_TEXSTART) + (g16(d, face + F_ENTRY) & 0xFFFF) + TEX_FLAGS) & PASS_THROUGH);
 }
 
-/* only the parts `keep` stay in the room */
-static void keep_altar(Drm *d, int keep)
+static int is_no_light(Drm *d, long face)
 {
-    long tree = find_tree(d, 0), leaf = ptr(d, tree + TREE_LEAVES), end = ptr(d, tree + TREE_LEAVES_END);
-    int i;
-
-    for (; (leaf < end) && !d->bad; leaf += LEAF_SIZE)
-    {
-        for (i = g16(d, leaf + LEAF_COUNT) - 1; (i >= 0) && !d->bad; i--)
-        {
-            long face = ptr(d, leaf + LEAF_FACES) + i * FACE_SIZE;
-            int part = is_light(d, face) ? LIGHT : face_in_box(d, face, top_low, top_high) ? TREAD : face_in_box(d, face, step_low, step_high) ? STEP :
-                       face_in_box(d, face, stone_low, stone_high) ? STONE : 0;
-
-            if (part & keep)
-            {
-                d->body[face + 7] = (unsigned char)((part == LIGHT) ? LIGHT_PUSH : 0);
-            }
-            else
-            {
-                drop_face(d, leaf, i);
-            }
-        }
-    }
+    return !is_light(d, face);
 }
 
-/* The outer edge and the light's foot go under the floor, so no gap shows. The light's top goes to the ceiling. */
-static void fit_height(Drm *d)
-{
-    long v = ptr(d, T(d) + T_VERTICES) + 4, i;
-
-    for (i = 0; (i < g32(d, T(d) + T_NUMVERTICES)) && !d->bad; i++, v += VERTEX_SIZE)
-    {
-        if (g16(d, v) < 75)
-        {
-            p16(d, v, -10);
-        }
-        else if (g16(d, v) > 2600)
-        {
-            p16(d, v, CEILING - FLOOR);
-        }
-    }
-}
-
-/* The game cuts a triangle that goes past the camera. One from the floor to the hall's
+/* The game cuts a triangle that goes past the camera. One from the floor to the
  * ceiling is too long for that, and leaves bright splinters. So the light is in parts, one
  * above the other. Each part gets its share of the shape, the picture and the light. */
-#define LIGHT_PARTS     3
+#define LIGHT_PARTS     4
 
 static int between(int low, int high, int share)
 {
@@ -125,6 +120,41 @@ static void put_between(Drm *d, long corner, Drm *whole, long low, long high, in
     }
 }
 
+#define LIGHT_MIDDLE    2600    /* between the corners of its foot and those of its top */
+
+/* how far apart two corners are on the ground, squared */
+static long apart(Drm *d, long one, long two)
+{
+    const long vertices = ptr(d, T(d) + T_VERTICES);
+    const long x = g16(d, vertices + one * VERTEX_SIZE) - g16(d, vertices + two * VERTEX_SIZE);
+    const long y = g16(d, vertices + one * VERTEX_SIZE + 2) - g16(d, vertices + two * VERTEX_SIZE + 2);
+
+    return x * x + y * y;
+}
+
+/* An edge from the foot to the top is upright when no corner of the top is nearer. The others are slanted */
+static int is_upright(Drm *d, long low, long high)
+{
+    const long vertices = ptr(d, T(d) + T_VERTICES), reach = apart(d, low, high);
+    long face = ptr(d, T(d) + T_FACES), i;
+    int k;
+
+    for (i = 0; (i < g32(d, T(d) + T_NUMFACES)) && !d->bad; i++, face += FACE_SIZE)
+    {
+        for (k = 0; (k < 3) && is_light(d, face); k++)
+        {
+            const long corner = g16(d, face + k * 2) & 0xFFFF;
+
+            if ((g16(d, vertices + corner * VERTEX_SIZE + 4) > LIGHT_MIDDLE) && (apart(d, low, corner) < reach))
+            {
+                return 0;
+            }
+        }
+    }
+
+    return 1;
+}
+
 /* the light in `d` becomes part `part` of the one in `whole` */
 static void cut_light(Drm *d, Drm *whole, int part)
 {
@@ -137,19 +167,24 @@ static void cut_light(Drm *d, Drm *whole, int part)
 
         for (k = 0; (k < 9) && is_light(d, face); k++)
         {
-            long low = g16(d, face + k / 3 * 2) & 0xFFFF, high = g16(d, face + k % 3 * 2) & 0xFFFF;
-            const unsigned char *foot = whole->body + entry + k / 3 * 4, *top = whole->body + entry + k % 3 * 4;
+            const int foot = k / 3, top = k % 3;
+            const long low = g16(d, face + foot * 2) & 0xFFFF, high = g16(d, face + top * 2) & 0xFFFF;
+            int upright;
 
-            if ((g16(whole, vertices + low * VERTEX_SIZE + 4) > 2600) || (g16(whole, vertices + high * VERTEX_SIZE + 4) <= 2600))
+            if ((g16(whole, vertices + low * VERTEX_SIZE + 4) > LIGHT_MIDDLE) || (g16(whole, vertices + high * VERTEX_SIZE + 4) <= LIGHT_MIDDLE))
             {
                 continue;
             }
 
+            upright = is_upright(whole, low, high);
+
             for (n = 0; n < 2; n++)
             {
-                d->body[entry + ((n == 0) ? k / 3 : k % 3) * 4 + 1] = (unsigned char)between(foot[1], top[1], part + n);
+                const int corner = (n == 0) ? foot : top;
 
-                if (foot[0] == top[0])       /* an upright edge */
+                d->body[entry + corner * 4 + 1] = (unsigned char)between(whole->body[entry + foot * 4 + 1], whole->body[entry + top * 4 + 1], part + n);
+
+                if (upright)
                 {
                     put_between(d, (n == 0) ? low : high, whole, low, high, part + n);
                 }
@@ -158,119 +193,91 @@ static void cut_light(Drm *d, Drm *whole, int part)
     }
 }
 
-/* The step's outline, a little inside it */
-static const short outline[][2] = { { 2540, -690 }, { 3419, -854 }, { 4298, -690 }, { 4298, 690 }, { 3419, 854 }, { 2540, 690 } };
+/* The light's foot goes into the step, so its edge does not show */
+#define FOOT            -10
 
-static int add_altar(Drm *d, Drm *altar, Drm *back)
+/* `light` is a copy of the room, and only its light stays */
+static int fit_light(Drm *d, Drm *light)
 {
-    static const short all[3] = { 0 };
-    Drm whole = *altar;
-    int part, done;
+    static const short all[3] = { 0 }, low[3] = { -0x8000, -0x8000, -0x8000 }, high[3] = { 0x7FFF, 0x7FFF, 0x7FFF };
+    static const int same[3] = { 0 };
+    long v = ptr(light, T(light) + T_VERTICES) + 4, i;
+    Drm whole;
+    int part, done = (drop_some(d, low, high, is_light) > 0) && (ptr(light, T(light) + T_MORPHCOLOR) != 0);
 
-    keep_altar(altar, STEP | TREAD | STONE | LIGHT);
-    fit_height(altar);
-    keep_altar(back, STEP);     /* the raised stone has the tread of the back */
-    fit_height(back);
-    done = (turn_room(back) == NULL) && (turn_room(back) == NULL) && take_group(d, back, 0, all, all, back_shift) && (ptr(altar, T(altar) + T_MORPHCOLOR) != 0);
-    whole.body = (unsigned char *)malloc((size_t)altar->size);
+    sort_in_place(d);
+    drop_some(light, low, high, is_no_light);
 
-    if ((whole.body == NULL) || altar->bad)
+    for (i = 0; (i < g32(light, T(light) + T_NUMVERTICES)) && !light->bad; i++, v += VERTEX_SIZE)
+    {
+        if (g16(light, v) < 75)
+        {
+            p16(light, v, FOOT);
+        }
+    }
+
+    whole = *light;
+    whole.body = (unsigned char *)malloc((size_t)light->size);
+
+    if ((whole.body == NULL) || light->bad)
     {
         free(whole.body);
 
         return 0;
     }
 
-    memcpy(whole.body, altar->body, (size_t)altar->size);
+    memcpy(whole.body, light->body, (size_t)light->size);
 
     for (part = 0; (part < LIGHT_PARTS) && done; part++)
     {
-        cut_light(altar, &whole, part);
-        done = !whole.bad && take_group(d, altar, 0, all, all, altar_shift);
-        keep_altar(altar, LIGHT);
+        cut_light(light, &whole, part);
+        push_faces(light, 0, NULL, (part < LIGHT_PARTS - 1) ? LIGHT_PUSH : TOP_PUSH);
+        done = !whole.bad && take_group(d, light, 0, all, all, same);
     }
 
     free(whole.body);
 
-    return done && cut_floor(d, altar, outline, COUNT(outline), FLOOR);
+    return done;
 }
 
-/* --- the scene --- */
+/* --- the contents --- */
 
-#define MARKER          9       /* the hall has 1 to 8 */
+/* The point of his blade is 488 before him in the scene, and the raised stone starts at 3178 */
+static const short nearer[3] = { 230, 0, 0 };
 
-static int add_scene_objects(Drm *d, Drm *altar)
+static int place_scene(Drm *d)
 {
-    static const ObjectCopy object[] =
-    {
-        { "marker", 1, MARKER, FIRST_ID }, { "campath", 1, 0, FIRST_ID + 1 }, { "campath", 2, 0, FIRST_ID + 2 }, { "hostfor", 0, 0, FIRST_ID + 3 },
-        { "mstone", 0, 0, FIRST_ID + 4 }
-    };
-    long target = ptr(altar, find_intro(altar, "campath", 2) + I_PATH);
+    long marker = find_intro(d, "marker", 1);
 
-    if (target == 0)
+    if (marker == 0)
     {
         return 0;
     }
 
-    /* the camera looks at one place, but its path also has sizes, which copy_intro does not take */
-    p32(altar, target + FIELD(MultiSpline, scaling), 0);
+    p16(d, marker + I_PLACE, g16(d, marker + I_PLACE) + nearer[0]);
 
-    if (!copy_objects(d, altar, object, COUNT(object), altar_shift))
-    {
-        return 0;
-    }
-
-    add_object_name(d, "hostfor");
-    add_object_name(d, "mstone");
-
-    return !d->bad;
+    return move_path(d, "campath", 1, nearer) && move_path(d, "campath", 2, nearer) && fit_forge_scene(d, ABILITY) && fit_forge_press(d);
 }
 
-/* a new event with the scene's objects. `index` gets their numbers. */
-static long add_forge_event(Drm *d, int number, const Part *part, int parts, int *index)
+static int take_contents(Drm *d, Drm *hall)
 {
-    long ev = add_event(d, number);
-    int i;
+    static const ObjectCopy recharger = { "eaggotr", 1, 0, 0, { 1500, 760, -28 } };
+    static const char *const names[] = { "hostfor", "mstone", "eaggotr" };
 
-    for (i = 0; i < parts; i++)
-    {
-        index[i] = event_object(d, ev, part[i].type, (part[i].name == NULL) ? part[i].num : 0, g32(d, L_UNIT_ID),
-                                (part[i].name == NULL) ? 0 : FIRST_ID + i);
-    }
+    name_objects(d, names, COUNT(names));
 
-    return ev;
+    return copy_objects(d, hall, &recharger, 1, NULL);
 }
 
-/* Event 1 waits for him at the forge, and event -1 is the scene, which has no condition */
-static int add_scenes(Drm *d, Drm *altar)
+int stone_forge(Drm *d, Drm *light, Drm *nightb5, Drm *hall)
 {
-    static const Part part[] =
-    {
-        { EVENT_ID_INSTANCE, "marker", 1, 0 }, { EVENT_ID_INSTANCE, "campath", 1, 1 }, { EVENT_ID_INSTANCE, "campath", 2, 2 },
-        { EVENT_ID_INSTANCE, "hostfor", 0, 3 }, { EVENT_ID_EVENT, NULL, 1, 4 }, { EVENT_ID_EVENT, NULL, -1, 5 }
-    };
-    int index[COUNT(part)], n = 0, added;
-    long ev;
-    short *w;
+    const long old = g32(d, L_UNIT_ID), unit = hash_unit("nightb7");
+    int others;
 
-    if (ptr(d, L_EVENTS) != 0)
-    {
-        return 0;
-    }
+    p32(d, L_UNIT_ID, unit);
+    p32(d, L_UNIT_FLAGS, FLAG_FORGE | FLAG_SUSPENSE);
+    take_fog(d, nightb5);
 
-    ev = add_forge_event(d, -1, part, COUNT(part), index);
-    w = disc_words(altar, -1, E_ACTIONS, 0, part, COUNT(part), index, &n);
-    added = add_scene(d, ev, NULL, 0, w, n);
-    free(w);
-    ev = add_forge_event(d, 1, part, COUNT(part), index);
-
-    return added && add_disc_scene(d, ev, altar, 1, 0, part, COUNT(part), index, NULL, 0) && fit_forge_scene(d, ABILITY);
-}
-
-int stone_forge(Drm *d, Drm *altar, Drm *back)
-{
-    p32(d, L_UNIT_FLAGS, g32(d, L_UNIT_FLAGS) | FLAG_FORGE);
-
-    return add_scene_objects(d, altar) && add_scenes(d, altar) && add_altar(d, altar, back);
+    return (move_event_objects(d, ANY, old, unit, &others) > 0) && renumber_intros(d, FIRST_ID) && place_scene(d) && take_contents(d, hall) &&
+        fit_light(d, light) && close_end(d) && open_doorway(d, nightb5) && join_light(d, DOORWAY, nightb5, NIGHTB5_DOORWAY, LIGHT_REACH);
 }

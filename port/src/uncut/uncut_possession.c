@@ -32,6 +32,7 @@
  * MON_IdleMessageHandler (MONMSG.c), MON_Attack, MON_Projectile, MON_Surprised
  * and MON_Notice (MONSTER.c) (fixups).
  */
+#include "hints.h"
 #include "uncut_content.h"
 #include "uncut_force.h"
 #include "uncut_kain3_rules.h"
@@ -738,6 +739,8 @@ void port_uncut_cutscene(int on)
 
     if (on)
     {
+        port_hint_scene();
+
         if (possessed != 0)
         {
             razielStood = gameTrackerX.playerInstance->position;

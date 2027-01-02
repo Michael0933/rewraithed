@@ -422,6 +422,16 @@ int main(void)
     port_settings_defaults(&again);
     CHECK(port_settings_load(&again, path) && !again.subtitles);
 
+    scenario = "the hints are on by default, and a chosen No stays";
+    CHECK(settings.hints);
+    settings.subtitles = 1;
+    settings.hints = 0;
+    CHECK(port_settings_save(&settings, path));
+    port_settings_defaults(&again);
+    CHECK(port_settings_load(&again, path) && !again.hints);
+    load("Hints=Yes\n");
+    CHECK(settings.hints);
+
     scenario = "each language";
     CHECK(settings.language == LANGUAGE_AUTO);
 

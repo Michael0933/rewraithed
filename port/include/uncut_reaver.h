@@ -32,6 +32,7 @@ enum
 #define SREAVR 22           /* objectAccess: the Reaver */
 /* MonsterAttributes.whatAmI: all bosses have it, and nobody else */
 #define WHAT_BOSS 0x10000
+#define ABILITY_REAVER 0x8  /* of Raziel: he holds the Soul Reaver */
 /* April's bit of Raziel's abilities. The release has no use for it */
 #define ABILITY_AMPLIFIED_REAVER 0x200
 

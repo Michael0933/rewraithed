@@ -6,8 +6,7 @@
 #include "../common/small_room.h"
 #include "../common/image_moves.h"
 #include "../common/floor_area.h"
-
-#include <math.h>
+#include "../common/bowl_room.h"
 
 /* the Lost Levels' room, whose scene is far outside it */
 static const SmallObject own_object[] =
@@ -162,7 +161,7 @@ static void test_contents(void)
     CHECK((g16(d, it + 0x24) == -1105) && (g16(d, it + 0x22) > 21269) && (g16(d, it + 0x22) < 21842 - 350 - 60));
     CHECK((abs(g16(d, it + 0x20) - 17 + 10218) < 30) && (g16(d, it + 0x22) + 488 > 21842) && (g16(d, it + 0x22) + 488 < 21842 + 100));     /* past the middle */
 
-    scenario = "the button works from the steps before the forge up to the bowl";        /* less than 320 away (widen_forge_place) */
+    scenario = "the button works from the steps before the forge up to the bowl";        /* less than 320 away (fit_forge_press) */
     it = find_intro(d, "marker", 1);
     CHECK((g32(d, it + 0x14) >= 6637) && (g32(d, it + 0x14) < 6643) && (g16(d, it + 0x1C) == 2048));
 
@@ -222,11 +221,11 @@ static void test_scenes(void)
               (find_statement(w, n, 0, button, COUNT(button)) > 0) && (w[n - 1] == ENDIF));
     }
 
-    scenario = "he can press from further away";
+    scenario = "he can press from further away, with full health";
     {
-        static const short near[] = { OBJ(0), ATTR(ATTR_POSITION), ATTR(ATTR_CYLINDER), 320, 640, PLAYER, ATTR(ATTR_POSITION), AND }, old[] = { PLAYER, ATTR(ATTR_POSITION) };
+        static const short near[] = { OBJ(0), ATTR(ATTR_POSITION), ATTR(ATTR_CYLINDER), 320, 640, PLAYER, ATTR(ATTR_POSITION), AND, PLAYER, ATTR(ATTR_FULL_HEALTH), NUM(1), AND }, old[] = { PLAYER, ATTR(ATTR_POSITION) };
 
-        CHECK(widen_forge_place(d) && !widen_forge_place(d));
+        CHECK(fit_forge_press(d) && !fit_forge_press(d));
         n = words_of(d, 1, E_CONDITIONS, 0, w, COUNT(w));
         CHECK((find_statement(w, n, 0, near, COUNT(near)) > 0) && (find_statement(w, n, 0, old, COUNT(old)) < 0));
     }
@@ -434,57 +433,29 @@ static void test_sacrifice(void)
 
 /* --- the bowl --- */
 
-/* A bowl on a step, as in the Lost Levels' room, and a claw over it. Each row is a ring of tiles from one radius and height to the next, seen from outside or above */
-#define ROUND           12
-static const struct { short r0, z0, r1, z1; } ring[] =
-{
-    { 311, -925, 302, -1110 }, { 525, -1010, 311, -925 }, { 510, -1110, 525, -1010 },
-    { 730, -1105, 6, -1105 }, { 750, -1185, 730, -1105 }, { 864, -1260, 750, -1185 }
-};
-enum { INSIDE, TOP_SIDE, OUTSIDE, STEP, STEP_SIDE, SLOPE, RINGS, TILES = 16, CLAW = RINGS * ROUND + TILES, BOWL_PIECES };
+/* ... and a claw over the bowl */
+enum { CLAW = BOWL_PIECES, HALL_PIECES };
 
 static Drm hall, spare;
 
 static void make_bowl(void)
 {
-    static Piece4 piece[BOWL_PIECES];
-    static const SmallRoom room = { "city4", 0, piece, BOWL_PIECES, NULL, 0, 0, 0 };
+    static Piece4 piece[HALL_PIECES];
+    static const SmallRoom room = { "city4", 0, piece, HALL_PIECES, NULL, 0, 0, 0 };
+    const short x = forge.middle[0], y = forge.middle[1];
     Drm *const both[] = { &hall, &spare };
     int i, k, c;
 
-    for (i = 0; i < RINGS * ROUND; i++)
-    {
-        for (c = 0; c < 4; c++)
-        {
-            const double way = (i % ROUND + (c == 1 || c == 2)) * 2 * M_PI / ROUND, r = (c < 2) ? ring[i / ROUND].r0 : ring[i / ROUND].r1;
-
-            piece[i].at[c][0] = (short)rint(bowl[0] + r * cos(way));
-            piece[i].at[c][1] = (short)rint(bowl[1] + r * sin(way));
-            piece[i].at[c][2] = (c < 2) ? ring[i / ROUND].z0 : ring[i / ROUND].z1;
-        }
-    }
-
-    for (i = 0; i < TILES; i++)
-    {
-        const short x = (short)(bowl[0] - 1400 + i % 4 * 700), y = (short)(bowl[1] - 1400 + i / 4 * 700);
-
-        piece[RINGS * ROUND + i] = (Piece4){ { { x, y, -1277 }, { x + 700, y, -1277 }, { x + 700, y + 700, -1277 }, { x, y + 700, -1277 } }, 0, NULL };
-    }
-
-    piece[CLAW] = (Piece4){ { { bowl[0] + 330, bowl[1], -790 }, { bowl[0] + 400, bowl[1], -600 }, { bowl[0] + 400, bowl[1] + 50, -600 }, { bowl[0] + 330, bowl[1] + 50, -790 } }, 0, NULL };
+    bowl_pieces(piece, forge.middle, -167, 0);
+    piece[CLAW] = (Piece4){ { { x + 330, y, -790 }, { x + 400, y, -600 }, { x + 400, y + 50, -600 }, { x + 330, y + 50, -790 } }, 0, NULL };
 
     for (i = 0; i < 2; i++)
     {
-        long entries, moves;
+        long moves;
 
         drm_free(both[i]);
         small_room(both[i], &room);
-        entries = append(both[i], BOWL_PIECES * 2 * ENTRY_SIZE);        /* room for the pieces of the floors */
-        memcpy(both[i]->body + entries, both[i]->body + ptr(both[i], T(both[i]) + T_TEXSTART), BOWL_PIECES * ENTRY_SIZE);
-        p32(both[i], T(both[i]) + T_TEXSTART, entries);
-        p32(both[i], T(both[i]) + T_TEXEND, entries + BOWL_PIECES * 2 * ENTRY_SIZE);
-
-        point_at(both[i], T(both[i]) + T_MORPHCOLOR, append(both[i], BOWL_PIECES * 4 * 2));
+        grow_lists(both[i]);
 
         /* the step's top and the claw bend in the spectral realm */
         moves = append(both[i], 3 * MORPH_SIZE);
@@ -510,7 +481,7 @@ static int corner_is(int piece, int c, double r, int z)
 {
     const long at = ptr(&hall, T(&hall) + T_VERTICES) + (piece * 4 + c) * VERTEX_SIZE;
 
-    return (fabs(hypot(g16(&hall, at) - bowl[0], g16(&hall, at + 2) - bowl[1]) - r) < 1.5) && (g16(&hall, at + 4) == z);
+    return (fabs(hypot(g16(&hall, at) - forge.middle[0], g16(&hall, at + 2) - forge.middle[1]) - r) < 1.5) && (g16(&hall, at + 4) == z);
 }
 
 static void test_bowl(void)
@@ -523,13 +494,14 @@ static void test_bowl(void)
     leaf = ptr(&hall, find_tree(&hall, 0) + 4);
 
     scenario = "the bowl is smaller, and the step and the claw stay";
-    CHECK(fit_bowl(&hall));
+    CHECK(fit_forge_bowl(&hall, &forge));
 
     for (i = 0; i < RINGS * ROUND; i++)
     {
         const int moved = (i / ROUND < STEP);
 
-        CHECK(corner_is(i, 0, ring[i / ROUND].r0 * (moved ? 0.67 : 1), ring[i / ROUND].z0) && corner_is(i, 2, ring[i / ROUND].r1 * (moved ? 0.67 : 1), ring[i / ROUND].z1));
+        CHECK(corner_is(i, 0, ring[i / ROUND].r0 * (moved ? 0.67 : 1), ring[i / ROUND].z0 - 1110));
+        CHECK(corner_is(i, 2, ring[i / ROUND].r1 * (moved ? 0.67 : 1), ring[i / ROUND].z1 - 1110));
     }
 
     CHECK(corner_is(CLAW, 0, 330, -790) && corner_is(CLAW, 1, 400, -600));
@@ -540,13 +512,13 @@ static void test_bowl(void)
 
     for (i = 0; i < COUNT(empty); i++)
     {
-        floor_area(&hall, empty[i].z, bowl[0] + empty[i].radius, bowl[1] + 11, &over);
+        floor_area(&hall, empty[i].z, forge.middle[0] + empty[i].radius, forge.middle[1] + 11, &over);
         CHECK(over == 0);
     }
 
     for (i = 0; i < COUNT(floor); i++)
     {
-        floor_area(&hall, floor[i].z, bowl[0] + floor[i].radius, bowl[1] + 11, &over);
+        floor_area(&hall, floor[i].z, forge.middle[0] + floor[i].radius, forge.middle[1] + 11, &over);
         CHECK(over == 1);
     }
 
@@ -555,13 +527,12 @@ static void test_bowl(void)
 
     scenario = "the step's side ends in the floor, and he can walk up";
 
-    for (i = STEP_SIDE * ROUND; i < (SLOPE + 1) * ROUND; i++)
+    for (i = SLOPE * ROUND; i < (SLOPE + 1) * ROUND; i++)
     {
-        const long low = ptr(&hall, T(&hall) + T_VERTICES) + i * 4 * VERTEX_SIZE, high = low + 3 * VERTEX_SIZE;
-
-        CHECK((i < SLOPE * ROUND) || corner_is(i, 0, 864 * 1.12, -1282));
-        CHECK(hypot(g16(&hall, low) - g16(&hall, high), g16(&hall, low + 2) - g16(&hall, high + 2)) * cos(M_PI / ROUND) > g16(&hall, high + 4) - g16(&hall, low + 4));      /* less than 45 degrees */
+        CHECK(corner_is(i, 0, 864 * 1.12, -1282));
     }
+
+    CHECK(steepest(&hall, STEP_SIDE * ROUND, 2 * ROUND) > 0.708);
 
     scenario = "the step does not bend in the spectral realm, as its new tiles do not. The claw does";
     moves = ptr(&hall, T(&hall) + T_MORPHDIFF);
@@ -575,11 +546,11 @@ static void test_bowl(void)
         p16(&hall, ptr(&hall, T(&hall) + T_VERTICES) + i * VERTEX_SIZE, 20000);
     }
 
-    CHECK(!fit_bowl(&hall));
+    CHECK(!fit_forge_bowl(&hall, &forge));
 
     scenario = "an outline without corners takes no floor away";
     make_bowl();
-    CHECK(!cut_floor(&hall, &spare, NULL, 0, FLOOR) && (floor_area(&hall, -1277, 0, 0, &over) > 0));
+    CHECK(!cut_floor(&hall, &spare, NULL, 0, -1272) && (floor_area(&hall, -1277, 0, 0, &over) > 0));
 
     scenario = "a step without its top";
     make_bowl();

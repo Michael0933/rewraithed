@@ -7,12 +7,8 @@
  *    whose doorway is still in its place.
  *  - The scene's place and cameras are new. The room has them far outside, so the
  *    scene could not start.
- *  - The bowl is smaller. The retail game made the one of the Fire Forge smaller too.
- *    Raziel stands on the forge's step, as near as there, and the point of his blade
- *    goes just past the middle of the bowl.
- *  - The step's side is a slope that Raziel can walk up.
- *  - The hall's floor ends at the step, and the step's top at the bowl. Else the floor
- *    shows through the step, and Raziel walks through the bowl.
+ *  - The bowl is smaller (uncut_forge_bowl.c). Raziel stands on the forge's step, and the
+ *    point of his blade goes just past the middle of the bowl.
  *  - The scene starts as the Water Forge's and the Sunlight Forge's do. Raziel
  *    needs the Soul Reaver and the material realm. He stands at the forge and
  *    presses the action button. The scene has their voice, and gives the Spirit
@@ -27,7 +23,6 @@
  *
  * Called from uncut_routes.c.
  */
-#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -108,74 +103,23 @@ static int add_guests(Drm *level)
 enum { FORGE_CAMERA = 1, FORGE_TARGET, BLADE_CAMERA, BLADE_TARGET, HUNTER_CAMERA = 7, HUNTER_TARGET, SOUL_CAMERA, SOUL_TARGET };
 enum { HUNTER_PLACE = 3, RAZIEL_PLACE };       /* markers */
 
-/* The middle of the bowl's floor. The scene's places are from here. The bowl's rim is at 185. */
-static const short bowl[3] = { -10218, 21842, -1110 };
+/* The floor goes from -1277 up to -1267 at the steps, and the foot of the step into it. In front of the
+ * step there is room up to the stairs. */
+static const ForgeBowl forge = { { -10218, 21842, -1110 }, { 95, 106, 112 }, -172, -162 };
 
-#define BOWL_CORNERS    48      /* four rings of twelve */
-
-/* 1, or 0 for a room without the bowl */
-static int fit_bowl(Drm *d)
-{
-    static const short near[2] = { 280, -1110 }, far[2] = { 540, -925 };        /* its foot and its rim. The step and the claws stay */
-
-    return pull_ring(d, bowl, near, far, BOWL_PERCENT) >= BOWL_CORNERS;
-}
-
-/* The floor goes from -1277 up to -1267 at the steps. The foot of the step is up to 20 over it. Now it
- * goes on into the floor. */
-#define FLOOR           -1272
-#define FOOT            -1282
-#define STEP_TOP        -1105
-#define IN_BOWL         -1111   /* the bowl's own floor, just under its side */
-
-/* The hall's floor ends at the step, and the step's top at the bowl, which gets a floor of its own.
- * Else Raziel walks on through the stone, on the same tile. The new tiles do not bend in the spectral
- * realm. So the step and the bowl do not bend either. `scratch` is a room that nobody needs any more.
- * 1, or 0 */
+/* The new tiles do not bend in the spectral realm. So the step and the bowl do not bend either.
+ * `scratch` is a room that nobody needs any more. 1, or 0 */
 static int fit_floors(Drm *d, Drm *scratch)
 {
-    /* Raziel slides down from 45 degrees on, and the step's side is nearly upright. So its rings of corners
-     * go in or out: the edge of its top, the middle, and the foot. In front there is room up to the stairs. */
-    static const struct { short near[2], far[2], percent; } ring[] =
-    {
-        { { 580, STEP_TOP }, { 760, STEP_TOP }, 95 }, { { 600, -1185 }, { 770, -1185 }, 106 }, { { 680, FOOT }, { 880, FOOT }, 112 }
-    };
     static const int low[3] = { -11140, 21140, -1262 }, high[3] = { -9300, 22720, -920 };      /* the step and the bowl */
-    long corner = ptr(d, T(d) + T_VERTICES), v;
-    short in[OUTLINE_CORNERS + 1][2], round[OUTLINE_CORNERS + 1][2], step[OUTLINE_CORNERS + 1][2];
-    int corners[3], i;
 
     hold_corners(d, low, high);
 
-    for (v = 0; v < g32(d, T(d) + T_NUMVERTICES); v++, corner += VERTEX_SIZE)
-    {
-        int at[3];
-        double r;
-
-        read_place(d, corner, at);
-        r = hypot(at[0] - bowl[0], at[1] - bowl[1]);
-
-        if ((at[2] >= -1262) && (at[2] <= -1240) && (r >= 680) && (r <= 880))
-        {
-            p16(d, corner + 4, FOOT);
-        }
-    }
-
-    for (i = 0; i < COUNT(ring); i++)
-    {
-        pull_ring(d, bowl, ring[i].near, ring[i].far, ring[i].percent);
-    }
-
-    corners[0] = find_outline(d, bowl, bowl[2], 250, 1.04, in);
-    corners[1] = find_outline(d, bowl, bowl[2], 400, 0.99, round);
-    corners[2] = find_outline(d, bowl, FOOT, 1000, 0.99, step);
-
-    return copy_floor(d, scratch, in, corners[0], STEP_TOP, IN_BOWL) &&
-        cut_floor(d, scratch, round, corners[1], STEP_TOP) && cut_floor(d, scratch, step, corners[2], FLOOR);
+    return fit_forge_floors(d, scratch, &forge);
 }
 
-/* The soul, the markers, and the cameras with their targets. An `id` of 0 is the room's own object,
- * which moves. Only a camera has a path, and so frames. */
+/* The soul, the markers, and the cameras with their targets, from the middle of the bowl's floor. An `id`
+ * of 0 is the room's own object, which moves. Only a camera has a path, and so frames. */
 static const struct { const char *name; short num; long id; PathKey key[2]; } places[] =
 {
     { "marker", 1, 0, { { 0, { 0, -662, -90 } } } },        /* near enough from the steps and from the bowl. The hunter comes here too */
@@ -204,7 +148,7 @@ static int place_scene(Drm *d)
     for (i = 0; i < COUNT(places); i++)
     {
         const PathKey *key = places[i].key;
-        const short at[3] = { bowl[0] + key->at[0], bowl[1] + key->at[1], bowl[2] + key->at[2] };
+        const short at[3] = { forge.middle[0] + key->at[0], forge.middle[1] + key->at[1], forge.middle[2] + key->at[2] };
         const long own = (places[i].id == 0) ? find_intro(d, places[i].name, places[i].num) : it;
         long id = places[i].id;
 
@@ -224,7 +168,7 @@ static int place_scene(Drm *d)
 
         if (key->frames != 0)
         {
-            put_camera(d, own, places[i].num, id, bowl, key, 2);
+            put_camera(d, own, places[i].num, id, forge.middle, key, 2);
         }
         else
         {
@@ -400,12 +344,12 @@ static const char *change_rooms(Drm *level, LinkRoom *room, Bank *sounds)
         return "the doorway of city4 is not as expected";
     }
 
-    if ((g32(d, T(d) + T_NUMINTROS) != OWN_OBJECTS) || !renumber_intros(d, FIRST_ID) || !fit_bowl(d) || !place_scene(d) || !add_guests(level))
+    if ((g32(d, T(d) + T_NUMINTROS) != OWN_OBJECTS) || !renumber_intros(d, FIRST_ID) || !fit_forge_bowl(d, &forge) || !place_scene(d) || !add_guests(level))
     {
         return "the contents of city4 are not as expected";
     }
 
-    if (!fit_forge_scene(d, ABILITY) || !widen_forge_place(d) || !show_forging(d) || !add_sacrifice(d) || !add_upgrade_scene(d, &level[DISC]))
+    if (!fit_forge_scene(d, ABILITY) || !fit_forge_press(d) || !show_forging(d) || !add_sacrifice(d) || !add_upgrade_scene(d, &level[DISC]))
     {
         return "the scenes of city4 are not as expected";
     }

@@ -132,7 +132,7 @@ static const struct
     { 3408, 0, 1, FORGE_SOLVED },       /* city4, the Spirit Forge */
     { 18356, 0, 1, FORGE_SOLVED },      /* forge6, the Sunlight Forge */
     { -4755, 0, 1, FORGE_SOLVED },      /* cathy44, the Sound Forge */
-    { -27782, 0, 1, FORGE_SOLVED },     /* nightb10, the Stone Forge */
+    { -27785, 0, 1, FORGE_SOLVED },     /* nightb7, the Stone Forge */
     { 1006, 4, 2, FORGE_SOLVED },       /* out15, the Force Glyph */
     { 1480, 2, 2, GLYPH_SOLVED },       /* fire4, the Fire Glyph */
     { -10920, 3, 1, SMOKESTACK_SOLVED },    /* mrlock8, the Spirit Glyph: he has it */

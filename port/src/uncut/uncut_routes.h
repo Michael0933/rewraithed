@@ -206,9 +206,9 @@ int device_sounds(Drm *d, Drm *mrdial);
  * (`crank`), whose crank moves water too. 1, or 0. */
 int morlock_water(Drm *d, Bank *sounds, Drm *crank, const Bank *crankSounds);
 
-/* The Stone Forge's altar in nightb10 (uncut_stone_forge.c). `altar` and `back` are
- * two copies of February 16's nightb7. Their pictures are at their new places. 1, or 0. */
-int stone_forge(Drm *d, Drm *altar, Drm *back);
+/* The Stone Forge in nightb7, `d`, behind nightb5 (uncut_stone_forge.c). `light` is a second copy of it, and is
+ * changed. `hall` is the disc's nightb10. The pictures are at their new places. The ronins do not come along. 1, or 0. */
+int stone_forge(Drm *d, Drm *light, Drm *nightb5, Drm *hall);
 
 /* The pictures of the Sound Forge's bell, in the order of the list that sound_bell gets */
 enum { BELL_STONE, BELL_MOULDING, BELL_SLAB, BELL_BRONZE, BELL_BAND, BELL_PICTURES };

@@ -512,6 +512,23 @@ long intro_path(Drm *d, const char *name, int num)
     return (paths != 0) ? ptr(d, paths) : 0;
 }
 
+int move_path(Drm *d, const char *name, int num, const short by[3])
+{
+    const long path = intro_path(d, name, num);
+    long key = (path != 0) ? ptr(d, path) : 0;
+    int keys = (key != 0) ? g16(d, path + SPLINE_COUNT) : 0, k;
+
+    for (; (keys > 0) && !d->bad; keys--, key += KEY_SIZE)
+    {
+        for (k = 0; k < 3; k++)
+        {
+            p16(d, key + KEY_AT + k * 2, g16(d, key + KEY_AT + k * 2) + by[k]);
+        }
+    }
+
+    return (key != 0) && !d->bad;
+}
+
 /* --- scenes from the disc --- */
 
 #define MAX_OBJECTS     64

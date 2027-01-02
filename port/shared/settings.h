@@ -90,6 +90,7 @@ typedef struct
     int dayNight;           /* QoLs: the day and night cycle (port/src/daylight.c) */
     int uncutDayNight;      /* the same with -uncut, which has another default */
     int subtitles;          /* QoLs: the text of the voices (port/src/subtitles.c) */
+    int hints;              /* QoLs: the port's own hints (port/src/hints.c) */
     int language;           /* QoLs: LANGUAGE_*, of all texts (port/src/language.c).
                                LANGUAGE_AUTO: the one of the player's Remaster */
     int voices;             /* LANGUAGE_* of the voices (port/src/voices.c) */

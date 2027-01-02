@@ -89,6 +89,38 @@ static int press(const char *text, menu_ctrl_t ctrl)
     return item->fn(&gameTrackerX, item->parameter, ctrl);
 }
 
+/* The launcher changed the file while the game ran: of it, only the hints change. */
+static void test_hints(void)
+{
+    static const menu_ctrl_t controls[] = { menu_ctrl_left, menu_ctrl_right, menu_ctrl_engage };
+    static PortSettings file, before;
+    int i;
+
+    port_settings_defaults(&port_settings);
+    port_settings_defaults(&file);
+    file.vsync = file.subtitles = 0;
+    CHECK(port_settings_save(&file, ini));
+
+    for (i = 0; i < COUNT(controls); i++)
+    {
+        const int was = port_settings.hints;
+
+        CHECK(was == !(i & 1));         /* on at first */
+        port_settings_defaults(&before);
+        CHECK(port_settings_load(&before, ini));
+        CHECK(press(was ? "hints: on" : "hints: off", controls[i]) == 1);
+        CHECK((port_settings.hints == !was) && port_settings.vsync && port_settings.subtitles);
+        CHECK(line(was ? "hints: off" : "hints: on") != NULL);
+
+        port_settings_defaults(&file);
+        CHECK(port_settings_load(&file, ini));
+        before.hints = !was;
+        CHECK(memcmp(&file, &before, sizeof(file)) == 0);
+    }
+
+    CHECK((press("hints: off", menu_ctrl_up) == 0) && !port_settings.hints);
+}
+
 /* The launcher changed the file while the game ran. Its other settings stay, also the other game's cycle. */
 static void test_switch(int withUncut)
 {
@@ -258,6 +290,9 @@ int main(void)
     test_switch(0);
     scenario = "with -uncut";
     test_switch(1);
+
+    scenario = "the hints";
+    test_hints();
 
     scenario = "a file that cannot be written: the choice counts for this game";
     path = "/no such folder/rewraithed.ini";

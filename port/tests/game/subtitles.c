@@ -597,7 +597,7 @@ static const char *key(int button)
     return menu.items[menu.stack[menu.nmenus - 1].index].text;
 }
 
-#define PAGE_OF(language, subtitles) "day/night cycle: off, language: " language ", subtitles: " subtitles ", done"
+#define PAGE_OF(language, subtitles) "day/night cycle: off, language: " language ", subtitles: " subtitles ", hints: on, done"
 #define PAGE(subtitles) PAGE_OF("english", subtitles)
 #define CURSOR(button, line) CHECK(strcmp(key(button), line) == 0)
 
@@ -624,9 +624,12 @@ static void test_option(void)
     start_game("no Remaster: the cursor cannot reach the row, no text, and the file stays as it is");
     SHOWS_LINES(PAGE_OF("no files", "no files"));
     CURSOR(0, "day/night cycle: off");
+    CURSOR(DOWN, "hints: on");
     CURSOR(DOWN, "done");
     CURSOR(DOWN, "day/night cycle: off");
     CURSOR(UP, "done");
+    CURSOR(UP, "hints: on");
+    CURSOR(UP, "day/night cycle: off");
     opened = 0;
     speak(LINE);
     SHOWS_NOTHING();
@@ -682,7 +685,7 @@ static void test_option(void)
     start_game("the copy fails when he turns it on: the cursor leaves the row, and the next start tries again");
     CURSOR(DOWN, "language: english");
     CURSOR(DOWN, "subtitles: off");
-    CURSOR(CROSS, "done");
+    CURSOR(CROSS, "hints: on");
     SHOWS_LINES(PAGE("no files"));
     CHECK(saved());
     CURSOR(UP, "language: english");
@@ -765,6 +768,7 @@ static void test_texts(void)
         { LOCALSTR_no_controller, 236, "not translated", "no hay mando en el puerto 1" },
         { TEXT_ON, 290, "s\xC3\xAD", "sU" },
         { TEXT_OFF, 291, "no", "no" },
+        { TEXT_HINTS, 293, "pistas:", "pistas" },
         { TEXT_DAY_NIGHT, 295, "ciclo:", "ciclo" },
         { TEXT_SUBTITLES, 298, "textos:", "textos" },
         { TEXT_LANGUAGE, 299, "idioma:", "idioma" },
@@ -933,7 +937,7 @@ static void test_language_option(void)
     CHECK((port_language() == LANGUAGE_SPANISH) && saved());
     frame();
     SHOWS("female10 es");
-    SHOWS_LINES("day/night cycle: off, language: espaXol, subtitles: on, done");
+    SHOWS_LINES("day/night cycle: off, language: espaXol, subtitles: on, hints: on, done");
     write_text("lost/text/es/FEMALE10.TXT", "");
     press_line("subtitles", menu_ctrl_left);
     press_line("subtitles", menu_ctrl_left);

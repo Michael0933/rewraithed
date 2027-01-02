@@ -140,7 +140,7 @@ static const struct
 static const struct { const char *unit, *source, *builder; } borrowed[] =
 {
     { "huba12", "aluka47", "fire-forge" }, { "pillars7", "pillars6", "pillars" }, { "adda1", "nightb11", "smokestack" },
-    { "adda2", "nightb11", "smokestack" }, { "soundg1", "soundg3", "sound-glyph" }, { "soundg2", "soundg3", "sound-glyph" },
+    { "adda2", "nightb11", "smokestack" }, { "nightb7", "nightb11", "smokestack" }, { "soundg1", "soundg3", "sound-glyph" }, { "soundg2", "soundg3", "sound-glyph" },
     { "train10", "cathy72", "sunlight-glyph" }, { "fill5", "cathy72", "sunlight-glyph" }, { "cathy43", "cathy42", "sound-forge" },
     { "cathy44", "cathy42", "sound-forge" }, { "city12", "city11", "undercity" }, { "city16", "city11", "undercity" },
     { "cathy56", "cathy55", "pinnacle" }, { "cathy63", "cathy55", "pinnacle" }, { "view1", "cathy55", "pipe-views" }, { "view7", "cathy55", "pipe-views" },

@@ -294,6 +294,9 @@ void put_camera(Drm *d, long it, int num, long id, const short base[3], const Pa
 /* the path of the intro `name` with number `num` (a Spline), or 0 */
 long intro_path(Drm *d, const char *name, int num);
 
+/* All places of that path go by `by`: 1, or 0 for no such path */
+int move_path(Drm *d, const char *name, int num, const short by[3]);
+
 /* a place of another room, here: turned around `from`, which is at `to` */
 typedef struct
 {

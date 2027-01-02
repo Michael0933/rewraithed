@@ -1,7 +1,7 @@
 /*
  * What a script of the game remembers: a variable of an event.
  *
- * Called from achievement_list.c, music_change.c, uncut/uncut_kain3_lights.c, uncut/uncut_last_rush.c,
+ * Called from achievement_list.c, hints.c, music_change.c, uncut/uncut_kain3_lights.c, uncut/uncut_last_rush.c,
  * uncut/uncut_pipe_blast.c, uncut/uncut_pipe_sound.c and uncut/uncut_sacrifice.c.
  */
 #include "common.h"

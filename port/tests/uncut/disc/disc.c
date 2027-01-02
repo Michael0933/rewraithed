@@ -9,7 +9,9 @@
  * right in the texture block of the room before it. The files that the builders
  * make stay in memory. */
 #include "achievement_pictures.h"
+#include "event_variable.h"
 #include "uncut_boss_music.h"
+#include "uncut_content.h"
 #include "uncut_ending.h"
 #include "uncut_pipe_views.h"
 #include "uncut_forge_music.h"
@@ -21,8 +23,10 @@
 #include "uncut_monster_clip.h"
 #include "uncut_priestess_object.h"
 #include "uncut_ramp_clips.h"
+#include "uncut_reaver.h"
 #include "uncut_reaver_icons.h"
 #include "uncut_routes.h"
+#include "uncut_script.h"
 #include "uncut_solved_music.h"
 #include "uncut_glyphs.h"
 #include "uncut_spirit_cast.h"
@@ -1715,6 +1719,105 @@ static void test_ids(World *w)
     }
 }
 
+/* nightb5's gates open when the two monsters of the room beside it are dead. Its script names their room, and
+ * they are there. */
+static void test_guards(World *w)
+{
+    static const struct { const char *room; long id; } guard[] = { { "nightb7", 5681 }, { "nightb7", 5682 }, { "adda1", 5683 }, { "adda1", 5684 } };
+    const Level *gate = find_room(w, "nightb5", 7)->level;
+    const EventPointers *events = (gate != NULL) ? gate->PuzzleInstances : NULL;
+    int i, e, k;
+
+    for (i = 0; i < COUNT(guard); i++)
+    {
+        const Level *level = find_room(w, guard[i].room, (int)strlen(guard[i].room))->level;
+        int named = 0, there = 0;
+
+        for (e = 0; (level != NULL) && (events != NULL) && (e < events->numPuzzles); e++)
+        {
+            for (k = 0; k < events->eventInstances[e]->numInstances; k++)
+            {
+                const EventInstanceObject *object = (const EventInstanceObject *)events->eventInstances[e]->instanceList[k];
+
+                named += (object->id == EVENT_ID_INSTANCE) && (object->introUniqueID == guard[i].id) && (object->unitID == level->streamUnitID);
+            }
+        }
+
+        for (k = 0; (level != NULL) && (k < level->numIntros); k++)
+        {
+            there += (level->introList[k].UniqueID == guard[i].id);
+        }
+
+        if ((named != 1) || (there != 1))
+        {
+            fault("nightb5's gate waits for a monster that is not in", guard[i].room);
+        }
+    }
+}
+
+/* Each forge of the list (uncut_content.c) has the marker and the event that its hint reads. The button asks for
+ * what the hint says: the same place, full health, the Soul Reaver and the material realm. */
+static void test_forges(const World *w)
+{
+    static const short near[] = { OBJ(ANY), ATTR(ATTR_POSITION), ATTR(ATTR_CYLINDER), 320, 640, PLAYER, ATTR(ATTR_POSITION), AND };
+    static const short healthy[] = { PLAYER, ATTR(ATTR_FULL_HEALTH), NUM(1), AND }, reaver[] = { PLAYER, ATTR(ATTR_ABILITY), NUM(3), AND };
+    static const short material[] = { PLAYER, ATTR(ATTR_MATERIAL), NUM(1), AND }, button[] = { GAME, ATTR(ATTR_KEYPAD), NUM(32), AND };
+    static const short unused[] = { VARIABLE(ANY, 0), NUM(0), AND }, soul[] = { VARIABLE(ANY, 2), NUM(1), AND };
+    static const struct { const short *words; int count; } asked[] =
+    {
+        { near, COUNT(near) }, { healthy, COUNT(healthy) }, { reaver, COUNT(reaver) }, { material, COUNT(material) }, { button, COUNT(button) },
+        { unused, COUNT(unused) }, { soul, COUNT(soul) }        /* the last one: only the Spirit Forge */
+    };
+    int i, k, forges = 0;
+
+    for (i = 0; i < w->rooms; i++)
+    {
+        const Level *level = w->room[i].level;
+        const int element = (level != NULL) ? port_uncut_forge_reaver(level->streamUnitID) : 0;
+        const Event *start = (element != 0) ? port_find_event(level, 1) : NULL;
+        int marker = 0, flame = 0;
+        long place = 0;
+
+        if (element == 0)
+        {
+            continue;
+        }
+
+        forges++;
+
+        for (k = 0; k < level->numIntros; k++)
+        {
+            if ((level->introList[k].intronum == 1) && (strcmp(level->introList[k].name, "marker") == 0))
+            {
+                marker++;
+                place = level->introList[k].UniqueID;
+            }
+
+            flame += strcmp(level->introList[k].name, "flamej") == 0;
+        }
+
+        if ((start == NULL) || (marker != 1) || (flame != (element == REAVER_FIRE)))
+        {
+            fault("no event, marker or flame for the hint in", w->room[i].name);
+            continue;
+        }
+
+        for (k = 0; (element != REAVER_FIRE) && (k < COUNT(asked) - (element != REAVER_SPIRIT)); k++)
+        {
+            const ScriptPCode *condition = start->conditionalList[0];
+
+            const int at = find_statement(condition->data, condition->sizeOfPcodeStream, 0, asked[k].words, asked[k].count);
+
+            if ((at < 0) || ((k == 0) && (((const EventInstanceObject *)start->instanceList[condition->data[at + 1]])->introUniqueID != place)))
+            {
+                fault("the button does not ask for all in", w->room[i].name);
+            }
+        }
+    }
+
+    CHECK(forges == 6);
+}
+
 /* --- the emblems of the two added warp gates, through the game's reader (warpgate_hooks.c) --- */
 
 enum { GATES = 16, ADDED = 14, EMBLEMS = 12 };
@@ -2139,6 +2242,8 @@ int main(void)
     test_blocks(&worlds[UNCUT]);
     test_achievements(&worlds[UNCUT]);
     test_ids(&worlds[UNCUT]);
+    test_guards(&worlds[UNCUT]);
+    test_forges(&worlds[UNCUT]);
     test_door_sounds(&worlds[UNCUT]);
     test_pipe_sounds(&worlds[UNCUT]);
     test_pipe_places(&worlds[UNCUT]);

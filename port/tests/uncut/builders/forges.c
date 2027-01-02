@@ -1,10 +1,10 @@
-/* uncut_sunlight_forge.c and uncut_water_forge.c with invented rooms: the Sunlight Forge's doorway
- * and its numbers, and the wait of the forges' scenes. */
+/* uncut_sunlight_forge.c and uncut_water_forge.c with invented rooms: the Sunlight Forge's doorway,
+ * its numbers and its bowl, and the wait of the forges' scenes. */
 #include "uncut_forges.h"
 #include "../../common/check.h"
 #include "../common/small_room.h"
-
-#include <math.h>
+#include "../common/bowl_room.h"
+#include "../common/floor_area.h"
 
 /* --- the files --- */
 
@@ -88,7 +88,10 @@ static void spectral_normals(Drm *d)
 /* The end of the forge's tunnel, in (y, z), as the builder knows it. The tunnel goes along x to the plane x = 4000. */
 static const short mouth[8][2] = { { 191, 0 }, { 831, 0 }, { 1471, 0 }, { 1471, 639 }, { 1298, 1177 }, { 831, 1188 }, { 364, 1177 }, { 191, 639 } };
 
-enum { SUN_X = 4000, SUN_PIECES = 11, FAR_FACES = 2 };
+/* The pieces: the far wall and the bowl, in one leaf, then the doorway's two triggers and the tunnel */
+enum { SUN_X = 4000, DOORWAY = 1 + BOWL_PIECES, TUNNEL = DOORWAY + 2, SUN_PIECES = TUNNEL + 8 };
+
+static const short sun_bowl[3] = { -1603, 834, 156 };
 
 static const short sun_scene[] = { DO, TIMER(25), PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_START), END, TIMER(355), DONE };
 
@@ -96,41 +99,53 @@ static void make_sunlight_forge(void)
 {
     /* bonus1's doorway is narrower at its top */
     static const short door[6][2] = { { 2000, 500 }, { 3148, 500 }, { 3077, 1780 }, { 2000, 500 }, { 3077, 1780 }, { 2071, 1780 } };
-    static const SmallObject object[] = { { "one", 1, 1312, { 1, 2, 3 }, 0 }, { "two", 1, 1313, { 4, 5, 6 }, 0 } };
-    static const Piece4 old_piece[] = { { { { -700, 2000, 500 }, { -700, 3148, 500 }, { -700, 3148, 1780 }, { -700, 2000, 1780 } }, 4, "conecte1,2" } };
-    static const Piece4 corridor_piece[] = { { { { 0, 0, 0 }, { 0, 1148, 0 }, { 0, 1148, 1280 }, { 0, 0, 1280 } }, 2, "bonus1,4" } };
-    static const SmallRoom old = { "bonus1", 0, old_piece, 1, NULL, 0, 0, 0 }, corridor = { "conecte1", 0, corridor_piece, 1, NULL, 0, 0, 0 };
-    Piece4 piece[SUN_PIECES] =
+    static const SmallObject object[] =
     {
-        { { { -1000, 0, 0 }, { -1000, 600, 0 }, { -1000, 600, 600 }, { -1000, 0, 600 } }, 0, NULL },
-        { { { SUN_X, 1400, 0 }, { SUN_X, 260, 0 }, { SUN_X, 260, 1100 }, { SUN_X, 1400, 1100 } }, 8, NULL },
+        { "one", 1, 1312, { 1, 2, 3 }, 0 }, { "two", 1, 1313, { 4, 5, 6 }, 0 }, { "marker", 1, 1314, { -1281, 800, 340 }, 0 },
+        { "campath", 1, 1315, { 800, -300, 1000 }, 1 }, { "campath", 2, 1316, { -1361, 720, 580 }, 1 }
+    };
+    static const short here[] = { IF, PLAYER, ATTR(ATTR_POSITION), OBJ(1), ATTR(ATTR_POSITION), AND, ENDIF }, plays[] = { DO, TIMER(1), DONE };
+    static Piece4 old_piece[1 + BOWL_PIECES] = { { { { -700, 2000, 500 }, { -700, 3148, 500 }, { -700, 3148, 1780 }, { -700, 2000, 1780 } }, 4, "conecte1,2" } };
+    static const Piece4 corridor_piece[] = { { { { 0, 0, 0 }, { 0, 1148, 0 }, { 0, 1148, 1280 }, { 0, 0, 1280 } }, 2, "bonus1,4" } };
+    static const SmallRoom old = { "bonus1", 0, old_piece, COUNT(old_piece), NULL, 0, 0, 0 }, corridor = { "conecte1", 0, corridor_piece, 1, NULL, 0, 0, 0 };
+    static Piece4 piece[SUN_PIECES] =
+    {
+        { { { -1000, 0, 900 }, { -1000, 600, 900 }, { -1000, 600, 1500 }, { -1000, 0, 1500 } }, 0, NULL },
+        [DOORWAY] = { { { SUN_X, 1400, 0 }, { SUN_X, 260, 0 }, { SUN_X, 260, 1100 }, { SUN_X, 1400, 1100 } }, 8, NULL },
         { { { SUN_X, 1400, 100 }, { SUN_X, 260, 100 }, { SUN_X, 260, 1100 }, { SUN_X, 1400, 1100 } }, 9, NULL },
     };
     SmallRoom forge = { "forge6", 0, piece, SUN_PIECES, object, COUNT(object), 0, 0 };
     Drm *d = &room[SUN];
-    long node, record, i;
+    long node, record, ev, i;
 
+    bowl_pieces(piece + 1, sun_bowl, -159, 1);
+    bowl_pieces(old_piece + 1, sun_bowl, 0, 0);          /* only its lists count */
     for (i = 0; i < 8; i++)
     {
         const short *a = mouth[i], *b = mouth[(i + 1) % 8];
 
-        piece[3 + i] = (Piece4){ { { 0, a[0], a[1] }, { SUN_X, a[0], a[1] }, { SUN_X, b[0], b[1] }, { 0, b[0], b[1] } }, 0, NULL };
+        piece[TUNNEL + i] = (Piece4){ { { 0, a[0], a[1] }, { SUN_X, a[0], a[1] }, { SUN_X, b[0], b[1] }, { 0, b[0], b[1] } }, 0, NULL };
     }
     small_room(d, &forge);
     p32(d, ptr(d, T(d) + T_PORTALS), 0);                /* the Remaster took the doorway away */
-    for (i = 2; i < 6; i++)
+    for (i = DOORWAY * 2; i < TUNNEL * 2; i++)
     {
         p16(d, ptr(d, T(d) + T_FACES) + i * FACE_SIZE + 10, -1);
     }
     spectral_normals(d);
-    node = split_group(d, ptr(d, T(d) + T_TREES), FAR_FACES);
+    grow_lists(d);
+    node = split_group(d, ptr(d, T(d) + T_TREES), DOORWAY * 2);
     p16(d, node + 8, 4096);                           /* the plane x = 2000 */
     p32(d, node + 0x10, 2000);
-    event_object(d, add_event(d, 1), EVENT_ID_INSTANCE, 0, hash_unit("forge6"), 1313);
+    ev = add_event(d, 1);
+    event_object(d, ev, EVENT_ID_INSTANCE, 0, hash_unit("forge6"), 1313);
+    event_object(d, ev, EVENT_ID_INSTANCE, 0, hash_unit("forge6"), 1314);
+    add_action(d, ev, here, COUNT(here), plays, COUNT(plays), NULL);
     add_action(d, add_event(d, -1), NULL, 0, sun_scene, COUNT(sun_scene), NULL);
 
     d = &room[OLD];
     small_room(d, &old);
+    grow_lists(d);
     name_doorway(d);
     record = ptr(d, T(d) + T_PORTALS) + 4;
     for (i = 0; i < 6; i++)
@@ -143,14 +158,30 @@ static void make_sunlight_forge(void)
     name_doorway(&room[CORRIDOR]);
 }
 
+/* the Lost Levels' condition: 160 around the marker */
+static const short water_press[] =
+{
+    IF, PLAYER, ATTR(ATTR_POSITION), OBJ(0), ATTR(ATTR_POSITION), AND, GAME, ATTR(ATTR_KEYPAD), NUM(32), AND, VARIABLE(2, 0), NUM(0), AND,
+    PLAYER, ATTR(ATTR_ABILITY), NUM(3), AND, PLAYER, ATTR(ATTR_MATERIAL), NUM(1), AND, ENDIF
+};
+
 /* fresh rooms, each with its own noise as the block */
 static void make_water_forge(void)
 {
     static const Piece4 piece[] = { { { { 0, 0, 0 }, { 100, 0, 0 }, { 100, 100, 0 }, { 0, 100, 0 } }, 0, NULL } };
-    static const SmallRoom forge = { "aluka47", 0, piece, 1, NULL, 0, 0, 0 };
+    static const SmallObject object[] = { { "one", 1, 1329, { 1, 2, 3 }, 0 }, { "marker", 1, 1330, { 4, 5, 6 }, 0 } };
+    static const SmallRoom forge = { "aluka47", 0, piece, 1, object, COUNT(object), 0, 0 };
     static const short scene[] = { DO, TIMER(50), PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_START), END, TIMER(330), TIMER(1), DONE };
+    static const short plays[] = { DO, CALL(1), DONE };
+    const long unit = hash_unit("aluka47");
+    long start;
 
     small_room(&room[WATER], &forge);
+    start = add_event(&room[WATER], 1);
+    event_object(&room[WATER], start, EVENT_ID_INSTANCE, 0, unit, 1330);
+    event_object(&room[WATER], start, EVENT_ID_EVENT, -1, unit, 0);
+    event_object(&room[WATER], start, EVENT_ID_EVENT, 1, unit, 0);
+    add_action(&room[WATER], start, water_press, COUNT(water_press), plays, COUNT(plays), NULL);
     add_action(&room[WATER], add_event(&room[WATER], -1), NULL, 0, scene, COUNT(scene), NULL);
 }
 
@@ -266,6 +297,51 @@ static void build(Builder builder, const char *const *path, int paths, const cha
     }
 }
 
+/* the spheres and boxes grow by what the corners of the bowl and of the step move: 33 % of 525, 14 % of 730, 2 % of 750 */
+#define GROWN           (174 + 103 + 16)
+
+static void check_bowl(Drm *d)
+{
+    static const struct { short x, z, floors; } at[] =
+    {
+        { 100, 155, 1 }, { 100, 161, 0 }, { 280, 155, 0 }, { 280, 161, 0 }, { 280, -3, 0 }, { 442, 161, 1 }, { 600, -3, 0 }, { 690, -3, 1 }
+    };
+    static const short press[] = { OBJ(1), ATTR(ATTR_POSITION), ATTR(ATTR_CYLINDER), 320, 640, PLAYER, ATTR(ATTR_POSITION), AND, PLAYER, ATTR(ATTR_FULL_HEALTH), NUM(1), AND };
+    static const struct { short num, at[3]; } path[] = { { 1, { 920, -249, 821 } }, { 2, { -1241, 771, 401 } } };
+    const long marker = find_intro(d, "marker", 1);
+    short w[32];
+    int i, over;
+
+    scenario = "the bowl is smaller, and its floors end where stone stands on them";
+
+    for (i = 0; i < COUNT(at); i++)
+    {
+        floor_area(d, at[i].z, sun_bowl[0] + at[i].x, sun_bowl[1] + 11, &over);
+        CHECK(over == at[i].floors);
+    }
+
+    CHECK(fabs(floor_area(d, 155, 0, 0, &over) / polygon(ROUND, 302 * 0.67 * 1.04) - 1) < 0.02);
+
+    scenario = "he can walk up on each side of the step, also in front";
+    CHECK(steepest(d, 1 + STEP_SIDE * ROUND, 2 * ROUND) > 0.708);
+
+    scenario = "he stands on the step, and his blade ends in the bowl";       /* 488 before him, in the Fire Forge's clip */
+    CHECK(place_is(d, marker + 0x20, -1161, 851, 161));
+
+    scenario = "the camera and its target go with him";
+
+    for (i = 0; i < COUNT(path); i++)
+    {
+        const long keys = ptr(d, intro_path(d, "campath", path[i].num));
+
+        CHECK(place_is(d, keys + KEY_AT, path[i].at[0], path[i].at[1], path[i].at[2]));
+        CHECK(place_is(d, keys + KEY_SIZE + KEY_AT, path[i].at[0] + 100, path[i].at[1] + 100, path[i].at[2] + 100));
+    }
+
+    scenario = "he can press from further away, with full health";
+    CHECK(find_statement(w, words_of(d, 1, E_CONDITIONS, 0, w, COUNT(w)), 0, press, COUNT(press)) > 0);
+}
+
 static void test_sunlight_forge(void)
 {
     static const char *const path[] = { "forge\\bin\\forge6.drm", "forge\\bin\\forge6.crm", "conecte\\bin\\conecte1.drm", "conecte\\bin\\conecte1.crm" };
@@ -283,7 +359,7 @@ static void test_sunlight_forge(void)
 
     scenario = "the tunnel ends on conecte1's doorway";
     faces = ptr(&d, T(&d) + T_FACES);
-    for (i = 6 * 3; i < SUN_PIECES * 2 * 3; i++)
+    for (i = TUNNEL * 2 * 3; i < SUN_PIECES * 2 * 3; i++)
     {
         /* bonus1's doorway is 1743 further in y, and 500 higher. Its sides lean by 71 on 1280. */
         corner(&d, faces + i / 3 * FACE_SIZE, i % 3, at);
@@ -291,18 +367,21 @@ static void test_sunlight_forge(void)
         CHECK((at[0] != SUN_X) || (at[2] == 0) || (at[2] == 1280) || (labs((at[1] - 257) * 1280L - at[2] * 71L) <= 1280) ||
             (labs((1405 - at[1]) * 1280L - at[2] * 71L) <= 1280));
     }
-    check_normals(&d, 6, SUN_PIECES * 2, 0);
-    for (i = 6; i < SUN_PIECES * 2; i++)       /* a face looks to the side that it looked to before */
+    check_normals(&d, TUNNEL * 2, SUN_PIECES * 2, 0);
+    for (i = TUNNEL * 2; i < SUN_PIECES * 2; i++)       /* a face looks to the side that it looked to before */
     {
         CHECK(sides(&d, faces + i * FACE_SIZE, &room[SUN], ptr(&room[SUN], T(&room[SUN]) + T_FACES) + i * FACE_SIZE) >= 0);
     }
-    node = ptr(&d, ptr(&d, T(&d) + T_TREES));
-    leaf = node + NODE_SIZE + LEAF_SIZE;
-    for (i = 0; i < 2; i++)     /* the tunnel is up to 2000 in front of the plane, and the far wall 3000 behind it */
+    for (node = ptr(&d, ptr(&d, T(&d) + T_TREES)); g32(&d, node + 0x10) != 2000; node += NODE_SIZE)      /* the cut floors came in nodes over it */
     {
-        CHECK(place_is(&d, leaf + 0x10 + i * 12, 0, 191, 0) && place_is(&d, leaf + 0x16 + i * 12, SUN_X, 1471, 1280));
-        CHECK((g16(&d, node + 0x24 + i * 4) == 2000) && (g16(&d, node + 0x26 + i * 4) == -3000));
-        CHECK((g16(&d, leaf + 6 + i * 0x28) > 2100) && (g16(&d, leaf + 6 + i * 0x28) < 2300));     /* half the tunnel's diagonal is 2191 */
+        CHECK(node < ptr(&d, ptr(&d, T(&d) + T_TREES) + 4));
+    }
+    leaf = ptr(&d, node + 0x18);
+    for (i = 0; i < 2; i++)     /* the tunnel is up to 2000 in front of the plane, and the hall 5003 behind it */
+    {
+        CHECK(place_is(&d, leaf + 0x10 + i * 12, -GROWN, 191 - GROWN, -GROWN) && place_is(&d, leaf + 0x16 + i * 12, SUN_X + GROWN, 1471 + GROWN, 1280 + GROWN));
+        CHECK((g16(&d, node + 0x24 + i * 4) == 2000 + GROWN) && (g16(&d, node + 0x26 + i * 4) == -5003 - GROWN));
+        CHECK((g16(&d, leaf + 6 + i * 0x28) > 2100 + GROWN) && (g16(&d, leaf + 6 + i * 0x28) < 2300 + GROWN));     /* half the tunnel's diagonal is 2191 */
     }
 
     scenario = "its doorway leads to conecte1, and back";
@@ -310,12 +389,12 @@ static void test_sunlight_forge(void)
     CHECK((g32(&d, p) == 1) && name_is(&d, p + 4, "conecte1,2") && (g32(&d, p + 4 + 0x10) == 4) && (g32(&d, p + 4 + 0x14) == hash_unit("conecte1")));
     CHECK(place_is(&d, p + 4 + 0x18, SUN_X, 257, 0) && place_is(&d, p + 4 + 0x20, SUN_X, 1405, 1280));
     CHECK(place_is(&d, p + 4 + 0x2C, SUN_X, 257, 0) && place_is(&d, p + 4 + 0x2C + 5 * 8, SUN_X, 328, 1280));
-    for (i = 2; i < 6; i++)
+    for (i = DOORWAY * 2; i < TUNNEL * 2; i++)
     {
         int off = g16(&d, faces + i * FACE_SIZE + 10);
 
         signal = ptr(&d, T(&d) + T_SIGNALS) + off;
-        CHECK((i < 4) ? ((g32(&d, signal) == 1) && (g32(&d, signal + 4) == 4) && name_is(&d, signal + 20, "conecte1,2") && (signal + 40 == ptr(&d, 0xD4))) : (off == -1));
+        CHECK((i < DOORWAY * 2 + 2) ? ((g32(&d, signal) == 1) && (g32(&d, signal + 4) == 4) && name_is(&d, signal + 20, "conecte1,2") && (signal + 40 == ptr(&d, 0xD4))) : (off == -1));
     }
     CHECK(leads_to(&host, 0, "forge6,4", "forge6"));
 
@@ -326,6 +405,7 @@ static void test_sunlight_forge(void)
     scenario = "the music of its area, which hears when he uses the forge";
     CHECK(name_is(&d, ptr(&d, L_MUSIC), "pl"));
     CHECK((words_of(&d, -1, E_ACTIONS, 0, w, COUNT(w)) == COUNT(solved)) && (memcmp(w, solved, sizeof(solved)) == 0));
+    check_bowl(&d);
     drm_free(&d);
     drm_free(&host);
 }
@@ -333,6 +413,11 @@ static void test_sunlight_forge(void)
 static void test_water_forge(void)
 {
     static const short shorter[] = { DO, TIMER(50), PLAYER, ATTR(ATTR_ANIMATE), ATTR(ATTR_START), END, MUSIC_SOLVED, TIMER(150), GAME, ATTR(ATTR_WAITFORVOICEDONE), END, TIMER(1), DONE };
+    static const short press[] =
+    {
+        IF, OBJ(0), ATTR(ATTR_POSITION), ATTR(ATTR_CYLINDER), 320, 640, PLAYER, ATTR(ATTR_POSITION), AND, PLAYER, ATTR(ATTR_FULL_HEALTH), NUM(1), AND,
+        GAME, ATTR(ATTR_KEYPAD), NUM(32), AND, VARIABLE(2, 0), NUM(0), AND, PLAYER, ATTR(ATTR_ABILITY), NUM(3), AND, PLAYER, ATTR(ATTR_MATERIAL), NUM(1), AND, ENDIF
+    };
     char report[200];
     short w[64];
     Drm d;
@@ -342,6 +427,9 @@ static void test_water_forge(void)
     CHECK(uncut_water_forge(give, take, NULL, report, sizeof(report)) && (files == 1) && (strcmp(made[0].path, "\\kain2\\area\\aluka\\bin\\aluka47.drm") == 0));
     CHECK(level_load(&d, made[0].data, made[0].size));
     CHECK((words_of(&d, -1, E_ACTIONS, 0, w, COUNT(w)) == COUNT(shorter)) && (memcmp(w, shorter, sizeof(shorter)) == 0));
+
+    scenario = "he can press at the Water Forge from as far as at the others, and with their checks";
+    CHECK((words_of(&d, 1, E_CONDITIONS, 0, w, COUNT(w)) == COUNT(press)) && (memcmp(w, press, sizeof(press)) == 0));
     drm_free(&d);
 }
 
@@ -350,8 +438,21 @@ static void test_water_forge(void)
 static long terrain(int r) { return T(&room[r]); }
 static long portal(int r) { return ptr(&room[r], terrain(r) + T_PORTALS) + 4; }
 static void no_file(int r) { snprintf(missing, sizeof(missing), "%s.drm", room_name[r]); }
-static void other_corner(int y) { p16(&room[SUN], ptr(&room[SUN], terrain(SUN) + T_VERTICES) + (3 * 4 + 1) * VERTEX_SIZE + 2, y); }
+static void other_corner(int y) { p16(&room[SUN], ptr(&room[SUN], terrain(SUN) + T_VERTICES) + (TUNNEL * 4 + 1) * VERTEX_SIZE + 2, y); }
+static void other_press(int word) { p16(&room[WATER], ptr(&room[WATER], ptr(&room[WATER], ptr(&room[WATER], find_event(&room[WATER], 1) + E_CONDITIONS)) + 4) + word * 2, 99); }
+static void no_marker(int k) { p32(&room[WATER], ptr(&room[WATER], terrain(WATER) + 0x0C) + k * INTRO_SIZE + 0x10, 9); }
 static void no_scene(int r) { p16(&room[r], find_event(&room[r], -1), 7); }
+static void no_object(int k) { p32(&room[SUN], ptr(&room[SUN], terrain(SUN) + 0x0C) + k * INTRO_SIZE + 0x10, 9); }
+static void high_bowl(int z)
+{
+    int i;
+
+    for (i = 4; i < (1 + STEP * ROUND) * 4; i++)
+    {
+        p16(&room[SUN], ptr(&room[SUN], terrain(SUN) + T_VERTICES) + i * VERTEX_SIZE + 4, z);
+    }
+}
+#define NO_BOWL         "forge6's bowl isn't as expected"
 #define WATER_SCENE     "the Lost Levels' aluka47 is not as expected (Load Lost Levels makes it)"
 
 static const struct
@@ -364,10 +465,16 @@ static const struct
 } refusals[] =
 {
     { "no forge6", uncut_sunlight_forge, no_file, SUN, "the Lost Levels' forge6 for it isn't there (Load Lost Levels makes it)" },
-    { "another corner at the tunnel's end", uncut_sunlight_forge, other_corner, 200, "forge6's doorway isn't as expected (vertex 13)" },
+    { "another corner at the tunnel's end", uncut_sunlight_forge, other_corner, 200, "forge6's doorway isn't as expected (vertex 365)" },
     { "the Sunlight Forge without its scene", uncut_sunlight_forge, no_scene, SUN, "forge6 isn't laid out as expected" },
+    { "a forge without its bowl", uncut_sunlight_forge, high_bowl, 3000, NO_BOWL },
+    { "a forge without its marker", uncut_sunlight_forge, no_object, 2, NO_BOWL },
+    { "a forge without its camera", uncut_sunlight_forge, no_object, 3, NO_BOWL },
+    { "a forge without the camera's target", uncut_sunlight_forge, no_object, 4, NO_BOWL },
     { "no Water Forge", uncut_water_forge, no_file, WATER, WATER_SCENE },
     { "a Water Forge without its scene", uncut_water_forge, no_scene, WATER, WATER_SCENE },
+    { "a Water Forge that asks for another place", uncut_water_forge, other_press, 5, WATER_SCENE },
+    { "a Water Forge without its marker", uncut_water_forge, no_marker, 1, WATER_SCENE },
 };
 
 static void test_refusals(void)
