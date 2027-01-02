@@ -2,7 +2,7 @@
  * -uncut: the textures of the rooms that the scene of the Pinnacle shows (uncut_pinnacle_scene.c). The game has
  * the texture block of Raziel's room only. A room beside it shows what the two blocks share, which is enough
  * for a doorway. The scene stands in the bridge treat14 and in the views of the Cathedral's rooms (uncut_pipe_views.c),
- * and the game loads nothing while a line plays. So the block comes from the files that -uncut made at the
+ * and the game loads nothing while a line plays. The ending has views of its own (uncut_ending_views.c). So the block comes from the files that -uncut made at the
  * start, which are in memory. Raziel's room gets its own back after it.
  *
  * Called from GAMELOOP_DisplayFrame (fixup).
@@ -14,6 +14,7 @@
 #include "port/gpu_hooks.h"
 #include "port_options.h"
 #include "../mod_files.h"
+#include "uncut_ending.h"
 #include "uncut_pipe_views.h"
 #include "uncut_scene_block.h"
 
@@ -27,7 +28,7 @@ static long home;               /* and his room */
 static int is_far_room(const StreamUnit *unit)
 {
     return (theCamera.mode == SCENE_CAMERA) && (unit->StreamUnitID != gameTrackerX.StreamUnitID) &&
-        ((strncmp(unit->baseAreaName, PIPE_VIEW, sizeof(PIPE_VIEW) - 1) == 0) ||
+        ((strncmp(unit->baseAreaName, PIPE_VIEW, sizeof(PIPE_VIEW) - 1) == 0) || (strncmp(unit->baseAreaName, ENDING_VIEW, sizeof(ENDING_VIEW) - 1) == 0) ||
             ((strcmpi((char *)unit->baseAreaName, "treat14") == 0) && (strcmpi(gameTrackerX.baseAreaName, "cathy56") == 0)));
 }
 

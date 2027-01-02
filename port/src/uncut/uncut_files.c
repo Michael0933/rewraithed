@@ -13,6 +13,7 @@
 #include "proto_disc.h"
 #include "../mod_files.h"
 #include "uncut_boss_music.h"
+#include "uncut_ending.h"
 #include "uncut_files.h"
 #include "uncut_forge_music.h"
 #include "uncut_forges.h"
@@ -186,6 +187,14 @@ static unsigned char *read_changed(void *ctx, const char *path, long *size)
     return (data != NULL) ? data : (served != NULL) ? copy_of(served, *size) : port_mod_read_disc(ctx, path, size);
 }
 
+/* the same, and the rooms that only the Lost Levels have */
+static unsigned char *read_changed_or_lost(void *ctx, const char *path, long *size)
+{
+    unsigned char *data = read_changed(ctx, path, size);
+
+    return (data != NULL) ? data : read_lost_or_edit(ctx, path, size);
+}
+
 /* the Water Forge is in lost\uncut */
 static unsigned char *read_water(void *ctx, const char *path, long *size)
 {
@@ -274,6 +283,9 @@ static const Builder priestess = { uncut_priestess_object, read_lost_or_disc, LO
 /* after the Cathedral's pipes, and before the Pinnacle, whose scene shows them */
 static const Builder pipe_views = { uncut_pipe_views, read_changed, DISC_AREAS,
     "-uncut's views of the Cathedral", "views of the Cathedral for the Pinnacle, ", "no views of the Cathedral for the Pinnacle: " };
+
+/* after all ways, which change its rooms */
+static const Builder ending = { uncut_ending, read_changed_or_lost, DISC_AREAS | LOST_READY, "-uncut's ending", "the ending: ", "the pipes do not end the story: " };
 
 /* a music file in the mods folder comes first */
 static const Builder forge_music = { uncut_forge_music, port_mod_read_disc, 0, "-uncut's music", "the forges' music: ", "the forges' music: " };
@@ -512,6 +524,19 @@ void port_uncut_files_first(void)
     }
 }
 
+/* The units that only scenes show. They are in the directory of a unit that the disc has */
+static void name_units(int count, void (*name_of)(int i, char *name, size_t size))
+{
+    char name[16];
+    int i;
+
+    for (i = 0; i < count; i++)
+    {
+        name_of(i, name, sizeof(name));
+        port_mod_new_unit(name, "cathy55");
+    }
+}
+
 void port_uncut_files_lost(void)
 {
     if (!port_has_flag("-uncut"))
@@ -524,14 +549,7 @@ void port_uncut_files_lost(void)
 
     if (pipe_views_made())
     {
-        char name[16];
-        int i;
-
-        for (i = 0; i < PIPE_ROOMS; i++)
-        {
-            pipe_view_name(i, name, sizeof(name));
-            port_mod_new_unit(name, "cathy55");
-        }
+        name_units(PIPE_ROOMS, pipe_view_name);
     }
 
     /* a prototype's areas have rooms of their own */
@@ -545,6 +563,13 @@ void port_uncut_files_lost(void)
     if (uncut_way_made(WAY_KAIN3))      /* else nothing could open it */
     {
         start_ways(&seal_way, 1);
+    }
+
+    start(&ending);
+
+    if (ending_made())
+    {
+        name_units(ENDING_ROOMS + ENDING_VIEWS, ending_room_name);
     }
 
     end_waiting();

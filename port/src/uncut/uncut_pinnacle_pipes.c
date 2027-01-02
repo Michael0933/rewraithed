@@ -18,6 +18,7 @@
  */
 #include "Libs/SDK.h"
 
+#include "uncut_ending.h"
 #include "uncut_pinnacle.h"
 #include "uncut_pipe_views.h"
 
@@ -432,18 +433,19 @@ static void add_ending(Stage *s)
     lift_pipes(s, 1);
     ACTION_IF(s, ROOM_LOADED, IS(SOUNDED, 1));
 
+    s->there = hash_unit("cathy56");
     WORDS(s, HOLDS_ALL);
     stage_shot(s, eye, target);
     WAIT(s, 30);
     WORDS(s, BOTH_SOUNDS(STONE_ID, ATTR_START));
-    lift_pipes(s, PIPE_TIME);
+    lift_pipes(s, PIPE_TIME);       /* to their place: in an older save they are there already */
     WAIT(s, PIPE_TIME / 2);
     WORDS(s, SHAKES(90, 10));
     WAIT(s, 40);
-    WORDS(s, BECOMES(SOUNDED, 1));
+    WORDS(s, BECOMES(SOUNDED, 1), RAZIEL_ASKS(ENDING_NEARS));
     WAIT(s, 150);
-    WORDS(s, FREES_ALL);
-    ACTION_IF(s, IS(SOUNDED, 0), IS(SCENE, SCENE_OVER), IS(AIR, CATHEDRAL_WEBS), HE_IS_HERE);
+    WORDS(s, BECOMES(ENDING_PLAYED, 1), RAZIEL_ASKS(ENDING_TO_BRIDGE), TIMER(10), FREES_ALL);       /* without the ending's rooms he goes on here */
+    ACTION_IF(s, ENDING_STARTS(AIR), IS(SCENE, SCENE_OVER));
 }
 
 const char *pinnacle_pipes(Drm *level, Bank *sounds)

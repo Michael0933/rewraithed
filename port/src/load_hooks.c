@@ -9,6 +9,7 @@
 #include "Game/STRMLOAD.h"
 #include "Game/VRAM.h"
 #include "settings.h"
+#include "uncut_ending_play.h"
 
 #include <SDL.h>
 
@@ -28,12 +29,13 @@ void LOAD_ProcessReadQueue(void)
 
 /* The game loads the units next to the one Raziel enters in the
  * background, a few sectors per frame. With "Preload Chunks" they are all
- * loaded right away instead (at most 5 s), as at the start of a level. */
+ * loaded right away instead (at most 5 s), as at the start of a level. So
+ * are those of -uncut's ending, whose pictures follow each other. */
 void port_preload_wait(void)
 {
     Uint32 start;
 
-    if (!port_settings.preloadChunks)
+    if (!port_settings.preloadChunks && !port_ending_comes())
     {
         return;
     }

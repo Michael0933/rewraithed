@@ -45,9 +45,15 @@ enum { SILENT, CHOKES, CLEAR };
 #define PINNACLE_EVENT  4
 #define PIPES_STARTED   VARIABLE(EVENT_THERE(PINNACLE_EVENT), 0)
 
-/* The same for its organ, which sounds when all nine webs are gone */
+/* The same for its organ: the hunt is over, and the pipes are clear. Then for the ending (uncut_ending.h), 0 in older saves */
 #define PINNACLE_END    3
 #define ORGAN_SOUNDED   VARIABLE(EVENT_THERE(PINNACLE_END), 0)
+#define ENDING_PLAYED   VARIABLE(EVENT_THERE(PINNACLE_END), 4)
+
+/* The ending starts, in a room with a web or in cathy56: a condition, with cathy56 as `there`. `webs` is
+ * a variable with the number of webs that are gone. Without the ending's rooms only the organ sounds, one time */
+#define ENDING_STARTS(webs) \
+    webs, NUM(CATHEDRAL_WEBS), AND, IS(PIPES_STARTED, 1), IS(ENDING_PLAYED, 0), HE_IS_HERE, IN_MATERIAL
 
 /* UniqueIDs of those who come in its scene. A save has a place for the dead up to 6655. Nobody can kill the scene's other objects */
 #define VAMPIRES        4

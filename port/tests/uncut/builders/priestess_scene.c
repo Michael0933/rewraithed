@@ -257,6 +257,14 @@ int port_uncut_spirit_script(Instance *instance, long number)
     return 0;
 }
 
+int port_ending_script(Instance *instance, long number)
+{
+    (void)instance;
+    (void)number;
+
+    return 0;
+}
+
 intptr_t SetPositionData(int x, int y, int z)
 {
     place[0] = x;

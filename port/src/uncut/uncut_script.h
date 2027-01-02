@@ -361,6 +361,9 @@ extern const Part upgrade_part[UPGRADE_PARTS];
  * is not loaded (WaitingToLoadSFX in EVENT.c). 1, or 0. */
 int add_sounds(Drm *d, long id, const short at[3], Drm *donor, long marker, Bank *bank, const Bank *donorBank);
 
+/* a new sound marker at `at` with the sounds at `data` in the body: 0xBE 0xEF, their count, 0, then a record for each (SOUND.c) */
+void add_sound_marker(Drm *d, long id, const short at[3], long data);
+
 /* the first record (ObjectEventSound, and an sfx ID after it) of the sound marker that came last */
 long last_sounds(Drm *d);
 

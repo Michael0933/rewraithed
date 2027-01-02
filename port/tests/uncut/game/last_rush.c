@@ -59,6 +59,7 @@ void PLANAPI_InitPlanMkrList(StreamUnit *unused) { (void)unused; }
 void EVENT_AddStreamToInstanceList(StreamUnit *unused) { (void)unused; }
 void port_daylight_load(StreamUnit *unused) { (void)unused; }
 void port_daylight_restore(void) { }
+void port_ending_frame(void) { }
 int *port_daylight_option(void) { static int cycle; return &cycle; }     /* the hunt does not ask for the hour */
 
 /* --- the story --- */

@@ -1288,11 +1288,43 @@ long reward_marker(Drm *dumah)
     return marker;
 }
 
+void add_sound_marker(Drm *d, long id, const short at[3], long data)
+{
+    const long count = g32(d, L_SOUNDS), old = ptr(d, L_SOUND_LIST), list = append(d, (count + 1) * SFXMKR_SIZE);
+    long i;
+
+    if (d->bad)
+    {
+        return;
+    }
+
+    memcpy(d->body + list, d->body + old, (size_t)(count * SFXMKR_SIZE));
+
+    for (i = 0; i < count; i++)
+    {
+        if (ptr(d, old + i * SFXMKR_SIZE) != 0)
+        {
+            add_reloc(d, list + i * SFXMKR_SIZE);
+        }
+    }
+
+    i = list + count * SFXMKR_SIZE;
+    p32(d, i, data);
+    add_reloc(d, i);
+    p32(d, i + SFXMKR_ID, id);
+    p16(d, i + SFXMKR_PLACE, at[0]);
+    p16(d, i + SFXMKR_PLACE + 2, at[1]);
+    p16(d, i + SFXMKR_PLACE + 4, at[2]);
+    p32(d, L_SOUNDS, count + 1);
+    p32(d, L_SOUND_LIST, list);
+    add_reloc(d, L_SOUND_LIST);
+}
+
 /* A new sound marker at `at` with the sound data that `donor` has at `from` (SOUND.c): 0xBE 0xEF, the
  * count, then per sound a header of 18 bytes (type 0) or 14, and its sfx IDs. An object has the same data. */
 static int add_marker(Drm *d, long id, const short at[3], Drm *donor, long from, Bank *bank, const Bank *donorBank)
 {
-    long count = g32(d, L_SOUNDS), old = ptr(d, L_SOUND_LIST), end, i, to, list;
+    long count = g32(d, L_SOUNDS), old = ptr(d, L_SOUND_LIST), end, to;
     int sounds;
 
     if ((from <= 0) || (from > donor->size - 4) || (donor->body[from] != 0xBE) || (donor->body[from + 1] != 0xEF) ||
@@ -1332,7 +1364,6 @@ static int add_marker(Drm *d, long id, const short at[3], Drm *donor, long from,
     }
 
     to = append(d, end - from);
-    list = append(d, (count + 1) * SFXMKR_SIZE);
 
     if (d->bad)
     {
@@ -1340,26 +1371,7 @@ static int add_marker(Drm *d, long id, const short at[3], Drm *donor, long from,
     }
 
     memcpy(d->body + to, donor->body + from, (size_t)(end - from));
-    memcpy(d->body + list, d->body + old, (size_t)(count * SFXMKR_SIZE));
-
-    for (i = 0; i < count; i++)
-    {
-        if (ptr(d, old + i * SFXMKR_SIZE) != 0)
-        {
-            add_reloc(d, list + i * SFXMKR_SIZE);
-        }
-    }
-
-    i = list + count * SFXMKR_SIZE;
-    p32(d, i, to);
-    add_reloc(d, i);
-    p32(d, i + SFXMKR_ID, id);
-    p16(d, i + SFXMKR_PLACE, at[0]);
-    p16(d, i + SFXMKR_PLACE + 2, at[1]);
-    p16(d, i + SFXMKR_PLACE + 4, at[2]);
-    p32(d, L_SOUNDS, count + 1);
-    p32(d, L_SOUND_LIST, list);
-    add_reloc(d, L_SOUND_LIST);
+    add_sound_marker(d, id, at, to);
 
     return !d->bad;
 }

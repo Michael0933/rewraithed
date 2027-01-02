@@ -338,6 +338,11 @@ game_fixup(Game/STREAM-JLY14.c
     FIND    "    MEMPACK_Free((char *)object);\n\n    dumpee->object = NULL;\n}\n"
     REPLACE "    MEMPACK_Free((char *)object);\n\n    dumpee->object = NULL;\n\n    dumpee->objectStatus = OBJECTTRACKER_UNUSED;\n}\n")
 
+# A scene of -uncut has Raziel climb over an edge (port/src/uncut/uncut_ending_play.c).
+game_fixup(Game/RAZIEL/RAZIEL.c
+    FIND    "static int PhysicsMode;\n"
+    REPLACE "int PhysicsMode;\n")
+
 # Dangling pointer: Raziel.Senses.Portal (the warp gate Raziel stands near)
 # outlived its instance when the level was left (debug-menu warp to aluka6),
 # and the next frame set an animation on the freed portal through its freed
@@ -1215,11 +1220,12 @@ game_fixup(Game/MONSTER/MONMSG.c
     REPLACE "    case 0x80008:\n    {\n        extern void port_uncut_spirit_hit(Instance *instance, long data);\n\n        port_uncut_spirit_hit(instance, message->Data);\n        break;\n    }\n    case 0x80002:\n        if (instance->petrifyValue == 0)")
 
 # A level script kills with .DESTROY and a number. 256 to 264 are the game's nine
-# deaths, and the next ones are the port's (port_uncut_spirit_script). They are
+# deaths, and the next ones are the port's (port_uncut_spirit_script, and
+# port_ending_script for the original ending). They are
 # no message, as a soul of the spectral realm gets none in the material one.
 game_fixup(Game/EVENT.c
     FIND    "            if (number >= 256)\n            {\n                INSTANCE_Post(instance, 0x40017, number - 256);\n"
-    REPLACE [=[            if (port_uncut_spirit_script(instance, number))
+    REPLACE [=[            if (port_uncut_spirit_script(instance, number) || port_ending_script(instance, number))
             {
                 break;
             }
@@ -1466,7 +1472,7 @@ game_fixup(Game/EVENT.c
     REPLACE "port_button_text(port_uncut_hint_text(localstr_get(gHintSystem.stringNumber)))")
 game_fixup(Game/EVENT.c
     FIND    "void HINT_ResetHint()\n"
-    REPLACE "extern const char *port_button_text(const char *text);\nextern const char *port_uncut_hint_text(const char *text);\nextern int port_uncut_spirit_script(Instance *instance, long number);\n\nvoid HINT_ResetHint()\n")
+    REPLACE "extern const char *port_button_text(const char *text);\nextern const char *port_uncut_hint_text(const char *text);\nextern int port_uncut_spirit_script(Instance *instance, long number);\nextern int port_ending_script(Instance *instance, long number);\n\nvoid HINT_ResetHint()\n")
 
 # -uncut: the forges' scenes speak only at the first forge Raziel imbues a
 # reaver in (port_uncut_forge_voice, uncut_content.c); a skipped voice is -1.
@@ -2325,10 +2331,10 @@ game_fixup(Game/INSTANCE.c
 game_fixup(Game/MONSTER/MONAPI.c
     FIND    "        if (regen->regenTime < time)\n"
     REPLACE "        extern int port_last_rush_returns(MONAPI_Regenerator *regen, unsigned long time);\n\n        if (port_last_rush_returns(regen, time))\n")
-# Each frame of the hunt (port_last_rush_frame).
+# Each frame of the hunt (port_last_rush_frame) and of the original ending (port_ending_frame).
 game_fixup(Game/MONSTER/MONAPI.c
     FIND    "    regen = &GlobalSave->regenEntries[0];\n\n    if ((GlobalSave->flags & 0x1))\n"
-    REPLACE "    {\n        extern void port_last_rush_frame(void);\n\n        port_last_rush_frame();\n    }\n\n    regen = &GlobalSave->regenEntries[0];\n\n    if ((GlobalSave->flags & 0x1))\n")
+    REPLACE "    {\n        extern void port_last_rush_frame(void);\n        extern void port_ending_frame(void);\n\n        port_last_rush_frame();\n        port_ending_frame();\n    }\n\n    regen = &GlobalSave->regenEntries[0];\n\n    if ((GlobalSave->flags & 0x1))\n")
 
 # The music's extra variable selects the night mix outdoors.
 game_fixup(Game/RAZIEL/RAZIEL.c

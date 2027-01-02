@@ -15,7 +15,7 @@ enum { FILES = CATHEDRAL_FILES };
 #include "../common/level_image.h"
 #undef level
 
-enum { STEAM_SFX = 71, OWN_SFX = 5 };
+enum { STEAM_SFX = ENDING_WHISTLE, OWN_SFX = 5 };
 
 /* --- the rooms --- */
 
@@ -133,7 +133,7 @@ static void give_light(int file, int piece, int from, int to, int red, int green
 
 static void make_rooms(void)
 {
-    static const long steam[] = { 3250, 3253, 3256 }, old[] = { 900 };
+    static const long steam[] = { 3250, 3253, 3256 }, old[] = { 900 }, deep[] = { 901 };
     static const int with_sounds[] = { CATHY8, CATHY40, CATHY67, CATHY68, CATHY69, CATHY19 };
     int i;
 
@@ -159,6 +159,7 @@ static void make_rooms(void)
     }
 
     give_sounds(CATHY38, steam, COUNT(steam), STEAM_SFX, 1);
+    give_sounds(PILLARS9, deep, 1, ENDING_DEEP, 1);
 
     for (i = 0; i < COUNT(with_sounds); i++)
     {
@@ -469,7 +470,7 @@ static SavedEventSmallVars kept[8];     /* what the save has of the rooms that a
 static int voice_length(int number) { (void)number; return 0; }
 
 /* the end of CAMERA_SetShake */
-void GAMEPAD_Shock1(int speed, int time) { (void)speed; (void)time; note("shake"); }
+void GAMEPAD_Shock1(int speed, int time) { (void)speed; note("shake %d", time / 4096); }
 
 SavedBasic *SAVE_GetSavedEvent(long areaID, long eventNumber)
 {
@@ -711,6 +712,7 @@ static void burn_last(const char *name, int last, int other, int valve)
     int i, u;
 
     start(name);
+    raziel_plane = 1;
     valve_turned(valve);
 
     for (i = 0; i < CATHEDRAL_WEBS; i++)
@@ -733,15 +735,66 @@ static void burn_last(const char *name, int last, int other, int valve)
     run(300);
 }
 
+/* the first place of a line in the trace, which has it `times` times (0: more than one time) */
+static const char *line_at(int times, const char *format, ...)
+{
+    char line[60];
+    const char *first = NULL, *found;
+    va_list args;
+    int count = 0;
+
+    va_start(args, format);
+    vsnprintf(line, sizeof(line), format, args);
+    va_end(args);
+
+    for (found = strstr(trace, line); found != NULL; found = strstr(found + 1, line))
+    {
+        first = (first == NULL) ? found : first;
+        count++;
+    }
+
+    CHECK((times == 0) ? (count > 1) : (count == times));
+
+    return first;
+}
+
 static void test_organ(void)
 {
-    int last, first;
+    int last, first, sounded;
 
     for (last = 2; last < CATHEDRAL_WEBS; last++)
     {
         first = (last == 8) ? 7 : last;             /* the marker is at the first web of the room */
         burn_last("the ninth web burns: the organ sounds in his room, and the ground shakes", last, -1, 1);
-        CHECK((organ_sounded() == 1) && heard("shake") && (chord(first, "start") == 4) && (chord(first, "stop") == 4));
+        CHECK((organ_sounded() == 1) && (*far_variable("cathy56", 3, 4) == 1) && heard("shake") && (chord(first, "start") == 4) && (chord(first, "stop") == 4));
+
+        scenario = "he stands in the pipe of the web that burned last, and the ending follows the last note. Each sound starts again, for one that got no voice";
+        {
+            const Intro *stands = find_intro(nine[last].unit, 8155 + 3 * last);
+            const char *held = line_at(1, "post raziel 4000e 1\n"), *bridge = line_at(1, "ending raziel 280\n");
+            const char *jump = line_at(1, "ending raziel 283\n"), *note_4 = line_at(0, "sound %d 3 start\n", 7765 + first);
+            char at[60];
+
+            snprintf(at, sizeof(at), "position raziel %d %d %d\n", stands->position.x, stands->position.y, stands->position.z);
+            CHECK((held < line_at(1, "%s", at)) && (held < bridge) && (bridge < note_4) && (note_4 < jump));
+            CHECK((line_at(0, "sound %d 0 start\n", 8182 + first) < note_4) && (jump < line_at(1, "sound %d 0 stop\n", 8182 + first)));
+        }
+
+        scenario = "the ground shakes more and more, each time after one more note";
+        {
+            const char *shake[] = { line_at(1, "shake 29\n"), line_at(1, "shake 34\n"), line_at(1, "shake 44\n") };
+            int k;
+
+            for (k = 0; k < COUNT(shake); k++)
+            {
+                CHECK((line_at(0, "sound %d %d start\n", 7765 + first, k) < shake[k]) && (shake[k] < line_at(0, "sound %d %d start\n", 7765 + first, k + 1)));
+            }
+        }
+
+        scenario = "without the ending's rooms he is free in the pipe";
+        CHECK(!(gameTrackerX.gameFlags & 0x90) && (line_at(1, "ending raziel 283\n") < line_at(1, "post raziel 4000e 0\n")));
+
+        CHECK(levels[nine[last].unit]->fogFar == levels[nine[last].unit]->holdFogFar);
 
         scenario = "it sounds one time";
         trace[0] = 0;
@@ -756,22 +809,31 @@ static void test_organ(void)
         CHECK(!organ_sounded() && !heard("shake") && (chord(first, "start") == 0));
     }
 
-    start("a save with no web left: the organ sounds in the room with a web where he is");
-    valve_turned(1);
-
-    for (last = 0; last < CATHEDRAL_WEBS; last++)
+    /* in older saves the organ has sounded, and no ending followed */
+    for (sounded = 0; sounded < 2; sounded++)
     {
-        set_web(last, 1);
-    }
+        start("a save with no web left: the ending starts in the room with a web where he is");
+        valve_turned(1);
+        *far_variable("cathy56", 3, 0) = (char)sounded;
 
-    raziel.currentStreamUnitID = 1;
-    room_loads(HALL_UNIT);
-    room_loads(GATE_UNIT);
-    run(20);
-    CHECK(!organ_sounded());
-    raziel.currentStreamUnitID = levels[GATE_UNIT]->streamUnitID;
-    run(20);
-    CHECK(organ_sounded() && (chord(5, "start") == 4) && (chord(4, "start") == 0));
+        for (last = 0; last < CATHEDRAL_WEBS; last++)
+        {
+            set_web(last, 1);
+        }
+
+        raziel.currentStreamUnitID = 1;
+        room_loads(HALL_UNIT);
+        room_loads(GATE_UNIT);
+        run(20);
+        CHECK(!heard("ending raziel"));
+        raziel.currentStreamUnitID = levels[GATE_UNIT]->streamUnitID;
+        raziel_plane = 2;
+        run(20);
+        CHECK(!heard("ending raziel"));             /* a spirit */
+        raziel_plane = 1;
+        run(150);
+        CHECK(organ_sounded() && heard("ending raziel 280\n") && (chord(5, "start") == 4) && (chord(4, "start") == 0));
+    }
 }
 
 #undef find_intro
@@ -799,7 +861,7 @@ static void test_objects(void)
         Drm *d = &level[web_room[i]];
 
         CHECK((intro_of(d, 7480 + i) != 0) && has_object(d, "WEB") && bank_has(&sounds[web_room[i]], STEAM_SFX));
-        CHECK(g32(d, L_SOUNDS) == ((web_room[i] == CATHY38) ? 5 : ((web_room[i] == CATHY8) || (web_room[i] == CATHY19)) ? 4 : 3));
+        CHECK(g32(d, L_SOUNDS) == ((web_room[i] == CATHY38) ? 6 : ((web_room[i] == CATHY8) || (web_room[i] == CATHY19)) ? 5 : 4));
         CHECK((web_room[i] == CATHY38) || bank_has(&sounds[web_room[i]], OWN_SFX));     /* its own stay */
     }
 

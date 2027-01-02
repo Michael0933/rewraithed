@@ -781,6 +781,11 @@ static int dead;            /* the vampire that is dead already, or -1 */
 
 static uintptr_t answer(Instance *instance, int number)
 {
+    if (instance == &raziel)
+    {
+        return (number == queryPlane) ? raziel_plane : 0;
+    }
+
     int i = (int)(instance - props);
 
     if (number == queryPhysicalStatus)
@@ -863,6 +868,7 @@ static void start(const char *name)
 
     start_units(prop);
     answer_of = answer;
+    raziel_plane = 1;
     turned = 0;
     dead = -1;
     find_event(PEAK_UNIT, 4)->eventVariables[0] = 1;        /* he has turned the valve in the niche */
@@ -1139,6 +1145,13 @@ static void test_organ(void)
     check_pipes(1920, CLEAR_NOTE);
     CHECK((*variable(PEAK_UNIT, 3, 0) == 1) && (gameTrackerX.gameFlags == 0) && heard("shake") && (count_of("camera restore\n") == 1));
 
+    scenario = "the ending follows: the bridge comes into memory, and he goes there. Without the ending's rooms he is free here";
+    {
+        const char *bridge = strstr(trace, "ending raziel 280\n"), *jump = strstr(trace, "ending raziel 283\n");
+
+        CHECK((bridge != NULL) && (jump > bridge) && (strstr(jump, "post raziel 4000e 0\n") != NULL));
+    }
+
     scenario = "nobody plays the end again when he comes back, and no vampire is there";
     levels[PEAK_UNIT]->terrain->BSPTreeArray[PIPE_GROUP + 2].localOffset.z = 0;
     trace[0] = 0;
@@ -1146,13 +1159,38 @@ static void test_organ(void)
     run(900);
     CHECK((height(PIPE_GROUP + 2) == 1920) && (sounds_of(2) == CLEAR_NOTE) && !heard("camera") && !heard("wallcr"));
 
-    start("the last web burned in the Cathedral: the pipes are up when he comes back");
+    start("a spirit does not start the end");
+    raziel_plane = 2;
     cathedral_webs(-1);
-    *variable(PEAK_UNIT, 3, 0) = 1;
+    room_loads(PEAK_UNIT);
+    run(500);
+    CHECK((*variable(PEAK_UNIT, 3, 0) == 0) && !heard("ending raziel"));
+    raziel_plane = 1;
+    run(200);
+    CHECK(*variable(PEAK_UNIT, 3, 0) == 1);
+
+    start("the ending has played: the pipes are up when he comes back, and nothing happens");
+    cathedral_webs(-1);
+    *variable(PEAK_UNIT, 3, 0) = *variable(PEAK_UNIT, 3, 4) = 1;
     room_loads(PEAK_UNIT);
     run(100);
     check_pipes(1920, CLEAR_NOTE);
     CHECK((height(DOOR_GROUP) == -1800) && !heard("camera") && !heard("wallcr"));
+
+    start("an older save, in which the organ has sounded and no ending followed: it starts here. The pipes are up, and stay so");
+    cathedral_webs(-1);
+    *variable(PEAK_UNIT, 3, 0) = 1;
+    room_loads(PEAK_UNIT);
+    run(400);
+    check_pipes(1920, CLEAR_NOTE);
+    CHECK((count_of("ending raziel 283\n") == 1) && !heard("wallcr"));
+
+    start("with one web left it does not start there");
+    cathedral_webs(3);
+    *variable(PEAK_UNIT, 3, 0) = 1;
+    room_loads(PEAK_UNIT);
+    run(400);
+    CHECK(!heard("ending raziel"));
 
     start("a Pinnacle that is finished in an old save stays open");
     memset(hall, 0, sizeof(hall));

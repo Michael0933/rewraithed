@@ -10,6 +10,7 @@
  * make stay in memory. */
 #include "achievement_pictures.h"
 #include "uncut_boss_music.h"
+#include "uncut_ending.h"
 #include "uncut_pipe_views.h"
 #include "uncut_forge_music.h"
 #include "uncut_forges.h"
@@ -38,7 +39,7 @@
 #include <math.h>
 #include <string.h>
 
-enum { SKIPPED = 77, MAX_FILES = 500, NO_SIGNAL = 0xFFFF, SIGNAL_FACE = 0xC0 };
+enum { SKIPPED = 77, MAX_FILES = 600, NO_SIGNAL = 0xFFFF, SIGNAL_FACE = 0xC0 };
 enum { DISC = PROTO_DISC_COUNT, DISCS };      /* the prototypes' have the numbers of ProtoDisc */
 
 static const char *root;
@@ -185,6 +186,14 @@ static int lost_music(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
 
 static unsigned char *read_served(void *ctx, const char *path, long *size);
 
+/* and the rooms that only the Lost Levels have */
+static unsigned char *read_served_or_lost(void *ctx, const char *path, long *size)
+{
+    unsigned char *data = read_served(ctx, path, size);
+
+    return (data != NULL) ? data : read_lost(ctx, path, size);
+}
+
 /* a builder with its own rooms, or a way of uncut_routes.c */
 static const struct
 {
@@ -219,6 +228,7 @@ static const struct
     { "the Spirit Forge", NULL, NULL, WAY_SPIRIT_FORGE },
     { "the Fire Forge", NULL, NULL, WAY_FIRE_FORGE },
     { "the way over the bridge", NULL, NULL, WAY_PINNACLE },
+    { "the ending", uncut_ending, read_served_or_lost },
     { "the Lost Levels' music", lost_music, read_lost },
     { "the Spirit Glyph's cast", spirit_cast, read_disc },
     { "a possessed Turelim's arms", monster_clip, read_disc },
@@ -319,7 +329,7 @@ static void add_file(void *ctx, const char *path, const unsigned char *data, lon
     m->data = (unsigned char *)malloc((size_t)size);
     memcpy(m->data, data, (size_t)size);
     m->size = size;
-    m->read = (reader == read_served) ? read_disc : reader;     /* the rooms before it are loaded by then */
+    m->read = ((reader == read_served) || (reader == read_served_or_lost)) ? read_disc : reader;     /* the rooms before it are loaded by then */
     count++;
 }
 
@@ -446,10 +456,17 @@ static int has_trigger(Level *level, long num)
     return 0;
 }
 
-/* a room that only a scene shows: its doorways have no trigger, and its fog is far */
+/* a room that only a scene shows: its doorways have no trigger, and its fog is far or the scene sets it */
 static int is_view(const char *room)
 {
-    return strncmp(room, PIPE_VIEW, strlen(PIPE_VIEW)) == 0;
+    static const char *const view[] = { PIPE_VIEW, ENDING_VIEW, ENDING_BRIDGE, ENDING_TOWER, ENDING_LAKE };
+    int i;
+
+    for (i = 0; (i < COUNT(view)) && (strncmp(room, view[i], strlen(view[i])) != 0); i++)
+    {
+    }
+
+    return i < COUNT(view);
 }
 
 /* Each doorway has its trigger. If the room behind it is made too, that one has the doorway back, with these numbers. */

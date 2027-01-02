@@ -1400,6 +1400,14 @@ int port_uncut_spirit_script(Instance *instance, long number)
     return number >= 265;
 }
 
+int port_ending_script(Instance *instance, long number)
+{
+    (void)instance;
+    (void)number;
+
+    return 0;
+}
+
 /* the hint's box (EVENT.c) */
 char *localstr_get(localstr_t id)
 {

@@ -14,7 +14,8 @@
  *    game does not send.
  *  - The pipes are silent until the valve of the Pinnacle starts them. From then on they sound: a pipe with a web
  *    chokes, and a clear one has its note.
- *  - When the nine webs are gone and the valve runs, the organ of the Pinnacle sounds, and one hears it here.
+ *  - When the nine webs are gone and the valve runs, the organ of the Pinnacle sounds, and one hears it here. This is the
+ *    first shot of the ending (uncut_ending.h).
  *  - In a pipe the camera tilts, as in April.
  *
  * The last room of the way, the Cathedral's Pinnacle, asks if all webs are gone (uncut_pinnacle_pipes.c). The organ kills
@@ -27,6 +28,7 @@
 #include "Libs/SDK.h"
 
 #include "uncut_cathedral.h"
+#include "uncut_ending.h"
 #include "uncut_routes.h"
 #include "uncut_stage.h"
 
@@ -43,6 +45,7 @@ enum
     CATHY13,                    /* the block puzzle, */
     CATHY12, CATHY18,           /* the rooms beside it, */
     TORCH_CATHY69,              /* and the disc's cathy69 again, for its torch and the holder */
+    PILLARS9,                   /* for a rumble */
     CATHEDRAL_FILES
 };
 
@@ -307,15 +310,23 @@ typedef struct
     short room, april, num;     /* the web's number there */
     short wall;                 /* its place in walls[], or -1: the pipe is the retail game's */
     short note;
+    short stand[3];             /* where Raziel stands in the ending, before the web */
+    short way[3][3];            /* and the camera's way out of the pipe */
 } Web;
 
 /* The webs of one room are beside each other. The notes are C, D, E, F, G, A and the C over them. The second pipes of cathy8 and
  * cathy19 are an octave lower. */
 static const Web webs[CATHEDRAL_WEBS] =
 {
-    { CATHY8, APRIL_CATHY8, 1, -1, 120 }, { CATHY8, APRIL_CATHY8, 2, -1, -452 }, { CATHY38, APRIL_CATHY38, 1, 0, -116 },
-    { CATHY40, APRIL_CATHY40, 1, 1, -5 }, { CATHY67, APRIL_CATHY67, 1, 2, -344 }, { CATHY68, APRIL_CATHY68, 1, 3, 337 },
-    { CATHY69, APRIL_CATHY69, 1, 4, -260 }, { CATHY19, APRIL_CATHY19, 1, 5, -167 }, { CATHY19, APRIL_CATHY19, 2, 6, -595 }
+    { CATHY8, APRIL_CATHY8, 1, -1, 120, { -10000, 4667, 19173 }, { { -8426, 5731, 19633 }, { -7348, 6458, 19273 }, { -5608, 7634, 19123 } } },
+    { CATHY8, APRIL_CATHY8, 2, -1, -452, { -9900, 17142, 19141 }, { { -8471, 15890, 19601 }, { -7494, 15032, 19241 }, { -5537, 14271, 19091 } } },
+    { CATHY38, APRIL_CATHY38, 1, 0, -116, { -850, 15330, 6930 }, { { -2420, 16830, 7330 }, { -3700, 18270, 7480 }, { -5150, 20750, 7620 } } },
+    { CATHY40, APRIL_CATHY40, 1, 1, -5, { -8665, -5377, 2348 }, { { -7307, -6706, 2808 }, { -5949, -8035, 2798 }, { -4448, -9504, 3048 } } },
+    { CATHY67, APRIL_CATHY67, 1, 2, -344, { -4295, 10493, 66 }, { { -3740, 8676, 526 }, { -3360, 7432, 866 }, { -1506, 6446, 1116 } } },
+    { CATHY68, APRIL_CATHY68, 1, 3, 337, { 11858, -49, 1841 }, { { 9959, -123, 2301 }, { 9000, -160, 2600 }, { 8000, -200, 2500 } } },
+    { CATHY69, APRIL_CATHY69, 1, 4, -260, { -3143, -8434, 2454 }, { { -2285, -6739, 2914 }, { -1697, -5580, 2904 }, { -164, -4144, 2754 } } },
+    { CATHY19, APRIL_CATHY19, 1, 5, -167, { 1474, 21871, 7802 }, { { 583, 20193, 8262 }, { 415, 18810, 8602 }, { 125, 16730, 8452 } } },
+    { CATHY19, APRIL_CATHY19, 2, 6, -595, { 1461, 4041, 7685 }, { { 646, 5757, 8145 }, { 89, 6932, 8135 }, { -812, 8829, 8385 } } }
 };
 
 /* the event's variables */
@@ -325,6 +336,7 @@ static const Web webs[CATHEDRAL_WEBS] =
 
 #define ORGAN_EVENT     10      /* of the seven rooms */
 #define WEBS_GONE       VARIABLE(EVENT_NO(ORGAN_EVENT), 0)      /* in the whole Cathedral, after the last fire here */
+#define LAST_WEB        VARIABLE(EVENT_NO(ORGAN_EVENT), 1)      /* the room's web that burned last, in this visit */
 
 static int is_second(int i)
 {
@@ -427,6 +439,7 @@ static void add_web(Stage *s, int i)
     WORDS(s, GONE(web));
     ACTION_IF(s, ROOM_LOADED, IS(BURNED(var), 1));
     WORDS(s, BECOMES(BURNED(var), 1), SOUND(sound, WEB_BURNS, ATTR_START), END, TIMER(BURN_TIME), GONE(web), SOUND(sound, WEB_BURNS, ATTR_STOP), END);
+    WORDS(s, BECOMES(LAST_WEB, var));
     cathedral_count(s, ORGAN_EVENT, 0);
     ACTION_IF(s, ANSWERS(web, ATTR_INTERACTED), IS(BURNED(var), 0));
     s->there = hash_unit("cathy56");
@@ -436,32 +449,76 @@ static void add_web(Stage *s, int i)
     ACTION_IF(s, IS(PIPES_STARTED, 1), IS(BURNED(var), 1), IS_LESS(HEARD(var), CLEAR));
 }
 
-/* The organ of the Pinnacle, from the pipe with web `i`. It sounds after the last fire, or when an older save has no web left */
+/* The camera goes out of the pipe. It looks at the web first, then at him, and then at the mouth of the pipe */
+static void look_back(Stage *s, const Web *w, const short web[3])
+{
+    enum { HEAD = 420, CHEST = 270, IN_PIPE = 65, OUT_OF_IT = 85 };
+    const PathKey eye[] =
+    {
+        { IN_PIPE, { w->way[0][0], w->way[0][1], w->way[0][2] } }, { OUT_OF_IT, { w->way[1][0], w->way[1][1], w->way[1][2] } }, { 0, { w->way[2][0], w->way[2][1], w->way[2][2] } }
+    };
+    const PathKey aim[] =
+    {
+        { IN_PIPE, { web[0], web[1], (short)(w->stand[2] + HEAD) } }, { OUT_OF_IT, { w->stand[0], w->stand[1], (short)(w->stand[2] + HEAD) } },
+        { 0, { w->way[0][0], w->way[0][1], (short)(w->stand[2] + CHEST) } }
+    };
+
+    stage_shot(s, eye, aim);
+}
+
+/* The organ of the Pinnacle, from the pipe with web `i`. It sounds after the last fire, or when an older save comes here with no web left.
+ * The camera goes back out of the pipe, and the ending starts. Without the ending's rooms he goes on here.
+ * The hunters burn at the first note, and their cries take the voices: so each sound starts again. */
 static void add_organ(Stage *s, int i)
 {
-    enum { SOUNDS_FOR = 150 };
-    int k;
+    enum { NOTE_TICKS = 34, FIRST_NOTE = 8, SHOT_END = 150, JUMPS = 10 };
+    static const struct { short tick, ticks, strength; } shake[] = { { 40, 29, 4 }, { 70, 34, 7 }, { 105, 44, 12 } };
+    const int first = is_second(i) ? i - 1 : i, chord = CHORD_ID + first, rumble = ENDING_RUMBLE_ID + first, stands = ENDING_PIPE_ID + 3 * i;
+    const Web *w = &webs[i];
+    StageStart start[ORGAN_PIPES + 1];
+    short web[3];
+    int now = 0, k;
 
+    for (k = 0; k < ORGAN_PIPES; k++)
+    {
+        start[k] = (StageStart){ chord, k, FIRST_NOTE + k * NOTE_TICKS };
+    }
+
+    start[k] = (StageStart){ rumble, 0, 0 };
+    intro_place(s->d, intro_of(s->d, PIPE_WEB_ID + i), web);
     stage_event(s, ORGAN_EVENT);
-    cathedral_count(s, ORGAN_EVENT, 0);
-    ACTION_IF(s, ROOM_LOADED);
+
+    if (!is_second(i))
+    {
+        WORDS(s, BECOMES(LAST_WEB, 0));
+        cathedral_count(s, ORGAN_EVENT, 0);
+        ACTION_IF(s, ROOM_LOADED);
+    }
 
     s->there = hash_unit("cathy56");
-    WORDS(s, BECOMES(ORGAN_SOUNDED, 1), SHAKES(90, 10));
+    WORDS(s, BECOMES(ORGAN_SOUNDED, 1), HOLDS_RAZIEL, TIMER(1));
+    stage_stand(s, STAGE_RAZIEL, stands);
+    look_back(s, w, web);
+    stage_fog(s, 9000, 26000);
+    WORDS(s, RAZIEL_ASKS(ENDING_NEARS), RAZIEL_ASKS(ENDING_LIGHTS));
+
+    for (k = 0; k < COUNT(shake); k++)
+    {
+        stage_keep_sounding(s, &now, shake[k].tick, start, COUNT(start));
+        WORDS(s, SHAKES(shake[k].ticks, shake[k].strength));
+    }
+
+    stage_keep_sounding(s, &now, SHOT_END, start, COUNT(start));
+    WORDS(s, BECOMES(ENDING_PLAYED, 1), RAZIEL_ASKS(ENDING_TO_BRIDGE), TIMER(JUMPS));
 
     for (k = 0; k < ORGAN_PIPES; k++)
     {
-        WORDS(s, SOUND(CHORD_ID + i, k, ATTR_START), END);
+        WORDS(s, SOUND(chord, k, ATTR_STOP), END);
     }
 
-    WAIT(s, SOUNDS_FOR);
-
-    for (k = 0; k < ORGAN_PIPES; k++)
-    {
-        WORDS(s, SOUND(CHORD_ID + i, k, ATTR_STOP), END);
-    }
-
-    ACTION_IF(s, IS(WEBS_GONE, CATHEDRAL_WEBS), IS(PIPES_STARTED, 1), IS(ORGAN_SOUNDED, 0), HE_IS_HERE);
+    stage_fog_back(s);
+    WORDS(s, SOUND(rumble, 0, ATTR_STOP), END, FREES_RAZIEL);
+    ACTION_IF(s, ENDING_STARTS(WEBS_GONE), IS(LAST_WEB, is_second(i)));
 }
 
 /* April's tilt of the camera in a pipe. This port leaves out April's mode statements: the way in saves no mode, so the
@@ -501,15 +558,19 @@ static int fill_pipe(Drm *level, Bank *sounds, int i)
 
     if (!is_second(i))
     {
-        PipeSound chord[ORGAN_PIPES];
+        static const StageSound rumble = { ENDING_DEEP, DEEP_PITCH, 53 };
+        StageSound chord[ORGAN_PIPES];
         int k;
 
         for (k = 0; k < ORGAN_PIPES; k++)
         {
-            chord[k] = (PipeSound){ organ_note[k], 90 };
+            chord[k] = (StageSound){ ENDING_WHISTLE, organ_note[k], 56 };
         }
 
-        if (!add_steam(d, CHORD_ID + i, at, chord, &level[CATHY38], bank, &sounds[CATHY38]))
+        stage_sounds(d, CHORD_ID + i, at, chord, ORGAN_PIPES);
+        stage_sounds(d, ENDING_RUMBLE_ID + i, at, &rumble, 1);
+
+        if (!bank_add(bank, &sounds[PILLARS9], ENDING_DEEP))
         {
             return 0;
         }
@@ -517,7 +578,9 @@ static int fill_pipe(Drm *level, Bank *sounds, int i)
         add_object_name(d, "WEB");         /* as April's rooms have it */
     }
 
-    stage_open(&s, d, 0, 0, 0);
+    stage_open(&s, d, 3, ENDING_PIPE_ID + 3 * i + 1, 900 + 2 * i);
+    s.soft = 1;
+    stage_put(&s, ENDING_PIPE_ID + 3 * i, "marker", 900 + i, w->stand, stage_turn(w->stand, at));
     stage_event(&s, CATHEDRAL_EVENT);
     add_web(&s, i);
 
@@ -526,10 +589,7 @@ static int fill_pipe(Drm *level, Bank *sounds, int i)
         add_camera(&s, walls[w->wall].touch);
     }
 
-    if (!is_second(i))
-    {
-        add_organ(&s, i);
-    }
+    add_organ(&s, i);
 
     return stage_close(&s);
 }
@@ -712,7 +772,8 @@ const Route cathedral_route =
         { "cathy13", NULL, NULL, NEW_LEVEL | NEW_BLOCK },
         { "cathy12", NULL, NULL, NEW_BLOCK },
         { "cathy18", NULL, NULL, NEW_BLOCK },
-        { "cathy69", NULL, NULL, READ_LEVEL | READ_BLOCK | MOVE_PICTURES }
+        { "cathy69", NULL, NULL, READ_LEVEL | READ_BLOCK | MOVE_PICTURES },
+        { "pillars9", NULL, NULL, READ_SOUNDS }
     },
     CATHEDRAL_FILES, change_rooms
 };

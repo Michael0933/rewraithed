@@ -57,6 +57,12 @@ static Uint32 hold_since;           /* when Cross was pressed in this scene, 0 i
 static int skip_held;               /* from a skip until the player has control */
 static int skip_gave_up;            /* this scene ran past SKIP_LIMIT: it plays as it is */
 
+/* 1 while a skipped scene is played out. The ending asks it (uncut/uncut_ending_play.c) */
+int port_scene_is_skipped(void)
+{
+    return skip_active;
+}
+
 static int skip_all(void)
 {
     static int flag = -1;

@@ -663,14 +663,27 @@ intptr_t SetPositionData(int x, int y, int z)
 /* the numbers of the sacrifice (uncut_spirit.h). The game has its own below them */
 int port_uncut_spirit_script(Instance *instance, long number)
 {
-    CHECK((instance != NULL) && (number <= 270));
+    CHECK(instance != NULL);
 
-    if (number < 265)
+    if ((number < 265) || (number > 270))
     {
         return 0;
     }
 
     note("spirit %s %ld", name_of(instance), number);
+
+    return 1;
+}
+
+/* those of the ending (uncut_ending.h) */
+int port_ending_script(Instance *instance, long number)
+{
+    if (number < 271)
+    {
+        return 0;
+    }
+
+    note("ending %s %ld", name_of(instance), number);
 
     return 1;
 }
