@@ -338,6 +338,11 @@ game_fixup(Game/STREAM-JLY14.c
     FIND    "    MEMPACK_Free((char *)object);\n\n    dumpee->object = NULL;\n}\n"
     REPLACE "    MEMPACK_Free((char *)object);\n\n    dumpee->object = NULL;\n\n    dumpee->objectStatus = OBJECTTRACKER_UNUSED;\n}\n")
 
+# A scene of -uncut has Raziel climb over an edge (port/src/uncut/uncut_ending_play.c).
+game_fixup(Game/RAZIEL/RAZIEL.c
+    FIND    "static int PhysicsMode;\n"
+    REPLACE "int PhysicsMode;\n")
+
 # Dangling pointer: Raziel.Senses.Portal (the warp gate Raziel stands near)
 # outlived its instance when the level was left (debug-menu warp to aluka6),
 # and the next frame set an animation on the freed portal through its freed
@@ -739,7 +744,8 @@ psycross_fixup(pad/PsyX_pad.cpp
     FIND    "\tif (g_sdlKeyboardState[mapping.kc_start])//START\n\t\tret &= ~0x8;\n\n\treturn ret;"
     REPLACE "\tif (g_sdlKeyboardState[mapping.kc_start])//START\n\t\tret &= ~0x8;\n\n\tret &= PsyX_PortExtraButtons();\n\n\treturn ret;")
 
-# The device that the player uses, for the icons in the hints (PsyX_PortNoteDevice).
+# PsyX_PortNoteDevice: the device that the player uses, for the icons in the hints, and the new
+# presses, for the prompt in a scene.
 psycross_fixup(pad/PsyX_pad.cpp
     FIND    "void PsyX_Pad_InternalPadUpdates()\n{"
     REPLACE "extern \"C\" void PsyX_PortNoteDevice(u_short keys, SDL_GameController* pad);\n\nvoid PsyX_Pad_InternalPadUpdates()\n{")
@@ -772,7 +778,7 @@ game_fixup(Game/GAMELOOP.c
 
 game_fixup(Game/GAMELOOP.c
     FIND    "void GAMELOOP_ChangeMode()\n"
-    REPLACE "int port_debug_key_pressed(void);\n\nvoid GAMELOOP_ChangeMode()\n")
+    REPLACE "int port_debug_key_pressed(void);\nint port_in_scene(void);\n\nvoid GAMELOOP_ChangeMode()\n")
 
 # Mouse look (port/src/input_hooks.c): while aiming or looking around, the
 # mouse turns Raziel's view as the analog stick does.
@@ -988,7 +994,7 @@ game_fixup(Game/MONSTER/MONMSG.c
 
 game_fixup(Game/GAMEPAD.c
     FIND    "    GAMEPAD_Commands((long(*)[5])gameTracker->controlCommand, (long(*)[5])gameTracker->controlData, 1);\n}\n"
-    REPLACE "    GAMEPAD_Commands((long(*)[5])gameTracker->controlCommand, (long(*)[5])gameTracker->controlData, 1);\n\n    {\n        extern void port_uncut_frame(GameTracker *gameTracker);\n\n        port_uncut_frame(gameTracker);\n    }\n}\n")
+    REPLACE "    GAMEPAD_Commands((long(*)[5])gameTracker->controlCommand, (long(*)[5])gameTracker->controlData, 1);\n\n    {\n        extern void port_uncut_frame(GameTracker *gameTracker);\n        extern void port_hint_frame(void);\n\n        port_uncut_frame(gameTracker);\n        port_hint_frame();\n    }\n}\n")
 
 # NULL read: a possessed monster (-uncut) far from Raziel attacks with no enemy.
 # The game's own AI never does. The end of a swing marks the enemy, and a hit
@@ -1215,11 +1221,12 @@ game_fixup(Game/MONSTER/MONMSG.c
     REPLACE "    case 0x80008:\n    {\n        extern void port_uncut_spirit_hit(Instance *instance, long data);\n\n        port_uncut_spirit_hit(instance, message->Data);\n        break;\n    }\n    case 0x80002:\n        if (instance->petrifyValue == 0)")
 
 # A level script kills with .DESTROY and a number. 256 to 264 are the game's nine
-# deaths, and the next ones are the port's (port_uncut_spirit_script). They are
+# deaths, and the next ones are the port's (port_uncut_spirit_script, and
+# port_ending_script for the original ending). They are
 # no message, as a soul of the spectral realm gets none in the material one.
 game_fixup(Game/EVENT.c
     FIND    "            if (number >= 256)\n            {\n                INSTANCE_Post(instance, 0x40017, number - 256);\n"
-    REPLACE [=[            if (port_uncut_spirit_script(instance, number))
+    REPLACE [=[            if (port_uncut_spirit_script(instance, number) || port_ending_script(instance, number))
             {
                 break;
             }
@@ -1459,14 +1466,14 @@ game_fixup(Game/EVENT.c
     FIND    "    for (i = 0; i < 5; i++)\n    {\n        memset(&WaterLevelArray[i], sizeof(WaterLevelProcess), 0);"
     REPLACE "    for (i = 0; i < WATER_MOVES; i++)\n    {\n        memset(&WaterLevelArray[i], 0, sizeof(WaterLevelProcess));")
 
-# -uncut: the hints of the sacrifice and of possession are not in the disc's texts (port_uncut_hint_text). In all
+# The port's own hints are not in the disc's texts (port_hint_text, port/src/hints.c). In all
 # hints, port_button_text has the buttons of the player's own pad or keyboard (button_icons.c).
 game_fixup(Game/EVENT.c
     FIND    "localstr_get(gHintSystem.stringNumber)"
-    REPLACE "port_button_text(port_uncut_hint_text(localstr_get(gHintSystem.stringNumber)))")
+    REPLACE "port_button_text(port_hint_text(localstr_get(gHintSystem.stringNumber)))")
 game_fixup(Game/EVENT.c
     FIND    "void HINT_ResetHint()\n"
-    REPLACE "extern const char *port_button_text(const char *text);\nextern const char *port_uncut_hint_text(const char *text);\nextern int port_uncut_spirit_script(Instance *instance, long number);\n\nvoid HINT_ResetHint()\n")
+    REPLACE "extern const char *port_button_text(const char *text);\nextern const char *port_hint_text(const char *text);\nextern int port_uncut_spirit_script(Instance *instance, long number);\nextern int port_ending_script(Instance *instance, long number);\n\nvoid HINT_ResetHint()\n")
 
 # -uncut: the forges' scenes speak only at the first forge Raziel imbues a
 # reaver in (port_uncut_forge_voice, uncut_content.c); a skipped voice is -1.
@@ -1782,9 +1789,10 @@ game_fixup(Game/GAMELOOP.c
 # ... and so did the sounds of objects and of a room's markers: SOUND.c counts
 # frames, and a burned enemy screamed two times. The ticks are not in SOUND.c:
 # a death calls it two times in a row, to start its sound at once.
+# -uncut: before that, the markers of the Cathedral's pipes go to their places (port/src/uncut/uncut_pipe_sound.c).
 game_fixup(Game/GAMELOOP.c
     FIND    "            for (d = 0; d < 16; d++)\n            {\n"
-    REPLACE "            extern int port_game_ticks(long *accumulator);\n            static long markerTicks;\n            int steps = port_game_ticks(&markerTicks);\n\n            while (steps-- > 0)\n            for (d = 0; d < 16; d++)\n            {\n")
+    REPLACE "            extern int port_game_ticks(long *accumulator);\n            static long markerTicks;\n            extern void port_pipe_sound_frame(int ticks);\n            int steps = port_game_ticks(&markerTicks);\n\n            port_pipe_sound_frame(steps);\n\n            while (steps-- > 0)\n            for (d = 0; d < 16; d++)\n            {\n")
 game_fixup(Game/INSTANCE.c
     FIND    "        Instance *instance;\n"
     REPLACE "        extern int port_game_ticks(long *accumulator);\n        static long soundTicks;\n        int ticks = port_game_ticks(&soundTicks);\n        int i;\n        Instance *instance;\n")
@@ -1886,11 +1894,11 @@ game_fixup(Game/GAMELOOP.c
 # whose saved display list was then drawn without end: the window froze.
 # It does nothing there now (port_debug_key_pressed still runs each frame).
 # Nor while Raziel stands in a warp gate choosing a destination (the menu
-# opened then crashed the game), nor during an in-engine cutscene (Raziel's
-# control taken away and the camera on a cinematic path).
+# opened then crashed the game), nor in a scene (port_in_scene,
+# cutscene_hooks.c).
 game_fixup(Game/GAMELOOP.c
     FIND    "        if ((((controlCommand[1] & 0x60) == 0x60) && (!(controlCommand[0] & 0xF))) || port_debug_key_pressed())\n"
-    REPLACE "        if (((((controlCommand[1] & 0x60) == 0x60) && (!(controlCommand[0] & 0xF))) || port_debug_key_pressed()) && (gameTrackerX.gameMode != 6) && (WARPGATE_IsWarpgateInUse() == 0) && !(((gameTrackerX.gameFlags & 0x10) != 0) && (theCamera.mode == 5)))\n")
+    REPLACE "        if (((((controlCommand[1] & 0x60) == 0x60) && (!(controlCommand[0] & 0xF))) || port_debug_key_pressed()) && (gameTrackerX.gameMode != 6) && (WARPGATE_IsWarpgateInUse() == 0) && !port_in_scene())\n")
 
 # 60 FPS: Constrict. Raziel's path is sampled on 30-per-second game ticks
 # (ProcessConstrict, gameFramePassed), and the sample that closes a circle
@@ -2325,10 +2333,10 @@ game_fixup(Game/INSTANCE.c
 game_fixup(Game/MONSTER/MONAPI.c
     FIND    "        if (regen->regenTime < time)\n"
     REPLACE "        extern int port_last_rush_returns(MONAPI_Regenerator *regen, unsigned long time);\n\n        if (port_last_rush_returns(regen, time))\n")
-# Each frame of the hunt (port_last_rush_frame).
+# Each frame of the hunt (port_last_rush_frame) and of the original ending (port_ending_frame).
 game_fixup(Game/MONSTER/MONAPI.c
     FIND    "    regen = &GlobalSave->regenEntries[0];\n\n    if ((GlobalSave->flags & 0x1))\n"
-    REPLACE "    {\n        extern void port_last_rush_frame(void);\n\n        port_last_rush_frame();\n    }\n\n    regen = &GlobalSave->regenEntries[0];\n\n    if ((GlobalSave->flags & 0x1))\n")
+    REPLACE "    {\n        extern void port_last_rush_frame(void);\n        extern void port_ending_frame(void);\n\n        port_last_rush_frame();\n        port_ending_frame();\n    }\n\n    regen = &GlobalSave->regenEntries[0];\n\n    if ((GlobalSave->flags & 0x1))\n")
 
 # The music's extra variable selects the night mix outdoors.
 game_fixup(Game/RAZIEL/RAZIEL.c
@@ -2404,21 +2412,21 @@ game_fixup(Game/PHYSOBS.c
     FIND    "        weapon = temp[temp2->joint].weapon;\n"
     REPLACE "        {\n            extern PhysObWeaponAttributes *port_uncut_force_weapon(Instance *instance, PhysObWeaponAttributes *weapon);\n\n            weapon = port_uncut_force_weapon(instance, temp[temp2->joint].weapon);\n        }\n")
 
-# port_uncut_force_throw decides how fast a hit throws the enemy. The message
-# carries the speed. The Force Glyph sends none, and keeps retail's.
+# The throw's message carries port_uncut_force_plain: the plain force throws
+# lower. The Force Glyph sends 0, and keeps retail's.
 game_fixup(Game/PHYSOBS.c
     FIND    "(instance->parent == gameTrackerX.playerInstance))\n                    {\n                        INSTANCE_Post(target, 0x80001, 0);\n"
-    REPLACE "(instance->parent == gameTrackerX.playerInstance))\n                    {\n                        extern int port_uncut_force_throw(void);\n\n                        INSTANCE_Post(target, 0x80001, port_uncut_force_throw());\n")
+    REPLACE "(instance->parent == gameTrackerX.playerInstance))\n                    {\n                        extern int port_uncut_force_plain(void);\n\n                        INSTANCE_Post(target, 0x80001, port_uncut_force_plain());\n")
 game_fixup(Game/MONSTER/MONMSG.c
     FIND    "            MON_LaunchMonster(instance, temp3, 100, 70);\n"
-    REPLACE "            extern void port_uncut_force_mark(Instance *instance, int speed);\n\n            MON_LaunchMonster(instance, temp3, (message->Data != 0) ? message->Data : 100, 70);\n\n            port_uncut_force_mark(instance, message->Data);\n")
+    REPLACE "            extern void port_uncut_force_mark(Instance *instance, int plain);\n\n            MON_LaunchMonster(instance, temp3, 100, (message->Data != 0) ? 50 : 70);\n\n            port_uncut_force_mark(instance, message->Data);\n")
 
 # port_uncut_force_impact gives the damage of a wall that a thrown enemy hits.
-# port_uncut_force_mark marks an enemy that the plain force throws, and that
-# enemy takes none. Each other throw removes the mark.
+# port_uncut_force_mark marks an enemy that the plain force throws: it takes none,
+# and its healing stops for a time. Each other throw removes the mark.
 game_fixup(Game/MONSTER/MONLIB.c
     FIND    "    instance->rotation.z = zDirection + 2048;\n"
-    REPLACE "    extern void port_uncut_force_mark(Instance *instance, int speed);\n\n    port_uncut_force_mark(instance, 0);\n\n    instance->rotation.z = zDirection + 2048;\n")
+    REPLACE "    extern void port_uncut_force_mark(Instance *instance, int plain);\n\n    port_uncut_force_mark(instance, 0);\n\n    instance->rotation.z = zDirection + 2048;\n")
 game_fixup(Game/MONSTER/MONSTER.c
     FIND    "    MON_TakeDamage(instance, 0x3000, 0x100);\n"
     REPLACE "    MON_TakeDamage(instance, port_uncut_force_impact(instance), 0x100);\n")

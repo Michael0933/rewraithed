@@ -144,6 +144,10 @@ void port_uncut_possession_hint(int possesses)
     (void)possesses;
 }
 
+void port_hint_scene(void)
+{
+}
+
 int port_uncut_sacrifice(Instance *monster, int pressed)
 {
     return 0;       /* no altar here */

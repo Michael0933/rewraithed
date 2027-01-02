@@ -3,8 +3,9 @@
  *
  *  - port_sound_menu is the page of the game's own three volumes, which are part of the
  *    save, not of the settings file. It also changes the language of the voices (voices.c).
- *  - port_game_menu turns the day and night cycle (daylight.c) and the subtitles
- *    (subtitles.c) on and off, and changes the language (language.c).
+ *  - port_game_menu turns the day and night cycle (daylight.c), the subtitles
+ *    (subtitles.c) and the port's own hints (hints.c) on and off, and changes the
+ *    language (language.c).
  *  - options_menu opens the two pages (fixups).
  *  - port_option_set and port_option_is_change are also for the page of the controls (modern_controls.c).
  */
@@ -95,6 +96,21 @@ static int do_subtitles(void *gt, long param, menu_ctrl_t ctrl)
     return 1;
 }
 
+static int do_hints(void *gt, long param, menu_ctrl_t ctrl)
+{
+    (void)gt;
+    (void)param;
+
+    if (!port_option_is_change(ctrl))
+    {
+        return 0;
+    }
+
+    port_option_set(&port_settings.hints, !port_settings.hints);
+
+    return 1;
+}
+
 /* the next language with files, in the direction of the button */
 static int next_language(int language, int (*use)(int language), menu_ctrl_t ctrl)
 {
@@ -157,7 +173,7 @@ int port_sound_menu(void *gt, int index)
 
 int port_game_menu(void *gt, int index)
 {
-    enum { CYCLE = 1, LANGUAGE, SUBTITLES, DONE };
+    enum { CYCLE = 1, LANGUAGE, SUBTITLES, HINTS };
 
     menu_t *menu = ((GameTracker *)gt)->menu;
     int languages = port_language_found(), files = port_subtitles_found();
@@ -169,6 +185,7 @@ int port_game_menu(void *gt, int index)
     menu_item(menu, do_day_night, 0, "%s: %s", port_text(TEXT_DAY_NIGHT), *port_daylight_option() ? on : off);
     menu_item(menu, languages ? do_language : NULL, 0, "%s: %s", port_text(TEXT_LANGUAGE), languages ? port_language_name(port_language()) : none);
     menu_item(menu, files ? do_subtitles : NULL, 0, "%s: %s", port_text(TEXT_SUBTITLES), !files ? none : port_settings.subtitles ? on : off);
+    menu_item(menu, do_hints, 0, "%s: %s", port_text(TEXT_HINTS), port_settings.hints ? on : off);
     menu_item(menu, do_pop_menu, 0, localstr_get(LOCALSTR_done));
 
     if (index < 0)
@@ -177,5 +194,5 @@ int port_game_menu(void *gt, int index)
     }
 
     /* The cursor goes past a row that does nothing. It can be there when the copy fails. */
-    return ((index == SUBTITLES) && !files) ? DONE : index;
+    return ((index == SUBTITLES) && !files) ? HINTS : index;
 }

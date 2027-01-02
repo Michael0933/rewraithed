@@ -2,10 +2,11 @@
  * in SENSES.c), the energy of each glyph's pickup, and Raziel's save (RAZIEL.c). */
 #include "uncut_glyphs.h"
 #include "uncut_spirit.h"
-#include "../common/object_files.h"
+#include "../../common/check.h"
 #include "Game/DEBUG.h"
 #include "Game/GAMELOOP.h"
 #include "Game/INSTANCE.h"
+#include "Game/OBTABLE.h"
 #include "Game/PHYSOBS.h"
 #include "Game/RAZIEL/RAZIEL.h"
 #include "Game/SAVEINFO.h"
@@ -16,6 +17,7 @@
 enum { SPIRIT_BIT = 1 << 25, OTHER_GLYPHS = 0x1FC0000, FIRST_GLYPH = 1 << 18, SOUND_GLYPH = 1 << 20, WATER_GLYPH = 1 << 21, GLYPH = 3, UPGRADE = 5 };
 
 GameTracker gameTrackerX;
+ObjectAccess objectAccess[GLPHICON + 1];
 unsigned long debugRazielFlags1, debugRazielFlags2, debugRazielFlags3;
 
 void UpdateEngagementList(evCollideInstanceStatsData *Ptr, Player *player);
@@ -90,42 +92,16 @@ static int most_energy(void)
     return RazielQuery(&raziel, queryManaMax);
 }
 
-/* The pickups of a disc of the test's own. The high byte of the value is the energy that the disc gives. */
-static const struct { const char *name, *file; int value, retail, uncut; } glyphs[] =
+/* The costs of a disc of the test's own, from Force on. -uncut takes those of Force, Stone and Fire. */
+static GlyphTuneData tune = { .glyph_costs = { 3, 2, 9, 7, 6, 8 } };
+static Object menu = { .data = &tune };
+
+/* Its pickups. The high byte of the value is the energy that the disc gives. */
+static const struct { const char *name; int value, retail, uncut; } glyphs[] =
 {
-    { "gforce__", "gforce", 0x502, 5, 5 }, { "gstone__", "gstone", 0x104, 1, 1 }, { "gsound__", "gsound", 0x908, 9, 10 },
-    { "gwater__", "gwater", 0x310, 3, 3 }, { "gfire___", "gfire", 0x720, 7, 7 }, { "gsnlght_", "gsnlght", 0xB40, 11, 4 }, { "ispirit_", "", 2, 0, 16 }
+    { "gforce__", 0x502, 5, 3 }, { "gstone__", 0x104, 1, 2 }, { "gsound__", 0x908, 9, 10 }, { "gwater__", 0x310, 3, 4 },
+    { "gfire___", 0x720, 7, 6 }, { "gsnlght_", 0xB40, 11, 4 }, { "ispirit_", 2, 0, 16 }
 };
-
-/* `ctx`: the file that is missing */
-static unsigned char *read_pickup(void *ctx, const char *path, long *length)
-{
-    char expected[64];
-    int i;
-
-    for (i = 0; i < COUNT(glyphs); i++)
-    {
-        snprintf(expected, sizeof(expected), "\\kain2\\object\\%s\\%s.drm", glyphs[i].file, glyphs[i].file);
-
-        if ((strcmp(path, expected) == 0) && (strcmp(glyphs[i].file, ctx) != 0))
-        {
-            Drm d = { 0 };
-            long data;
-
-            append(&d, sizeof(Object));
-            data = append(&d, sizeof(PhysObCollectibleProperties));
-            point_at(&d, offsetof(Object, data), data);
-            p16(&d, data + offsetof(PhysObCollectibleProperties, collectValue), glyphs[i].value);
-            save_object(&d, DISC);
-
-            return copy_of(file[DISC], size[DISC], length);
-        }
-    }
-
-    CHECK(strstr(path, ctx) != NULL);
-
-    return NULL;
-}
 
 /* The energy that each pickup adds */
 static void check_energy(void)
@@ -170,13 +146,11 @@ static void check_old_save(void)
 {
     static const struct { const char *name; int uncut; unsigned long glyphs; int most, now; } saves[] =
     {
-        { "an old save gets the energy of its glyphs", 1, SPIRIT_BIT | SOUND_GLYPH | FIRST_GLYPH, 14, 31 },
-        { "all glyphs", 1, SPIRIT_BIT | OTHER_GLYPHS, 36, 46 }, { "a save with upgrades keeps its energy", 1, SPIRIT_BIT | FIRST_GLYPH, 40, 40 },
-        { "each glyph has its own energy", 1, WATER_GLYPH, 1, 3 }, { "no glyph", 1, 0x3F, 4, 4 }, { "without -uncut a save stays as it is", 0, OTHER_GLYPHS, 6, 6 }
+        { "an old save gets the energy of its glyphs", 1, SPIRIT_BIT | SOUND_GLYPH | FIRST_GLYPH, 14, 29 },
+        { "all glyphs", 1, SPIRIT_BIT | OTHER_GLYPHS, 36, 45 }, { "a save with upgrades keeps its energy", 1, SPIRIT_BIT | FIRST_GLYPH, 40, 40 },
+        { "each glyph has its own energy", 1, WATER_GLYPH, 1, 4 }, { "no glyph", 1, 0x3F, 4, 4 }, { "without -uncut a save stays as it is", 0, OTHER_GLYPHS, 6, 6 }
     };
     int i;
-
-    CHECK(port_uncut_glyph_pickups(read_pickup, "none"));
 
     for (i = 0; i < COUNT(saves); i++)
     {
@@ -187,9 +161,6 @@ static void check_old_save(void)
         RazielPost(&raziel, 0x100007, RazielQuery(&raziel, querySaveData));
         CHECK(most_energy() == saves[i].now);           /* a second load changes nothing */
     }
-
-    scenario = "a pickup is missing on the disc";
-    CHECK(!port_uncut_glyph_pickups(read_pickup, "gwater"));
 }
 
 static unsigned long knows(void)
@@ -202,6 +173,7 @@ int main(void)
     /* The pickup of February has the number of the first glyph. */
     scenario = "without -uncut a pickup gives what its number says";
     gameTrackerX.playerInstance = &raziel;
+    objectAccess[GLPHICON].object = &menu;
     take("ispirit_", 2);
     CHECK(knows() == FIRST_GLYPH);
 

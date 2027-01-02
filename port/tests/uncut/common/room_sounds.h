@@ -39,7 +39,7 @@ static void give_sounds(int file, const long *id, int ids, int sfx, int count)
         for (k = 0; k < count; k++)
         {
             d->body[data + 4 + k * 16] = d->body[data + 5 + k * 16] = 1;
-            d->body[data + 4 + k * 16 + 14] = (unsigned char)sfx;
+            p16(d, data + 4 + k * 16 + 14, sfx);
         }
 
         point_at(d, markers + i * SFXMKR_SIZE, data);
@@ -51,12 +51,13 @@ static void give_sounds(int file, const long *id, int ids, int sfx, int count)
     b->snfSize = 0x14 + 2 * 2;
     b->snf = (unsigned char *)calloc(1, (size_t)b->snfSize);
     b->snf[0x0A] = 1;
-    b->snf[0x14] = (unsigned char)sfx;
+    *(short *)(b->snf + 0x14) = (short)sfx;
     b->smfSize = 0x10 + 0x18 + WAVE;
     b->smf = (unsigned char *)calloc(1, (size_t)b->smfSize);
     b->smf[0x08] = 1;
     wave = b->smf + 0x10;
-    wave[0] = (unsigned char)sfx;
+    *(short *)wave = (short)sfx;
+    *(short *)(wave + 2) = (short)(sfx - 30);      /* a wave has a number of its own */
     wave[0x14] = WAVE;
 }
 

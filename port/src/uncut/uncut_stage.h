@@ -21,7 +21,7 @@
 #define ROOM_LOADS      SIGNAL_NO(-4)
 #define ROOM_LOADED     OBJ(ROOM_LOADS), ATTR(ATTR_CROSSED), END        /* a condition */
 
-#define STAGE_WORDS     3000
+#define STAGE_WORDS     4500
 #define PATH_KEYS       16
 
 typedef struct
@@ -58,6 +58,24 @@ typedef struct
 } StageMarker;
 
 void stage_markers(Stage *s, int num, const StageMarker *marker, int markers);
+
+/* A sound marker with at most 4 sounds of the room's bank. A script starts them, and one hears them everywhere */
+typedef struct
+{
+    short sfx, pitch, volume;
+} StageSound;
+
+void stage_sounds(Drm *d, long id, const short at[3], const StageSound *sound, int sounds);
+
+/* A sound of a marker, from tick `from` on */
+typedef struct
+{
+    short marker, sound, from;
+} StageStart;
+
+/* The scene starts the sounds from its tick `now` on, and each one again and again until tick `to`. A sound that gets no voice stays
+ * silent, and so does one in the first frame of a room. One that plays already does not change (SOUND_StartInstanceSound). */
+void stage_keep_sounding(Stage *s, int *now, int to, const StageStart *start, int starts);
 
 /* the nearest whole number */
 int stage_round(double v);

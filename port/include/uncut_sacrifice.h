@@ -23,7 +23,4 @@ int port_uncut_victim_returns(const Intro *intro, long unit);
 /* One frame. The Priestess' hall tells how to possess an enemy, until `possesses` was 1 there. */
 void port_uncut_possession_hint(int possesses);
 
-/* EVENT_ProcessHints (EVENT.c): the words of the hint. `text` is the disc's */
-const char *port_uncut_hint_text(const char *text);
-
 #endif

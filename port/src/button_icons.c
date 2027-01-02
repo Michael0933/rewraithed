@@ -6,7 +6,8 @@
  * For each hint, this file puts the pictures that it needs in their place in the font's
  * picture, and writes the hint with them. The bindings are those that PsyCross reads.
  *
- *  - port_button_text gives the hint. Called from EVENT_ProcessHints (fixup).
+ *  - port_button_text gives the hint. Called from EVENT_ProcessHints (fixup) and skip_prompt.c.
+ *    Only one of them can be on the screen, because each call changes the pictures.
  *  - port_button_font keeps the disc's pictures. Called from FONT_MakeSpecialFogClut
  *    (fixup), because the game loads the font again after a movie.
  *  - port_button_clut gives the palette. Called from drawChar2DPoly (fixup).
@@ -272,6 +273,13 @@ static int device_in_use(void)
     default:
         return ICONS_XBOX;
     }
+}
+
+int port_button_is_round(int bind)
+{
+    Button button = bound(device_in_use(), bind);
+
+    return (button.device != ICONS_KEYBOARD) && (button.code < SDL_CONTROLLER_BUTTON_LEFTSTICK);
 }
 
 const char *port_button_text(const char *text)

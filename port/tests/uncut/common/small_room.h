@@ -286,6 +286,42 @@ static void sound_object(Drm *d, int first, int second)
     p16(d, at + 20 + 14, second);
 }
 
+/* An object like April's web. Its first clip has five sounds `sfx` and another sound. It also has an effect with the same number at the
+ * place of a sound. Its second clip has the sound too. */
+static inline void web_object(Drm *d, int sfx)
+{
+    static const unsigned char kind[] = { 0x30, 0x20, 0x30, 0x30, 0x30, 0x30, 0x30 }, type[] = { 0, 1, 0, 0, 0, 0, 0 };
+    long list, clip, fx;
+    int i;
+
+    memset(d, 0, sizeof(*d));
+    append(d, sizeof(Object));
+    list = append(d, 2 * 4);
+    point_at(d, offsetof(Object, animList), list);
+    p16(d, offsetof(Object, numAnims), 2);
+    clip = append(d, sizeof(G2AnimKeylist));
+    fx = append(d, 7 * 12);
+    point_at(d, list, clip);
+    point_at(d, clip + offsetof(G2AnimKeylist, fxList), fx);
+
+    for (i = 0; i < 7; i++)
+    {
+        d->body[fx] = kind[i];
+        d->body[fx + 1] = type[i];
+        p16(d, fx + 4, (i == 4) ? sfx + 1 : sfx);
+        fx += (kind[i] & 0xF0) >> 2;
+    }
+
+    d->body[fx + 1] = 0xFF;
+    clip = append(d, sizeof(G2AnimKeylist));
+    fx = append(d, 12 + 4);
+    point_at(d, list + 4, clip);
+    point_at(d, clip + offsetof(G2AnimKeylist, fxList), fx);
+    d->body[fx] = 0x30;
+    p16(d, fx + 4, sfx);
+    d->body[fx + 13] = 0xFF;
+}
+
 /* corner `k` of a face */
 static void corner(Drm *d, long face, int k, int at[3])
 {

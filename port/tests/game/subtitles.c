@@ -597,7 +597,7 @@ static const char *key(int button)
     return menu.items[menu.stack[menu.nmenus - 1].index].text;
 }
 
-#define PAGE_OF(language, subtitles) "day/night cycle: off, language: " language ", subtitles: " subtitles ", done"
+#define PAGE_OF(language, subtitles) "day/night cycle: off, language: " language ", subtitles: " subtitles ", hints: on, done"
 #define PAGE(subtitles) PAGE_OF("english", subtitles)
 #define CURSOR(button, line) CHECK(strcmp(key(button), line) == 0)
 
@@ -624,9 +624,12 @@ static void test_option(void)
     start_game("no Remaster: the cursor cannot reach the row, no text, and the file stays as it is");
     SHOWS_LINES(PAGE_OF("no files", "no files"));
     CURSOR(0, "day/night cycle: off");
+    CURSOR(DOWN, "hints: on");
     CURSOR(DOWN, "done");
     CURSOR(DOWN, "day/night cycle: off");
     CURSOR(UP, "done");
+    CURSOR(UP, "hints: on");
+    CURSOR(UP, "day/night cycle: off");
     opened = 0;
     speak(LINE);
     SHOWS_NOTHING();
@@ -682,7 +685,7 @@ static void test_option(void)
     start_game("the copy fails when he turns it on: the cursor leaves the row, and the next start tries again");
     CURSOR(DOWN, "language: english");
     CURSOR(DOWN, "subtitles: off");
-    CURSOR(CROSS, "done");
+    CURSOR(CROSS, "hints: on");
     SHOWS_LINES(PAGE("no files"));
     CHECK(saved());
     CURSOR(UP, "language: english");
@@ -737,7 +740,7 @@ static void test_first_language(void)
     CHECK(port_language() == LANGUAGE_ENGLISH);
 }
 
-/* the texts of the menus and hints. The line is that of the Remaster's list, which has 310 of them here */
+/* the texts of the menus and hints. The line is that of the Remaster's list */
 static void test_texts(void)
 {
 #define LONG_LINE THOUSAND "end"
@@ -765,6 +768,7 @@ static void test_texts(void)
         { LOCALSTR_no_controller, 236, "not translated", "no hay mando en el puerto 1" },
         { TEXT_ON, 290, "s\xC3\xAD", "sU" },
         { TEXT_OFF, 291, "no", "no" },
+        { TEXT_HINTS, 293, "pistas:", "pistas" },
         { TEXT_DAY_NIGHT, 295, "ciclo:", "ciclo" },
         { TEXT_SUBTITLES, 298, "textos:", "textos" },
         { TEXT_LANGUAGE, 299, "idioma:", "idioma" },
@@ -777,6 +781,7 @@ static void test_texts(void)
         { TEXT_ACHIEVEMENTS, -1, NULL, "logros" },
         { TEXT_ICONS, -1, NULL, "iconos" },
         { TEXT_KEYBOARD, 84, "teclas", "teclas" },
+        { TEXT_SKIP, -1, NULL, "omitir" },
         { LOCALSTR_Hint44, 225, THOUSAND, HUNDRED "abcdefghij klmnopqr" },     /* as much as a hint has room for */
     };
     static char bytes[8000];
@@ -786,7 +791,7 @@ static void test_texts(void)
     bytes[0] = '\0';
     strcat(bytes, "\xEF\xBB\xBF");
 
-    for (line = 0; line <= 310; line++)
+    for (line = 0; line <= 411; line++)
     {
         for (i = 0; i < COUNT(row); i++)
         {
@@ -823,6 +828,7 @@ static void test_texts(void)
     CHECK(port_language_use(LANGUAGE_ENGLISH));
     CHECK((strcmp(localstr_get(LOCALSTR_back), "disc 3") == 0) && (strcmp(port_text(TEXT_CLASSIC), "classic") == 0));
     CHECK((strcmp(port_text(TEXT_ACHIEVEMENTS), "achievements") == 0) && (strcmp(port_text(TEXT_DAY_NIGHT), "day/night cycle") == 0));
+    CHECK(strcmp(port_text(TEXT_SKIP), "skip") == 0);
 
     scenario = "a list that is cut off, or gone: the game's words and ours";
     write_text("lost/text/es/STRINGS.TXT", "\r\n\r\n\r\nVol");
@@ -931,7 +937,7 @@ static void test_language_option(void)
     CHECK((port_language() == LANGUAGE_SPANISH) && saved());
     frame();
     SHOWS("female10 es");
-    SHOWS_LINES("day/night cycle: off, language: espaXol, subtitles: on, done");
+    SHOWS_LINES("day/night cycle: off, language: espaXol, subtitles: on, hints: on, done");
     write_text("lost/text/es/FEMALE10.TXT", "");
     press_line("subtitles", menu_ctrl_left);
     press_line("subtitles", menu_ctrl_left);

@@ -171,8 +171,8 @@ static void check_room(int r, int first)
         CHECK(k < 2);
         each[k]++;
 
-        /* an adult who wanders, pursues, and comes back after 20 seconds */
-        CHECK((command(a, data, 6) == 1) && (command(a, data, 1) == 2) && (command(a, data, 2) == 11) && (command(a, data, 4) == 6000) && (command(a, data, 9) == 20));
+        /* an adult who wanders, pursues, and comes back after 5 seconds */
+        CHECK((command(a, data, 6) == 1) && (command(a, data, 1) == 2) && (command(a, data, 2) == 11) && (command(a, data, 4) == 6000) && (command(a, data, 9) == 5));
 
         /* no two start in one another */
         for (k = 0; k < i; k++)
@@ -213,7 +213,7 @@ static void check_pinnacle(void)
             const long data = ptr(a, it + offsetof(Intro, data));
 
             /* he does the same as before, and comes back */
-            CHECK((command(a, data, 6) == 30 + id - SCENE_ID) && (command(a, data, 77) == 5) && (command(a, data, 9) == 20));
+            CHECK((command(a, data, 6) == 30 + id - SCENE_ID) && (command(a, data, 77) == 5) && (command(a, data, 9) == 5));
             four++;
         }
     }
@@ -226,7 +226,7 @@ static void check_pinnacle(void)
 
         CHECK(strcmp((const char *)a->body + it, clan[i / 2]) == 0);
         CHECK((g32(a, it + offsetof(Intro, UniqueID)) == FIRST_ID + VAMPIRES + i) && (g32(a, it + offsetof(Intro, flags)) == NOT_YET));
-        CHECK((command(a, data, 6) == 1) && (command(a, data, 1) == 2) && (command(a, data, 2) == 11) && (command(a, data, 9) == 20));
+        CHECK((command(a, data, 6) == 1) && (command(a, data, 1) == 2) && (command(a, data, 2) == 11) && (command(a, data, 9) == 5));
 
         /* on the floor, and no two in one place */
         CHECK((g16(a, at + 4) >= FLOOR) && (g16(a, at + 4) <= FLOOR + 10));

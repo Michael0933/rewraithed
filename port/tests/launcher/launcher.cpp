@@ -466,6 +466,35 @@ static void dayNight()
     }
 }
 
+/* the port's own hints: on for a new player, and the game reads the choice from the file */
+static void hints()
+{
+    const auto window = [](bool on, const char *click, const char *close)
+    {
+        play("the hints", [] { qols_dialog(owner, &settings, 0, nullptr, 96); },
+             in("QoLs", {[=](QWidget *w)
+                         {
+                             QAbstractButton *yes = option(w, "Hints", "Yes"), *no = option(w, "Hints", "No");
+                             check(yes && no && yes->isChecked() == on && no->isChecked() == !on, "the answer before");
+                             press(option(w, "Hints", click), click);
+                             return press(button(w, close), close);
+                         }}), false);
+    };
+    PortSettings defaults;
+    port_settings_defaults(&defaults);
+    settings = defaults;
+    window(true, "No", "Cancel");
+    check(settings.hints, "Cancel keeps the hints");
+    window(true, "No", "OK");
+    check(!settings.hints && settings.subtitles && settings.quickMusic, "OK changes the hints only");
+    port_settings_save(&settings, QFile::encodeName(iniPath()).constData());
+    check(saved("Hints=No"), "the choice is in the file");
+    port_settings_load(&defaults, QFile::encodeName(iniPath()).constData());
+    check(!defaults.hints, "the next start has the choice");
+    window(false, "Yes", "OK");
+    check(settings.hints, "on again");
+}
+
 /* a list of the QoLs window: what it has and shows. `choose` -1: the player does not touch it */
 static void qolsList(const char *label, const char *name, const QStringList &list, const char *shown, int choose, const char *close = "OK")
 {
@@ -1962,6 +1991,7 @@ int main(int argc, char **argv)
     check(step == 3, "closed by the test");
     file.remove();
     dayNight();
+    hints();
     subtitles();
     voices();
     buttonIcons();

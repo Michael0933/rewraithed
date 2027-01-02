@@ -3,27 +3,28 @@
  * Sunlight Glyph does to an enemy.
  *
  * Sunlight only blinds a vampire, so it is cheap and short. Sound and Spirit kill,
- * so they cost the most. The energy of a pickup is enough for one cast. The game's
- * limit of 52 stays (UpdateEngagementList).
+ * so they cost the most. The other costs are those of the disc's glphicon.
+ *
+ * A pickup brings the energy of one cast. Sunlight is the first glyph, so it brings
+ * four. The game's limit of 52 stays (UpdateEngagementList).
  *
  * The clip and the time of the blindness are the game's (MON_StunnedEntry,
  * ALUKA_StunnedEntry).
  *
- * Fixups call in from GLYPH.c (the cost and the range), SENSES.c (the pickup), RAZIEL.c (a
- * loaded save), MONMSG.c (Sunlight) and MONSTER.c (a blind enemy that lands).
- * uncut_files.c calls port_uncut_glyph_pickups at start-up. The order of the menu is
- * in uncut_spirit.c.
+ * Fixups call in from GLYPH.c (the cost and the range), SENSES.c (the pickup) and RAZIEL.c
+ * (a loaded save). For Sunlight they call in from MONMSG.c, and from MONSTER.c for a blind
+ * enemy that lands. The order of the menu is in uncut_spirit.c.
  */
 #include "port_options.h"
 #include "uncut_glyphs.h"
-#include "uncut_image.h"
 #include "uncut_reaver.h"
 #include "uncut_spirit.h"
 
-#include <stdio.h>
-#include <stdlib.h>
+#include "Game/OBTABLE.h"
 
 #define GLYPHS 8
+#define SUNLIGHT_GLYPH 6
+#define SUNLIGHT_ENERGY 4       /* of four casts */
 #define STUNNED 0x100           /* MonsterVars.mvFlags, until the end of the time */
 
 /* Raziel's ability for a glyph (_GlyphIsGlyphSet) */
@@ -32,24 +33,21 @@
 /* the numbers of this port. 0: the disc's */
 typedef struct
 {
-    signed char cost, energy;
+    signed char cost;
     short range;
 } Balance;
 
 static const Balance balance[GLYPHS] =
 {
-    {0, 0, 6400},                       /* Force */
-    {0, 0, 0},                          /* Stone */
-    {10, 10, 9600},                     /* Sound */
-    {4, 0, 9600},                       /* Water */
-    {0, 0, 0},                          /* Fire */
-    {1, 4, 5120},                       /* Sunlight */
-    {0, 0, 0},                          /* plane shift */
-    {16, 16, PORT_SPIRIT_RADIUS},       /* Spirit */
+    {0, 6400},                  /* Force */
+    {0, 0},                     /* Stone */
+    {10, 9600},                 /* Sound */
+    {4, 9600},                  /* Water */
+    {0, 0},                     /* Fire */
+    {1, 5120},                  /* Sunlight */
+    {0, 0},                     /* plane shift */
+    {16, PORT_SPIRIT_RADIUS},   /* Spirit */
 };
-
-/* what the disc's pickup of each glyph brings */
-static unsigned char disc_energy[GLYPHS];
 
 static int choose(int ours, int discs)
 {
@@ -67,73 +65,42 @@ int port_uncut_glyph_range(const short *ranges, int glyph)
     return choose(balance[glyph - 1].range, ranges[glyph - 1]);
 }
 
-/* `energy` is what the disc's pickup of the glyph brings. */
-int port_uncut_glyph_energy(unsigned long ability, int energy)
+/* what the pickups of all glyphs in `abilities` bring */
+static int energy_of(unsigned long abilities)
 {
+    const GlyphTuneData *tune = (const GlyphTuneData *)((Object *)objectAccess[GLPHICON].object)->data;
+    int sum = 0;
     int glyph;
 
     for (glyph = 1; glyph <= GLYPHS; glyph++)
     {
-        if (ability == GLYPH_ABILITY(glyph))
+        if (abilities & GLYPH_ABILITY(glyph))
         {
-            return choose(balance[glyph - 1].energy, energy);
+            sum += (glyph == SUNLIGHT_GLYPH) ? SUNLIGHT_ENERGY : port_uncut_glyph_cost(tune->glyph_costs, glyph);
         }
     }
 
-    return energy;
+    return sum;
 }
 
-int port_uncut_glyph_pickups(unsigned char *(*read)(void *ctx, const char *path, long *size), void *ctx)
+/* `energy` is what the disc's pickup of the glyph brings. */
+int port_uncut_glyph_energy(unsigned long ability, int energy)
 {
-    /* by the glyph's number */
-    static const char *const pickups[] = { "gforce", "gstone", "gsound", "gwater", "gfire", "gsnlght" };
-    int all = 1;
-    int i;
-
-    for (i = 0; i < (int)(sizeof(pickups) / sizeof(pickups[0])); i++)
-    {
-        char path[64];
-        long size = 0, data;
-        unsigned char *file;
-        Drm d;
-
-        snprintf(path, sizeof(path), "\\kain2\\object\\%s\\%s.drm", pickups[i], pickups[i]);
-        file = read(ctx, path, &size);
-        disc_energy[i] = 0;
-
-        if (drm_load(&d, file, size) && ((data = ptr(&d, offsetof(Object, data))) != 0))
-        {
-            /* the high byte, as UpdateEngagementList reads it */
-            disc_energy[i] = g16(&d, data + offsetof(PhysObCollectibleProperties, collectValue)) >> 8;
-        }
-
-        all &= (disc_energy[i] != 0);
-        drm_free(&d);
-        free(file);
-    }
-
-    return all;
+    return port_has_flag("-uncut") ? energy_of(ability) : energy;
 }
 
 /* A save can be older than our numbers: its Spirit Glyph brought nothing. `most`
  * is the save's maximum. It is at least what Raziel's glyphs bring now. */
 int port_uncut_glyph_energy_max(unsigned long abilities, int most)
 {
-    int sum = 0;
-    int glyph;
+    int sum;
 
     if (!port_has_flag("-uncut"))
     {
         return most;
     }
 
-    for (glyph = 1; glyph <= GLYPHS; glyph++)
-    {
-        if (abilities & GLYPH_ABILITY(glyph))
-        {
-            sum += choose(balance[glyph - 1].energy, disc_energy[glyph - 1]);
-        }
-    }
+    sum = energy_of(abilities);
 
     return (most > sum) ? most : sum;
 }

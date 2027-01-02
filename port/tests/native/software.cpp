@@ -456,6 +456,17 @@ static void test_pictures(void)
     /* all other pages have the place that they had */
     CHECK((port_page_slot(page) == 33) && (port_page_place((short)page) == 0));
 
+    /* and so has the ring of the prompt "skip", beside them */
+    CHECK((port_page_slot(page | PORT_PICTURES_SKIP) == 34) && (port_page_place((short)(page | PORT_PICTURES_SKIP)) == 0));
+    memset(&pictures[0][128], 200, 4);
+    PsyX_PortSetExtTexture(PORT_PICTURE_SLOT + PORT_PICTURES_SKIP, &pictures[0][0][0], 256, 256);
+    reset();
+    DRAW(code, xy(0, 0), one, xy(200, 0), 200 | ((page | PORT_PICTURES_SKIP) << 16), xy(0, 200), 200 << 8, xy(200, 200), 200 | (200 << 8));
+    CHECK((at(100, 40) == (10 | ((100 >> 3) << 5) | ((40 >> 3) << 10))) && (at(128, 0) != 0));
+    reset();
+    DRAW(code, xy(0, 0), one, xy(200, 0), 200 | (page << 16), xy(0, 200), 200 << 8, xy(200, 200), 200 | (200 << 8));
+    CHECK(at(128, 0) == 0);
+
     for (int number = 0; number < 32; number++)
     {
         for (int mode = 0; mode < 4; mode++)

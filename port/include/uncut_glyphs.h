@@ -16,9 +16,7 @@ int port_uncut_glyph_energy(unsigned long ability, int energy);
 /* the maximum of a loaded save (RAZIEL.c) */
 int port_uncut_glyph_energy_max(unsigned long abilities, int most);
 
-/* At start-up: the energy of the disc's pickups, for port_uncut_glyph_energy_max.
- * `read` gives a file as malloc'd data, or NULL. 0: a pickup is missing. */
-int port_uncut_glyph_pickups(unsigned char *(*read)(void *ctx, const char *path, long *size), void *ctx);
+#define GLPHICON 20         /* objectAccess: the glyph menu, with the disc's costs */
 
 /* the messages of the Stone and the Sunlight Glyph to the enemies near Raziel */
 #define MSG_STONE 0x80002

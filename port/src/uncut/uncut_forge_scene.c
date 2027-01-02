@@ -47,13 +47,13 @@ int fit_forge_scene(Drm *d, int ability)
         edit_script(d, start, E_CONDITIONS, 0, condition, COUNT(condition));
 }
 
-int widen_forge_place(Drm *d)
+int fit_forge_press(Drm *d)
 {
     const long start = find_event(d, 1);
     const short marker = room_object(d, start, "marker", 1);
     const short near[] = { PLAYER, ATTR(ATTR_POSITION), OBJ(marker), ATTR(ATTR_POSITION), AND };
-    const short wide[] = { OBJ(marker), ATTR(ATTR_POSITION), ATTR(ATTR_CYLINDER), 320, 640, PLAYER, ATTR(ATTR_POSITION), AND };
-    const Edit condition = SWAP(near, wide);
+    const short press[] = { OBJ(marker), ATTR(ATTR_POSITION), ATTR(ATTR_CYLINDER), 320, 640, PLAYER, ATTR(ATTR_POSITION), AND, PLAYER, ATTR(ATTR_FULL_HEALTH), NUM(1), AND };
+    const Edit condition = SWAP(near, press);
 
     return edit_script(d, start, E_CONDITIONS, 0, &condition, 1);
 }

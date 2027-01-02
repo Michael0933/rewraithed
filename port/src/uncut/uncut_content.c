@@ -18,7 +18,7 @@
  * ability alone gives no element.
  *
  * Called from port_uncut_frame (uncut_possession.c), and from EVENT_DoGameAction (EVENT.c)
- * (fixups).
+ * (fixups). hints.c asks for the forge of a unit.
  */
 #include "common.h"
 #include "Game/GAMELOOP.h"
@@ -33,7 +33,6 @@
 
 #include <stdio.h>
 
-#define ABILITY_REAVER  0x8                 /* Raziel holds the Soul Reaver */
 #define ABILITY_SOUL_REAVER 0x9             /* the debug menu's Soul Reaver ability */
 
 static long cutReavers;         /* 1 << reaver number, one at most */
@@ -157,11 +156,26 @@ static const struct
     { 21429, 395, REAVER_WATER },      /* aluka47, lost_levels.c */
     { 18356, 395, REAVER_SUNLIGHT },      /* forge6, uncut_sunlight_forge.c */
     { 3408, 395, REAVER_SPIRIT },       /* city4, uncut_spirit_forge.c */
-    { -27782, 395, REAVER_STONE },     /* nightb10, uncut_stone_forge.c */
+    { -27785, 395, REAVER_STONE },     /* nightb7, uncut_stone_forge.c */
     { -4755, 395, REAVER_SOUND }       /* cathy44, uncut_sound_forge.c */
 };
 
 #define FORGES          ((int)(sizeof(forges) / sizeof(forges[0])))
+
+int port_uncut_forge_reaver(long unit)
+{
+    int i;
+
+    for (i = 0; i < FORGES; i++)
+    {
+        if (forges[i].unit == unit)
+        {
+            return forges[i].reaver;
+        }
+    }
+
+    return 0;
+}
 
 long port_uncut_forge_voice(long number)
 {

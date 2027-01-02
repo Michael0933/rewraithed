@@ -13,6 +13,7 @@
  *  - The Elder God's lines after the last bosses (uncut_story_lines.c).
  *  - The door of undrct25 (uncut_under_priestess.c).
  *  - The Priestess' fight and its scenes (uncut_priestess_scene.c, uncut_priestess_story.c).
+ *  - The original ending (uncut_ending_*.c).
  */
 #define _USE_MATH_DEFINES       /* M_PI, with Visual Studio */
 #include <math.h>
@@ -99,6 +100,28 @@ void stage_markers(Stage *s, int num, const StageMarker *marker, int markers)
     {
         stage_put(s, marker[i].id, "marker", num + i, marker[i].at, stage_turn(marker[i].at, marker[i].to));
     }
+}
+
+void stage_sounds(Drm *d, long id, const short at[3], const StageSound *sound, int sounds)
+{
+    enum { HEADER = 4, FOR_SCRIPTS = 1 };
+    const long data = append(d, HEADER + sounds * EVENT_SOUND_SIZE);
+    int i;
+
+    p32(d, data, 0xEFBE | (sounds << 16));
+
+    for (i = 0; (i < sounds) && !d->bad; i++)
+    {
+        const long record = data + HEADER + i * EVENT_SOUND_SIZE;
+
+        d->body[record + FIELD(ObjectEventSound, type)] = FOR_SCRIPTS;
+        d->body[record + FIELD(ObjectEventSound, numSfxIDs)] = 1;
+        d->body[record + FIELD(ObjectEventSound, maxVolume)] = (unsigned char)sound[i].volume;      /* a range of 0 is everywhere */
+        p16(d, record + FIELD(ObjectEventSound, pitch), sound[i].pitch);
+        p16(d, record + SIZE(ObjectEventSound), sound[i].sfx);
+    }
+
+    add_sound_marker(d, id, at, data);
 }
 
 static const short room_origin[3];
@@ -384,6 +407,26 @@ void stage_until(Stage *s, int *now, int at)
         WAIT(s, at - *now);
         *now = at;
     }
+}
+
+void stage_keep_sounding(Stage *s, int *now, int to, const StageStart *start, int starts)
+{
+    enum { AGAIN = 10 };
+    int t, i;
+
+    for (t = *now; t < to; t++)
+    {
+        for (i = 0; i < starts; i++)
+        {
+            if ((t >= start[i].from) && ((t - start[i].from) % AGAIN == 0))
+            {
+                stage_until(s, now, t);
+                WORDS(s, SOUND(start[i].marker, start[i].sound, ATTR_START), END);
+            }
+        }
+    }
+
+    stage_until(s, now, to);
 }
 
 void stage_fog(Stage *s, int near_z, int far_z)

@@ -47,6 +47,7 @@ extern const unsigned char *g_sdlKeyboardState;
 extern SDL_Window *g_window;
 extern int g_port_menu_enter;
 extern int g_port_pad_type;
+extern int g_port_presses;
 void PsyX_Pad_InternalPadUpdates(void);
 
 enum { NOTHING = -1, KEY, MOUSE, BUTTON, AXIS, AXIS_BACK };       /* an axis has two directions */
@@ -291,6 +292,62 @@ static void check_device(void)
     CHECK(g_port_pad_type == SDL_CONTROLLER_TYPE_PS5);
 }
 
+/* the new presses that the prompt in a scene counts */
+static void check_presses(void)
+{
+    static const struct { const char *name; int kind, code, joystick, counts; } row[] =
+    {
+        { "a key", KEY, SDL_SCANCODE_W, 1, 1 },
+        { "a key that no layout has", KEY, SDL_SCANCODE_KP_5, 1, 1 },
+        { "a key of the video settings", KEY, SDL_SCANCODE_F6, 1, 0 },
+        { "another one, which is a button in this layout", KEY, SDL_SCANCODE_F5, 1, 1 },
+        { "Alt, for Alt and Enter", KEY, SDL_SCANCODE_LALT, 1, 0 },
+        { "the other Alt", KEY, SDL_SCANCODE_RALT, 1, 0 },
+        { "Print Screen", KEY, SDL_SCANCODE_PRINTSCREEN, 1, 0 },
+        { "a mouse button", MOUSE, SDL_BUTTON_LEFT, 1, 1 },
+        { "a mouse button that no layout has", MOUSE, SDL_BUTTON_X2, 1, 1 },
+        { "a button", BUTTON, SDL_CONTROLLER_BUTTON_A, 1, 1 },
+        { "the last button of a pad", BUTTON, SDL_CONTROLLER_BUTTON_MAX - 1, 1, 1 },
+        { "the left trigger", AXIS, SDL_CONTROLLER_AXIS_TRIGGERLEFT, 1, 1 },
+        { "the right trigger", AXIS, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 1, 1 },
+        { "a stick", AXIS, SDL_CONTROLLER_AXIS_RIGHTX, 1, 0 },
+        { "the joystick is off in the settings", BUTTON, SDL_CONTROLLER_BUTTON_A, 0, 0 },
+    };
+    int i, before;
+
+    apply(CONTROLS_MODERN);
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        scenario = row[i].name;
+        g_port_joystick = row[i].joystick;
+        press(NOTHING, 0);
+        before = g_port_presses;
+        press(row[i].kind, row[i].code);
+        CHECK((g_port_presses != before) == row[i].counts);
+        before = g_port_presses;
+        press(row[i].kind, row[i].code);
+        CHECK(g_port_presses == before);            /* he still holds it */
+        press(NOTHING, 0);
+        CHECK(g_port_presses == before);
+    }
+
+    scenario = "from a trigger to a button";
+    g_port_joystick = 1;
+    press(AXIS, SDL_CONTROLLER_AXIS_TRIGGERLEFT);
+    before = g_port_presses;
+    press(BUTTON, SDL_CONTROLLER_BUTTON_A);
+    CHECK(g_port_presses != before);
+    press(NOTHING, 0);
+    before = g_port_presses;
+
+    scenario = "no pad";
+    g_controllers[0].gc = NULL;
+    press(BUTTON, SDL_CONTROLLER_BUTTON_A);
+    CHECK(g_port_presses == before);
+    g_controllers[0].gc = (SDL_GameController *)&pressed;
+}
+
 int main(void)
 {
     ControlLayout *classic = &settings.layouts[CONTROLS_CLASSIC], *modern = &settings.layouts[CONTROLS_MODERN];
@@ -365,6 +422,16 @@ int main(void)
     port_settings_defaults(&again);
     CHECK(port_settings_load(&again, path) && !again.subtitles);
 
+    scenario = "the hints are on by default, and a chosen No stays";
+    CHECK(settings.hints);
+    settings.subtitles = 1;
+    settings.hints = 0;
+    CHECK(port_settings_save(&settings, path));
+    port_settings_defaults(&again);
+    CHECK(port_settings_load(&again, path) && !again.hints);
+    load("Hints=Yes\n");
+    CHECK(settings.hints);
+
     scenario = "each language";
     CHECK(settings.language == LANGUAGE_AUTO);
 
@@ -411,6 +478,7 @@ int main(void)
     CHECK((port_bound_keys[BIND_CROSS] == SDL_SCANCODE_J) && (port_bound_keys[BIND_L1] == SDL_SCANCODE_KP_3) && (port_bound_keys[BIND_CIRCLE] == 0));
     CHECK((port_bound_pads[BIND_CROSS] == SDL_CONTROLLER_BUTTON_RIGHTSTICK) && (port_bound_pads[BIND_TRIANGLE] < 0));
     check_device();
+    check_presses();
 
     scenario = "the icons of the hints: automatic, and each choice is saved";
     load("[Controls]\nButtonIcons=Dreamcast\n");

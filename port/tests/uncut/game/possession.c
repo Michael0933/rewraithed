@@ -4,10 +4,14 @@
  * (EVENT.c, EVENT_GetInstanceValue). A frame has the game's order: the pad, the
  * scripts, the objects, then their matrices. */
 #include "common.h"
+#include "hints.h"
+#include "settings.h"
 #include "uncut_possession.h"
 #include "uncut_priestess.h"
+#include "uncut_reaver.h"
 #include "uncut_sacrifice.h"
 #include "Game/CAMERA.h"
+#include "Game/DEBUG.h"
 #include "Game/EVENT.h"
 #include "Game/EXTRA.h"
 #include "Game/FX.h"
@@ -40,6 +44,9 @@ enum { CLIP = 19, TURN = 200, STEP = 25, ARM = 390, HUMAN_ARM = 260 };          
 enum { STAND = 0, COIL = 110, CAST = 109, STASIS = 94, CAST_FRAMES = 8, FLY_FRAMES = 30 };     /* Raziel's clips */
 
 GameTracker gameTrackerX;
+PortSettings port_settings = { .hints = 1 };
+unsigned long debugRazielFlags1, debugRazielFlags2, debugRazielFlags3;
+DebugMenuLine standardMenu[] = { { DEBUG_LINE_TYPE_ENDLIST }, { DEBUG_LINE_TYPE_ENDLIST } };
 MainTracker mainTrackerX;
 Camera theCamera;
 
@@ -150,6 +157,7 @@ static void step(long held)
 
     gameTrackerX.controlCommand[0][0] = held;
     port_uncut_frame(&gameTrackerX);
+    port_hint_frame();
 
     if ((gameTrackerX.gameMode != 6) && !(gameTrackerX.streamFlags & 0x100000))
     {
@@ -1105,20 +1113,25 @@ static Event altar, wrong_event = { .eventNumber = 2 };
 GlobalSaveTracker *GlobalSave;
 static GlobalSaveTracker save;
 
-static void start_place(const char *name, long unit, const char *enemy, int num)
+static void make_place(long unit, Position marker)
 {
     static Intro intros[] = { { .name = "marker", .intronum = 2, .position = { 9000, 9000, 0 } }, { .name = "campath", .intronum = 1 }, { .name = "marker", .intronum = 1 } };
     static Terrain terrain = { .introList = intros, .numIntros = COUNT(intros) };
     static struct { long count; Event *event[2]; } events = { 2, { &wrong_event, &altar } };
 
-    start(name, 6, ENABLED);
     lever.position.y = 9000;
     GlobalSave = &save;
     save.flags = 0;
     HINT_ResetHint();
     altar = (Event){ .eventNumber = 1 };
     place = (Level){ .streamUnitID = unit, .terrain = &terrain, .PuzzleInstances = (EventPointers *)&events };
-    intros[2].position = monster.position;
+    intros[2].position = marker;
+}
+
+static void start_place(const char *name, long unit, const char *enemy, int num)
+{
+    start(name, 6, ENABLED);
+    make_place(unit, monster.position);
     strcpy(monster.introName, enemy);
     monster.introNum = num;
     monster.currentStreamUnitID = monster.birthStreamUnitID = unit;
@@ -1151,7 +1164,7 @@ static void test_deaths(void)
 
 static int prompt(void)
 {
-    return (HINT_GetCurrentHint() != -1) && (strstr(port_uncut_hint_text("the disc's"), "sacrifice") != NULL);
+    return (HINT_GetCurrentHint() != -1) && (strstr(port_hint_text("the disc's"), "sacrifice") != NULL);
 }
 
 static void test_sacrifice(void)
@@ -1160,7 +1173,7 @@ static void test_sacrifice(void)
     {
         { "the Skinner at the altar", -10920, "skinner", 0, 0, 0, 0, 0, -10920, 1 }, { "the first hunter at the forge", 3408, "hunter", 1, 0, 0, 0, 0, 3408, 1 },
         { "the second hunter at the forge", 3408, "hunter", 2, 0, 0, 0, 0, 3408, 1 }, { "at the edge", -10920, "skinner", 0, 300, -600, 0, 0, -10920, 1 },
-        { "beside the altar", -10920, "skinner", 0, 400, 0, 0, 0, -10920, 0 }, { "far below the altar", -10920, "skinner", 0, 0, -700, 0, 0, -10920, 0 },
+        { "beside the altar", -10920, "skinner", 0, 330, 0, 0, 0, -10920, 0 }, { "far below the altar", -10920, "skinner", 0, 0, -700, 0, 0, -10920, 0 },
         { "far over the altar", -10920, "skinner", 0, 0, 700, 0, 0, -10920, 0 }, { "another enemy", 3408, "sluagh", 1, 0, 0, 0, 0, 3408, 0 },
         { "the other place's enemy", -10920, "hunter", 1, 0, 0, 0, 0, -10920, 0 }, { "an enemy of another room", 3408, "hunter", 1, 0, 0, 0, 0, 3407, 0 },
         { "another room", 77, "hunter", 1, 0, 0, 0, 0, 77, 0 }, { "the glyph is there already", -10920, "skinner", 0, 0, 0, 1, 0, -10920, 0 },
@@ -1234,11 +1247,11 @@ static void test_sacrifice(void)
     monster.position.x += 1000;
     HINT_StartHint(12);
     step(0);
-    CHECK((HINT_GetCurrentHint() == 12) && (strcmp(port_uncut_hint_text("the disc's"), "the disc's") == 0));
+    CHECK((HINT_GetCurrentHint() == 12) && (strcmp(port_hint_text("the disc's"), "the disc's") == 0));
     step(FEED);
     CHECK(HINT_GetCurrentHint() == 12);
 
-    start_place("the player has no hints", -10920, "skinner", 0);
+    start_place("a letterbox has no hints", -10920, "skinner", 0);
     save.flags = 1;
     step(0);
     CHECK(HINT_GetCurrentHint() == -1);
@@ -1290,7 +1303,7 @@ static void test_possession_hint(void)
     for (i = 0; i < COUNT(words); i++)
     {
         language = words[i].language;
-        CHECK(strcmp(port_uncut_hint_text("the disc's"), words[i].text) == 0);
+        CHECK(strcmp(port_hint_text("the disc's"), words[i].text) == 0);
     }
 
     language = language_english;
@@ -1336,12 +1349,94 @@ static void test_possession_hint(void)
     port_uncut_possession_hint(0);
     CHECK(HINT_GetCurrentHint() == 12);
 
-    start_place("the player has no hints", PRIESTESS_HALL, "wrshp", 5);
+    start_place("a letterbox has no hints", PRIESTESS_HALL, "wrshp", 5);
     raziel.currentStreamUnitID = PRIESTESS_HALL;
     altar.eventVariables[0] = 1;
     save.flags = 1;
     port_uncut_possession_hint(0);
     CHECK(HINT_GetCurrentHint() == -1);
+
+    place = (Level){ 0 };
+}
+
+int port_uncut_reaver_amplifies(void) { return 0; }
+
+Instance *RAZIEL_QueryEngagedInstance(int index)
+{
+    (void)index;
+
+    return NULL;
+}
+
+/* The Water Forge, which was not used, with Raziel at its marker 1. game/hints.c has the rules of all forges */
+static void test_forge(void)
+{
+    enum { IMBUE = HINT_IMBUE, WATER_FORGE = 21429 };
+
+    start_place("he possesses an enemy beside a forge", WATER_FORGE, "hunter", 1);
+    place.terrain->introList[2].position = raziel.position;
+    raziel.currentStreamUnitID = WATER_FORGE;
+    abilities = 0x80 | ABILITY_REAVER;
+    steps(3, 0);
+    CHECK(possesses() && (HINT_GetCurrentHint() == -1));
+    step(FEED);
+    step(0);
+    CHECK(!possesses() && (HINT_GetCurrentHint() == IMBUE));
+
+    scenario = "the scene of the forge finds no hint to bring back";       /* the hint is still on its way in */
+    port_uncut_cutscene(1);
+    CHECK(HINT_GetCurrentHint() == -1);
+    port_uncut_cutscene(0);
+
+    place = (Level){ 0 };
+    abilities = 0x80;
+}
+
+/* The option "hints" is off */
+static void test_hints_off(void)
+{
+    int i;
+
+    start_place("no hint at the altar, and the press still sacrifices", -10920, "skinner", 0);
+    port_settings.hints = 0;
+    steps(3, 0);
+    CHECK(HINT_GetCurrentHint() == -1);
+    step(ATTACK);
+    CHECK((altar.eventVariables[PLACE_VICTIM] == 1) && (swings == 0));
+    port_settings.hints = 1;
+
+    start_place("a hint of the disc stays at the altar", -10920, "skinner", 0);
+    port_settings.hints = 0;
+    HINT_StartHint(12);
+    steps(3, 0);
+    CHECK(HINT_GetCurrentHint() == 12);
+    port_settings.hints = 1;
+
+    for (i = 0; i < 2; i++)
+    {
+        start_place("the altar: off in the pause, and on again", -10920, "skinner", 0);
+        steps(1 + 40 * i, 0);           /* the hint still comes in, or is there */
+        CHECK(prompt());
+        port_settings.hints = 0;
+        step(0);
+        CHECK(HINT_GetCurrentHint() == -1);
+        port_settings.hints = 1;
+        step(0);
+        CHECK(prompt());
+    }
+
+    start_place("the Priestess' hall: off in the pause, and on again", PRIESTESS_HALL, "wrshp", 5);
+    step(FEED);
+    raziel.currentStreamUnitID = PRIESTESS_HALL;
+    altar.eventVariables[0] = 1;
+    step(0);
+    CHECK(HINT_GetCurrentHint() == HINT_POSSESS);
+    port_settings.hints = 0;
+    steps(3, 0);
+    CHECK(HINT_GetCurrentHint() == -1);
+    port_settings.hints = 1;
+    step(0);
+    CHECK(HINT_GetCurrentHint() == HINT_POSSESS);
 
     place = (Level){ 0 };
 }
@@ -1353,6 +1448,8 @@ int main(void)
     test_cutscene();
     test_sacrifice();
     test_possession_hint();
+    test_forge();
+    test_hints_off();
     test_deaths();
     test_aim();
     test_ability();
@@ -1388,10 +1485,6 @@ void port_kain3_lights(void)
 {
 }
 
-void port_cut_content_frame(void)
-{
-}
-
 int port_uncut_spirit_script(Instance *instance, long number)
 {
     CHECK(instance == &monster);
@@ -1400,10 +1493,18 @@ int port_uncut_spirit_script(Instance *instance, long number)
     return number >= 265;
 }
 
+int port_ending_script(Instance *instance, long number)
+{
+    (void)instance;
+    (void)number;
+
+    return 0;
+}
+
 /* the hint's box (EVENT.c) */
 char *localstr_get(localstr_t id)
 {
-    CHECK(id == 108);
+    CHECK((id == 108) || (id == LOCALSTR_Hint12));
 
     return "the disc's";
 }
@@ -1414,6 +1515,8 @@ language_t localstr_get_language(void)
 }
 
 const char *port_button_text(const char *text) { return text; }
+
+char *port_text(int id) { (void)id; return ""; }
 
 void FONT_FontPrintCentered(char *text, long y)
 {
@@ -1643,6 +1746,11 @@ unsigned long INSTANCE_Query(Instance *instance, int query)
     if ((instance == &raziel) && (query == queryRazielAbilities))
     {
         return abilities;
+    }
+
+    if ((instance == &raziel) && (query == queryPlayerAtMaxHealth))
+    {
+        return 1;
     }
 
     if (((instance == &monster) || (instance == &other)) && (query == queryWhatAmI))

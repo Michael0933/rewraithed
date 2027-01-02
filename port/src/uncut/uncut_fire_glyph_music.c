@@ -2,8 +2,9 @@
  * -uncut: the Fire Glyph's room, fire4, has its piece with the sounds of Kain's music, which plays on the way to it.
  *
  * The disc has the piece with the Underworld's sounds: uwma's sequence 3 until Raziel has the glyph, and 4 after that.
- * As on the disc, the second part plays one time, and then the first part's loop until he goes out. In the spectral
- * realm the piece is uwsp's sequence 3. That one has no second part.
+ * As on the disc, the second part plays one time, and then the first part's loop until he goes out. On each return with
+ * the glyph, and after a load, it plays in the same way. In the spectral realm the piece is uwsp's sequence 3. That one
+ * has no second part, and plays with the glyph too.
  *
  * Kain's files get the Fire Forge's music too. The game takes one file for a path, so uncut_forge_music.c calls this
  * one first, and serves them.
@@ -106,8 +107,8 @@ static NewSequence make_part(Work *w, int part)
 const char *uncut_fire_glyph_music(Piece control[2], Out file[2], UncutReadFile read, void *ctx)
 {
     /* volume: on average 1.5 dB softer than Kain's calm music, with its loudest hits 1.5 dB over that one's */
-    static const MusicArea knma = { { 5, 26, 21, 33 }, 17, GLYPH_ROOM, IF_LESS, GLYPH_SOLVED, 1, .solved = 1, .volume = 106 };
-    static const MusicArea knsp = { { 5, 27, 22, 33 }, 18, GLYPH_ROOM, IF_LESS, GLYPH_SOLVED, 1, .volume = 121 };
+    static const MusicArea knma = { { 5, 26, 21, 33 }, 17, GLYPH_ROOM, IF_LESS, GLYPH_SOLVED, ALWAYS, .solved = 1, .volume = 106 };
+    static const MusicArea knsp = { { 5, 27, 22, 33 }, 18, GLYPH_ROOM, IF_LESS, GLYPH_SOLVED, ALWAYS, .volume = 121 };
     Work *w = calloc(1, sizeof(*w));
     const char *wrong = (w == NULL) ? pieces[PUZZLE].name : NULL;
     int i;

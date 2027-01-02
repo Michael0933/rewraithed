@@ -18,7 +18,8 @@ enum
     CATHY36, CATHY38, SKINNR14, /* the disc's, for the wind of the pit, the pipes and a stone that moves */
     CATHY1,                     /* the disc's courtyard, for the wind on the bridge */
     CATHY8, CATHY19, CATHY65,   /* finished rooms, which give pictures */
-    WEB, SPHINCB,               /* April's objects */
+    WEB, SPHINCB,               /* April's objects, */
+    APRIL_CATHY8,               /* and the sound of a burning web */
     PINNACLE_FILES
 };
 

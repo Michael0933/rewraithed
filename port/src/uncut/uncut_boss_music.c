@@ -213,7 +213,7 @@ int uncut_boss_music(UncutReadFile readMain, UncutReadFile readMay, UncutAddFile
         ma = add_sequences(&w->file[0], &w->piece[UCMA], &ucma, &dumah);
         fit_spectral_piece(w);      /* it changes the piece, so mlsp comes first */
         sp = add_sequences(&w->file[1], &w->piece[UCSP], &ucsp, &bosses);
-        uncut_area_forge_music(STONE_FORGE, &ma, &sp, readMain, add, ctx);
+        uncut_area_forge_music(STONE_FORGE, &ma, &sp, readMain, NULL, add, ctx);
         snprintf(report, reportSize, "the themes of Turel and Dumah");
     }
     else

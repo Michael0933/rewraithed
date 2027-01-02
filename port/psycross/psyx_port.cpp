@@ -1493,10 +1493,11 @@ u_short PsyX_PortExtraButtons(void)
 }
 
 /* --- the device that the player uses ----------------------------------------
- * For the icons in the hints (port/src/button_icons.c). Called from
- * PsyX_Pad_InternalPadUpdates with the keyboard's and the mouse's buttons (active low)
- * and the first pad. Only a press or a clear movement of a stick counts, because a worn
- * stick is never still. Before the first one, a pad that is there counts as used. */
+ * PsyX_PortNoteDevice finds it, for the icons in the hints (port/src/button_icons.c), and
+ * counts the new presses ("any key" below). Called from PsyX_Pad_InternalPadUpdates with the
+ * keyboard's and the mouse's buttons (active low) and the first pad.
+ * For the device, only a press or a clear movement of a stick counts, because a worn stick
+ * is never still. Before the first one, a pad that is there counts as used. */
 #ifdef PORT_ANDROID_TOUCH
 int g_port_pad_type = SDL_CONTROLLER_TYPE_PS3;      /* the hints as they were on the PlayStation */
 #else
@@ -1505,19 +1506,35 @@ int g_port_pad_type = -1;       /* SDL_GameControllerType, or -1 for the keyboar
 
 extern int g_port_joystick;     /* PsyX_pad.cpp (fixup) */
 
-static int pad_pressed(SDL_GameController *pad)
+/* the buttons as bits, and the two triggers after them */
+static Uint32 pad_buttons(SDL_GameController *pad)
 {
+    Uint32 buttons = 0;
     int i;
 
     for (i = 0; i < SDL_CONTROLLER_BUTTON_MAX; i++)
     {
-        if (SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)i))
-        {
-            return 1;
-        }
+        buttons |= (Uint32)(SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)i) != 0) << i;
     }
 
-    for (i = 0; i < SDL_CONTROLLER_AXIS_MAX; i++)
+    for (i = 0; i < 2; i++)
+    {
+        buttons |= (Uint32)(SDL_GameControllerGetAxis(pad, (SDL_GameControllerAxis)(SDL_CONTROLLER_AXIS_TRIGGERLEFT + i)) > 16384) << (SDL_CONTROLLER_BUTTON_MAX + i);
+    }
+
+    return buttons;
+}
+
+static int pad_pressed(SDL_GameController *pad)
+{
+    int i;
+
+    if (pad_buttons(pad) != 0)
+    {
+        return 1;
+    }
+
+    for (i = 0; i < SDL_CONTROLLER_AXIS_TRIGGERLEFT; i++)
     {
         if (abs(SDL_GameControllerGetAxis(pad, (SDL_GameControllerAxis)i)) > 16384)
         {
@@ -1528,9 +1545,53 @@ static int pad_pressed(SDL_GameController *pad)
     return 0;
 }
 
+/* --- any key ------------------------------------------------------------------
+ * The new presses, for the prompt in a scene (port/src/skip_prompt.c). The pad's sticks do not
+ * count, and neither do the keys that have a job of their own. The stick on a phone's screen
+ * counts, because it comes as the direction buttons. */
+int g_port_presses;
+
+static int has_own_job(int key)
+{
+    return ((key >= SDL_SCANCODE_F1) && (key <= SDL_SCANCODE_F12)) || (key == SDL_SCANCODE_LALT) || (key == SDL_SCANCODE_RALT) ||
+           (key == SDL_SCANCODE_PRINTSCREEN);
+}
+
+static void count_presses(u_short keys, SDL_GameController *pad)
+{
+    enum { MOUSE = 16, PAD = 24 };
+    static Uint8 keyboard_before[SDL_NUM_SCANCODES];
+    static Uint64 before;
+    const Uint8 *keyboard = SDL_GetKeyboardState(NULL);
+    Uint64 now = (u_short)~keys;    /* the game's buttons, also those on the screen of a phone */
+    int i;
+
+    for (i = 0; i < SDL_NUM_SCANCODES; i++)
+    {
+        g_port_presses += keyboard[i] && !keyboard_before[i] && !has_own_job(i);
+    }
+
+    memcpy(keyboard_before, keyboard, sizeof(keyboard_before));
+
+    if ((g_window != NULL) && (SDL_GetMouseFocus() == g_window))
+    {
+        now |= (Uint64)SDL_GetMouseState(NULL, NULL) << MOUSE;
+    }
+
+    if ((pad != NULL) && g_port_joystick)
+    {
+        now |= (Uint64)pad_buttons(pad) << PAD;
+    }
+
+    g_port_presses += (now & ~before) != 0;
+    before = now;
+}
+
 void PsyX_PortNoteDevice(u_short keys, SDL_GameController *pad)
 {
     static int used;
+
+    count_presses(keys, pad);
 
 #ifdef PORT_ANDROID_TOUCH
     keys = 0xFFFF;      /* the buttons on the screen come as keys */
@@ -1554,7 +1615,7 @@ void PsyX_PortNoteDevice(u_short keys, SDL_GameController *pad)
  * Dreamcast models' textures), drawn for primitives whose texture page has
  * bit 15 set (port/textures.h; fixup in PsyX_GPU.cpp, AddSplit). The
  * GL texture is made on first use, on the thread that draws. */
-#define PORT_EXT_TEXTURES (PORT_PICTURE_SLOT + 1)
+#define PORT_EXT_TEXTURES (PORT_PICTURE_SLOT + PORT_PICTURES_COUNT)
 
 extern "C++" TextureID g_lastBoundTexture;    /* PsyX_render.cpp */
 

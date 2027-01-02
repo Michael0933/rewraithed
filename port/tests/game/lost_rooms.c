@@ -19,7 +19,6 @@
 #include "uncut_forge_music.h"
 #include "uncut_forges.h"
 #include "uncut_glyph_music.h"
-#include "uncut_glyphs.h"
 #include "uncut_ids.h"
 #include "uncut_kain2.h"
 #include "uncut_lost_music.h"
@@ -27,8 +26,10 @@
 #include "uncut_priestess_object.h"
 #include "uncut_ramp_clips.h"
 #include "uncut_reaver_icons.h"
+#include "uncut_ending.h"
 #include "uncut_pipe_views.h"
 #include "uncut_routes.h"
+#include "uncut_solved_music.h"
 #include "uncut_spirit_cast.h"
 #include "uncut_turel_scene.h"
 #include "../common/check.h"
@@ -53,7 +54,7 @@ enum
 #define DISC_WAYS       "pillars smokestack sound-glyph sunlight-glyph force-glyph sound-forge cathedral reed "
 #define TUREL           "turel priestess "
 #define UNDERCITY       "undercity citadel spirit-forge fire-forge pinnacle last-rush "
-#define PROTO_FILES     "boss-music glyph-music forge-music cast worshipper icons ramps "
+#define PROTO_FILES     "boss-music glyph-music forge-music solved-music cast worshipper icons ramps "
 
 #define NO_FIGHT        2
 #define NO_PINNACLE     3
@@ -66,18 +67,18 @@ static const struct
 } starts[] =
 {
     { "the game", "", 1, 0, 1, 1, "" },
-    { "-uncut", "", 1, 1, 1, 1, FORGES DISC_WAYS "kain2 " TUREL "retreat pipe-views " UNDERCITY "kain3 seal lost-music maps " PROTO_FILES },
+    { "-uncut", "", 1, 1, 1, 1, FORGES DISC_WAYS "kain2 " TUREL "retreat pipe-views " UNDERCITY "kain3 seal ending lost-music maps " PROTO_FILES },
     { "-uncut without the Lost Levels", "", 0, 1, 1, 1, DISC_WAYS "kain2 maps " PROTO_FILES },
     { "the Lost Levels", "lost", 1, 0, 1, 1, "" },
     { "the Lost Levels with -uncut", "lost", 1, 1, 1, 1, TUREL "retreat " UNDERCITY "kain3 seal lost-music " PROTO_FILES },
     { "-uncut, no builder can make its files", "", 1, 1, 1, 0,
-        FORGES DISC_WAYS "kain2 " TUREL "retreat pipe-views " UNDERCITY "kain3 lost-music maps " PROTO_FILES },
-    { "-uncut without the prototypes", "", 1, 1, 0, 1, FORGES "kain2 " TUREL "retreat pipe-views citadel last-rush kain3 seal lost-music maps forge-music " },
+        FORGES DISC_WAYS "kain2 " TUREL "retreat pipe-views " UNDERCITY "kain3 ending lost-music maps " PROTO_FILES },
+    { "-uncut without the prototypes", "", 1, 1, 0, 1, FORGES "kain2 " TUREL "retreat pipe-views citadel last-rush kain3 seal ending lost-music maps forge-music solved-music " },
     { "April's areas with -uncut", APRIL, 1, 1, 1, 1, TUREL "retreat kain3 seal lost-music " PROTO_FILES },
     { "-uncut, the third Kain fight is refused", "", 1, 1, 1, NO_FIGHT,
-        FORGES DISC_WAYS "kain2 " TUREL "retreat pipe-views " UNDERCITY "kain3 lost-music maps " PROTO_FILES },
+        FORGES DISC_WAYS "kain2 " TUREL "retreat pipe-views " UNDERCITY "kain3 ending lost-music maps " PROTO_FILES },
     { "-uncut, the Pinnacle is refused", "", 1, 1, 1, NO_PINNACLE,
-        FORGES DISC_WAYS "kain2 " TUREL "retreat pipe-views " UNDERCITY "kain3 seal lost-music maps " PROTO_FILES },
+        FORGES DISC_WAYS "kain2 " TUREL "retreat pipe-views " UNDERCITY "kain3 seal ending lost-music maps " PROTO_FILES },
 };
 
 #define FIRST_FILE      "\\kain2\\object\\first\\first.drm"
@@ -139,10 +140,11 @@ static const struct
 static const struct { const char *unit, *source, *builder; } borrowed[] =
 {
     { "huba12", "aluka47", "fire-forge" }, { "pillars7", "pillars6", "pillars" }, { "adda1", "nightb11", "smokestack" },
-    { "adda2", "nightb11", "smokestack" }, { "soundg1", "soundg3", "sound-glyph" }, { "soundg2", "soundg3", "sound-glyph" },
+    { "adda2", "nightb11", "smokestack" }, { "nightb7", "nightb11", "smokestack" }, { "soundg1", "soundg3", "sound-glyph" }, { "soundg2", "soundg3", "sound-glyph" },
     { "train10", "cathy72", "sunlight-glyph" }, { "fill5", "cathy72", "sunlight-glyph" }, { "cathy43", "cathy42", "sound-forge" },
     { "cathy44", "cathy42", "sound-forge" }, { "city12", "city11", "undercity" }, { "city16", "city11", "undercity" },
-    { "cathy56", "cathy55", "pinnacle" }, { "cathy63", "cathy55", "pinnacle" }, { "view1", "cathy55", "pipe-views" }, { "view7", "cathy55", "pipe-views" }
+    { "cathy56", "cathy55", "pinnacle" }, { "cathy63", "cathy55", "pinnacle" }, { "view1", "cathy55", "pipe-views" }, { "view7", "cathy55", "pipe-views" },
+    { "end1", "cathy55", "ending" }, { "end13", "cathy55", "ending" }
 };
 
 /* small files in the mods folder, each with its number in 3 bytes, for the start with the most files of its own. Their paths have a length that no other file has, so no hash is the same */
@@ -356,6 +358,7 @@ BUILDER(uncut_kain2, "kain2", "d", FIRST_FILE)
 BUILDER(uncut_turel_scene, "turel", "ld", FIRST_FILE)
 BUILDER(uncut_priestess_object, "priestess", "ld", FIRST_FILE)
 BUILDER(uncut_forge_music, "forge-music", "d", THEME_FILE)
+BUILDER(uncut_solved_music, "solved-music", "d", THEME_FILE)
 
 static void add_mark(UncutAddFile add, const char *path, int from, void *ctx)
 {
@@ -373,10 +376,10 @@ void uncut_lost_music(UncutReadFile read, UncutAddFile add)
 
 static int waiting[COUNT(cases)];       /* what the ways made of a file that waits for the last of them */
 
-static int views_made;
+static int views_made, end_made;
 
-/* it reads the rooms with the changes of the ways before */
-int uncut_pipe_views(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t size)
+/* They read the rooms with the changes of the ways before, and then the places of `order` */
+static void reads_changed(UncutReadFile read, void *ctx, const char *order)
 {
     int i;
 
@@ -385,12 +388,27 @@ int uncut_pipe_views(UncutReadFile read, UncutAddFile add, void *ctx, char *repo
         int built = starts[now].made && ((strcmp(cases[i].path, FIRST_FILE) == 0) || (strcmp(cases[i].path, LOST_FILE) == 0));
         long length;
 
-        CHECK(origin(read(ctx, cases[i].path, &length)) == (waiting[i] ? waiting[i] : built ? BUILT : found_in("ud", i)));
+        CHECK(origin(read(ctx, cases[i].path, &length)) == (waiting[i] ? waiting[i] : built ? BUILT : found_in(order, i)));
     }
+}
+
+int uncut_pipe_views(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t size)
+{
+    reads_changed(read, ctx, "ud");
 
     return views_made = build("pipe-views", NULL, "", add, LOST_FILE, ctx, report, size);
 }
 
+/* it has also rooms that only the Lost Levels have */
+int uncut_ending(UncutReadFile read, UncutAddFile add, void *ctx, char *report, size_t size)
+{
+    reads_changed(read, ctx, "udel");
+
+    return end_made = build("ending", NULL, "", add, LOST_FILE, ctx, report, size);
+}
+
+int ending_made(void) { return end_made; }
+void ending_room_name(int i, char *name, size_t size) { snprintf(name, size, "end%d", i + 1); }
 int pipe_views_made(void) { return views_made; }
 void pipe_view_name(int room, char *name, size_t size) { snprintf(name, size, "view%d", room + 1); }
 
@@ -486,16 +504,6 @@ PROTO_BUILDER(uncut_ramp_clips, PROTO_DISC_APRIL, "ramps", LAST_FILE)
 int uncut_new_ids(const char *path, unsigned char *data, long size) { (void)path, (void)data, (void)size; return 0; }
 void uncut_map_files_add(const char *path, const unsigned char *data, long size) { (void)path, (void)data, (void)size; }
 int uncut_map_files_write(char *report, size_t size) { return build("maps", NULL, "", NULL, NULL, NULL, report, size); }
-
-static int glyphs_read;
-
-int port_uncut_glyph_pickups(UncutReadFile read, void *ctx)
-{
-    CHECK((read != NULL) && (ctx == NULL));
-    glyphs_read++;
-
-    return 1;
-}
 
 static int pictures_made;
 
@@ -726,7 +734,6 @@ static int start(void)
     LOAD_InitCdLoader("\\BIGFILE.DAT;1", "\\VOICE.XA;1");
     fflush(stdout);
     scenario = starts[now].what;
-    CHECK(glyphs_read == starts[now].uncut);        /* the pickups of the disc, for an old save */
     CHECK(pictures_made == PORT_RETAIL);
 
     if (strcmp(called, starts[now].builders) != 0)

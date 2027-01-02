@@ -17,7 +17,7 @@ static const struct
 } forge[] =
 {
     { "the Fire Forge", 7008, 409, 0x8000 }, { "the Water Forge", 21429, 395, 0x2000 }, { "the Sunlight Forge", 18356, 395, 0x1000 },
-    { "the Spirit Forge", 3408, 395, 0x10000 }, { "the Stone Forge", -27782, 395, 0x4000 }, { "the Sound Forge", -4755, 395, 0x20000 }
+    { "the Spirit Forge", 3408, 395, 0x10000 }, { "the Stone Forge", -27785, 395, 0x4000 }, { "the Sound Forge", -4755, 395, 0x20000 }
 };
 
 GameTracker gameTrackerX;

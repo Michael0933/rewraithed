@@ -553,7 +553,8 @@ const Route pinnacle_route =
         { "cathy19", NULL, NULL, READ_LEVEL | READ_BLOCK | MOVE_PICTURES },
         { "cathy65", NULL, NULL, READ_LEVEL | READ_BLOCK | MOVE_PICTURES },
         { "web", "web", APRIL, NEW_LEVEL | NEW_BLOCK },
-        { "sphincb", "sphincb", APRIL, NEW_LEVEL | NEW_BLOCK }
+        { "sphincb", "sphincb", APRIL, NEW_LEVEL | NEW_BLOCK },
+        { "cathy8", NULL, APRIL, READ_SOUNDS }
     },
     PINNACLE_FILES, change_rooms
 };

@@ -294,6 +294,9 @@ void put_camera(Drm *d, long it, int num, long id, const short base[3], const Pa
 /* the path of the intro `name` with number `num` (a Spline), or 0 */
 long intro_path(Drm *d, const char *name, int num);
 
+/* All places of that path go by `by`: 1, or 0 for no such path */
+int move_path(Drm *d, const char *name, int num, const short by[3]);
+
 /* a place of another room, here: turned around `from`, which is at `to` */
 typedef struct
 {
@@ -338,6 +341,9 @@ int bank_has(const Bank *bank, int id);
 /* sfx `id` of `from` joins `to`: 1, or 0 */
 int bank_add(Bank *to, const Bank *from, int id);
 
+/* The same, and it has the number `newId` there, also its wave. For a prototype's sfx that has another number on the disc */
+int bank_add_as(Bank *to, const Bank *from, int id, int newId);
+
 /* An empty bank for add_sounds: the two headers of `from`, with no sfx. The game takes a
  * .smf only with the ID of its .snf (AADLIB.c). 1, or 0. */
 int bank_seed(Bank *to, const Bank *from);
@@ -360,6 +366,9 @@ extern const Part upgrade_part[UPGRADE_PARTS];
  * `bank` gets the marker's sfx that only the donor's bank has. A script waits for a sound that
  * is not loaded (WaitingToLoadSFX in EVENT.c). 1, or 0. */
 int add_sounds(Drm *d, long id, const short at[3], Drm *donor, long marker, Bank *bank, const Bank *donorBank);
+
+/* a new sound marker at `at` with the sounds at `data` in the body: 0xBE 0xEF, their count, 0, then a record for each (SOUND.c) */
+void add_sound_marker(Drm *d, long id, const short at[3], long data);
 
 /* the first record (ObjectEventSound, and an sfx ID after it) of the sound marker that came last */
 long last_sounds(Drm *d);

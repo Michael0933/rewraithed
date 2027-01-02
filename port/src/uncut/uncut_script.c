@@ -512,6 +512,23 @@ long intro_path(Drm *d, const char *name, int num)
     return (paths != 0) ? ptr(d, paths) : 0;
 }
 
+int move_path(Drm *d, const char *name, int num, const short by[3])
+{
+    const long path = intro_path(d, name, num);
+    long key = (path != 0) ? ptr(d, path) : 0;
+    int keys = (key != 0) ? g16(d, path + SPLINE_COUNT) : 0, k;
+
+    for (; (keys > 0) && !d->bad; keys--, key += KEY_SIZE)
+    {
+        for (k = 0; k < 3; k++)
+        {
+            p16(d, key + KEY_AT + k * 2, g16(d, key + KEY_AT + k * 2) + by[k]);
+        }
+    }
+
+    return (key != 0) && !d->bad;
+}
+
 /* --- scenes from the disc --- */
 
 #define MAX_OBJECTS     64
@@ -1156,12 +1173,19 @@ long intro_of(Drm *d, long id)
 #define SNF_IDS         0x14
 #define SMF_COUNT       0x08
 #define SMF_RECORDS     0x10
+#define SMF_WAVE        0x02    /* AadDynSfxAttr.waveID. The game shares the waves of all banks by this number */
 #define SMF_WAVE_SIZE   0x14    /* AadDynSfxAttr.waveSize */
 #define SMF_RECORD      0x18    /* AadDynSfxAttr, then the wave */
 
 static long word(const unsigned char *p)
 {
     return p[0] | (p[1] << 8);
+}
+
+static void put_word(unsigned char *p, long v)
+{
+    p[0] = (unsigned char)v;
+    p[1] = (unsigned char)(v >> 8);
 }
 
 int bank_has(const Bank *bank, int id)
@@ -1179,7 +1203,7 @@ int bank_has(const Bank *bank, int id)
     return 0;
 }
 
-int bank_add(Bank *to, const Bank *from, int id)
+int bank_add_as(Bank *to, const Bank *from, int id, int newId)
 {
     long n = (from->smfSize >= SMF_RECORDS) ? word(from->smf + SMF_COUNT) : 0, at = SMF_RECORDS, size = 0, i;
     unsigned long wave;
@@ -1222,10 +1246,8 @@ int bank_add(Bank *to, const Bank *from, int id)
 
     to->snf = snf;
     memset(snf + SNF_IDS + ids * 2, 0, (size_t)(snfSize - SNF_IDS - ids * 2));
-    snf[SNF_IDS + ids * 2] = (unsigned char)id;
-    snf[SNF_IDS + ids * 2 + 1] = (unsigned char)(id >> 8);
-    snf[SNF_COUNT] = (unsigned char)(ids + 1);
-    snf[SNF_COUNT + 1] = (unsigned char)((ids + 1) >> 8);
+    put_word(snf + SNF_IDS + ids * 2, newId);
+    put_word(snf + SNF_COUNT, ids + 1);
     to->snfSize = snfSize;
 
     if ((smf = (unsigned char *)realloc(to->smf, (size_t)(to->smfSize + size))) == NULL)
@@ -1235,12 +1257,22 @@ int bank_add(Bank *to, const Bank *from, int id)
 
     to->smf = smf;
     memcpy(smf + to->smfSize, from->smf + at, (size_t)size);
+
+    if (newId != id)
+    {
+        put_word(smf + to->smfSize, newId);
+        put_word(smf + to->smfSize + SMF_WAVE, newId);
+    }
+
     to->smfSize += size;
-    n = word(smf + SMF_COUNT) + 1;
-    smf[SMF_COUNT] = (unsigned char)n;
-    smf[SMF_COUNT + 1] = (unsigned char)(n >> 8);
+    put_word(smf + SMF_COUNT, word(smf + SMF_COUNT) + 1);
 
     return 1;
+}
+
+int bank_add(Bank *to, const Bank *from, int id)
+{
+    return bank_add_as(to, from, id, id);
 }
 
 int bank_seed(Bank *to, const Bank *from)
@@ -1288,11 +1320,43 @@ long reward_marker(Drm *dumah)
     return marker;
 }
 
+void add_sound_marker(Drm *d, long id, const short at[3], long data)
+{
+    const long count = g32(d, L_SOUNDS), old = ptr(d, L_SOUND_LIST), list = append(d, (count + 1) * SFXMKR_SIZE);
+    long i;
+
+    if (d->bad)
+    {
+        return;
+    }
+
+    memcpy(d->body + list, d->body + old, (size_t)(count * SFXMKR_SIZE));
+
+    for (i = 0; i < count; i++)
+    {
+        if (ptr(d, old + i * SFXMKR_SIZE) != 0)
+        {
+            add_reloc(d, list + i * SFXMKR_SIZE);
+        }
+    }
+
+    i = list + count * SFXMKR_SIZE;
+    p32(d, i, data);
+    add_reloc(d, i);
+    p32(d, i + SFXMKR_ID, id);
+    p16(d, i + SFXMKR_PLACE, at[0]);
+    p16(d, i + SFXMKR_PLACE + 2, at[1]);
+    p16(d, i + SFXMKR_PLACE + 4, at[2]);
+    p32(d, L_SOUNDS, count + 1);
+    p32(d, L_SOUND_LIST, list);
+    add_reloc(d, L_SOUND_LIST);
+}
+
 /* A new sound marker at `at` with the sound data that `donor` has at `from` (SOUND.c): 0xBE 0xEF, the
  * count, then per sound a header of 18 bytes (type 0) or 14, and its sfx IDs. An object has the same data. */
 static int add_marker(Drm *d, long id, const short at[3], Drm *donor, long from, Bank *bank, const Bank *donorBank)
 {
-    long count = g32(d, L_SOUNDS), old = ptr(d, L_SOUND_LIST), end, i, to, list;
+    long count = g32(d, L_SOUNDS), old = ptr(d, L_SOUND_LIST), end, to;
     int sounds;
 
     if ((from <= 0) || (from > donor->size - 4) || (donor->body[from] != 0xBE) || (donor->body[from + 1] != 0xEF) ||
@@ -1332,7 +1396,6 @@ static int add_marker(Drm *d, long id, const short at[3], Drm *donor, long from,
     }
 
     to = append(d, end - from);
-    list = append(d, (count + 1) * SFXMKR_SIZE);
 
     if (d->bad)
     {
@@ -1340,26 +1403,7 @@ static int add_marker(Drm *d, long id, const short at[3], Drm *donor, long from,
     }
 
     memcpy(d->body + to, donor->body + from, (size_t)(end - from));
-    memcpy(d->body + list, d->body + old, (size_t)(count * SFXMKR_SIZE));
-
-    for (i = 0; i < count; i++)
-    {
-        if (ptr(d, old + i * SFXMKR_SIZE) != 0)
-        {
-            add_reloc(d, list + i * SFXMKR_SIZE);
-        }
-    }
-
-    i = list + count * SFXMKR_SIZE;
-    p32(d, i, to);
-    add_reloc(d, i);
-    p32(d, i + SFXMKR_ID, id);
-    p16(d, i + SFXMKR_PLACE, at[0]);
-    p16(d, i + SFXMKR_PLACE + 2, at[1]);
-    p16(d, i + SFXMKR_PLACE + 4, at[2]);
-    p32(d, L_SOUNDS, count + 1);
-    p32(d, L_SOUND_LIST, list);
-    add_reloc(d, L_SOUND_LIST);
+    add_sound_marker(d, id, at, to);
 
     return !d->bad;
 }

@@ -5,8 +5,13 @@
  * starts and stops them in a boss's room, a glyph's, a forge or the Priestess' hall. A file can get more
  * than one such part. The area's own sequences and samples stay.
  *
- * Called from uncut_boss_music.c, uncut_fire_glyph_music.c, uncut_forge_music.c, uncut_glyph_music.c and
- * uncut_priestess_music.c.
+ * A forge or a glyph's room that was used plays the theme's second part on each return, and after a load. A file
+ * without a second part plays its only piece. No build does this: on the disc a used room has the area's music.
+ * The files that have such a theme on the disc get a part for it too (solved_rooms). The music knows from the
+ * room's script if it was used (music_change.c).
+ *
+ * Called from uncut_boss_music.c, uncut_fire_glyph_music.c, uncut_forge_music.c, uncut_glyph_music.c,
+ * uncut_priestess_music.c and uncut_solved_music.c.
  * SOUND_ProcessMusicLoad (SOUND.c) loads the files, and AADSQCMD.c runs the control track.
  */
 #include <stdio.h>
@@ -14,9 +19,14 @@
 #include <string.h>
 
 #include "uncut_music.h"
+#include "uncut_fire_glyph_music.h"     /* GLYPH_SOLVED */
+#include "uncut_forge_music.h"          /* FORGE_SOLVED */
+#include "uncut_solved_music.h"
 
 static const MusicFile files[] =
 {
+    { "aluka1", 43656, 0x9CB7188B, 312, 1340, 6, 63 },          /* May's names of alma and alsp */
+    { "alukasp1", 34600, 0x1B209462, 552, 3080, 8, 33 },
     { "alma", 24824, 0x027AF3B6, 232, 1188, 7, 50 },
     { "alsp", 21292, 0x512B956B, 488, 2160, 6, 42 },
     { "ctma", 22544, 0xC9977EE1, 184, 1428, 6, 56 },
@@ -29,6 +39,8 @@ static const MusicFile files[] =
     { "plma", 14804, 0x89E6BB09, 240, 1340, 4, 42 },
     { "plsp", 19788, 0xDD91E0B3, 472, 3128, 5, 40 },
     { "snsp", 15520, 0xFC89D934, 472, 3128, 4, 40 },
+    { "stma", 21880, 0x9EC5C1FC, 160, 1224, 7, 42 },
+    { "stsp", 20844, 0xDD534832, 472, 1980, 5, 41 },
     { "ucma", 33328, 0xE7A9887D, 232, 1728, 5, 33 },
     { "ucsp", 31020, 0x1B17E557, 472, 1972, 4, 31 },
     { "undrcty1", 38152, 0xDD57B4A7, 280, 1416, 5, 22 },        /* May's name of ucma */
@@ -36,6 +48,20 @@ static const MusicFile files[] =
     { "uwsp", 15532, 0x6E430817, 472, 3128, 4, 40 },
     { "wcma", 25828, 0xEAAC0AE9, 216, 1412, 5, 40 },
     { "wcsp", 25968, 0xDD61550F, 472, 3128, 5, 37 }
+};
+
+const SolvedRoom solved_rooms[SOLVED_ROOMS] =
+{
+    { "alma", FORGE_SOLVED, 24, 25 },           /* the Water Forge and the Force Glyph */
+    { "alsp", FORGE_SOLVED, 24 },
+    { "ctma", WATER_SOLVED, 42, 43 },           /* the Water Glyph */
+    { "ctsp", WATER_SOLVED, 41, 42 },
+    { "mlma", SMOKESTACK_SOLVED, 22, 23 },      /* the Spirit Glyph */
+    { "mlsp", SMOKESTACK_SOLVED, 31, 32 },
+    { "stma", STONE_SOLVED, 23, 24 },           /* the Stone Glyph */
+    { "stsp", STONE_SOLVED, 26 },
+    { "uwma", GLYPH_SOLVED, 24, 25 },           /* the Sunlight Glyph */
+    { "uwsp", GLYPH_SOLVED, 27 }
 };
 
 static void music_path(char *path, size_t size, const char *name)
@@ -96,8 +122,8 @@ enum
 {
     VOLUME = 7,
     PROGRAM = 0xC,                      /* the upper half of the status that sets a channel's program */
-    SELECT_SLOT = 1, ASSIGN = 2, TEMPO_OF = 6, START_SLOT = 8, STOP_SLOT = 9, SLOT_VOLUME = 14, LOOP_START = 46, LOOP_END = 47, GOTO = 50,
-    SET_VARIABLE = 51, ADD_VARIABLE = 53, END_TRACK = 68
+    SELECT_SLOT = 1, ASSIGN = 2, TEMPO_OF = 6, START_SLOT = 8, STOP_SLOT = 9, SLOT_VOLUME = 14, LOOP_START = 46, LOOP_END = 47, LABEL = 49, GOTO = 50,
+    SET_VARIABLE = 51, ADD_VARIABLE = 53, IF_MORE = 60, END_TRACK = 68
 };
 
 static void open_track(Track *t, const Piece *p, int number)
@@ -416,7 +442,7 @@ static void put_start(Out *o, int sequence)
 static void put_control(Out *o, const MusicArea *area, int sequence, int labels, long origin, unsigned long *label)
 {
     enum { SOLVED = 120, BEFORE = 121 };            /* variables. BEFORE: the control track's copy of BATTLE_ROOM */
-    enum { START, WAIT, COUNTED, STOP, OLD };       /* the new labels */
+    enum { START, WAIT, COUNTED, SECOND, STOP, OLD };       /* the new labels */
     int i;
 
     for (i = 0; (i < COUNT(area->waits)) && (area->waits[i] != 0); i++)
@@ -447,9 +473,16 @@ static void put_control(Out *o, const MusicArea *area, int sequence, int labels,
         command(o, 0, SLOT_VOLUME, 1, area->volume, 0, 0);      /* the area's start sets its own again */
     }
 
-    put_start(o, sequence);
-    command(o, 0, SELECT_SLOT, 1, 0, 0, 0);
+    command(o, 0, SELECT_SLOT, 1, 0, 0, 0);     /* the waits count the theme's beats, so it ends with a bar */
     command(o, 0, TEMPO_OF, 1, sequence, 0, 0);
+
+    if (area->solved)
+    {
+        command(o, 0, IF_MORE, 3, area->variable, 0, labels + SECOND);
+    }
+
+    command(o, 0, SELECT_SLOT, 1, 1, 0, 0);
+    put_start(o, sequence);
 
     label[labels + WAIT] = o->size - origin;
     command(o, 4 * BEAT, IF_EQUAL, 3, SOLVED, 1, labels + COUNTED);
@@ -459,6 +492,8 @@ static void put_control(Out *o, const MusicArea *area, int sequence, int labels,
     label[labels + COUNTED] = o->size - origin;
     command(o, 0, ADD_VARIABLE, 2, 1, area->variable, 0);
     command(o, 0, SET_VARIABLE, 2, 0, SOLVED, 0);
+
+    label[labels + SECOND] = o->size - origin;
 
     if (area->solved)
     {
@@ -484,14 +519,16 @@ static void put_control(Out *o, const MusicArea *area, int sequence, int labels,
     command(o, BEAT, END_TRACK, 0, 0, 0, 0);        /* the sequencer reads some events ahead */
 }
 
-Piece add_sequences(Out *o, const Piece *control, const MusicArea *area, const NewSequence *music)
+#define MAX_LABELS  96
+
+/* The file of the piece with these sequences behind its own, in `o`. `label` gets the file's labels. What the caller puts
+ * in `o` then belongs to the control track. end_file ends it. */
+static Piece start_file(Out *o, const Piece *control, const NewSequence *music, int count, int newLabels, unsigned long *label)
 {
-    enum { MAX_LABELS = 96 };
-    const int count = area->solved ? 2 : 1, newLabels = (area->waits[3] != 0) ? 8 : 7;
     const MusicFile *is = &control->is;
     const unsigned char *oldLabels = control->file + is->offsets + is->sequences * 4, *old = oldLabels + is->labels * 4;
     long oldSize = control->file + is->size - old, start;
-    unsigned long label[MAX_LABELS] = { 0 }, at = (oldSize + 3) & ~3;
+    unsigned long at = (oldSize + 3) & ~3;
     AadSoundBankHdr *header = (AadSoundBankHdr *)o->data;
     Piece made = { .is = *is, .file = o->data };
     int i;
@@ -516,17 +553,82 @@ Piece add_sequences(Out *o, const Piece *control, const MusicArea *area, const N
     }
 
     o->size = start + at;
-    put_control(o, area, is->sequences, is->labels, (unsigned char *)made.sequence - o->data + *(unsigned long *)&made.sequence[1], label);
-    memcpy(o->data + start - made.is.labels * 4, label, made.is.labels * 4);
-    made.is.size = o->size;
+
+    return made;
+}
+
+static void end_file(Out *o, Piece *made, const unsigned long *label)
+{
+    memcpy(o->data + made->is.offsets + made->is.sequences * 4, label, made->is.labels * 4);
+    made->is.size = o->size;
+}
+
+/* the place in `o` that the labels of the control track count from */
+static long origin_of(const Piece *control)
+{
+    return (unsigned char *)control->sequence - control->file + *(unsigned long *)&control->sequence[1];
+}
+
+Piece add_sequences(Out *o, const Piece *control, const MusicArea *area, const NewSequence *music)
+{
+    unsigned long label[MAX_LABELS] = { 0 };
+    Piece made = start_file(o, control, music, area->solved ? 2 : 1, (area->waits[3] != 0) ? 9 : 8, label);
+
+    put_control(o, area, control->is.sequences, control->is.labels, origin_of(&made), label);
+    end_file(o, &made, label);
+
+    return made;
+}
+
+/* The disc's label that starts the theme leads to a part before it. With a solved puzzle that part has the disc's own
+ * commands behind its test of the puzzle. They set up the theme and start its first part, and its second part takes
+ * the place of that one at once. Without a second part, the first one plays. */
+static Piece add_return(Out *o, const Piece *control, const SolvedRoom *is)
+{
+    unsigned long label[MAX_LABELS] = { 0 };
+    Piece made = start_file(o, control, NULL, 0, 2, label);
+    const int old = control->is.labels, wait = old + 1;
+    const long origin = origin_of(&made);
+    Track t = { .at = o->data + origin + label[is->entry] };
+    const unsigned char *from, *end;
+
+    label[old] = label[is->entry];
+    label[is->entry] = o->size - origin;
+    command(o, 0, IF_EQUAL, 3, is->solved, 0, old);
+
+    while (next_event(&t) && (t.command != IF_EQUAL))
+    {
+    }
+
+    for (from = end = t.at; next_event(&t) && (t.command != LABEL); end = t.at)
+    {
+    }
+
+    put(o, from, end - from);
+    label[wait] = t.at - o->data - origin;
+    command(o, 0, GOTO, 1, (is->second != 0) ? is->second : wait, 0, 0);
+    command(o, BEAT, END_TRACK, 0, 0, 0, 0);        /* the sequencer reads some events ahead */
+    end_file(o, &made, label);
 
     return made;
 }
 
 void serve_music(const Piece *p, UncutAddFile add, void *ctx)
 {
+    Out *o = malloc(sizeof(*o));
+    Piece made = *p;
     char path[64];
+    int i;
 
-    music_path(path, sizeof(path), p->is.name);
-    add(ctx, path, p->file, p->is.size);
+    for (i = 0; (i < SOLVED_ROOMS) && (o != NULL); i++)
+    {
+        if (strcmp(solved_rooms[i].name, p->is.name) == 0)
+        {
+            made = add_return(o, p, &solved_rooms[i]);
+        }
+    }
+
+    music_path(path, sizeof(path), made.is.name);
+    add(ctx, path, made.file, made.is.size);
+    free(o);
 }

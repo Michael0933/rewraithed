@@ -2,7 +2,7 @@
  * QoLs window: Yes/No options that change the game's own behaviour for
  * convenience. Each one is read by the game (port/src/qol.c,
  * port/src/music_change.c for the music, port/src/daylight.c for day and night,
- * and port/src/subtitles.c). Three rows are lists: the language of the voices
+ * port/src/subtitles.c and port/src/hints.c). Three rows are lists: the language of the voices
  * (port/src/voices.c), that of the texts (port/src/language.c) and the buttons
  * in the hints (port/src/button_icons.c).
  */
@@ -60,6 +60,10 @@ static const struct
       L"Shows the text of the voices. The text comes from your Soul Reaver 1 & 2 Remastered: "
       L"without that game in Steam's libraries, there are no subtitles. Lines that have no text there, and "
       L"the movies, have none. Also in the game: Options, Game.", offsetof(PortSettings, subtitles) },
+    { L"Hints",
+      L"Shows which button imbues the Soul Reaver at a forge, and what is missing. With -uncut also how to "
+      L"possess and to sacrifice an enemy. The game's own hints always show. Also in the game: Options, Game.",
+      offsetof(PortSettings, hints) },
 };
 
 /* two for each row, Yes and then No */

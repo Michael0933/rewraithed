@@ -1,6 +1,6 @@
 /*
- * -uncut: the way of an enemy that the force hits, and its health
- * (port/src/uncut/uncut_force.c).
+ * -uncut: the way of an enemy that the force or a bolt of the Reaver hits, and
+ * its health (port/src/uncut/uncut_force.c).
  *
  * The hit, the messages, the states, the move and the gravity are the game's
  * code. The world is a floor and one wall. force_projectile.c checks the
@@ -12,6 +12,7 @@
 #include "Game/FX.h"
 #include "Game/G2/ANMG2ILF.h"
 #include "Game/INSTANCE.h"
+#include "Game/REAVER.h"
 #include "Game/STATE.h"
 #include "Game/STREAM.h"
 #include "Game/MONSTER/MONAPI.h"
@@ -23,9 +24,12 @@
 enum { RETAIL_RULES, RETAIL_ABILITY, PLAIN, AMPLIFIED };
 enum { FRESH, STUNNED };
 enum { FPS_30 = 4096, FPS_60 = 2048 };                  /* GameTracker.timeMult */
-enum { HEALTH = 0x5000, HIT_DAMAGE = 0x1000, WALL_DAMAGE = 0x3000 };
+enum { FORCE = 0, BOLT = 4 };                           /* evObjectBirthProjectileData.joint. 4 is the plain Reaver's. */
+enum { HEALTH = 0x5000, WOUNDED = 0x2000, HIT_DAMAGE = 0x1000, BOLT_DAMAGE = 0x3000, WALL_DAMAGE = 0x3000 };
+enum { RECOVERY = 50, PAUSE = 7000 };                   /* how he heals, and for how long a wall stops it */
 enum { START = 500, BODY = 150, CLIP = 10 };            /* the enemy's place, its half width, and the length of a clip */
 enum { ON_GROUND = 0x2, COMBAT_MOVE = 0x20000 };        /* MonsterVars.mvFlags. In a combat move it chooses no other one. */
+enum { VULNERABLE = 0x90000000 };                        /* queryHitState: Raziel can grab or impale him */
 enum { GLYPH_THROW = 0x80001, GRAB = 0x1000002, HAND_THROW = 0x1000003 };
 
 GameTracker gameTrackerX;
@@ -166,6 +170,10 @@ int port_uncut_is_possessed(Instance *instance) { return 0; }
 int port_daylight_sun(void) { return 0; }
 void port_daylight_free(Instance *instance) { (void)instance; }
 
+/* no bell, and no Reaver that Turel's projectile fills */
+void port_uncut_imbue_strike(Instance *target) { (void)target; }
+int port_uncut_turel_reaver(Instance *instance) { return 0; }
+
 /* Raziel at the origin, and a vampire that looks at him and fights, or is stunned */
 static void setup(int rules, int before)
 {
@@ -175,10 +183,10 @@ static void setup(int rules, int before)
     static char roles[46];
     static MonsterAttackAttributes strike;
     static MonsterCombatAttributes combat = {.hitPoints = 5, .combatRange = 700, .preferredCombatRange = 500, .enemyAttackRange = 700,
-                                             .stunTime = 30000, .damageTime = 30000, .grabTime = 5000};
+                                             .stunTime = 30000, .damageTime = PAUSE, .recovery = RECOVERY, .grabTime = 5000};
     static MonsterSubAttributes sub = {.animList = roles, .combatAttributes = &combat, .numSections = 1, .grabable = 1};
     static MonsterSubAttributes *subs[1] = {&sub};
-    static Object object = {.relocModule = &functions, .numAnims = COUNT(rows)};
+    static Object object = {.relocModule = &functions, .modelList = models, .numAnims = COUNT(rows)};
     static short tune;
     int i;
 
@@ -257,53 +265,61 @@ static int settle(void)
     return victim.position.x - start;
 }
 
-static int shoot(void)
+static int shoot(int look)
 {
-    touch(&raziel, 0, &victim, &level);
-    CollidePhysicalObject(&shot, &gameTrackerX);
+    touch(&raziel, look, &victim, &level);
+
+    if (look == BOLT)
+    {
+        CollideReaverProjectile(&shot, &gameTrackerX);
+    }
+    else
+    {
+        CollidePhysicalObject(&shot, &gameTrackerX);
+    }
 
     return settle();
 }
 
 static void test_open_room(void)
 {
-    static const struct { const char *name; int rules, before, health; } rows[] =
+    static const struct { const char *name; int rules, before, look, health; } rows[] =
     {
-        {"the retail force", RETAIL_RULES, FRESH, HEALTH - HIT_DAMAGE},
-        {"the retail force with the ability", RETAIL_ABILITY, FRESH, HEALTH - HIT_DAMAGE},
-        {"the retail force on a stunned enemy", RETAIL_RULES, STUNNED, 0},
-        {"the plain force", PLAIN, FRESH, HEALTH},
-        {"the plain force on a stunned enemy", PLAIN, STUNNED, 0},
+        {"the retail force", RETAIL_RULES, FRESH, FORCE, HEALTH - HIT_DAMAGE},
+        {"the retail force with the ability", RETAIL_ABILITY, FRESH, FORCE, HEALTH - HIT_DAMAGE},
+        {"the retail force on a stunned enemy", RETAIL_RULES, STUNNED, FORCE, 0},
+        {"the retail bolt", RETAIL_RULES, FRESH, BOLT, HEALTH - BOLT_DAMAGE},
+        {"the amplified force", AMPLIFIED, FRESH, FORCE, HEALTH - HIT_DAMAGE},
+        {"a bolt with the amplified force", AMPLIFIED, FRESH, BOLT, HEALTH - BOLT_DAMAGE},
+        {"the plain force", PLAIN, FRESH, FORCE, HEALTH},
+        {"the plain force on a stunned enemy", PLAIN, STUNNED, FORCE, 0},
+        {"a bolt with the plain force", PLAIN, FRESH, BOLT, HEALTH - BOLT_DAMAGE},
     };
     int i, way;
 
-    /* The game's throw: 120 up, then 70 up and 100 along x in each 1/30 s, with a gravity of 8 */
+    /* The game's throw: 120 up, then 70 up and 100 along x in each 1/30 s, with a gravity of 8. The plain force: 50 up. */
     for (i = 0; i < COUNT(rows); i++)
     {
         scenario = rows[i].name;
         setup(rows[i].rules, rows[i].before);
-        way = shoot();
-        CHECK((way >= 1800) && (way <= 2000));
+        way = shoot(rows[i].look);
+        CHECK((rows[i].rules == PLAIN) ? ((way >= 1250) && (way <= 1450)) : ((way >= 1800) && (way <= 2000)));
         CHECK((mv.hitPoints == rows[i].health) && (impacts == 0));
         CHECK(victim.currentMainState == ((rows[i].before == STUNNED) ? MONSTER_STATE_STUNNED : MONSTER_STATE_COMBAT));
     }
-
-    /* Three times as fast. The game's ground check (MON_OnGround) reaches down by the length of the last step, so the enemy lands a
-     * little sooner. */
-    scenario = "the amplified force";
-    setup(AMPLIFIED, FRESH);
-    way = shoot();
-    CHECK((way >= 5000) && (way <= 5700) && (mv.hitPoints == HEALTH - HIT_DAMAGE));
 }
 
 static void test_wall(void)
 {
-    static const struct { const char *name; int rules, damage; } rows[] =
+    static const struct { const char *name; int rules, look, health, pause; } rows[] =
     {
-        {"the retail force, a wall", RETAIL_RULES, HIT_DAMAGE + WALL_DAMAGE},
-        {"the retail force with the ability, a wall", RETAIL_ABILITY, HIT_DAMAGE + WALL_DAMAGE},
-        {"the plain force, a wall", PLAIN, 0},
-        {"the amplified force, a wall", AMPLIFIED, HIT_DAMAGE + WALL_DAMAGE},
+        {"the retail force, a wall", RETAIL_RULES, FORCE, HEALTH - HIT_DAMAGE - WALL_DAMAGE, 0},
+        {"the retail force with the ability, a wall", RETAIL_ABILITY, FORCE, HEALTH - HIT_DAMAGE - WALL_DAMAGE, 0},
+        {"the retail bolt, a wall", RETAIL_RULES, BOLT, 0, 1},
+        {"the plain force, a wall", PLAIN, FORCE, HEALTH, 1},
+        {"a bolt with the plain force, a wall", PLAIN, BOLT, HEALTH - BOLT_DAMAGE, 1},
+        {"the amplified force, a wall", AMPLIFIED, FORCE, HEALTH - HIT_DAMAGE - WALL_DAMAGE, 0},
+        {"a bolt with the amplified force, a wall", AMPLIFIED, BOLT, 0, 1},
     };
     int i;
 
@@ -312,10 +328,105 @@ static void test_wall(void)
         scenario = rows[i].name;
         setup(rows[i].rules, FRESH);
         wall = 1200;
-        shoot();
+        shoot(rows[i].look);
         CHECK((impacts == 1) && (abs(victim.position.x - (wall - BODY)) < 20));
-        CHECK((mv.hitPoints == HEALTH - rows[i].damage) && (victim.currentMainState == MONSTER_STATE_COMBAT));
+        CHECK((mv.hitPoints == rows[i].health) && (victim.currentMainState == (rows[i].health ? MONSTER_STATE_COMBAT : MONSTER_STATE_STUNNED)));
+        CHECK(((INSTANCE_Query(&victim, queryHitState) & VULNERABLE) == VULNERABLE) == rows[i].pause);
     }
+}
+
+/* A wall does not hurt an enemy of the plain force, but it stops his healing for the time in his data. */
+static void test_healing(void)
+{
+    int health, until;
+
+    scenario = "the plain force throws a wounded vampire at a wall";
+    setup(PLAIN, FRESH);
+    wall = 1200;
+    mv.maxHitPoints = HEALTH;
+    mv.hitPoints = WOUNDED;
+    shoot(FORCE);
+    health = mv.hitPoints;
+    CHECK((health >= WOUNDED) && (health < (WOUNDED + HIT_DAMAGE)));
+
+    /* he flew and landed in that time too */
+    until = milliseconds + PAUSE - 2000;
+
+    while (milliseconds < until)
+    {
+        mv.mvFlags |= COMBAT_MOVE;
+        frame();
+        CHECK((mv.hitPoints == health) && (INSTANCE_Query(&victim, queryHitState) & VULNERABLE));
+    }
+
+    scenario = "he heals again when that time is over";
+
+    for (until = milliseconds + 2500; milliseconds < until;)
+    {
+        mv.mvFlags |= COMBAT_MOVE;
+        frame();
+    }
+
+    CHECK((mv.hitPoints > health) && !(INSTANCE_Query(&victim, queryHitState) & VULNERABLE));
+}
+
+/* One bolt after the other at a vampire that heals. In the open he heals in the flight, as in the retail game. */
+static void test_bolts(void)
+{
+    static const struct { const char *name; int rules, wall, bolts; } rows[] =
+    {
+        {"bolts with the plain force, a wall", PLAIN, 1200, 2},
+        {"bolts with the plain force, no wall", PLAIN, 0, 0},
+        {"bolts with the amplified force, a wall", AMPLIFIED, 1200, 1},
+        {"retail bolts, a wall", RETAIL_RULES, 1200, 1},
+        {"retail bolts, no wall", RETAIL_RULES, 0, 0},
+    };
+    int i, bolts;
+
+    for (i = 0; i < COUNT(rows); i++)
+    {
+        scenario = rows[i].name;
+        setup(rows[i].rules, FRESH);
+        wall = rows[i].wall;
+        mv.maxHitPoints = HEALTH;
+
+        for (bolts = 0; (bolts < 5) && (victim.currentMainState == MONSTER_STATE_COMBAT); bolts++)
+        {
+            victim.position.x = START;
+            mv.mvFlags |= COMBAT_MOVE;
+            shoot(BOLT);
+        }
+
+        CHECK(bolts == (rows[i].bolts ? rows[i].bolts : 5));
+        CHECK((victim.currentMainState == MONSTER_STATE_STUNNED) == (rows[i].bolts != 0));
+    }
+}
+
+/* A human falls from the wall to his feet, and a fast fall hurts him. */
+static void test_human(void)
+{
+    int fps, hits = 0;
+
+    scenario = "the plain force throws a human at a wall";
+
+    for (fps = FPS_60; fps <= FPS_30; fps += FPS_60)
+    {
+        int at;
+
+        for (at = START + BODY + 50; at < 2100; at += 25)
+        {
+            setup(PLAIN, FRESH);
+            gameTrackerX.timeMult = fps;
+            attributes.whatAmI = 0x4008;
+            mv.mvFlags |= 0x2000;                       /* HUMAN_Init */
+            wall = at;
+            shoot(FORCE);
+            CHECK((mv.hitPoints == HEALTH) && (victim.currentMainState == MONSTER_STATE_COMBAT));
+            hits += impacts;
+        }
+    }
+
+    CHECK(hits > 80);
 }
 
 /* An enemy that fights Raziel near a wall. The plain force threw it at the wall before, or not. */
@@ -326,7 +437,7 @@ static void setup_near_wall(int shotBefore)
 
     if (shotBefore)
     {
-        shoot();
+        shoot(FORCE);
         CHECK((mv.hitPoints == HEALTH) && (impacts == 1));
         victim.position.x = START;
         mv.mvFlags |= COMBAT_MOVE;
@@ -365,13 +476,13 @@ static void test_frame_rates(void)
 
     scenario = "30 frames a second";
 
-    for (rules = RETAIL_RULES; rules <= PLAIN; rules++)
+    for (rules = RETAIL_RULES; rules <= AMPLIFIED; rules++)
     {
         setup(rules, FRESH);
-        way = shoot();
+        way = shoot(FORCE);
         setup(rules, FRESH);
         gameTrackerX.timeMult = FPS_30;
-        CHECK(abs(shoot() - way) <= 100);               /* one step */
+        CHECK(abs(shoot(FORCE) - way) <= 100);               /* one step */
     }
 }
 
@@ -379,6 +490,9 @@ int main(void)
 {
     test_open_room();
     test_wall();
+    test_healing();
+    test_bolts();
+    test_human();
     test_other_throws();
     test_frame_rates();
 

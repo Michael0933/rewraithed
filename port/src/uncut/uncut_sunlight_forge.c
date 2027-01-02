@@ -21,7 +21,9 @@
  *               vertices moved; the faces' normals and the BSP bounds over
  *               them follow, as editor/leveldump/edit.py rebuilds them).
  *               It has the music of its area, whose second part starts when
- *               Raziel uses the forge (uncut_forge_music.c).
+ *               Raziel uses the forge (uncut_forge_music.c). Its bowl is
+ *               smaller (uncut_forge_bowl.c), and he stands on the step before
+ *               it: on the rim, his blade went over the bowl.
  *  conecte1.drm its doorway to bonus1 (portal and stream signal) leads to
  *               forge6 instead.
  *  forge6.crm   a unit next to the main one is drawn with the main one's
@@ -692,6 +694,35 @@ static int fit_scene(Drm *forge)
     return time_forge_scene(forge);
 }
 
+/* The floor of the room is at -3. In front the step ends at a riser, 683 from the middle, so its foot stays there. */
+static const ForgeBowl bowl = { { -1603, 834, 156 }, { 86, 98, 100 }, -164, -159 };
+
+/* On the step, as far from the middle as in the Fire Forge: the point of his blade is in the bowl */
+static const short raziel_place[3] = { -1161, 851, 161 };
+
+/* The smaller bowl, and Raziel's place at it. The scene's camera and its target go with him. 1, or 0 */
+static int fit_bowl(Drm *forge, Drm *scratch)
+{
+    short by[3];
+    long marker;
+    int k;
+
+    if (!fit_forge_bowl(forge, &bowl) || !fit_forge_floors(forge, scratch, &bowl) || ((marker = find_intro(forge, "marker", 1)) == 0))
+    {
+        return 0;
+    }
+
+    intro_place(forge, marker, by);
+
+    for (k = 0; k < 3; k++)
+    {
+        by[k] = raziel_place[k] - by[k];
+    }
+
+    return put_object(forge, "marker", 1, raziel_place) && move_path(forge, "campath", 1, by) && move_path(forge, "campath", 2, by) &&
+        fit_forge_press(forge);
+}
+
 /* The forge gets bonus1's doorway, and conecte1 leads to it: how many signal faces it has, or 0
  * with why in `report`. `moved` is how many corners of the tunnel moved. */
 static int join_rooms(Drm *forge, Drm *old, Drm *host, int *moved, char *report, size_t reportSize)
@@ -738,6 +769,11 @@ static int join_rooms(Drm *forge, Drm *old, Drm *host, int *moved, char *report,
             else if ((hostPortal == 0) || !link_doorway(host, (int)g32(host, hostPortal + P_NUMBER), FORGE, (int)g32(old, portal + P_NUMBER)))
             {
                 snprintf(report, reportSize, "%s's doorway to %s isn't as expected", HOST, OLD);
+                faces = 0;
+            }
+            else if (!fit_bowl(forge, old))      /* nobody needs bonus1 any more */
+            {
+                snprintf(report, reportSize, "%s's bowl isn't as expected", FORGE);
                 faces = 0;
             }
         }

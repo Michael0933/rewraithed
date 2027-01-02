@@ -127,7 +127,7 @@ if(TARGET rewraithed-jly14)
     game_regression(second_hit game/second_hit.c "STATE;MATH3D" PARTIAL WRAP G2EmulationSwitchAnimation)
     game_regression(path_camera game/path_camera.c "CAMERA;SPLINE;MATH3D;VM" HASM PARTIAL)
     game_regression(room_change game/room_change.c "load_hooks;GAMELOOP;STRMLOAD" PARTIAL WRAP SDL_GetTicks)
-    game_regression(saved_room game/saved_room.c "canyon_doors;uncut_imbue;event_variable;uncut_sacrifice;uncut_saves;INSTANCE;SCRIPT;SPLINE;SAVEINFO;MATH3D" HASM PARTIAL)
+    game_regression(saved_room game/saved_room.c "canyon_doors;uncut_imbue;event_variable;hints;uncut_sacrifice;uncut_saves;INSTANCE;SCRIPT;SPLINE;SAVEINFO;MATH3D" HASM PARTIAL)
     game_regression(daylight game/daylight.c
         "daylight;GAMELOOP;STREAM;MONLIB;RAZIEL;RAZLIB;SOUND;AADLIB;event_variable;music_change;SAVEINFO;VM;warpgate_hooks" HASM PARTIAL)
     game_regression(object_sounds game/object_sounds.c "GAMELOOP;INSTANCE;SOUND;STREAM;gpu_hooks" HASM PARTIAL)
@@ -145,11 +145,13 @@ if(TARGET rewraithed-jly14)
     game_regression(game_options game/game_options.c "game_options;language;MENU;MENUDEFS;MENUUTIL" PARTIAL SOURCES ${settings_sources})
     game_regression(modern_controls game/modern_controls.c "game_options;language;modern_controls;input_hooks;gpu_hooks;CAMERA;GAMEPAD;MENU;MENUDEFS;MATH3D" HASM PARTIAL
         SOURCES ${settings_sources} WRAP SDL_GetKeyboardFocus SDL_SetRelativeMouseMode SDL_GetRelativeMouseState)
+    game_regression(hints game/hints.c "hints;event_variable;language;uncut_content;EVENT" PARTIAL)
     game_regression(button_icons game/button_icons.c "button_icons;button_art;FONT" PARTIAL WRAP SDL_GetKeyFromScancode DrawSync)
     game_regression(control_settings native/control_settings.c "" SOURCES ${settings_sources} PARTIAL
         WRAP SDL_ShowSimpleMessageBox port_settings_path SDL_GetKeyboardState SDL_GetMouseFocus SDL_GetMouseState
         SDL_GameControllerGetButton SDL_GameControllerGetAxis SDL_GameControllerGetType)
     game_regression(cutscene_skip game/cutscene_skip.c "cutscene_hooks;GAMEPAD" PARTIAL WRAP SDL_GetTicks)
+    game_regression(skip_prompt game/skip_prompt.c "skip_prompt;small_text;FONT" PARTIAL WRAP SDL_GetTicks PsyX_PortSetExtTexture)
     game_regression(achievements game/achievements.c "achievements;cutscene_hooks;GAMELOOP;STREAM" RETAIL PARTIAL
         WRAP SDL_GetTicks GAMELOOP_DisplayFrame_psx PreloadAllConnectedUnits STREAM_LoadMainVram)
     target_link_libraries(test_achievements_retail PRIVATE rcheevos)

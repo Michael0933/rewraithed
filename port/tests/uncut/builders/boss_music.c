@@ -8,7 +8,7 @@ enum { ALSP, ALMA, MLMA, MLSP, UCMA, UCSP, MAY, FILES };
 
 #include "../common/music_file.h"
 
-enum { DUMAH_COUNT = 104 };     /* a variable of the music */
+enum { DUMAH_COUNT = 104, HAS_SPIRIT = 111 };      /* variables of the music */
 
 static const MusicShape shape[FILES] =
 {
@@ -18,7 +18,8 @@ static const MusicShape shape[FILES] =
 
 static const MusicPlaces places[FILES] =
 {
-    [MLMA] = { 25, 5, 31, 26 }, [MLSP] = { 34, 5, 42, 37 }, [UCMA] = { 19, 5, 0, 20, DUMAH_COUNT }, [UCSP] = { 19, 5, 0, 21 }
+    [MLMA] = { 25, 5, 31, 26, .entry = 22, .second = 23, .room = GLYPH_ROOM, .solved = HAS_SPIRIT, .first = 4 },
+    [MLSP] = { 34, 5, 42, 37, .entry = 31, .second = 32, .room = GLYPH_ROOM, .solved = HAS_SPIRIT, .first = 4 }, [UCMA] = { 19, 5, 0, 20, DUMAH_COUNT }, [UCSP] = { 19, 5, 0, 21 }
 };
 
 /* The bosses' piece in the spectral realm, 192 beats: { channel, program, volume } */
@@ -283,6 +284,33 @@ static void test_stone_forge(void)
     }
 }
 
+/* The Spirit Glyph's altar is in Turel's area. Its theme is the file's own, and comes back with the glyph */
+static void test_altar(void)
+{
+    int file;
+
+    for (file = MLMA; file <= MLSP; file++)
+    {
+        AadSequenceSlot **slot = aadMem->sequenceSlots;
+
+        scenario = shape[file].name;
+        start(file);
+        aadMem->userVariables[GLYPH_ROOM] = 1;
+        beats(9);
+        CHECK((slot[1]->status & 1) && (slot[1]->sequenceNumberAssigned == 4) && !(slot[2]->status & 1));
+        aadMem->userVariables[GLYPH_ROOM] = 0;
+        beats(9);
+        CHECK(!theme_plays(file));
+        aadMem->userVariables[BATTLE_ROOM] = aadMem->userVariables[TUREL_COUNT] = 1;
+        beats(9);
+        CHECK(theme_plays(file));
+        aadMem->userVariables[BATTLE_ROOM] = 0;
+        aadMem->userVariables[GLYPH_ROOM] = aadMem->userVariables[HAS_SPIRIT] = 1;
+        beats(18);
+        CHECK(!(slot[1]->status & 1) && (slot[2]->status & 1) && (slot[2]->sequenceNumberAssigned == 5) && (aadMem->userVariables[TUREL_COUNT] == 1));
+    }
+}
+
 static int compare_played(const void *a, const void *b)
 {
     const Played *x = a, *y = b;
@@ -468,6 +496,7 @@ int main(void)
 {
     test_rooms();
     test_stone_forge();
+    test_altar();
     test_turel();
     test_spectral();
     test_refusals();

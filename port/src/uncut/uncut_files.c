@@ -13,11 +13,11 @@
 #include "proto_disc.h"
 #include "../mod_files.h"
 #include "uncut_boss_music.h"
+#include "uncut_ending.h"
 #include "uncut_files.h"
 #include "uncut_forge_music.h"
 #include "uncut_forges.h"
 #include "uncut_glyph_music.h"
-#include "uncut_glyphs.h"
 #include "uncut_kain2.h"
 #include "uncut_lost_music.h"
 #include "uncut_monster_clip.h"
@@ -26,6 +26,7 @@
 #include "uncut_ramp_clips.h"
 #include "uncut_reaver_icons.h"
 #include "uncut_routes.h"
+#include "uncut_solved_music.h"
 #include "uncut_spirit_cast.h"
 #include "uncut_turel_scene.h"
 #include "port_options.h"
@@ -186,6 +187,14 @@ static unsigned char *read_changed(void *ctx, const char *path, long *size)
     return (data != NULL) ? data : (served != NULL) ? copy_of(served, *size) : port_mod_read_disc(ctx, path, size);
 }
 
+/* the same, and the rooms that only the Lost Levels have */
+static unsigned char *read_changed_or_lost(void *ctx, const char *path, long *size)
+{
+    unsigned char *data = read_changed(ctx, path, size);
+
+    return (data != NULL) ? data : read_lost_or_edit(ctx, path, size);
+}
+
 /* the Water Forge is in lost\uncut */
 static unsigned char *read_water(void *ctx, const char *path, long *size)
 {
@@ -260,7 +269,7 @@ static const Builder sunlight_forge = { uncut_sunlight_forge, read_sunlight, DIS
 
 /* before the Lost Levels' own aluka47 (add_uncut_lost_files) */
 static const Builder water_forge = { uncut_water_forge, read_water, DISC_AREAS | LOST_READY,
-    "-uncut's Water Forge", "the Water Forge's scene, ", "the Water Forge's scene has its old length: " };
+    "-uncut's Water Forge", "the Water Forge, ", "the Water Forge is as the Lost Levels have it: " };
 
 static const Builder kain2 = { uncut_kain2, port_mod_read_disc, DISC_AREAS,
     "-uncut's second Kain fight", "after the second Kain fight, ", "the second Kain fight ends the game: " };
@@ -275,8 +284,14 @@ static const Builder priestess = { uncut_priestess_object, read_lost_or_disc, LO
 static const Builder pipe_views = { uncut_pipe_views, read_changed, DISC_AREAS,
     "-uncut's views of the Cathedral", "views of the Cathedral for the Pinnacle, ", "no views of the Cathedral for the Pinnacle: " };
 
+/* after all ways, which change its rooms */
+static const Builder ending = { uncut_ending, read_changed_or_lost, DISC_AREAS | LOST_READY, "-uncut's ending", "the ending: ", "the pipes do not end the story: " };
+
 /* a music file in the mods folder comes first */
 static const Builder forge_music = { uncut_forge_music, port_mod_read_disc, 0, "-uncut's music", "the forges' music: ", "the forges' music: " };
+
+/* after the other music, which has some of the same files with more in them */
+static const Builder solved_music = { uncut_solved_music, port_mod_read_disc, 0, "-uncut's music", "the used forges and glyph rooms: ", "the used forges and glyph rooms: " };
 
 static void start(const Builder *b)
 {
@@ -299,14 +314,14 @@ typedef struct
 {
     UncutWay way;
     const char *made, *off;
-    const char *unit[2], *source;
+    const char *unit[3], *source;
     int noPrototype;                    /* 1: it reads the disc and the Lost Levels only */
 } Way;
 
 static const Way disc_ways[] =
 {
     { WAY_PILLARS, "", "Kain comes before Zephon", { "pillars7" }, "pillars6" },      /* first: others ask for it */
-    { WAY_SMOKESTACK, "", "no way to the Smokestack", { "adda1", "adda2" }, "nightb11" },     /* adda1 takes nightb11's place */
+    { WAY_SMOKESTACK, "", "no way to the Smokestack", { "adda1", "adda2", "nightb7" }, "nightb11" },     /* adda1 takes nightb11's place */
     { WAY_SOUND_GLYPH, "", "no way from the Pillars to the Sound Glyph", { "soundg1", "soundg2" }, "soundg3" },
     { WAY_SUNLIGHT_GLYPH, "", "no way from the Underworld to the Sunlight Glyph", { "train10", "fill5" }, "cathy72" },
     { WAY_FORCE_GLYPH, "", "no way from the Drowned Abbey to the Force Glyph" },
@@ -354,7 +369,7 @@ static void start_ways(const Way *way, int count)
             continue;
         }
 
-        for (i = 0; (i < 2) && (way->unit[i] != NULL); i++)
+        for (i = 0; (i < COUNT(way->unit)) && (way->unit[i] != NULL); i++)
         {
             port_mod_new_unit(way->unit[i], way->source);
         }
@@ -512,6 +527,19 @@ void port_uncut_files_first(void)
     }
 }
 
+/* The units that only scenes show. They are in the directory of a unit that the disc has */
+static void name_units(int count, void (*name_of)(int i, char *name, size_t size))
+{
+    char name[16];
+    int i;
+
+    for (i = 0; i < count; i++)
+    {
+        name_of(i, name, sizeof(name));
+        port_mod_new_unit(name, "cathy55");
+    }
+}
+
 void port_uncut_files_lost(void)
 {
     if (!port_has_flag("-uncut"))
@@ -524,14 +552,7 @@ void port_uncut_files_lost(void)
 
     if (pipe_views_made())
     {
-        char name[16];
-        int i;
-
-        for (i = 0; i < PIPE_ROOMS; i++)
-        {
-            pipe_view_name(i, name, sizeof(name));
-            port_mod_new_unit(name, "cathy55");
-        }
+        name_units(PIPE_ROOMS, pipe_view_name);
     }
 
     /* a prototype's areas have rooms of their own */
@@ -545,6 +566,13 @@ void port_uncut_files_lost(void)
     if (uncut_way_made(WAY_KAIN3))      /* else nothing could open it */
     {
         start_ways(&seal_way, 1);
+    }
+
+    start(&ending);
+
+    if (ending_made())
+    {
+        name_units(ENDING_ROOMS + ENDING_VIEWS, ending_room_name);
     }
 
     end_waiting();
@@ -562,12 +590,7 @@ void port_uncut_files_last(void)
         make_spirit_icon();
         start_may_music();
         start(&forge_music);
+        start(&solved_music);
         start_april_objects();
-
-        /* a loaded save asks what the disc's pickups of the glyphs bring (uncut_glyphs.c) */
-        if (!port_uncut_glyph_pickups(port_mod_read_disc, NULL))
-        {
-            printf("[rewraithed] -uncut: no energy from the disc's glyphs for an old save\n");
-        }
     }
 }

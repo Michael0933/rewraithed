@@ -30,10 +30,11 @@ typedef struct
 /* button_art.c. It does not have what the disc has: the arrows and most of a PlayStation pad */
 void port_button_draw(ButtonPicture *picture, Button button);
 
-/* button_icons.c, for FONT.c and EVENT.c (fixups) */
+/* button_icons.c, for FONT.c and EVENT.c (fixups), and skip_prompt.c */
 void port_button_font(void);
 unsigned short port_button_clut(long place);
 const char *port_button_text(const char *text);
+int port_button_is_round(int bind);     /* BIND_*. Keys, the shoulder buttons and the sticks are not */
 
 /* pc_main.c: what PsyCross reads for each button of the PlayStation's pad (BIND_*). 0 and -1: nothing */
 extern int port_bound_keys[BIND_COUNT];

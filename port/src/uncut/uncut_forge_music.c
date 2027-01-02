@@ -4,16 +4,21 @@
  * The disc has the forges' slow piece only with the Abbey's sounds: alma's sequence 4 until
  * the forge is used, and 5 after that. Here it gets the sounds of each forge's own area, and
  * those of Kain's music in the Fire Forge. The piece plays from the door on. When Raziel uses
- * the forge, the second part plays until he goes out. A forge that was used has the area's
- * music.
+ * the forge, the second part plays until he goes out. In a forge that was used, the second part
+ * plays from the door on, also after a load.
  *
  * In the spectral realm the forge has the Abbey's spectral version (alsp's sequence 5), with
- * sounds from the same music. That one has no second part.
+ * sounds from the same music. That one has no second part, and plays in a used forge too.
+ *
+ * The Sunlight Forge has the whole piece. Retail's disc lost the end of it, and May's disc has it. When
+ * Raziel uses the forge, the second part plays one time, and then the third part until he goes out. In
+ * the spectral realm there are two parts for this too. A change of the realm starts those of the other realm.
  *
  * The Stone Forge is in Dumah's area, whose files have the bosses' themes too, and the Sunlight
  * Forge in the tomb's, whose files have the Sound Glyph's piece. So uncut_boss_music.c and
  * uncut_glyph_music.c get their music from here. uncut_forge_music makes these files too, for a
- * player without May's disc. With it, the game takes the first ones, those of the other two.
+ * player without May's disc, and then the Sunlight Forge has no third part. With the disc, the game takes
+ * the first ones, those of the other two.
  *
  * The Spirit Forge is in the Human Citadel's area, and the Undercity has the same music. So the
  * Priestess' piece (uncut_priestess_music.c) comes into those two files first. In the same way, the
@@ -37,20 +42,29 @@
 #define EARLY       (BEAT / 4)
 #define PLACE       (BEAT / 24)         /* the disc has some of two equal notes a tick or two late */
 
-/* The Abbey's pieces. The first two are also the parts of a forge's music. */
-enum { PUZZLE, USED, SPECTRAL, PIECES };
+/* The Abbey's pieces. The first two are also the parts of a forge's music. Those from THIRD on are on May's disc. */
+enum { PUZZLE, USED, SPECTRAL, THIRD, SPECTRAL_USED, SPECTRAL_THIRD, PIECES };
 
-static const struct { const char *name; int sequence; } pieces[PIECES] = { { "alma", 4 }, { "alma", 5 }, { "alsp", 5 } };
+/* end: the beats that the port reads. at: where the piece's start is in the part, in beats */
+static const struct { const char *name; int sequence, part, end, at; } pieces[PIECES] =
+{
+    { "alma", 4, PUZZLE, 40, 0 }, { "alma", 5, USED, 16, 0 }, { "alsp", 5, PUZZLE, 40, 0 },
+    { "aluka1", 5, USED, 88, -40 }, { "alukasp1", 2, USED, 16, 0 }, { "alukasp1", 3, USED, 32, 16 }
+};
 
-/* The lines of the pieces. A name with USED_ is in the part after the forge was used, and
- * one with SPECTRAL_ in the spectral piece. */
+/* The lines of the pieces. A name with USED_ or THIRD_ is in the part after the forge was used, and
+ * one with SPECTRAL_ in a spectral piece. */
 enum
 {
     PULSE, ROLL, BOOM, START, START_HIGH, START_LOW, START_CHORD, MELODY, LOW, LOW_EARLY, HIGH, LAST_HIGH,
     SPECTRAL_CHORDS, SPECTRAL_PAD, SPECTRAL_HIGH, SPECTRAL_HIGH_1, SPECTRAL_HIGH_2, SPECTRAL_DRUM, SPECTRAL_LOW, SPECTRAL_VOICE,
     SPECTRAL_HIT_1, SPECTRAL_HIT_2, SPECTRAL_HIT_3, SPECTRAL_HIT_4, SPECTRAL_HIT_5, SPECTRAL_PULSE,
     USED_PULSE, USED_PULSE_HIGH, USED_BASS, USED_ROLL, USED_BOOM, USED_MELODY, USED_MELODY_EARLY, USED_MELODY_LOW, USED_FIRST, USED_UPPER, USED_HIGH,
-    USED_HIGH_1, USED_HIGH_2, USED_CHORDS, USED_CHORDS_EARLY, USED_LOW, USED_CHORD_1, USED_CHORD_2, USED_CHORD_3, USED_CHORD_4
+    USED_HIGH_1, USED_HIGH_2, USED_CHORDS, USED_CHORDS_EARLY, USED_LOW, USED_CHORD_1, USED_CHORD_2, USED_CHORD_3, USED_CHORD_4,
+    THIRD_PULSE, THIRD_KNOCK, THIRD_BUZZ, THIRD_FIRST, THIRD_CRASH, THIRD_BOOM, THIRD_ROLL, THIRD_MELODY, THIRD_FAST, THIRD_LOW,
+    SPECTRAL_USED_CHORDS, SPECTRAL_USED_PAD, SPECTRAL_USED_VOICE, SPECTRAL_USED_HIGH, SPECTRAL_USED_DRUM, SPECTRAL_USED_LOW, SPECTRAL_USED_PULSE,
+    SPECTRAL_THIRD_MELODY, SPECTRAL_THIRD_BUZZ, SPECTRAL_THIRD_HIGH, SPECTRAL_THIRD_BASS, SPECTRAL_THIRD_HITS, SPECTRAL_THIRD_DRUM, SPECTRAL_THIRD_LOW,
+    SPECTRAL_THIRD_PULSE
 };
 
 static const struct
@@ -107,7 +121,35 @@ static const struct
     [USED_CHORD_1] = { USED, 0, 39, 53, 0, 4, EARLY },
     [USED_CHORD_2] = { USED, 0, 39, 53, 4, 8, EARLY },
     [USED_CHORD_3] = { USED, 0, 39, 46, 8, 16, EARLY },
-    [USED_CHORD_4] = { USED, 0, 51, 58, 8, 16, EARLY }
+    [USED_CHORD_4] = { USED, 0, 51, 58, 8, 16, EARLY },
+
+    [THIRD_PULSE] = { THIRD, 12, 38, 46, 56, 88 },
+    [THIRD_KNOCK] = { THIRD, 12, 47, 54, 56, 88 },
+    [THIRD_BUZZ] = { THIRD, 3, 38, 46, 56, 88 },
+    [THIRD_FIRST] = { THIRD, 10, 56, 72, 56, 88 },
+    [THIRD_CRASH] = { THIRD, 9, 18, 18, 56, 88 },
+    [THIRD_BOOM] = { THIRD, 9, 16, 16, 56, 88 },
+    [THIRD_ROLL] = { THIRD, 9, 24, 24, 56, 88 },
+    [THIRD_MELODY] = { THIRD, 0, 59, 74, 56, 88 },
+    [THIRD_FAST] = { THIRD, 5, 60, 70, 56, 88 },
+    [THIRD_LOW] = { THIRD, 15, 60, 64, 56, 88 },
+
+    [SPECTRAL_USED_CHORDS] = { SPECTRAL_USED, 0, 0, 127, 0, 16 },
+    [SPECTRAL_USED_PAD] = { SPECTRAL_USED, 1, 0, 127, 0, 16 },
+    [SPECTRAL_USED_VOICE] = { SPECTRAL_USED, 2, 0, 127, 0, 16 },
+    [SPECTRAL_USED_HIGH] = { SPECTRAL_USED, 4, 0, 127, 0, 16 },
+    [SPECTRAL_USED_DRUM] = { SPECTRAL_USED, 10, 0, 127, 0, 16 },
+    [SPECTRAL_USED_LOW] = { SPECTRAL_USED, 14, 0, 127, 0, 16 },
+    [SPECTRAL_USED_PULSE] = { SPECTRAL_USED, 15, 0, 127, 0, 16 },
+
+    [SPECTRAL_THIRD_MELODY] = { SPECTRAL_THIRD, 0, 0, 127, 0, 32 },
+    [SPECTRAL_THIRD_BUZZ] = { SPECTRAL_THIRD, 3, 0, 127, 0, 32 },
+    [SPECTRAL_THIRD_HIGH] = { SPECTRAL_THIRD, 4, 0, 127, 0, 32 },
+    [SPECTRAL_THIRD_BASS] = { SPECTRAL_THIRD, 5, 0, 127, 0, 32 },
+    [SPECTRAL_THIRD_HITS] = { SPECTRAL_THIRD, 8, 0, 127, 0, 32 },
+    [SPECTRAL_THIRD_DRUM] = { SPECTRAL_THIRD, 10, 0, 127, 0, 32 },
+    [SPECTRAL_THIRD_LOW] = { SPECTRAL_THIRD, 14, 0, 127, 0, 32 },
+    [SPECTRAL_THIRD_PULSE] = { SPECTRAL_THIRD, 15, 0, 127, 0, 32 }
 };
 
 /* A line of the piece gets a program of the area. steps: half tones up. loudness: of 1024, and
@@ -125,7 +167,8 @@ typedef struct { const char *name; int waits[4], restart, volume; } ForgeArea;
 typedef struct
 {
     ForgeArea area[2];                  /* material and spectral */
-    Voice voice[22], spectral[13];      /* spectral: empty for the disc's sequence as it is */
+    Voice voice[34], spectral[13];      /* spectral: empty for the disc's sequence as it is */
+    Voice spectralUsed[16];             /* only with May's pieces */
     Stroke stroke[5];
 } Forge;
 
@@ -180,7 +223,18 @@ static const Forge forges[FORGES] =
             { PULSE, 15, 29, 1619 }, { ROLL, 20, 77, 1083 }, { BOOM, 21, 18, 950 }, { SPECTRAL_CHORDS, 5, 0, 1440 }, { SPECTRAL_PAD, 1, 0, 1138 },
             { START_HIGH, 3, 0, 852 }, { START_LOW, 4, 0, 1642 }, { SPECTRAL_HIGH_1, 19, 0, 1480 }, { SPECTRAL_HIGH_2, 19, 27, 1687 }, { HIGH, 18, 0, 1298 },
             { USED_PULSE, 15, 29, 1846 }, { USED_PULSE_HIGH, 15, 29, 1846 }, { USED_BASS, 23, -12, 1619 }, { USED_ROLL, 20, 27, 1083 }, { USED_BOOM, 20, 34, 1083 },
-            { USED_HIGH, 18, -12, 1480 }, { USED_CHORDS_EARLY, 5, -12, 1420 }, { USED_MELODY_EARLY, 5, -12, 2400 }, { USED_FIRST, 4, 0, 1167 }, { USED_UPPER, 4, 0, 1642 }, { USED_HIGH, 19, 12, 875 }
+            { USED_HIGH, 18, -12, 1480 }, { USED_CHORDS_EARLY, 5, -12, 1420 }, { USED_MELODY_EARLY, 5, -12, 2400 }, { USED_FIRST, 4, 0, 1167 }, { USED_UPPER, 4, 0, 1642 }, { USED_HIGH, 19, 12, 875 },
+            { THIRD_PULSE, 23, -24, 1698 }, { THIRD_KNOCK, 15, 17, 1187 }, { THIRD_KNOCK, 20, 3, 1354 }, { THIRD_BUZZ, 8, 0, 887 }, { THIRD_FIRST, 19, 39, 1342 },
+            { THIRD_FIRST, 18, 0, 1745 }, { THIRD_CRASH, 18, 39, 1069 }, { THIRD_BOOM, 21, 18, 829 }, { THIRD_ROLL, 20, 27, 1042 }, { THIRD_MELODY, 5, -12, 2120 },
+            { THIRD_FAST, 1, 0, 1654 }, { THIRD_LOW, 21, 28, 1443 }
+        },
+        /* plsp has the sounds of May's file. The second part is 2 dB softer than there, as the area's calm music is softer */
+        .spectralUsed =
+        {
+            { SPECTRAL_USED_CHORDS, 34, 0, 913 }, { SPECTRAL_USED_PAD, 1, 0, 913 }, { SPECTRAL_USED_VOICE, 33, 0, 913 }, { SPECTRAL_USED_HIGH, 35, 0, 913 },
+            { SPECTRAL_USED_DRUM, 21, 0, 913 }, { SPECTRAL_USED_LOW, 29, 0, 913 }, { SPECTRAL_USED_PULSE, 0, 0, 913 },
+            { SPECTRAL_THIRD_MELODY, 34, 0, 1024 }, { SPECTRAL_THIRD_BUZZ, 19, 0, 1024 }, { SPECTRAL_THIRD_HIGH, 35, 0, 1024 }, { SPECTRAL_THIRD_BASS, 28, 0, 1024 },
+            { SPECTRAL_THIRD_HITS, 31, 0, 1024 }, { SPECTRAL_THIRD_DRUM, 21, 0, 1024 }, { SPECTRAL_THIRD_LOW, 29, 0, 1024 }, { SPECTRAL_THIRD_PULSE, 0, 0, 1024 }
         },
         .stroke =
         {
@@ -227,25 +281,28 @@ typedef struct
 {
     Piece piece[PIECES], area[FORGES][2];
     Notes notes[PIECES];
+    int third;                  /* 1: with May's pieces */
     Theme theme;
     Out sequence[2], file;      /* sequence: PUZZLE and USED */
     Out other[2];               /* an area's files with another piece first */
 } Work;
 
-/* 0 for a file that is missing or not as expected, with its name in `wrong` */
-static int load_abbey(Work *w, UncutReadFile read, void *ctx, const char **wrong)
+/* 0 for a file that is missing or not as expected, with its name in `wrong`. Without readMay, May's pieces have no notes. */
+static int load_abbey(Work *w, UncutReadFile read, UncutReadFile readMay, void *ctx, const char **wrong)
 {
     int i;
 
-    for (i = 0; i < PIECES; i++)
+    w->third = readMay != NULL;
+
+    for (i = 0; i < (w->third ? PIECES : THIRD); i++)
     {
-        if (!load_piece(&w->piece[i], pieces[i].name, pieces[i].sequence, read, ctx))
+        if (!load_piece(&w->piece[i], pieces[i].name, pieces[i].sequence, (i < THIRD) ? read : readMay, ctx))
         {
             *wrong = pieces[i].name;
             return 0;
         }
 
-        read_notes(&w->notes[i], &w->piece[i], (i == USED) ? USED_END : PUZZLE_END);
+        read_notes(&w->notes[i], &w->piece[i], pieces[i].end * BEAT);
     }
 
     return 1;
@@ -268,15 +325,15 @@ static void free_work(Work *w)
     free(w);
 }
 
-/* the programs of all voices and strokes, in order: how many */
-static int list_programs(unsigned char *program, const Voice *voice, const Stroke *stroke)
+/* the programs of all voices that have notes, and of the strokes, in order: how many */
+static int list_programs(const Work *w, unsigned char *program, const Voice *voice, const Stroke *stroke)
 {
     unsigned char used[128] = { 0 };
     int i, n = 0;
 
     for (; voice->loudness != 0; voice++)
     {
-        used[voice->program] = 1;
+        used[voice->program] |= w->notes[lines[voice->line].piece].count != 0;
     }
 
     for (; stroke->velocity != 0; stroke++)
@@ -295,22 +352,25 @@ static int list_programs(unsigned char *program, const Voice *voice, const Strok
     return n;
 }
 
-/* The sequence of a part. The spectral realm's has the loop of the puzzle's part. */
+/* The sequence of a part, with the same loop in both realms: the puzzle's from beat 8 on, and the whole second part.
+ * With May's pieces, the second part plays one time, and the third one is the loop. */
 static NewSequence make_part(Work *w, int part, const Voice *voice, const Stroke *stroke)
 {
     unsigned char program[128];
-    int programs = list_programs(program, voice, stroke), k;
+    const long end = (part == PUZZLE) ? PUZZLE_END - EARLY : USED_END;      /* of the strokes too */
+    const int third = (part == USED) && w->third;
+    int programs = list_programs(w, program, voice, stroke), k;
     long at;
 
     w->theme.events = 0;
-    w->theme.loopFrom = (part == PUZZLE) ? 8 * BEAT - EARLY : 0;
-    w->theme.loopTo = (part == PUZZLE) ? PUZZLE_END - EARLY : USED_END;
+    w->theme.loopFrom = (part == PUZZLE) ? 8 * BEAT - EARLY : third ? USED_END : 0;
+    w->theme.loopTo = third ? USED_END + 32 * BEAT : end;
 
     for (; voice->loudness != 0; voice++)
     {
         const int piece = lines[voice->line].piece, early = lines[voice->line].early;
 
-        for (k = 0; ((piece == USED) == (part == USED)) && (k < w->notes[piece].count); k++)
+        for (k = 0; (pieces[piece].part == part) && (k < w->notes[piece].count); k++)
         {
             const Note *n = &w->notes[piece].note[k];
 
@@ -319,6 +379,7 @@ static NewSequence make_part(Work *w, int part, const Voice *voice, const Stroke
             if ((n->channel == lines[voice->line].channel) && (n->note >= lines[voice->line].low) && (n->note <= lines[voice->line].high) &&
                 (at >= lines[voice->line].from * BEAT) && (at < lines[voice->line].to * BEAT))
             {
+                at += pieces[piece].at * BEAT;
                 add_note(&w->theme, (at > early) ? at - early : at, (voice->length != 0) ? voice->length : n->length,
                     voice->program, n->note + voice->steps, ((n->loudness * voice->loudness + 0x10000) >> 17) - 1);
             }
@@ -327,7 +388,7 @@ static NewSequence make_part(Work *w, int part, const Voice *voice, const Stroke
 
     for (; stroke->velocity != 0; stroke++)
     {
-        for (at = stroke->from; (stroke->part == part) && (at < w->theme.loopTo); at += stroke->step)
+        for (at = stroke->from; (stroke->part == part) && (at < end); at += stroke->step)
         {
             add_note(&w->theme, at, stroke->length, stroke->program, stroke->note, stroke->velocity);
         }
@@ -343,7 +404,7 @@ static void add_area(Work *w, const ForgeArea *of, const Piece *control, const N
 {
     const MusicArea area =
     {
-        { of->waits[0], of->waits[1], of->waits[2], of->waits[3] }, of->restart, FORGE_ROOM, IF_LESS, FORGE_SOLVED, 1, .solved = parts > 1, .volume = of->volume
+        { of->waits[0], of->waits[1], of->waits[2], of->waits[3] }, of->restart, FORGE_ROOM, IF_LESS, FORGE_SOLVED, ALWAYS, .solved = parts > 1, .volume = of->volume
     };
     const Piece made = add_sequences(&w->file, control, &area, music);
 
@@ -366,10 +427,16 @@ static void add_forge(Work *w, const Forge *forge, const Piece *material, const 
 
     music[0] = (forge->spectral[0].loudness != 0) ? make_part(w, PUZZLE, forge->spectral, &none) :
         (NewSequence){ w->piece[SPECTRAL].sequence, w->piece[SPECTRAL].length };
-    add_area(w, &forge->area[1], spectral, music, 1, add, ctx);
+
+    if (w->third)
+    {
+        music[1] = make_part(w, USED, forge->spectralUsed, &none);
+    }
+
+    add_area(w, &forge->area[1], spectral, music, w->third ? 2 : 1, add, ctx);
 }
 
-const char *uncut_area_forge_music(int forge, const Piece *material, const Piece *spectral, UncutReadFile read, UncutAddFile add, void *ctx)
+const char *uncut_area_forge_music(int forge, const Piece *material, const Piece *spectral, UncutReadFile read, UncutReadFile readMay, UncutAddFile add, void *ctx)
 {
     Work *w = calloc(1, sizeof(*w));
     const char *wrong = NULL;
@@ -379,7 +446,7 @@ const char *uncut_area_forge_music(int forge, const Piece *material, const Piece
         return pieces[PUZZLE].name;
     }
 
-    if (load_abbey(w, read, ctx, &wrong))
+    if (load_abbey(w, read, readMay, ctx, &wrong))
     {
         add_forge(w, &forges[forge], material, spectral, add, ctx);
     }
@@ -401,7 +468,7 @@ int uncut_forge_music(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
         return 0;
     }
 
-    load_abbey(w, read, ctx, &wrong);
+    load_abbey(w, read, NULL, ctx, &wrong);
 
     for (i = 0; (i < FORGES * 2) && (wrong == NULL); i++)
     {

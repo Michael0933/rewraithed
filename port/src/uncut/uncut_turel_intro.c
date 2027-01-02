@@ -58,23 +58,7 @@ enum { GATE_TUREL = 1, TALK_TUREL = 6, LEAF = 7, ROCK = 33, STONE };
 /* The shot over his shoulder to Raziel. When he stands, his hand is in front of Raziel there, so
  * the camera and its target go to the right. No other shot uses the two */
 #define SHOULDER_CAMERA 39      /* campath, and the next one is its target */
-#define SHOULDER_X      -70
-#define SHOULDER_Y      145
-
-static int move_path(Drm *d, int num)
-{
-    const long path = intro_path(d, "campath", num);
-    long key = (path != 0) ? ptr(d, path) : 0;
-    int keys = (key != 0) ? g16(d, path + SPLINE_COUNT) : 0;
-
-    for (; (keys > 0) && !d->bad; keys--, key += KEY_SIZE)
-    {
-        p16(d, key + KEY_AT, g16(d, key + KEY_AT) + SHOULDER_X);
-        p16(d, key + KEY_AT + 2, g16(d, key + KEY_AT + 2) + SHOULDER_Y);
-    }
-
-    return (key != 0) && !d->bad;
-}
+static const short shoulder[3] = { -70, 145, 0 };
 
 static int edit_scene(Drm *d, int number, const Edit *edit, int edits)
 {
@@ -141,6 +125,6 @@ int uncut_turel_intro(Drm *d)
         return 0;
     }
 
-    return uncut_turel_gate(d) && move_path(d, SHOULDER_CAMERA) && move_path(d, SHOULDER_CAMERA + 1) &&
+    return uncut_turel_gate(d) && move_path(d, "campath", SHOULDER_CAMERA, shoulder) && move_path(d, "campath", SHOULDER_CAMERA + 1, shoulder) &&
         edit_scene(d, -1, start, COUNT(start)) && edit_scene(d, -3, gate, COUNT(gate)) && edit_scene(d, -2, talk, COUNT(talk));
 }

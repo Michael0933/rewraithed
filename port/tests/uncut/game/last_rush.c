@@ -6,10 +6,13 @@
 #include "Game/INSTANCE.h"
 #include "Game/LOAD3D.h"
 #include "Game/MONSTER/MONAPI.h"
+#include "Game/MONSTER/MONLIB.h"
+#include "Game/MONSTER/MONSENSE.h"
 #include "Game/OBTABLE.h"
 #include "Game/PHYSICS.h"
 #include "Game/SAVEINFO.h"
 #include "Game/STREAM.h"
+#include "uncut_cathedral.h"
 #include "uncut_routes.h"
 #include "uncut_spirit.h"
 #include "../../common/check.h"
@@ -23,6 +26,7 @@ enum { INTRODUCED = 8, STOPPED = 0x400, DANGER = 8, FORGE = 0x100, GLYPH = 0x200
 enum { FIRST_ID = 7730, OWN = 2, ADDED = 4 };       /* cathy38 has the first four of the list */
 
 int FindObjectName(char *name);
+void MONSENSE_InitIRList(MonsterVars *mv, MonsterIR *list, int num);     /* MONSENSE.c */
 void SAVE_Init_psx(GameTracker *gt);
 void MONAPI_DeleteRegen(MONAPI_Regenerator *regen);
 
@@ -57,9 +61,22 @@ void LIGHT_CalcDQPTable(Level *unused) { (void)unused; }
 void EVENT_LoadEventsForLevel(long id, Level *unused) { (void)id, (void)unused; }
 void PLANAPI_InitPlanMkrList(StreamUnit *unused) { (void)unused; }
 void EVENT_AddStreamToInstanceList(StreamUnit *unused) { (void)unused; }
+void port_pipe_sound_frame(int ticks) { (void)ticks; }
 void port_daylight_load(StreamUnit *unused) { (void)unused; }
 void port_daylight_restore(void) { }
+void port_ending_frame(void) { }
+int port_uncut_in_material(void) { return (gameTrackerX.gameData.asmData.MorphType == 0) && (gameTrackerX.gameData.asmData.MorphTime == 1000); }
 int *port_daylight_option(void) { static int cycle; return &cycle; }     /* the hunt does not ask for the hour */
+
+/* --- the webs of the rooms, and their blasts (uncut_pipe_blast.c) --- */
+
+static long clear_room, blast_room;     /* their units. 0: none */
+static int blast_state = BLAST_PLAYS, blast_frames, rises;
+
+void port_pipe_blast_frame(void) { blast_frames++; }
+int port_pipes_clear(long id) { return (clear_room != 0) && (id == clear_room); }
+int port_pipe_blast_state(long id) { return ((blast_room != 0) && (id == blast_room)) ? blast_state : NO_BLAST; }
+int port_pipe_blast_rises(void) { return rises; }
 
 /* --- the story --- */
 
@@ -281,6 +298,18 @@ static void check_load(void)
         check_room(row[i].on, row[i].vampires, row[i].theme, row[i].flags);
     }
 
+    scenario = "all webs of the room are gone: its own two stay away, and nobody hunts him";
+    SAVE_Init_psx(&gameTrackerX);
+    set_story(hunt, 1);
+    made = uncut = 1;
+    clear_room = UNIT;
+    load("cathy38", 0);
+    check_room(1, 0, 1, 0);
+    clear_room = UNIT + 1;
+    load("cathy38", 0);
+    check_room(1, ADDED, 1, 0);
+    clear_room = 0;
+
     /* It is in memory beside the Pinnacle when the valve turns */
     for (i = 0; i < 4; i++)
     {
@@ -407,7 +436,7 @@ static void check_records(void)
 
 /* --- the return --- */
 
-enum { NOW = 100000 };
+enum { NOW = 100000, FORGETS = 5 };      /* the second: seconds (MonsterSubAttributes.forgetTime) */
 
 static int in_picture, behind_wall, wall_not_drawn, wall_without_picture;      /* a bit for each place: 1 << intro */
 static Intro *back;
@@ -432,7 +461,7 @@ void PHYSICS_CheckLineInWorldMask(Instance *instance, PCollideInfo *hit)
     static TFace face[2] = { { .textoff = 8 }, { .textoff = 0xFFFF } };
     const int bit = 1 << place_of(hit->newPoint->vx);
 
-    CHECK((instance == &raziel) && (hit->collideType == 1));
+    CHECK((instance == &raziel) && (hit->collideType == 1) && (hit->newPoint->vz != hit->oldPoint->vz));
     CHECK((hit->oldPoint->vx == theCamera.core.position.x) && (hit->oldPoint->vz == theCamera.core.position.z));
     hit->type = ((behind_wall | wall_not_drawn | wall_without_picture) & bit) ? 3 : 0;
     hit->segment = (wall_not_drawn & bit) != 0;
@@ -448,6 +477,7 @@ Instance *__wrap_INSTANCE_IntroduceInstance(Intro *intro, short streamUnitID)
     CHECK((FindObjectName(intro->name) >= 0) && (objects[FindObjectName(intro->name)].objectStatus == OBJECTTRACKER_USED));
     back = intro;
     back_at = intro->position;
+    pool.numFreeInstances--;
 
     /* MON_DefaultInit does this (MONAPI_CheckGenerator) */
     while (regen->introUniqueID != intro->UniqueID)
@@ -471,17 +501,17 @@ static void check_returns(void)
     enum { HIM = OWN, OTHER, THIRD, FOURTH, ALL = 0xF << HIM, HERE = 1 << HIM, NOBODY = -1 };
     static const struct { const char *scenario; long id; int waited, seen, wall, notDrawn, noPicture, realm, morph, free, organ, spectral, place, listed; } row[] =
     {
-        { "19.9 seconds, hidden", FIRST_ID, -100, 0, 0, 0, 0, 0, 1000, 20, 0, 0, NOBODY, 1 },
-        { "20 seconds, hidden", FIRST_ID, 10, 0, 0, 0, 0, 0, 1000, 20, 0, 0, HIM, 0 },
-        { "20 seconds, others seen", FIRST_ID, 10, ALL & ~HERE, 0, 0, 0, 0, 1000, 20, 0, 0, HIM, 0 },
-        { "20 seconds, seen", FIRST_ID, 10, HERE, 0, 0, 0, 0, 1000, 20, 0, 0, NOBODY, 1 },
+        { "4.9 seconds, hidden", FIRST_ID, -100, 0, 0, 0, 0, 0, 1000, 20, 0, 0, NOBODY, 1 },
+        { "5 seconds, hidden", FIRST_ID, 10, 0, 0, 0, 0, 0, 1000, 20, 0, 0, HIM, 0 },
+        { "5 seconds, others seen", FIRST_ID, 10, ALL & ~HERE, 0, 0, 0, 0, 1000, 20, 0, 0, HIM, 0 },
+        { "5 seconds, seen", FIRST_ID, 10, HERE, 0, 0, 0, 0, 1000, 20, 0, 0, NOBODY, 1 },
         { "behind a wall", FIRST_ID, 10, HERE, HERE, 0, 0, 0, 1000, 20, 0, 0, HIM, 0 },
         { "behind a group that is not drawn", FIRST_ID, 10, HERE, 0, HERE, 0, 0, 1000, 20, 0, 0, NOBODY, 1 },
         { "behind a face with no picture", FIRST_ID, 10, HERE, 0, 0, HERE, 0, 1000, 20, 0, 0, NOBODY, 1 },
-        { "seen for 14 seconds", FIRST_ID, 14000, HERE, 0, 0, 0, 0, 1000, 20, 0, 0, NOBODY, 1 },
-        { "seen for 16 seconds", FIRST_ID, 16000, HERE, 0, 0, 0, 0, 1000, 20, 0, 0, OTHER, 0 },
-        { "seen for 16 seconds, and the next place too", FIRST_ID, 16000, HERE | 1 << OTHER, 0, 0, 0, 0, 1000, 20, 0, 0, THIRD, 0 },
-        { "seen for 16 seconds, the next place behind a wall", FIRST_ID, 16000, ALL, 1 << FOURTH, 0, 0, 0, 1000, 20, 0, 0, FOURTH, 0 },
+        { "seen for 4 seconds", FIRST_ID, 4000, HERE, 0, 0, 0, 0, 1000, 20, 0, 0, NOBODY, 1 },
+        { "seen for 6 seconds", FIRST_ID, 6000, HERE, 0, 0, 0, 0, 1000, 20, 0, 0, OTHER, 0 },
+        { "seen for 6 seconds, and the next place too", FIRST_ID, 6000, HERE | 1 << OTHER, 0, 0, 0, 0, 1000, 20, 0, 0, THIRD, 0 },
+        { "seen for 6 seconds, the next place behind a wall", FIRST_ID, 6000, ALL, 1 << FOURTH, 0, 0, 0, 1000, 20, 0, 0, FOURTH, 0 },
         { "all places seen", FIRST_ID, 60000, ALL, 0, 0, 0, 0, 1000, 20, 0, 0, NOBODY, 1 },
         { "hidden after a long time", FIRST_ID, 60000, ALL & ~HERE, 0, 0, 0, 0, 1000, 20, 0, 0, HIM, 0 },
         { "Raziel is a spirit", FIRST_ID, 10, 0, 0, 0, 0, 1, 1000, 20, 0, 0, NOBODY, 1 },
@@ -491,7 +521,7 @@ static void check_returns(void)
         { "the organ has sounded", FIRST_ID, 10, 0, 0, 0, 0, 0, 1000, 20, 1, 0, NOBODY, 0 },
         { "the organ, and he is seen", FIRST_ID, -100, HERE, 0, 0, 0, 0, 1000, 20, 1, 0, NOBODY, 0 },
         { "a vampire of the disc, seen", 3236, 10, 0xFF, 0, 0, 0, 0, 1000, 20, 0, 0, 0, 0 },
-        { "a vampire of the disc, 19.9 seconds", 3236, -100, 0, 0, 0, 0, 0, 1000, 20, 0, 0, NOBODY, 1 },
+        { "a vampire of the disc, 4.9 seconds", 3236, -100, 0, 0, 0, 0, 0, 1000, 20, 0, 0, NOBODY, 1 },
         { "a vampire of the disc, after the organ", 3236, 10, 0, 0, 0, 0, 0, 1000, 20, 1, 0, 0, 0 },
         { "a vampire of the disc, by the spectral clock", 3236, -100, 0, 0, 0, 0, 1, 1000, 20, 0, NOW, 0, 0 }
     };
@@ -536,6 +566,44 @@ static void check_returns(void)
             CHECK((intros[k].position.x == 1000 * (at + 1)) && (intros[k].rotation.z == 100 * (at + 1)));
         }
     }
+
+    scenario = "a web burns, or its scene plays: he waits, and is not forgotten";
+    SAVE_Init_psx(&gameTrackerX);
+    set_story(hunt, 1);
+    load("cathy38", 0);
+    gameTrackerX.gameData.asmData.MorphType = 0;
+    gameTrackerX.gameData.asmData.MorphTime = 1000;
+    pool.numFreeInstances = 20;
+    in_picture = 0;
+    blast_room = clear_room = UNIT;
+    back = NULL;
+    GlobalSave->numRegens = 1;
+    GlobalSave->regenEntries[0] = (MONAPI_Regenerator){ NOW - 10, FIRST_ID, UNIT };
+
+    for (blast_state = BLAST_COMES; blast_state <= BLAST_PLAYS; blast_state++)
+    {
+        if (blast_state != BLAST_GOES)
+        {
+            MONAPI_ProcessGenerator();
+            CHECK((back == NULL) && (GlobalSave->numRegens == 1));
+        }
+    }
+
+    blast_state = BLAST_PLAYS;
+    blast_room = clear_room = UNIT + 1;
+    MONAPI_ProcessGenerator();
+    CHECK((back == &intros[HIM]) && (GlobalSave->numRegens == 0));
+
+    scenario = "the last web of the room is gone: the game forgets him, also one who died before";
+    load("cathy38", 0);
+    blast_room = 0;
+    clear_room = UNIT;
+    back = NULL;
+    GlobalSave->numRegens = 1;
+    GlobalSave->regenEntries[0] = (MONAPI_Regenerator){ NOW + 3000, FIRST_ID, UNIT };
+    MONAPI_ProcessGenerator();
+    CHECK((back == NULL) && (GlobalSave->numRegens == 0));
+    clear_room = 0;
 
     scenario = "his room is gone";
     GlobalSave->numRegens = 1;
@@ -584,28 +652,8 @@ static Object vampire;
 static int posts, posted[COUNT(living)], killed[COUNT(living)];
 static unsigned long now;
 
-static Instance *alarmed_by;
-static Position alarmed_at;
-static int alarms;
-
-intptr_t SetMonsterAlarmData(Instance *sender, Position *position, int type)
-{
-    alarmed_by = sender;
-    alarmed_at = *position;
-
-    return type + 77;
-}
-
 static void vampire_message(Instance *him, unsigned long message, uintptr_t data)
 {
-    if (message == 0x1000011)       /* a monster hears it when he is near its place, and hunts the sender */
-    {
-        CHECK((data == 77) && (alarmed_by == &raziel) && (memcmp(&alarmed_at, &him->position, sizeof(alarmed_at)) == 0));
-        CHECK(him->flags2 & 0x80);  /* the game does not stop him when he is far away */
-        alarms += him->introUniqueID;
-        return;
-    }
-
     CHECK((message == 0x40017) && (data == 3));       /* burned, as by ATTR_DESTROY 259 */
     posts++;
     posted[him - living]++;
@@ -617,9 +665,29 @@ static uintptr_t vampire_query(Instance *him, unsigned long query)
     return killed[him - living];
 }
 
+/* what he remembers is the game's (MONSENSE.c) */
+static struct { MonsterVars vars; MonsterIR memory[5]; } mind[COUNT(living)];
+
+unsigned long MON_GetTime(Instance *him) { (void)him; return gameTrackerX.currentMaterialTime; }
+static uintptr_t raziel_query(Instance *he, unsigned long query) { (void)he; return query == queryWhatAmI; }
+
+/* Raziel is his enemy, and the game does not stop him when he is far away */
+static int knows(const Instance *him)
+{
+    const MonsterIR *enemy = ((MonsterVars *)him->extraData)->enemy;
+    const int does = (enemy != NULL) && (enemy->instance == &raziel) && ((enemy->mirFlags & 1) != 0);
+
+    CHECK(((him->flags2 & 0x80) != 0) == does);
+
+    return does;
+}
+
 static void add_living(int id)
 {
+    static MonsterAllegiances allegiances = { .enemies = 1 };
+    static MonsterSubAttributes attributes = { .allegiances = &allegiances, .forgetTime = FORGETS };
     Instance *him = living;
+    MonsterVars *mv;
 
     while (him->introUniqueID != 0)
     {
@@ -628,6 +696,13 @@ static void add_living(int id)
 
     CHECK(him < living + COUNT(living));
     memset(him, 0, sizeof(*him));
+    mv = &mind[him - living].vars;
+    memset(mv, 0, sizeof(mind[0]));
+    mv->subAttr = &attributes;
+    mv->alertCount = 1;
+    MONSENSE_InitIRList(mv, mind[him - living].memory, COUNT(mind[0].memory));
+    him->extraData = mv;
+    him->currentStreamUnitID = level.streamUnitID;
     him->introUniqueID = id;
     him->object = &vampire;
     him->messageFunc = (void *)vampire_message;
@@ -656,7 +731,8 @@ static void dies(int id)
 
     *link = him->next;
     him->introUniqueID = 0;
-    GlobalSave->regenEntries[(int)GlobalSave->numRegens++] = (MONAPI_Regenerator){ now + 20000, (short)id, CATHY56 };
+    pool.numFreeInstances++;
+    GlobalSave->regenEntries[(int)GlobalSave->numRegens++] = (MONAPI_Regenerator){ now + 5000, (short)id, CATHY56 };
 }
 
 static void load_peak(void)
@@ -703,6 +779,7 @@ static void load_peak(void)
     in_picture = behind_wall = wall_not_drawn = wall_without_picture = 0;
     lives = 1;
     pool.numFreeInstances = 20;
+    raziel.currentStreamUnitID = CATHY56;
     gameTrackerX.gameData.asmData.MorphType = 0;
     gameTrackerX.gameData.asmData.MorphTime = 1000;
 }
@@ -753,6 +830,131 @@ static void start_peak(const int story[FACTS])
     }
 }
 
+/* Each frame a hunter in Raziel's room learns where he is, and his memory starts again */
+static void check_knows(void)
+{
+    enum { HELD = 4, DYING = 0x4000000, DEAD = 0x40000000, ELSEWHERE = UNIT };
+    static const struct { const char *scenario; long id; const int *story; int made, uncut, room, hit, flags, realm, morph, does; } row[] =
+    {
+        { "a hunter of the Pinnacle", GUESTS, hunt, 1, 1, CATHY56, 0, 0, 0, 1000, 1 }, { "a hunter who followed him", FIRST_ID, hunt, 1, 1, CATHY56, 0, 0, 0, 1000, 1 },
+        { "a hunter in another room", FIRST_ID, hunt, 1, 1, ELSEWHERE, 0, 0, 0, 1000, 0 }, { "a vampire of the scene", SCENE_ID, hunt, 1, 1, CATHY56, 0, 0, 0, 1000, 0 },
+        { "a vampire of the disc", 3236, hunt, 1, 1, CATHY56, 0, 0, 0, 1000, 0 }, { "a hunter who dies", FIRST_ID, hunt, 1, 1, CATHY56, DYING, 0, 0, 1000, 0 },
+        { "a dead hunter", FIRST_ID, hunt, 1, 1, CATHY56, DEAD, 0, 0, 1000, 0 }, { "Raziel possesses him", FIRST_ID, hunt, 1, 1, CATHY56, 0, HELD, 0, 1000, 0 },
+        { "Raziel is a spirit", FIRST_ID, hunt, 1, 1, CATHY56, 0, 0, 1, 1000, 0 }, { "the world shifts", FIRST_ID, hunt, 1, 1, CATHY56, 0, 0, 0, 500, 0 },
+        { "after the organ", FIRST_ID, quiet, 1, 1, CATHY56, 0, 0, 0, 1000, 0 }, { "a prototype's areas", FIRST_ID, hunt, 0, 1, CATHY56, 0, 0, 0, 1000, 0 },
+        { "the game without -uncut", FIRST_ID, hunt, 1, 0, CATHY56, 0, 0, 0, 1000, 0 }
+    };
+    Instance *him;
+    int i;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        scenario = row[i].scenario;
+        start_peak(row[i].story);
+        memset(living, 0, sizeof(living));
+        memset(killed, 0, sizeof(killed));
+        instances.first = NULL;
+        add_living(row[i].id);
+        him = living;
+        him->currentStreamUnitID = row[i].room;
+        ((MonsterVars *)him->extraData)->mvFlags = row[i].flags;
+        killed[0] = row[i].hit;
+        gameTrackerX.gameData.asmData.MorphType = (short)row[i].realm;
+        gameTrackerX.gameData.asmData.MorphTime = (short)row[i].morph;
+        made = row[i].made;
+        uncut = row[i].uncut;
+        MONAPI_ProcessGenerator();
+        CHECK(knows(him) == row[i].does);
+        made = uncut = 1;
+    }
+
+    scenario = "he never sees Raziel, and does not forget him";
+    start_peak(hunt);
+    memset(living, 0, sizeof(living));
+    killed[0] = 0;
+    instances.first = NULL;
+    add_living(FIRST_ID);
+    him->position = (Position){ 9000, 12000, 0 };
+    comes(1000);
+    CHECK(((MonsterVars *)him->extraData)->enemy->distance == 15000);       /* further than he sees: with 0 he would fight where he stands */
+    ((MonsterVars *)him->extraData)->enemy->mirFlags &= ~0x100;             /* his own code has seen that Raziel is new (MONSENSE_ProcessIRList), */
+    ((MonsterVars *)him->extraData)->enemy->distance = 700;                 /* and measures the way itself when he is near */
+    comes(1000);
+    CHECK(((MonsterVars *)him->extraData)->enemy->distance == 700);
+
+    for (i = 0; i < 4 * FORGETS; i++)
+    {
+        comes(1000);
+        MONSENSE_StartMonsterIRList(him);       /* the game forgets here */
+        CHECK(knows(him));
+    }
+
+    scenario = "Raziel goes through a doorway: he follows, and then forgets him";
+    raziel.currentStreamUnitID = ELSEWHERE;
+
+    for (i = 0; i < FORGETS + 2; i++)
+    {
+        comes(1000);
+        MONSENSE_StartMonsterIRList(him);
+        CHECK((((MonsterVars *)him->extraData)->enemy != NULL) == (i < FORGETS));
+    }
+}
+
+/* A web is gone and the game answers its script. In that frame those who wait are there, also in the picture and before their time.
+ * The room's last web is gone too, so nobody comes later */
+static void check_blast_returns(void)
+{
+    enum { WAITING = 4, OTHER_ROOM = UNIT + 1 };
+    static Intro theirs = { .name = "wallcr", .UniqueID = FIRST_ID + 4 };
+    static Terrain ground = { .StreamUnits = &no_portals };
+    static Level other = { .streamUnitID = OTHER_ROOM, .terrain = &ground, .numIntros = 1, .introList = &theirs };
+    static const struct { const char *scenario; int free, file, there, left; } row[] =
+    {
+        { "the blast: all who wait in the room are there", 20, 1, 2, 2 }, { "the blast, with one free place more than the last ones", 5, 1, 1, 3 },
+        { "the blast, and only the last places are free", 4, 1, 0, 4 }, { "the blast, and his object is not in memory: he is not forgotten", 20, 0, 0, 4 }
+    };
+    int i, k;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        scenario = row[i].scenario;
+        SAVE_Init_psx(&gameTrackerX);
+        set_story(hunt, 1);
+        clear_room = 0;
+        load("cathy38", 0);
+        StreamTracker.StreamList[7] = (StreamUnit){ .StreamUnitID = OTHER_ROOM, .used = 2, .level = &other };
+        memset(living, 0, sizeof(living));
+        instances.first = NULL;
+        gameTrackerX.gameData.asmData.MorphType = 0;
+        gameTrackerX.gameData.asmData.MorphTime = 1000;
+        gameTrackerX.currentMaterialTime = NOW;
+        in_picture = 0xFF;
+        lives = 1;
+        pool.numFreeInstances = row[i].free;
+        objects[FindObjectName("wallcr")].objectStatus = row[i].file ? OBJECTTRACKER_USED : OBJECTTRACKER_LOADING;
+        GlobalSave->numRegens = WAITING;
+        GlobalSave->regenEntries[0] = (MONAPI_Regenerator){ NOW + 3000, FIRST_ID, UNIT };
+        GlobalSave->regenEntries[1] = (MONAPI_Regenerator){ NOW * 3, 3240, UNIT };      /* a vampire of the disc */
+        GlobalSave->regenEntries[2] = (MONAPI_Regenerator){ NOW + 3000, FIRST_ID + 4, OTHER_ROOM };
+        GlobalSave->regenEntries[3] = (MONAPI_Regenerator){ NOW - 10, FIRST_ID + 1, UNIT };
+        blast_room = clear_room = UNIT;
+        blast_state = BLAST_GOES;
+        MONAPI_ProcessGenerator();
+        CHECK((is_living(FIRST_ID) + is_living(FIRST_ID + 1) == row[i].there) && (GlobalSave->numRegens == row[i].left));
+        CHECK(!is_living(3240) && !is_living(FIRST_ID + 4));
+
+        for (k = 0; k < OWN + ADDED; k++)       /* each at his own place */
+        {
+            CHECK(intros[k].position.x == 1000 * (k + 1));
+        }
+    }
+
+    blast_state = BLAST_PLAYS;
+    blast_room = clear_room = lives = in_picture = 0;
+    instances.first = NULL;
+    memset(&StreamTracker.StreamList[7], 0, sizeof(StreamUnit));
+}
+
 static int waits(int id)
 {
     int i, found = 0;
@@ -778,7 +980,7 @@ static void check_places(void)
         const int hunter = ZEPHONIM + i;
 
         dies(SCENE_ID + i);
-        CHECK((comes(19900) == 0) && SAVE_IsUniqueIDDeadDead(SCENE_ID + i) && waits(hunter) && (GlobalSave->numRegens == 1));
+        CHECK((comes(4900) == 0) && SAVE_IsUniqueIDDeadDead(SCENE_ID + i) && waits(hunter) && (GlobalSave->numRegens == 1));
 
         if (i == 2)
         {
@@ -788,10 +990,8 @@ static void check_places(void)
             objects_come();
         }
 
-        alarms = 0;
-        CHECK((comes(200) == hunter) && is_living(hunter));
-        CHECK((alarms == 0) && (comes(10) == 0) && (alarms == hunter));      /* he hunts Raziel at once, wherever he came */
-        CHECK((comes(10) == 0) && (alarms == hunter));
+        CHECK((comes(200) == hunter) && is_living(hunter) && !knows(INSTANCE_Find(hunter)));
+        CHECK((comes(10) == 0) && knows(INSTANCE_Find(hunter)));      /* he hunts Raziel at once, wherever he came */
     }
 
     CHECK((GlobalSave->numRegens == 0) && (FindObjectName("ronin") == -1));
@@ -801,12 +1001,12 @@ static void check_places(void)
     for (i = 0; i < 2; i++)
     {
         dies(GUESTS + i);
-        CHECK((comes(20100) == GUESTS + i) && (GlobalSave->numRegens == 0));
+        CHECK((comes(5100) == GUESTS + i) && (GlobalSave->numRegens == 0));
     }
 
     scenario = "a Zephonim dies, and comes back himself";
     dies(ZEPHONIM);
-    CHECK(comes(20100) == ZEPHONIM);
+    CHECK(comes(5100) == ZEPHONIM);
 
     scenario = "both guests die: the next clan";
 
@@ -818,7 +1018,7 @@ static void check_places(void)
         CHECK(comes(1000) == 0);
         dies(GUESTS + 2 * old + 1);
         CHECK((comes(10) == 0) && waits(GUESTS + 2 * next) && waits(GUESTS + 2 * next + 1) && (GlobalSave->numRegens == 2));
-        CHECK((comes(19500) == 0) && (FindObjectName((char *)clan[next]) >= 0) && (FindObjectName((char *)clan[old]) == -1) && (FindObjectName("wallcr") >= 0));
+        CHECK((comes(4500) == 0) && (FindObjectName((char *)clan[next]) >= 0) && (FindObjectName((char *)clan[old]) == -1) && (FindObjectName("wallcr") >= 0));
         CHECK(comes(1000) == 0);                /* one file for each */
         objects_come();
         comes(10);
@@ -829,7 +1029,7 @@ static void check_places(void)
     dies(GUESTS + 2);
     dies(GUESTS + 3);
     CHECK((comes(10) == 0) && waits(GUESTS + 4) && waits(GUESTS + 5));
-    comes(20100);
+    comes(5100);
     objects_come();
     in_picture = 1 << place_of(peak[PLACES + 2 + 5].position.x);
     CHECK((comes(10) == GUESTS + 4) && waits(GUESTS + 5));
@@ -847,13 +1047,12 @@ static void check_hidden_places(void)
     start_peak(hunt);
     in_picture = HUNTERS & ~(1 << HIDDEN);
     dies(SCENE_ID);
-    alarms = 0;
-    CHECK((comes(20100) == 0) && (comes(14000) == 0) && (comes(2000) == ZEPHONIM) && (place_of(back_at.x) == HIDDEN));
-    CHECK((comes(10) == 0) && (alarms == ZEPHONIM));
+    CHECK((comes(5100) == 0) && (comes(4000) == 0) && (comes(2000) == ZEPHONIM) && (place_of(back_at.x) == HIDDEN));
+    CHECK((comes(10) == 0) && knows(INSTANCE_Find(ZEPHONIM)));
 
     scenario = "he still stands there: nobody comes into him";
     dies(SCENE_ID + 1);
-    CHECK((comes(20100) == 0) && (comes(60000) == 0));
+    CHECK((comes(5100) == 0) && (comes(60000) == 0));
     INSTANCE_Find(ZEPHONIM)->position.x += 500;
     CHECK((comes(10) == ZEPHONIM + 1) && (place_of(back_at.x) == HIDDEN));
 
@@ -870,7 +1069,7 @@ static void check_hidden_places(void)
     start_peak(hunt);
     dies(SCENE_ID);
     INSTANCE_Find(SCENE_ID + 1)->position = peak[PLACES].position;
-    CHECK((comes(20100) == 0) && (comes(14000) == 0) && (comes(2000) == ZEPHONIM) && (place_of(back_at.x) != PLACES));
+    CHECK((comes(5100) == 0) && (comes(4000) == 0) && (comes(2000) == ZEPHONIM) && (place_of(back_at.x) != PLACES));
 
     start_peak(hunt);
     in_picture = HUNTERS & ~(1 << HIDDEN);
@@ -880,7 +1079,7 @@ static void check_hidden_places(void)
     scenario = "the camera sees all places of the hunters";
     in_picture = HUNTERS;
     dies(SCENE_ID + 1);
-    CHECK((comes(20100) == 0) && (comes(60000) == 0));
+    CHECK((comes(5100) == 0) && (comes(60000) == 0));
 
     for (i = 0; i < PLACES; i++)
     {
@@ -1019,8 +1218,10 @@ static void check_organ(void)
 
 /* --- the souls --- */
 
-static Instance soul[12];
-static int drawn[COUNT(soul)];
+static Instance soul[12], blade;
+static int drawn[COUNT(soul)], risen[COUNT(soul)], lit;
+
+const Instance *port_uncut_lit_blade(void) { return lit ? &blade : NULL; }
 
 void port_uncut_spirit_draw(Instance *instance)
 {
@@ -1028,15 +1229,23 @@ void port_uncut_spirit_draw(Instance *instance)
     drawn[instance - soul]++;
 }
 
-/* Each dead hunter would leave one more soul, until the game has no place for a new object. So the blade gets them */
+void port_uncut_spirit_rise(Instance *instance)
+{
+    CHECK((instance >= soul) && (instance < soul + COUNT(soul)));
+    risen[instance - soul]++;
+}
+
+/* Each dead hunter would leave one more soul, until the game has no place for a new object. So the blade gets them, or they rise */
 static void check_souls(void)
 {
-    enum { OURS = 6, NO_DATA = 10, NO_SOUL = 11 };
+    enum { OURS = 6, NO_DATA = 10, NO_SOUL = 11, STAYS = 0, FLIES, RISES };
     static const int body[COUNT(soul)] = { SCENE_ID, SCENE_ID + 3, FIRST_ID, FIRST_ID + 24, ZEPHONIM, GUESTS + 7, 3236, SCENE_ID - 1, GUESTS + 8, 0, FIRST_ID, FIRST_ID };
-    static const struct { const char *scenario; const int *story; int made, uncut, taken; } row[] =
+    static const struct { const char *scenario; const int *story; int made, uncut, lit, blast, goes; } row[] =
     {
-        { "the souls of the hunt", hunt, 1, 1, 1 }, { "their souls after the organ", quiet, 1, 1, 1 },
-        { "souls in a prototype's areas", hunt, 0, 1, 0 }, { "souls without -uncut", hunt, 1, 0, 0 }
+        { "the souls of the hunt", hunt, 1, 1, 1, 0, FLIES }, { "their souls without the lit blade", hunt, 1, 1, 0, 0, RISES },
+        { "the souls of a blast", hunt, 1, 1, 1, 1, RISES }, { "the souls of a blast without the blade", hunt, 1, 1, 0, 1, RISES },
+        { "their souls after the organ", quiet, 1, 1, 1, 0, FLIES }, { "souls after the organ, without the blade", quiet, 1, 1, 0, 0, RISES },
+        { "souls in a prototype's areas", hunt, 0, 1, 1, 0, STAYS }, { "souls without -uncut", hunt, 1, 0, 1, 0, STAYS }
     };
     static MonsterVars vars[COUNT(soul)];
     static Object soul_object;
@@ -1049,6 +1258,7 @@ static void check_souls(void)
         scenario = row[k].scenario;
         start_peak(row[k].story);
         memset(drawn, 0, sizeof(drawn));
+        memset(risen, 0, sizeof(risen));
         instances.first = NULL;
 
         for (i = 0; i < COUNT(soul); i++)
@@ -1061,20 +1271,27 @@ static void check_souls(void)
 
         made = row[k].made;
         uncut = row[k].uncut;
+        lit = row[k].lit;
+        rises = row[k].blast;
+        blast_frames = 0;
         MONAPI_ProcessGenerator();
+        CHECK(blast_frames == uncut);           /* also without the hunt: the web's script waits for the answer */
 
         for (i = 0; i < COUNT(soul); i++)
         {
-            CHECK(drawn[i] == (row[k].taken && (i < OURS)));
+            CHECK(drawn[i] == ((row[k].goes == FLIES) && (i < OURS)));
+            CHECK(risen[i] == ((row[k].goes == RISES) && (i < OURS)));
         }
 
         made = uncut = 1;
+        rises = 0;
     }
 }
 
 int main(void)
 {
     raziel.object = calloc(1, sizeof(Object));
+    raziel.queryFunc = (void *)raziel_query;
     tree[1].flags = 1;
     theCamera.core.position.x = 30;
     theCamera.core.position.z = 70;
@@ -1088,6 +1305,8 @@ int main(void)
     check_zephon();
     check_records();
     check_returns();
+    check_blast_returns();
+    check_knows();
     check_places();
     check_hidden_places();
     check_peak_again();

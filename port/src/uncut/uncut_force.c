@@ -2,9 +2,10 @@
  * -uncut: the plain force that Raziel starts with, and the amplified force that
  * Turel's soul gives.
  *
- * The plain force throws an enemy as the retail game does. The hit and a wall
- * in the way do no damage. The amplified force does the retail game's damage,
- * throws the enemy three times as fast, and opens the doors that ask for it.
+ * The plain force throws an enemy lower than the retail game does, as the May 12,
+ * 1999 prototype. The hit and a wall in the way do no damage, but the wall stops
+ * his healing for a time. The amplified force has the retail game's damage and
+ * throw, and opens the doors that ask for it.
  * The Soul Reaver's projectiles follow the same rules for the throw and the
  * wall. Their hit does the blade's damage (REAVER.c).
  *
@@ -31,10 +32,11 @@
 #include "Game/GAMELOOP.h"
 #include "Game/INSTANCE.h"
 #include "Game/PHYSOBS.h"
+#include "Game/MONSTER/MONLIB.h"
 #include "port_options.h"
 
 /* An unused MonsterVars.auxFlags bit: the plain force threw this enemy */
-#define FORCE_HARMLESS 0x00800000UL
+#define PLAIN_THROW 0x00800000UL
 
 int port_hud_ticks(void);             /* gpu_hooks.c */
 
@@ -74,29 +76,36 @@ PhysObWeaponAttributes *port_uncut_force_weapon(Instance *instance, PhysObWeapon
     return &own;
 }
 
-int port_uncut_force_throw(void)
-{
-    /* 100 is the retail game's. The amplified push is three times as long too. */
-    return port_uncut_force_amplified() ? 300 : 100;
-}
-
-void port_uncut_force_mark(Instance *instance, int speed)
+void port_uncut_force_mark(Instance *instance, int plain)
 {
     MonsterVars *mv;
 
     mv = (MonsterVars *)instance->extraData;
 
-    mv->auxFlags &= ~FORCE_HARMLESS;
+    mv->auxFlags &= ~PLAIN_THROW;
 
-    if ((speed != 0) && port_uncut_force_plain())
+    if (plain != 0)
     {
-        mv->auxFlags |= FORCE_HARMLESS;
+        mv->auxFlags |= PLAIN_THROW;
     }
 }
 
 int port_uncut_force_impact(Instance *instance)
 {
-    return (((MonsterVars *)instance->extraData)->auxFlags & FORCE_HARMLESS) ? 0 : 0x3000;
+    MonsterVars *mv;
+
+    mv = (MonsterVars *)instance->extraData;
+
+    if (!(mv->auxFlags & PLAIN_THROW))
+    {
+        return 0x3000;
+    }
+
+    /* as MON_ImpactEntry of the May prototype: for this time he does not heal, and Raziel can grab him */
+    mv->damageTimer = MON_GetTime(instance) + mv->subAttr->combatAttributes->damageTime;
+    mv->mvFlags |= 0x10;
+
+    return 0;
 }
 
 int port_uncut_force_ripples(Instance *instance)

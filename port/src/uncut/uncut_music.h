@@ -61,13 +61,28 @@ typedef struct
     int restart;                /* the label that starts the area's sequences */
     int room;                   /* the variable of the room's flag */
     int test, variable, value;  /* the theme plays while this is true. Each "solved" flag adds one to the variable */
-    int solved;                 /* 1: after that flag the second new sequence plays until Raziel goes out */
+    int solved;                 /* 1: after that flag the second new sequence plays until Raziel goes out, and on each return */
     int counts;                 /* 1: this part counts the flags before the theme too, as the area's own music does not */
     int volume;                 /* of the new sequences, or 0 for that of the area's first one */
 } MusicArea;
 
 enum { BATTLE_ROOM = 124, GLYPH_ROOM = 125, FORGE_ROOM = 126 };     /* MusicArea.room. Or PRIESTESS_MUSIC */
 enum { IF_EQUAL = 57, IF_LESS = 59 };               /* MusicArea.test */
+enum { ALWAYS = 255 };          /* MusicArea.value, with IF_LESS: the theme plays in the room before and after the solving */
+
+/* A file whose own control track has the theme of a room with a puzzle. Solved, the room has the area's music on the
+ * disc, and keeps its theme here. */
+typedef struct
+{
+    const char *name;
+    int solved;                 /* the variable that says if the puzzle was solved */
+    int entry;                  /* the label that starts the theme */
+    int second;                 /* the one that plays the part after the solving, or 0: the file has none */
+} SolvedRoom;
+
+#define SOLVED_ROOMS    10
+
+extern const SolvedRoom solved_rooms[SOLVED_ROOMS];
 
 /* one more sequence for an area's file */
 typedef struct { const void *data; long size; } NewSequence;
@@ -104,7 +119,7 @@ void set_program(Piece *p, int from, int to);
  * track, and so is what comes back. That one is in `o`, and can get more sequences in another. */
 Piece add_sequences(Out *o, const Piece *control, const MusicArea *area, const NewSequence *music);
 
-/* gives the piece's file to `add` */
+/* Gives the piece's file to `add`. One of solved_rooms gets its part for the solved puzzle here */
 void serve_music(const Piece *p, UncutAddFile add, void *ctx);
 
 #endif

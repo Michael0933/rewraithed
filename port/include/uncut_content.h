@@ -11,4 +11,7 @@ void port_cut_content_frame(void);
 /* EVENT_DoGameAction (EVENT.c): the line that a script plays, or -1 for none */
 long port_uncut_forge_voice(long number);
 
+/* the element (REAVER_*) that the forge in this unit gives, or 0 for a unit without a forge */
+int port_uncut_forge_reaver(long unit);
+
 #endif

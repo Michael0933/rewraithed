@@ -3,7 +3,8 @@
  * port/psycross/psyx_port.cpp). A polygon's texture page has bit 15 for them, and the
  * number of the texture in the low 5 bits.
  *
- * PORT_PAGE_PICTURES is the texture with the pictures of the port's achievements.
+ * With PORT_PAGE_PICTURES it is one of the port's own pictures, and the low bits are its
+ * number: PORT_PICTURES_ACHIEVEMENTS or PORT_PICTURES_SKIP.
  *
  * With PORT_PAGE_SHEET the texture is the sheet of a mod's terrain (mod.ini's textures=),
  * and the low bits are the number of a tile of it. All tiles are one texture, so that a
@@ -22,7 +23,10 @@
 #define PORT_CLUT_FLAT          0x3FFF
 
 #define PORT_SHEET_SLOT         32      /* after those a page has room for */
-#define PORT_PICTURE_SLOT       33
+#define PORT_PICTURE_SLOT       33      /* the first one */
+#define PORT_PICTURES_ACHIEVEMENTS 0
+#define PORT_PICTURES_SKIP      1       /* the ring of the prompt "skip" */
+#define PORT_PICTURES_COUNT     2
 #define PORT_SHEET_TILE         256     /* what a polygon's coordinates reach */
 #define PORT_SHEET_COLUMNS      4
 #define PORT_SHEET_WIDTH        (PORT_SHEET_TILE * PORT_SHEET_COLUMNS)
@@ -32,7 +36,7 @@ static inline int port_page_slot(int page)
 {
     if (page & PORT_PAGE_PICTURES)
     {
-        return PORT_PICTURE_SLOT;
+        return PORT_PICTURE_SLOT + (page & PORT_PAGE_NUMBER);
     }
 
     return (page & PORT_PAGE_SHEET) ? PORT_SHEET_SLOT : (page & PORT_PAGE_NUMBER);

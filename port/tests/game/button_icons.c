@@ -367,6 +367,29 @@ static void test_bindings(void)
     }
 }
 
+/* the sign of the prompt "skip" is a ring or a frame (skip_prompt.c) */
+static void test_round(void)
+{
+    static const struct { const char *name; int type, code, round; } rows[] =
+    {
+        { "a key", KEYBOARD, SDL_CONTROLLER_BUTTON_A, 0 },
+        { "A", XBOX, SDL_CONTROLLER_BUTTON_A, 1 }, { "Y", SWITCH, SDL_CONTROLLER_BUTTON_Y, 1 },
+        { "the cross", PLAYSTATION, SDL_CONTROLLER_BUTTON_A, 1 }, { "Start", XBOX, SDL_CONTROLLER_BUTTON_START, 1 },
+        { "no button", XBOX, SDL_CONTROLLER_BUTTON_INVALID, 1 }, { "a stick", XBOX, SDL_CONTROLLER_BUTTON_RIGHTSTICK, 0 },
+        { "a bumper", PLAYSTATION, LB, 0 }, { "a trigger", XBOX, RT, 0 }
+    };
+    int i;
+
+    for (i = 0; i < COUNT(rows); i++)
+    {
+        scenario = rows[i].name;
+        play(rows[i].type, CONTROLS_CLASSIC);
+        port_bound_keys[BIND_CROSS] = SDL_SCANCODE_A;
+        port_bound_pads[BIND_CROSS] = rows[i].code;
+        CHECK(port_button_is_round(BIND_CROSS) == rows[i].round);
+    }
+}
+
 static void test_disc(void)
 {
     static const char letters[] = "[]{}^|><\x11\x12\x13\x14\x15\x16";
@@ -539,6 +562,7 @@ int main(void)
     test_choice();
     test_bindings();
     test_loads();
+    test_round();
     test_disc();
     puts("PASS button_icons " VARIANT);
 

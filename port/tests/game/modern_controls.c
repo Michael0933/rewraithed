@@ -61,6 +61,8 @@ Uint32 __wrap_SDL_GetRelativeMouseState(int *x, int *y)
 const char *port_ini_path(void) { return ini; }
 int port_has_flag(const char *name) { (void)name; return 0; }
 void port_uncut_frame(GameTracker *gameTracker) { (void)gameTracker; }
+static int hint_frames;
+void port_hint_frame(void) { hint_frames++; }
 void port_apply_controls(void) { applied++; }
 char *localstr_get(localstr_t id) { return (id == LOCALSTR_done) ? "done" : "."; }
 void MENUFACE_ChangeStateRandomly(int index) { (void)index; }
@@ -90,7 +92,9 @@ static void release(void)
 static void frame(void)
 {
     readGPBuffer1.dataFormat = (readGPBuffer1.dataFormat == 0x73) ? 0x73 : 0x41;
+    hint_frames = 0;
     GAMEPAD_Process(&gameTrackerX);
+    CHECK(hint_frames == 1);
     CAMERA_Control(&theCamera, &raziel);
     gameTrackerX.frameCount++;
 }

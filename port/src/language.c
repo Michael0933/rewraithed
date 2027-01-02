@@ -87,7 +87,10 @@ static const struct { short id, line; char *text[LANGUAGE_COUNT]; } words[] =
     { TEXT_SOUND, NONE, { "sound", "son", "ton", "audio", "sonido" } },
     { TEXT_VOICES, NONE, { "voices", "voix", "sprachausgabe", "doppiaggio", "doblaje" } },
     { TEXT_ICONS, NONE, { "button icons", "icônes", "tastensymbole", "icone dei tasti", "iconos" } },
-    { TEXT_KEYBOARD, 84, { "keyboard" } }
+    { TEXT_KEYBOARD, 84, { "keyboard" } },
+    { TEXT_SKIP, NONE, { "skip", "passer", "überspringen", "salta", "omitir" } },
+    { TEXT_IMBUE, NONE, { "to imbue", "pour imprégner", "zum durchtränken", "per impregnare", "para impregnar" } },
+    { TEXT_HINTS, 293, { "hints" } }
 };
 
 static int language, found;

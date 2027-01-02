@@ -27,6 +27,7 @@
 #include "port/terrain_light.h"
 #include "reaver_light.h"
 #include "settings.h"
+#include "uncut_ending_play.h"
 
 void PHYSOB_EndLighting(Instance *instance, PhysObLight *pLight);
 long INSTANCE_Introduced(Intro *intro, short streamUnitID);   /* INSTANCE.c */
@@ -473,7 +474,7 @@ void port_qol_reaver_light(Instance *instance)
 
     amplitude = ((long)data->ReaverSize * data->ReaverScale) >> 12;
     if ((amplitude <= 0) || (data->CurrentReaver <= 0) || !data->ReaverPickedUp ||
-        (instance->LinkParent == NULL) || (instance->flags & 0x800) || (instance->matrix == NULL) ||
+        (instance->LinkParent == NULL) || (instance->flags & 0x800) || (instance->matrix == NULL) || port_ending_is_dark() ||
         (instance->object->modelList[instance->currentModel]->numSegments <= REAVER_BLADE_SEGMENT))
     {
         PHYSOB_EndLighting(instance, &reaver_blade_light);

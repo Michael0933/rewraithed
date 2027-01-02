@@ -18,6 +18,7 @@
  */
 #include "Libs/SDK.h"
 
+#include "uncut_ending.h"
 #include "uncut_pinnacle.h"
 #include "uncut_pipe_views.h"
 
@@ -33,8 +34,7 @@ enum
     NOTE_ID = 7425,
     WIND_ID = NOTE_ID + PIPES,
     STONE_ID = WIND_ID + WEBS,
-    SOFT_WIND_ID = VIEW_SOUND_ID + CATHEDRAL_WEBS,
-    FLAMES_ID
+    SOFT_WIND_ID = VIEW_SOUND_ID + CATHEDRAL_WEBS
 };
 
 /* --- the pipes and the round door become groups --- */
@@ -274,7 +274,6 @@ static int add_room_sounds(Drm *level, Bank *sounds)
         { WIND_ID, CATHY36, WIND_1, { MIDDLE_X, 0, IN_PIT } }, { WIND_ID + 1, CATHY36, WIND_2, { MIDDLE_X, 0, IN_PIT } }, { WIND_ID + 2, CATHY36, WIND_3, { MIDDLE_X, 0, IN_PIT } },
         { SOFT_WIND_ID, CATHY36, WIND_1, { MIDDLE_X, 0, IN_PIT }, 40, 12000 }, { SCENE_WIND_ID, CATHY36, WIND_1, { MIDDLE_X, 0, IN_PIT }, 53, 0 }
     };
-    static const short flames[3] = { MIDDLE_X, 0, IN_PIT };
     Drm *d = &level[CATHY56], *steam = &level[CATHY38];
     Bank *bank = &sounds[CATHY56], *steamBank = &sounds[CATHY38];
     int i;
@@ -308,7 +307,7 @@ static int add_room_sounds(Drm *level, Bank *sounds)
         }
     }
 
-    return add_disc_sounds(level, sounds, wind, COUNT(wind)) && add_pipe_sounds(d, FLAMES_ID, flames, 0, steam, bank, steamBank);
+    return add_disc_sounds(level, sounds, wind, COUNT(wind)) && add_web_sound(bank, &sounds[APRIL_CATHY8]);
 }
 
 /* --- the scripts --- */
@@ -343,7 +342,7 @@ static void add_wind(Stage *s)
         ACTION_IF(s, ROOM_LOADED, IS(WEB_GONE(i), 1));
         WORDS(s, GONE(DRAFT_ID + i), GONE(DUST_ID + i));
         ACTION_IF(s, ROOM_LOADED, IS(WEB_GONE(i), 0));
-        WORDS(s, BECOMES(WEB_GONE(i), 1), SOUND(FLAMES_ID, WEB_BURNS, ATTR_START), END, TIMER(BURN_TIME), SOUND(FLAMES_ID, WEB_BURNS, ATTR_STOP), END, WIND_COMES(i));
+        WORDS(s, BECOMES(WEB_GONE(i), 1), TIMER(BURN_TIME), WIND_COMES(i));
         ACTION_IF(s, ANSWERS(WEB_ID + i, ATTR_INTERACTED), IS(WEB_GONE(i), 0));
 
         /* the wind blows with the strength of the webs that are gone, instead of the one before */
@@ -432,18 +431,19 @@ static void add_ending(Stage *s)
     lift_pipes(s, 1);
     ACTION_IF(s, ROOM_LOADED, IS(SOUNDED, 1));
 
+    s->there = hash_unit("cathy56");
     WORDS(s, HOLDS_ALL);
     stage_shot(s, eye, target);
     WAIT(s, 30);
     WORDS(s, BOTH_SOUNDS(STONE_ID, ATTR_START));
-    lift_pipes(s, PIPE_TIME);
+    lift_pipes(s, PIPE_TIME);       /* to their place: in an older save they are there already */
     WAIT(s, PIPE_TIME / 2);
     WORDS(s, SHAKES(90, 10));
     WAIT(s, 40);
-    WORDS(s, BECOMES(SOUNDED, 1));
+    WORDS(s, BECOMES(SOUNDED, 1), RAZIEL_ASKS(ENDING_NEARS));
     WAIT(s, 150);
-    WORDS(s, FREES_ALL);
-    ACTION_IF(s, IS(SOUNDED, 0), IS(SCENE, SCENE_OVER), IS(AIR, CATHEDRAL_WEBS), HE_IS_HERE);
+    WORDS(s, BECOMES(ENDING_PLAYED, 1), RAZIEL_ASKS(ENDING_TO_BRIDGE), TIMER(10), FREES_ALL);       /* without the ending's rooms he goes on here */
+    ACTION_IF(s, ENDING_STARTS(AIR), IS(SCENE, SCENE_OVER));
 }
 
 const char *pinnacle_pipes(Drm *level, Bank *sounds)
@@ -472,9 +472,9 @@ const char *pinnacle_pipes(Drm *level, Bank *sounds)
         return "the vampires of cathy38 are not as expected";
     }
 
-    if (!add_room_sounds(level, sounds))
+    if (!name_web_sound(&level[WEB]) || !add_room_sounds(level, sounds))
     {
-        return "the sounds of cathy36, cathy38 or skinnr14 are not as expected";
+        return "the sounds of cathy36, cathy38, skinnr14 or April's cathy8 are not as expected";
     }
 
     stage_open(&s, d, OBJECTS, CAMERA_ID, 1);

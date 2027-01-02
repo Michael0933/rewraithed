@@ -38,6 +38,8 @@ void port_uncut_spirit_touch(Instance *soul);
 /* The lit blade draws a free soul in from any distance, and gets no element from it. The soul can be one that has faded
  * into the spectral realm, or one whose body is gone. */
 void port_uncut_spirit_draw(Instance *soul);
+/* A free soul goes up and fades, and nobody gets anything of it. Its body dissolves at once. */
+void port_uncut_spirit_rise(Instance *soul);
 void port_uncut_spirit_body_cleanup(Instance *instance);
 int port_uncut_spirit_body_collected(Instance *instance);
 

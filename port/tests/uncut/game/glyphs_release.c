@@ -1,9 +1,12 @@
 /* Without -uncut each hook of uncut_glyphs.c gives the release's own answer, for every input that the game can have.
  * What -uncut changes is in spirit_glyph.c (costs), spirit_pickup.c (energy) and reaver_hits.c (Sunlight). */
 #include "uncut_glyphs.h"
+#include "Game/OBTABLE.h"
 #include "../../common/check.h"
 
 #include <string.h>
+
+ObjectAccess objectAccess[GLPHICON + 1];     /* empty: without -uncut no hook reads it */
 
 int port_has_flag(const char *name)
 {

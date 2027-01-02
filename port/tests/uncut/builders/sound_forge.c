@@ -663,7 +663,7 @@ static void test_forge(void)
 
     scenario = "it plays the forges' music, with the sounds of its area";
     CHECK((g32(d, L_UNIT_FLAGS) == 0x102) && (strcmp(sound_forge_route.file[CATHY44].music, "wc") == 0));
-    check_forge(d, &new_ids, 17, 1);
+    check_forge(d, &new_ids, 17);
 
     scenario = "February's bell comes into the forge, with the first pictures of the list";
     CHECK((bell_hall == d) && (bell_room == &level[FEBRUARY_CATHY44]) && (bell_pictures == moves));

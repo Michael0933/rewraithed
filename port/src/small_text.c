@@ -1,11 +1,13 @@
 /*
- * The game's letters (FONT.c) in another size, for a text of the port's own.
+ * The game's letters (FONT.c) in another size, for a text of the port's own,
+ * and what goes with them: textures, blocks of one colour and the box of a hint.
  *
- * port_font_text makes any text ready for the font. Used by achievement_menu.c, subtitles.c
- * and language.c.
+ * port_font_text makes any text ready for the font. Used by achievement_menu.c, subtitles.c,
+ * language.c and skip_prompt.c.
  */
 #include "common.h"
 #include "small_text.h"
+#include "Game/DRAW.h"
 #include "Game/FONT.h"
 #include "Game/GAMELOOP.h"
 
@@ -19,8 +21,6 @@ extern GameTracker gameTrackerX;
 extern FontPos fontPos[];
 extern char charMap[][3];
 extern unsigned char fontTransTable[128];
-
-#define FRONT           0       /* of the ordering table, as the letters of FONT.c */
 
 void *port_small_polygon(int table, int words)
 {
@@ -41,7 +41,7 @@ void *port_small_polygon(int table, int words)
 
 POLY_FT4 *port_small_texture(float x0, float y0, float x1, float y1, SmallColour c)
 {
-    POLY_FT4 *poly = (POLY_FT4 *)port_small_polygon(FRONT, 9);
+    POLY_FT4 *poly = (POLY_FT4 *)port_small_polygon(SMALL_FRONT, 9);
 
     if (poly != NULL)
     {
@@ -51,6 +51,29 @@ POLY_FT4 *port_small_texture(float x0, float y0, float x1, float y1, SmallColour
     }
 
     return poly;
+}
+
+void port_small_block(int table, float x0, float y0, float x1, float y1, SmallColour c)
+{
+    POLY_F4 *poly = (POLY_F4 *)port_small_polygon(table, 5);
+
+    if (poly != NULL)
+    {
+        poly->code = 0x28;
+        setRGB0(poly, c.r, c.g, c.b);
+        setXY4(poly, nearest(x0), nearest(y0), nearest(x1), nearest(y0), nearest(x0), nearest(y1), nearest(x1), nearest(y1));
+    }
+}
+
+void port_small_box(int width, int y0, int y1)
+{
+    int x0 = 251 - width / 2, x1 = 261 + width / 2, middle = (y0 + y1) / 2, i;
+
+    for (i = 0; i < 2; i++)
+    {
+        DRAW_TranslucentQuad(x0 - 14, middle, x0, y1, x0, y0, x1, y1, 0, 0, 0, 0, gameTrackerX.primPool, &gameTrackerX.drawOT[1]);
+        DRAW_TranslucentQuad(x0, y0, x1, y1, x1, y0, x1 + 14, middle, 0, 0, 0, 0, gameTrackerX.primPool, &gameTrackerX.drawOT[1]);
+    }
 }
 
 /* a part of a letter. A negative size in the game's table is a mirrored part */

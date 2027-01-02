@@ -9,7 +9,10 @@
  * right in the texture block of the room before it. The files that the builders
  * make stay in memory. */
 #include "achievement_pictures.h"
+#include "event_variable.h"
 #include "uncut_boss_music.h"
+#include "uncut_content.h"
+#include "uncut_ending.h"
 #include "uncut_pipe_views.h"
 #include "uncut_forge_music.h"
 #include "uncut_forges.h"
@@ -20,8 +23,11 @@
 #include "uncut_monster_clip.h"
 #include "uncut_priestess_object.h"
 #include "uncut_ramp_clips.h"
+#include "uncut_reaver.h"
 #include "uncut_reaver_icons.h"
 #include "uncut_routes.h"
+#include "uncut_script.h"
+#include "uncut_solved_music.h"
 #include "uncut_glyphs.h"
 #include "uncut_spirit_cast.h"
 #include "uncut_turel_scene.h"
@@ -38,7 +44,7 @@
 #include <math.h>
 #include <string.h>
 
-enum { SKIPPED = 77, MAX_FILES = 500, NO_SIGNAL = 0xFFFF, SIGNAL_FACE = 0xC0 };
+enum { SKIPPED = 77, MAX_FILES = 600, NO_SIGNAL = 0xFFFF, SIGNAL_FACE = 0xC0 };
 enum { DISC = PROTO_DISC_COUNT, DISCS };      /* the prototypes' have the numbers of ProtoDisc */
 
 static const char *root;
@@ -185,6 +191,14 @@ static int lost_music(UncutReadFile read, UncutAddFile add, void *ctx, char *rep
 
 static unsigned char *read_served(void *ctx, const char *path, long *size);
 
+/* and the rooms that only the Lost Levels have */
+static unsigned char *read_served_or_lost(void *ctx, const char *path, long *size)
+{
+    unsigned char *data = read_served(ctx, path, size);
+
+    return (data != NULL) ? data : read_lost(ctx, path, size);
+}
+
 /* a builder with its own rooms, or a way of uncut_routes.c */
 static const struct
 {
@@ -209,6 +223,7 @@ static const struct
     { "the themes of Turel and Dumah", boss_music, read_disc },
     { "the tomb's music at the Sound Glyph", glyph_music, read_disc },
     { "the forges' music", uncut_forge_music, read_disc },
+    { "the used forges and glyph rooms", uncut_solved_music, read_disc },
     { "the Priestess' object", uncut_priestess_object, read_both },
     { "the way to the Retreat", NULL, NULL, WAY_RETREAT },
     { "the third Kain fight", NULL, NULL, WAY_KAIN3 },      /* it changes the rooms of the way before it (waits) */
@@ -219,6 +234,7 @@ static const struct
     { "the Spirit Forge", NULL, NULL, WAY_SPIRIT_FORGE },
     { "the Fire Forge", NULL, NULL, WAY_FIRE_FORGE },
     { "the way over the bridge", NULL, NULL, WAY_PINNACLE },
+    { "the ending", uncut_ending, read_served_or_lost },
     { "the Lost Levels' music", lost_music, read_lost },
     { "the Spirit Glyph's cast", spirit_cast, read_disc },
     { "a possessed Turelim's arms", monster_clip, read_disc },
@@ -319,7 +335,7 @@ static void add_file(void *ctx, const char *path, const unsigned char *data, lon
     m->data = (unsigned char *)malloc((size_t)size);
     memcpy(m->data, data, (size_t)size);
     m->size = size;
-    m->read = (reader == read_served) ? read_disc : reader;     /* the rooms before it are loaded by then */
+    m->read = ((reader == read_served) || (reader == read_served_or_lost)) ? read_disc : reader;     /* the rooms before it are loaded by then */
     count++;
 }
 
@@ -446,10 +462,17 @@ static int has_trigger(Level *level, long num)
     return 0;
 }
 
-/* a room that only a scene shows: its doorways have no trigger, and its fog is far */
+/* a room that only a scene shows: its doorways have no trigger, and its fog is far or the scene sets it */
 static int is_view(const char *room)
 {
-    return strncmp(room, PIPE_VIEW, strlen(PIPE_VIEW)) == 0;
+    static const char *const view[] = { PIPE_VIEW, ENDING_VIEW, ENDING_BRIDGE, ENDING_TOWER, ENDING_LAKE };
+    int i;
+
+    for (i = 0; (i < COUNT(view)) && (strncmp(room, view[i], strlen(view[i])) != 0); i++)
+    {
+    }
+
+    return i < COUNT(view);
 }
 
 /* Each doorway has its trigger. If the room behind it is made too, that one has the doorway back, with these numbers. */
@@ -1027,15 +1050,16 @@ static Prop *find_prop(const char *name)
     return prop;
 }
 
-/* Raziel can cast each glyph as soon as he has it, and a loaded save gets the energy of the disc's pickups. */
+/* Each pickup brings the energy of one cast, and Sunlight, the first one, of four. A loaded save gets the same. */
 static void test_glyphs(void)
 {
     static const char *const pickups[] = { "gforce", "gstone", "gsound", "gwater", "gfire", "gsnlght" };
-    const GlyphTuneData *tune = (GlyphTuneData *)((Object *)find_prop("glphicon")->file)->data;
+    Object *menu = (Object *)find_prop("glphicon")->file;
+    const GlyphTuneData *tune = (GlyphTuneData *)menu->data;
     int i, all = 0;
 
     scenario = "the glyphs' costs and pickups";
-    CHECK(port_uncut_glyph_pickups(read_disc, NULL));
+    objectAccess[GLPHICON].object = menu;
 
     for (i = 0; i < COUNT(pickups); i++)
     {
@@ -1045,7 +1069,7 @@ static void test_glyphs(void)
 
         CHECK((pickup->collectClass == 3) && (ability == 1UL << (18 + i)));
         CHECK(energy == port_uncut_glyph_energy_max(ability, 0));
-        CHECK((tune->glyph_costs[i] > 0) && (energy >= port_uncut_glyph_cost(tune->glyph_costs, i + 1)));
+        CHECK((tune->glyph_costs[i] > 0) && (energy == port_uncut_glyph_cost(tune->glyph_costs, i + 1) * ((i == 5) ? 4 : 1)));
         CHECK((tune->glyph_range[i] > 0) && (port_uncut_glyph_range(tune->glyph_range, i + 1) > 0));
         all += energy;
     }
@@ -1106,9 +1130,9 @@ static const Made *served(const char *end)
     return NULL;
 }
 
-/* The bank has each sound of the room's sounds at `data` that a script starts. A script waits for one that is
+/* There are `all` sounds at `data`. The room's bank has each of the `first` ones, which a script starts. A script waits for one that is
  * not loaded (EVENT.c). */
-static void check_sounds(const unsigned char *data, int first, const char *room, const char *what)
+static void check_sounds(const unsigned char *data, int all, int first, const char *room, const char *what)
 {
     char path[64];
     Bank bank = { 0 };
@@ -1120,7 +1144,7 @@ static void check_sounds(const unsigned char *data, int first, const char *room,
     area_path(room, "snf", path, sizeof(path));
     bank.snf = (own != NULL) ? (unsigned char *)own->data : read_disc(NULL, path, &bank.snfSize);
     bank.snfSize = (own != NULL) ? own->size : bank.snfSize;
-    CHECK((bank.snf != NULL) && (data != NULL) && (data[0] == 190) && (data[1] == 239) && (data[2] == 2));
+    CHECK((bank.snf != NULL) && (data != NULL) && (data[0] == 190) && (data[1] == 239) && (data[2] == all));
 
     for (i = 0, data += 4; i < first; i++, data += sizeof(ObjectEventSound) + 2)
     {
@@ -1134,6 +1158,53 @@ static void check_sounds(const unsigned char *data, int first, const char *room,
     {
         free(bank.snf);
     }
+}
+
+/* The Cathedral's pipes: the bank of each room with a web has what its markers and the burning web play. The web had a sound that the
+ * disc uses for a vampire's cry */
+static void test_pipe_sounds(World *w)
+{
+    enum { PIPES = 7491, CHORDS = 7765, SCENES = 7560, RUMBLES = 8182, APRILS = 164 };
+    static const char *const rooms[] = { "cathy8", "cathy38", "cathy40", "cathy67", "cathy68", "cathy69", "cathy19", "cathy56" };
+    const Made *file = served("\\web.drm");
+    const Object *web = (file != NULL) ? (const Object *)file->data : NULL;
+    const unsigned char *fx;
+    int i, k, found = 0;
+
+    scenario = "the sounds of the Cathedral's pipes";
+    CHECK(web != NULL);
+
+    for (i = 0; i < COUNT(rooms); i++)
+    {
+        const Level *level = find_room(w, rooms[i], (int)strlen(rooms[i]))->level;
+
+        for (k = 0; k < level->NumberOfSFXMarkers; k++)
+        {
+            const SFXMkr *marker = &level->SFXMarkerList[k];
+
+            if (((marker->uniqueID >= PIPES) && (marker->uniqueID < PIPES + 9)) || ((marker->uniqueID >= CHORDS) && (marker->uniqueID < CHORDS + 9)) ||
+                ((marker->uniqueID >= SCENES) && (marker->uniqueID < SCENES + 36)) || ((marker->uniqueID >= RUMBLES) && (marker->uniqueID < RUMBLES + 9)))
+            {
+                check_sounds(marker->soundData, marker->soundData[2], marker->soundData[2], rooms[i], "a pipe");
+                found++;
+            }
+        }
+
+        for (fx = (const unsigned char *)web->animList[0]->fxList; (signed char)fx[1] != -1; fx += (fx[0] & 0xF0) >> 2)
+        {
+            /* the header of a marker with this one sound */
+            unsigned char data[4 + sizeof(ObjectEventSound) + 2] = { 190, 239, 1, 0, 1, 1 };
+
+            if (fx[1] == 0)
+            {
+                CHECK(*(const short *)(fx + 4) != APRILS);
+                memcpy(data + 4 + sizeof(ObjectEventSound), fx + 4, 2);
+                check_sounds(data, 1, 1, rooms[i], "a burning web");
+            }
+        }
+    }
+
+    CHECK(found == 9 + 7 + 9 + 7);
 }
 
 static void test_door_sounds(World *w)
@@ -1157,7 +1228,7 @@ static void test_door_sounds(World *w)
         snprintf(path, sizeof(path), "\\%s.drm", door[i].object);
         m = served(path);
         CHECK((m != NULL) && (((const Object *)m->data)->oflags2 & 4));       /* test_files loaded it */
-        check_sounds(((const Object *)m->data)->soundData, door[i].sounds, door[i].room, door[i].object);
+        check_sounds(((const Object *)m->data)->soundData, 2, door[i].sounds, door[i].room, door[i].object);
     }
 
     for (i = 0; i < COUNT(marked); i++)
@@ -1168,7 +1239,7 @@ static void test_door_sounds(World *w)
 
         for (k = 0; k < level->NumberOfSFXMarkers; k++)
         {
-            check_sounds(level->SFXMarkerList[k].soundData, 2, marked[i], marked[i]);
+            check_sounds(level->SFXMarkerList[k].soundData, 2, 2, marked[i], marked[i]);
         }
     }
 }
@@ -1197,8 +1268,8 @@ static double cross_normal(const double at[3][3], double n[3])
     return length;
 }
 
-/* 1 if a wall that looks to `n` is less than 12 from the point, which is over it */
-static int in_wall(const Terrain *t, const double p[3], const double n[3])
+/* 1 if a wall that looks to `n` is less than 12 from the point, which is over it. `least`: the cosine of the largest angle between the two */
+static int in_wall(const Terrain *t, const double p[3], const double n[3], double least)
 {
     const BSPTree *tree = &t->BSPTreeArray[0];
     const BSPLeaf *leaf;
@@ -1240,7 +1311,7 @@ static int in_wall(const Terrain *t, const double p[3], const double n[3])
                 inside = m[0] * wall[0] + m[1] * wall[1] + m[2] * wall[2] > 0;
             }
 
-            if (inside && (fabs(far) < 12) && (same > 0.97))
+            if (inside && (fabs(far) < 12) && (same > least))
             {
                 return 1;
             }
@@ -1248,6 +1319,37 @@ static int in_wall(const Terrain *t, const double p[3], const double n[3])
     }
 
     return 0;
+}
+
+/* In the scene of a blast Raziel stands on the floor of the pipe, or up to 20 over it */
+static void test_pipe_places(World *w)
+{
+    static const char *const rooms[CATHEDRAL_WEBS] = { "cathy8", "cathy8", "cathy38", "cathy40", "cathy67", "cathy68", "cathy69", "cathy19", "cathy19" };
+    static const double up[3] = { 0, 0, 1 };
+    int i;
+
+    scenario = "Raziel's places in the Cathedral's pipes";
+
+    for (i = 0; i < CATHEDRAL_WEBS; i++)
+    {
+        const Level *level = find_room(w, rooms[i], (int)strlen(rooms[i]))->level;
+        const Intro *place = level->introList;
+        double at[3];
+
+        for (; place->UniqueID != BLAST_ID(i, SCENE_PLACE); place++)
+        {
+            CHECK(place + 1 < level->introList + level->numIntros);
+        }
+
+        at[0] = place->position.x;
+        at[1] = place->position.y;
+        at[2] = place->position.z - 10;         /* in_wall takes 12 to each side. The pipes slope */
+
+        if (!in_wall(level->terrain, at, up, 0.8))
+        {
+            fault("Raziel does not stand on the floor of a pipe in", rooms[i]);
+        }
+    }
 }
 
 /* The door's upright faces, where it is shut and at each key of its path, are in no plane of a wall. A door that turns
@@ -1304,7 +1406,7 @@ static void check_door(const Room *room, const Intro *intro, double back)
                 middle[v] = (p[0][v] + p[1][v] + p[2][v]) / 3;
             }
 
-            if ((cross_normal(p, n) > 0) && (fabs(n[2]) < 0.5) && in_wall(room->level->terrain, middle, n))
+            if ((cross_normal(p, n) > 0) && (fabs(n[2]) < 0.5) && in_wall(room->level->terrain, middle, n, 0.97))
             {
                 fault("a door is in one plane with a wall in", room->name);
                 k = keys;
@@ -1615,6 +1717,105 @@ static void test_ids(World *w)
             }
         }
     }
+}
+
+/* nightb5's gates open when the two monsters of the room beside it are dead. Its script names their room, and
+ * they are there. */
+static void test_guards(World *w)
+{
+    static const struct { const char *room; long id; } guard[] = { { "nightb7", 5681 }, { "nightb7", 5682 }, { "adda1", 5683 }, { "adda1", 5684 } };
+    const Level *gate = find_room(w, "nightb5", 7)->level;
+    const EventPointers *events = (gate != NULL) ? gate->PuzzleInstances : NULL;
+    int i, e, k;
+
+    for (i = 0; i < COUNT(guard); i++)
+    {
+        const Level *level = find_room(w, guard[i].room, (int)strlen(guard[i].room))->level;
+        int named = 0, there = 0;
+
+        for (e = 0; (level != NULL) && (events != NULL) && (e < events->numPuzzles); e++)
+        {
+            for (k = 0; k < events->eventInstances[e]->numInstances; k++)
+            {
+                const EventInstanceObject *object = (const EventInstanceObject *)events->eventInstances[e]->instanceList[k];
+
+                named += (object->id == EVENT_ID_INSTANCE) && (object->introUniqueID == guard[i].id) && (object->unitID == level->streamUnitID);
+            }
+        }
+
+        for (k = 0; (level != NULL) && (k < level->numIntros); k++)
+        {
+            there += (level->introList[k].UniqueID == guard[i].id);
+        }
+
+        if ((named != 1) || (there != 1))
+        {
+            fault("nightb5's gate waits for a monster that is not in", guard[i].room);
+        }
+    }
+}
+
+/* Each forge of the list (uncut_content.c) has the marker and the event that its hint reads. The button asks for
+ * what the hint says: the same place, full health, the Soul Reaver and the material realm. */
+static void test_forges(const World *w)
+{
+    static const short near[] = { OBJ(ANY), ATTR(ATTR_POSITION), ATTR(ATTR_CYLINDER), 320, 640, PLAYER, ATTR(ATTR_POSITION), AND };
+    static const short healthy[] = { PLAYER, ATTR(ATTR_FULL_HEALTH), NUM(1), AND }, reaver[] = { PLAYER, ATTR(ATTR_ABILITY), NUM(3), AND };
+    static const short material[] = { PLAYER, ATTR(ATTR_MATERIAL), NUM(1), AND }, button[] = { GAME, ATTR(ATTR_KEYPAD), NUM(32), AND };
+    static const short unused[] = { VARIABLE(ANY, 0), NUM(0), AND }, soul[] = { VARIABLE(ANY, 2), NUM(1), AND };
+    static const struct { const short *words; int count; } asked[] =
+    {
+        { near, COUNT(near) }, { healthy, COUNT(healthy) }, { reaver, COUNT(reaver) }, { material, COUNT(material) }, { button, COUNT(button) },
+        { unused, COUNT(unused) }, { soul, COUNT(soul) }        /* the last one: only the Spirit Forge */
+    };
+    int i, k, forges = 0;
+
+    for (i = 0; i < w->rooms; i++)
+    {
+        const Level *level = w->room[i].level;
+        const int element = (level != NULL) ? port_uncut_forge_reaver(level->streamUnitID) : 0;
+        const Event *start = (element != 0) ? port_find_event(level, 1) : NULL;
+        int marker = 0, flame = 0;
+        long place = 0;
+
+        if (element == 0)
+        {
+            continue;
+        }
+
+        forges++;
+
+        for (k = 0; k < level->numIntros; k++)
+        {
+            if ((level->introList[k].intronum == 1) && (strcmp(level->introList[k].name, "marker") == 0))
+            {
+                marker++;
+                place = level->introList[k].UniqueID;
+            }
+
+            flame += strcmp(level->introList[k].name, "flamej") == 0;
+        }
+
+        if ((start == NULL) || (marker != 1) || (flame != (element == REAVER_FIRE)))
+        {
+            fault("no event, marker or flame for the hint in", w->room[i].name);
+            continue;
+        }
+
+        for (k = 0; (element != REAVER_FIRE) && (k < COUNT(asked) - (element != REAVER_SPIRIT)); k++)
+        {
+            const ScriptPCode *condition = start->conditionalList[0];
+
+            const int at = find_statement(condition->data, condition->sizeOfPcodeStream, 0, asked[k].words, asked[k].count);
+
+            if ((at < 0) || ((k == 0) && (((const EventInstanceObject *)start->instanceList[condition->data[at + 1]])->introUniqueID != place)))
+            {
+                fault("the button does not ask for all in", w->room[i].name);
+            }
+        }
+    }
+
+    CHECK(forges == 6);
 }
 
 /* --- the emblems of the two added warp gates, through the game's reader (warpgate_hooks.c) --- */
@@ -2041,7 +2242,11 @@ int main(void)
     test_blocks(&worlds[UNCUT]);
     test_achievements(&worlds[UNCUT]);
     test_ids(&worlds[UNCUT]);
+    test_guards(&worlds[UNCUT]);
+    test_forges(&worlds[UNCUT]);
     test_door_sounds(&worlds[UNCUT]);
+    test_pipe_sounds(&worlds[UNCUT]);
+    test_pipe_places(&worlds[UNCUT]);
     test_doors(&worlds[UNCUT]);
     test_haze(&worlds[UNCUT]);
     test_objects(&worlds[UNCUT]);

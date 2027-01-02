@@ -2,12 +2,12 @@
  * -uncut: the Sound Glyph has the music of the tomb at the Pillars, where the way to it starts.
  *
  * The glyph's piece plays from the door of its hall on. When Raziel takes the glyph, the second
- * part plays one time, and then the first part's loop until he goes out. After that the rooms have
- * the area's music.
+ * part plays one time, and then the first part's loop until he goes out. On each return with the
+ * glyph, and after a load, it plays in the same way.
  *
  * May's disc has the piece with the sounds of the tomb's area, and both parts in one loop. Here
  * each part is a sequence of its own, as at the disc's other glyphs. In the spectral realm the
- * piece is the one that the disc has at the Sound Glyph. That one has no second part.
+ * piece is the one that the disc has at the Sound Glyph. That one has no second part, and plays with the glyph too.
  *
  * The Sunlight Forge has the music of the same area, and the game takes one file for a path. So
  * the forge's piece (uncut_forge_music.c) comes into the two files too.
@@ -51,8 +51,8 @@ typedef struct
 int uncut_glyph_music(UncutReadFile readMain, UncutReadFile readMay, UncutAddFile add, void *ctx,
                       char *report, size_t reportSize)
 {
-    static const MusicArea plma = { { 5, 36, 31 }, 27, GLYPH_ROOM, IF_LESS, TOMB_SOLVED, 1, .solved = 1 };
-    static const MusicArea plsp = { { 5, 35, 30 }, 27, GLYPH_ROOM, IF_LESS, TOMB_SOLVED, 1, .volume = 102 };
+    static const MusicArea plma = { { 5, 36, 31 }, 27, GLYPH_ROOM, IF_LESS, TOMB_SOLVED, ALWAYS, .solved = 1 };
+    static const MusicArea plsp = { { 5, 35, 30 }, 27, GLYPH_ROOM, IF_LESS, TOMB_SOLVED, ALWAYS, .volume = 102 };
     Work *w = calloc(1, sizeof(*w));
     const char *wrong = NULL;
     int i;
@@ -79,7 +79,7 @@ int uncut_glyph_music(UncutReadFile readMain, UncutReadFile readMay, UncutAddFil
         const Piece ma = add_sequences(&w->file[0], &w->piece[PLMA], &plma, music);
         const Piece sp = add_sequences(&w->file[1], &w->piece[PLSP], &plsp, &spectralMusic);
 
-        wrong = uncut_area_forge_music(SUNLIGHT_FORGE, &ma, &sp, readMain, add, ctx);
+        wrong = uncut_area_forge_music(SUNLIGHT_FORGE, &ma, &sp, readMain, readMay, add, ctx);
     }
 
     snprintf(report, reportSize, (wrong == NULL) ? "the tomb's piece" : "no piece: %s is missing or not as expected", wrong);

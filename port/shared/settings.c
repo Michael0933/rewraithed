@@ -132,6 +132,7 @@ void port_settings_defaults(PortSettings *s)
     s->quickMusic = 1;
     s->uncutDayNight = 1;
     s->subtitles = 1;
+    s->hints = 1;
     s->language = LANGUAGE_AUTO;
     s->noPuzzleRespawn = 1;
     s->fireReaverLight = 1;
@@ -435,6 +436,7 @@ int port_settings_load(PortSettings *s, const char *path)
         else if (_stricmp(key, "DayNightCycle") == 0)   s->dayNight = yes(value);
         else if (_stricmp(key, "UncutDayNightCycle") == 0) s->uncutDayNight = yes(value);
         else if (_stricmp(key, "Subtitles") == 0)       s->subtitles = yes(value);
+        else if (_stricmp(key, "Hints") == 0)           s->hints = yes(value);
         else if (_stricmp(key, "FocusGameWindow") == 0) s->focusWindow = yes(value);
         else if (_stricmp(key, "Filtering") == 0)       s->filtering = _stricmp(value, "Off") != 0;
         else if (_stricmp(key, "PGXP") == 0)            s->pgxp = yes(value);
@@ -552,6 +554,7 @@ int port_settings_save(const PortSettings *s, const char *path)
     fprintf(f, "DayNightCycle=%s\n", s->dayNight ? "Yes" : "No");
     fprintf(f, "UncutDayNightCycle=%s\n", s->uncutDayNight ? "Yes" : "No");
     fprintf(f, "Subtitles=%s\n", s->subtitles ? "Yes" : "No");
+    fprintf(f, "Hints=%s\n", s->hints ? "Yes" : "No");
     fprintf(f, "Language=%s\n", (s->language < 0) ? "Auto" : port_language_names[s->language]);
     fprintf(f, "Voices=%s\n", port_language_names[s->voices]);
     fprintf(f, "FocusGameWindow=%s\n", s->focusWindow ? "Yes" : "No");

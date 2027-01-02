@@ -2,13 +2,16 @@
  * What the achievements' set sees of the game (achievements.c). It sees Raziel's state and the
  * creatures' kinds by the original's addresses, and a room before its scripts run.
  * rcheevos checks the triggers. The triggers are this test's, in the form of the set's.
+ * Also the key of the debug menu in a scene (cutscene_hooks.c), because this test has the game's own loop.
  */
 #include "common.h"
 #include "Game/CAMERA.h"
+#include "Game/DEBUG.h"
 #include "Game/DRAW.h"
 #include "Game/EVENT.h"
 #include "Game/G2/ANMG2ILF.h"
 #include "Game/GAMELOOP.h"
+#include "Game/GAMEPAD.h"
 #include "Game/GENERIC.h"
 #include "Game/INSTANCE.h"
 #include "Game/LOAD3D.h"
@@ -47,11 +50,15 @@ short gEndGameNow;
 long VRAM_NeedToUpdateMorph;
 volatile int gameTimer;
 int gamePadControllerOut;
+DebugMenuLine standardMenu[1];
+DebugMenuLine *currentMenu;
 
 void GAMELOOP_Process(GameTracker *gameTracker);
 void port_achievement_list_frame(void) { }      /* the port's own list */
 void port_achievement_menu_before_draw(void) { }
 void port_subtitles_draw(void) { }
+void port_skip_prompt_draw(int scene, int held) { (void)scene, (void)held; }
+void port_pipe_sound_frame(int ticks) { (void)ticks; }
 void port_achievements_init(void);
 void port_achievements_frame(void);
 unsigned int port_ra_read(unsigned int address, unsigned char *buffer, unsigned int count);
@@ -78,7 +85,7 @@ static GlobalSaveTracker save;
 
 static int script;                  /* the next room's: */
 enum { NO_SCRIPT, ON_ARRIVAL, LATER, END_OF_SCENE };
-static int updates, skipping;
+static int updates, skipping, debug_key;
 
 void *port_ra_raziel(void) { return &player; }
 void *port_ra_engaged(void) { return engaged; }
@@ -214,7 +221,7 @@ int port_has_flag(const char *name) { (void)name; return 0; }
 int port_fps_locked(void) { return 1; }
 unsigned int port_min_frame_ms(unsigned int lock) { return lock; }
 int port_rooms_changed(void) { return 0; }
-int port_debug_key_pressed(void) { return 0; }
+int port_debug_key_pressed(void) { return debug_key; }
 int port_game_ticks(long *accumulator) { (void)accumulator; return 1; }
 int STREAM_IsCdBusy(long *numberInQueue) { (void)numberInQueue; return 0; }
 unsigned short CINE_Pad(int pad) { return ((pad == 0) && skipping) ? (unsigned short)~0x4000 : 0xFFFF; }
@@ -224,6 +231,8 @@ NOTHING(void port_warpgate_restore_covers(void))
 NOTHING(void port_block_first(void))
 NOTHING(void port_block_wait(void))
 NOTHING(void port_memory_retail_heap(void))
+NOTHING(void DEBUG_ExitMenus())
+NOTHING(void GAMEPAD_RestoreControllers())
 NOTHING(void EVENT_AddSignalToReset(MultiSignal *signal))
 NOTHING(void SIGNAL_HandleSignal(Instance *instance, Signal *signal, int now))
 NOTHING(void __wrap_GAMELOOP_DisplayFrame_psx(GameTracker *gameTracker))
@@ -438,6 +447,42 @@ static void test_rooms(void)
     }
 }
 
+/* the key opens the menu and closes it, but opens nothing in a scene */
+static void test_debug_menu(void)
+{
+    enum { PLAY, PAUSE = 6, MENU = 4 };
+    static const struct { const char *name; int flags, first_camera, camera, bars, mode, then; } row[] =
+    {
+        { "the debug menu's key in play", 0, 13, 13, 0, PLAY, MENU },
+        { "in the open menu", 0, 13, 13, 0, MENU, PLAY },
+        { "in the pause menu", 0, 13, 13, 0, PAUSE, PAUSE },
+        { "in a scene", SCENE, 5, 5, 1, PLAY, PLAY },
+        { "in a scene whose camera left its path", SCENE, 5, 13, 0, PLAY, PLAY },
+        { "in a scene with only the bars", SCENE, 13, 13, 1, PLAY, PLAY },
+        { "in a wait at a lever", SCENE, 13, 13, 0, PLAY, MENU },
+        { "in the open menu, when a scene has started", SCENE, 5, 5, 1, MENU, PLAY }
+    };
+    int i;
+
+    for (i = 0; i < COUNT(row); i++)
+    {
+        start(row[i].name, NO_SCRIPT);
+        gameTrackerX.gameFlags = row[i].flags;
+        save.flags = row[i].bars;
+        theCamera.mode = row[i].first_camera;
+        frames(2);
+        theCamera.mode = row[i].camera;
+        frames(2);
+        gameTrackerX.gameMode = row[i].mode;
+        debug_key = 1;
+        frame();
+        debug_key = 0;
+        CHECK(gameTrackerX.gameMode == row[i].then);
+    }
+
+    save.flags = 0;
+}
+
 static void test_ending(void)
 {
     start("the ending's movie", NO_SCRIPT);
@@ -474,6 +519,7 @@ int main(void)
     test_raziel();
     test_creatures();
     test_rooms();
+    test_debug_menu();
     test_ending();
 
     return 0;

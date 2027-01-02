@@ -199,6 +199,52 @@ static void test_monsters(void)
     drm_free(&from);
 }
 
+/* the ronins go the same way, from nightb10 to nightb7 */
+static void test_ronins(void)
+{
+    static const SmallObject ronin[] = { { "ronin", 2, 5682, { 1, 2, 3 }, 0 }, { "ronin", 1, 5681, { 4, 5, 6 }, 0 } };
+    static const SmallRoom hall = { "nightb10", 0, NULL, 0, ronin, 2, 0, 0 }, forge = { "nightb7", 0, NULL, 0, NULL, 0, 0, 0 };
+    Drm from, d, gate;
+    int i;
+
+    scenario = "the two ronins can be in nightb7, and the gate waits for them there";
+    small_room(&from, &hall);
+    small_room(&d, &forge);
+    make_gate(&gate, 2);
+    event_object(&gate, find_event(&gate, 4), EVENT_ID_INSTANCE, 0, hash_unit("nightb10"), 5682);
+
+    for (i = 0; i < 2; i++)
+    {
+        long data = append(&from, 12);
+
+        p16(&from, data, INI_VALID_UNITS);
+        p16(&from, data + 2, 1);
+        p32(&from, data + 4, hash_unit("nightb10"));
+        point_at(&from, ptr(&from, T(&from) + 0x0C) + i * INTRO_SIZE + 0x30, data);
+    }
+
+    CHECK(move_guards(&d, "nightb7", &from, "nightb10", ronins, &gate) && has_object(&d, "ronin"));
+
+    for (i = 0; i < 2; i++)
+    {
+        const long it = find_intro(&d, "ronin", i + 1);
+
+        CHECK((it != 0) && (g32(&d, it + 0x14) == 5681 + i) && (g32(&d, ptr(&d, it + 0x30) + 4) == hash_unit("nightb7")));
+        CHECK(find_object(&gate, find_event(&gate, 4), EVENT_ID_INSTANCE, O_ID, 5681 + i) != 0);
+    }
+
+    for (i = 0; i < g16(&gate, find_event(&gate, 4) + 2); i++)
+    {
+        const long ob = ptr(&gate, ptr(&gate, find_event(&gate, 4) + E_OBJECTS) + i * 4);
+
+        CHECK(g32(&gate, ob + 4) == hash_unit((g32(&gate, ob + 8) < 5683) ? "nightb7" : "nightb11"));
+    }
+
+    drm_free(&from);
+    drm_free(&d);
+    drm_free(&gate);
+}
+
 static void test_gate(void)
 {
     Drm from, d, gate;
@@ -322,6 +368,7 @@ int main(void)
     test_frame();
     test_arch();
     test_monsters();
+    test_ronins();
     test_gate();
     test_upgrade();
     scenario = "each image has its own place";

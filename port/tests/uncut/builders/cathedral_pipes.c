@@ -15,7 +15,7 @@ enum { FILES = CATHEDRAL_FILES };
 #include "../common/level_image.h"
 #undef level
 
-enum { STEAM_SFX = 71, OWN_SFX = 5 };
+enum { STEAM_SFX = ENDING_WHISTLE, OWN_SFX = 5, WIND_SFX = 217, WEB_BURNS_SFX = 488 };
 
 /* --- the rooms --- */
 
@@ -131,9 +131,22 @@ static void give_light(int file, int piece, int from, int to, int red, int green
     }
 }
 
+/* cathy38's bank has the wind too: the same file again, with another number */
+static void add_wind(void)
+{
+    Bank wind = { calloc(1, sounds[CATHY38].snfSize), calloc(1, sounds[CATHY38].smfSize), sounds[CATHY38].snfSize, sounds[CATHY38].smfSize };
+
+    memcpy(wind.snf, sounds[CATHY38].snf, wind.snfSize);
+    memcpy(wind.smf, sounds[CATHY38].smf, wind.smfSize);
+    wind.smf[0x10] = wind.snf[0x14] = WIND_SFX;
+    CHECK(bank_add(&sounds[CATHY38], &wind, WIND_SFX));
+    free(wind.snf);
+    free(wind.smf);
+}
+
 static void make_rooms(void)
 {
-    static const long steam[] = { 3250, 3253, 3256 }, old[] = { 900 };
+    static const long steam[] = { 3250, 3253, 3256 }, old[] = { 900 }, deep[] = { 901 }, april[] = { 901 };
     static const int with_sounds[] = { CATHY8, CATHY40, CATHY67, CATHY68, CATHY69, CATHY19 };
     int i;
 
@@ -159,6 +172,18 @@ static void make_rooms(void)
     }
 
     give_sounds(CATHY38, steam, COUNT(steam), STEAM_SFX, 1);
+    give_sounds(PILLARS9, deep, 1, ENDING_DEEP, 1);
+    add_wind();
+
+    for (i = APRIL_CATHY8; i <= APRIL_CATHY19; i++)
+    {
+        if (cathedral_route.file[i].parts & READ_SOUNDS)
+        {
+            give_sounds(i, april, 1, 164, 1);
+        }
+    }
+
+    web_object(&level[WEB], 164);
 
     for (i = 0; i < COUNT(with_sounds); i++)
     {
@@ -469,7 +494,7 @@ static SavedEventSmallVars kept[8];     /* what the save has of the rooms that a
 static int voice_length(int number) { (void)number; return 0; }
 
 /* the end of CAMERA_SetShake */
-void GAMEPAD_Shock1(int speed, int time) { (void)speed; (void)time; note("shake"); }
+void GAMEPAD_Shock1(int speed, int time) { (void)speed; note("shake %d", time / 4096); }
 
 SavedBasic *SAVE_GetSavedEvent(long areaID, long eventNumber)
 {
@@ -576,6 +601,78 @@ static void go_through(int unit, int number, long tilt)
     CHECK((theCamera.mode == mode) && (theCamera.stack == stack) && (theCamera.signalRot.x == tilt));
 }
 
+/* The game's side of a blast (uncut_pipe_blast.c): the answers to the script, and its steps with their ticks */
+static int hunted, someone;     /* 1: there is a blast, and somebody to film */
+static int steps[16][2], step_count, tick;
+
+static void play(int frames)
+{
+    for (; frames > 0; frames--)
+    {
+        int u, v;
+
+        EVENT_DoProcess();              /* in the order of GAMELOOP_Process: the ticks of a scene depend on it */
+
+        for (u = 0; u < UNIT_COUNT; u++)
+        {
+            EVENT_ProcessEvents(levels[u]->PuzzleInstances, levels[u]);
+        }
+
+        waited++;
+        tick++;
+
+        for (u = 0; u < UNIT_COUNT; u++)
+        {
+            short *blast = find_event(u, BLAST_EVENT)->eventVariables;
+
+            for (v = 0; v < 2; v++)
+            {
+                if ((blast[v] == BLAST_ASKS) && (blast[1 - v] < BLAST_GOES))        /* one at a time */
+                {
+                    blast[v] = hunted ? BLAST_GOES : NO_BLAST;
+                    tick = -3;          /* the scene's tick 0 has its first picture: the game takes a frame for .STOPCONTROL */
+                    step_count = 0;
+                }
+            }
+
+            if ((blast[STEP_AT] != NO_STEP) && ((step_count == 0) || (steps[step_count - 1][0] != blast[STEP_AT])))
+            {
+                CHECK(step_count < COUNT(steps));
+                steps[step_count][0] = blast[STEP_AT];
+                steps[step_count++][1] = tick;
+            }
+
+            if ((blast[STEP_AT] == ALL_DIE) && (tick == 141))
+            {
+                blast[STEP_AT] = ENDS;
+            }
+
+            if (blast[STEP_AT] == LOOKS)
+            {
+                blast[STEP_AT] = (short)(someone ? FILMS : NOBODY);
+            }
+        }
+    }
+}
+
+enum { NEVER = -100 };
+
+/* the tick of the step, in the last scene */
+static int at_step(int step)
+{
+    int i;
+
+    for (i = 0; i < step_count; i++)
+    {
+        if (steps[i][0] == step)
+        {
+            return steps[i][1];
+        }
+    }
+
+    return NEVER;
+}
+
 static void test_webs(void)
 {
     /* April's numbers */
@@ -590,41 +687,45 @@ static void test_webs(void)
     run(5);
     CHECK(!hidden(NORTH_WEB) && !hidden(SOUTH_WEB) && !heard("sound"));
     props[SOUTH_WEB].flags |= 8;                /* the engine marks it (InteractPhysOb) */
-    run(50);
-    CHECK((*variable(VAULT_UNIT, 1) == 1) && !hidden(SOUTH_WEB) && heard("sound 7499 3 start\n"));      /* it burns */
-    run(30);
-    CHECK(hidden(SOUTH_WEB) && !hidden(NORTH_WEB) && (*variable(VAULT_UNIT, 0) == 0) && heard("sound 7499 3 stop\n"));
-    CHECK(!heard("7499 0") && !heard("7499 1") && !heard("sound 7498"));
+    play(50);
+    CHECK((*variable(VAULT_UNIT, 1) == 1) && !hidden(SOUTH_WEB));       /* it burns */
+    play(30);
+    CHECK(hidden(SOUTH_WEB) && !hidden(NORTH_WEB) && (*variable(VAULT_UNIT, 0) == 0) && !heard("sound"));
 
     scenario = "it does not burn again";
     trace[0] = 0;
     props[SOUTH_WEB].flags |= 8;
-    run(100);
-    CHECK(!heard("sound"));
+    play(5);
+    CHECK(find_event(VAULT_UNIT, BLAST_EVENT)->eventVariables[1] == NO_BLAST);
+    play(95);
+    CHECK(trace[0] == 0);
 
     scenario = "it is gone when he comes back, and the other one is there. The pipes sound from the valve on";
     props[SOUTH_WEB].flags = 0;
     valve_turned(1);
     room_loads(VAULT_UNIT);
-    run(100);
+    play(100);
     CHECK(hidden(SOUTH_WEB) && !hidden(NORTH_WEB));
     CHECK(heard("sound 7499 0 start\n") && !heard("7499 1 start") && heard("sound 7498 1 start\n") && heard("sound 7498 2 start\n") && !heard("7498 0 start"));
 
-    scenario = "a pipe gets clear when its web burns, and its sound goes on";
+    scenario = "a pipe is silent while its web burns. Then it draws breath, and its note stays";
     trace[0] = 0;
+    waited = 0;
     props[NORTH_WEB].flags |= 8;
-    run(100);
-    CHECK(heard("sound 7498 1 stop\n") && heard("sound 7498 2 stop\n") && heard("sound 7498 0 start\n") && !heard("sound 7498 0 stop") && !heard("7499"));
+    play(1);
+    expect("sound 7498 1 stop\nsound 7498 2 stop\n");
+    play(150);
+    expect("wait 66\nsound 7498 3 start\nwait 20\nsound 7498 0 start\nwait 45\nsound 7498 3 stop\n");
 
-    scenario = "it sounds in the next visit too";
+    scenario = "it sounds in the next visit too, with no breath";
     trace[0] = 0;
     room_loads(VAULT_UNIT);
-    run(5);
-    CHECK(heard("sound 7498 0 start\n") && heard("sound 7499 0 start\n"));
+    play(5);
+    CHECK(heard("sound 7498 0 start\n") && heard("sound 7499 0 start\n") && !heard("sound 7498 3"));
 
     scenario = "and each room starts its sounds one time in a visit";
     trace[0] = 0;
-    run(300);
+    play(300);
     CHECK(!heard("sound"));
 
     CHECK(!organ_sounded());
@@ -711,6 +812,7 @@ static void burn_last(const char *name, int last, int other, int valve)
     int i, u;
 
     start(name);
+    raziel_plane = 1;
     valve_turned(valve);
 
     for (i = 0; i < CATHEDRAL_WEBS; i++)
@@ -725,28 +827,133 @@ static void burn_last(const char *name, int last, int other, int valve)
         room_loads(u);
     }
 
-    run(5);
+    play(5);
     trace[0] = 0;
     props[nine[last].prop].flags |= 8;
-    run(50);
+    play(50);
     CHECK(!organ_sounded() && !heard("shake"));     /* it still burns */
-    run(300);
+    play(300);
+}
+
+static const short organ_tone[4] = { -452, -344, -167, 120 };        /* A, C, E, A */
+
+/* words of the trace between two lines */
+static int ticks_between(const char *from, const char *to)
+{
+    const char *at = strstr(trace, from), *end = (at != NULL) ? strstr(at, to) : NULL;
+    int ticks = 0;
+
+    CHECK(end != NULL);
+
+    for (; (at = strstr(at, "wait ")) != NULL && (at < end); at++)
+    {
+        ticks += atoi(at + 5);
+    }
+
+    return ticks;
+}
+
+/* The notes of the last pipe do not stop before the organ's start. Those start together, an octave lower and soft, and are the organ's
+ * after 1.5 s */
+static void check_rising(int i, int first)
+{
+    Drm *d = &level[webs[i].room];
+    long marker = ptr(d, L_SOUND_LIST);
+    char line[60], choke[40], start[40], gust[40];
+    int k;
+
+    while (g32(d, marker + SFXMKR_ID) != 7765 + first)
+    {
+        marker += SFXMKR_SIZE;
+    }
+
+    snprintf(start, sizeof(start), "sound %d 0 start\n", 7765 + first);
+
+    for (k = 0; k < 4; k++)
+    {
+        const ObjectEventSound *sound = (const ObjectEventSound *)(d->body + ptr(d, marker) + 4 + k * 16);
+
+        snprintf(line, sizeof(line), "sound %d %d pitch %d 45\n", 7765 + first, k, organ_tone[k] - sound->pitch);
+        CHECK(heard(line) && (ticks_between(start, line) == 3) && (abs((1024 + sound->pitch) * 2 - 1024 - organ_tone[k]) <= 1));
+        snprintf(line, sizeof(line), "sound %d %d volume %d 54\n", 7765 + first, k, 56 - sound->maxVolume);
+        CHECK(heard(line) && (sound->maxVolume < 28));
+    }
+
+    snprintf(choke, sizeof(choke), "sound %d 1 stop\n", 7491 + i);
+    snprintf(gust, sizeof(gust), "sound %d 1 start\n", BLAST_ID(i, SCENE_SOUND));
+    CHECK((ticks_between(gust, start) >= 25) && (ticks_between(gust, start) <= 40));
+    CHECK(ticks_between(start, choke) <= 5);
+
+    /* the pipe has no breath, and no note of its own: the ending takes him away */
+    snprintf(line, sizeof(line), "sound %d 0 start\n", 7491 + i);
+    CHECK(!heard(line));
+    snprintf(line, sizeof(line), "sound %d 3 ", 7491 + i);
+    CHECK(!heard(line));
+}
+
+/* the first place of a line in the trace, which has it `times` times (0: more than one time) */
+static const char *line_at(int times, const char *format, ...)
+{
+    char line[60];
+    const char *first = NULL, *found;
+    va_list args;
+    int count = 0;
+
+    va_start(args, format);
+    vsnprintf(line, sizeof(line), format, args);
+    va_end(args);
+
+    for (found = strstr(trace, line); found != NULL; found = strstr(found + 1, line))
+    {
+        first = (first == NULL) ? found : first;
+        count++;
+    }
+
+    CHECK((times == 0) ? (count > 1) : (count == times));
+
+    return first;
 }
 
 static void test_organ(void)
 {
-    int last, first;
+    int last, first, sounded;
 
     for (last = 2; last < CATHEDRAL_WEBS; last++)
     {
         first = (last == 8) ? 7 : last;             /* the marker is at the first web of the room */
         burn_last("the ninth web burns: the organ sounds in his room, and the ground shakes", last, -1, 1);
-        CHECK((organ_sounded() == 1) && heard("shake") && (chord(first, "start") == 4) && (chord(first, "stop") == 4));
+        CHECK((organ_sounded() == 1) && (*far_variable("cathy56", 3, 4) == 1) && heard("shake") && (chord(first, "start") == 4) && (chord(first, "stop") == 4));
+
+        scenario = "he stands in the pipe of the web that burned last, and the ending follows the last note. The rumble starts again, for one that got no voice";
+        {
+            const Intro *stands = find_intro(nine[last].unit, 8155 + 3 * last);
+            const char *held = line_at(1, "post raziel 4000e 1\n"), *bridge = line_at(1, "ending raziel 280\n");
+            const char *jump = line_at(1, "ending raziel 283\n"), *note_4 = line_at(1, "sound %d 3 start\n", 7765 + first);
+            char at[60];
+
+            snprintf(at, sizeof(at), "position raziel %d %d %d\n", stands->position.x, stands->position.y, stands->position.z);
+            CHECK((held < line_at(1, "%s", at)) && (held < bridge) && (bridge < note_4) && (note_4 < jump));
+            CHECK((line_at(0, "sound %d 0 start\n", 8182 + first) < note_4) && (jump < line_at(1, "sound %d 0 stop\n", 8182 + first)));
+        }
+
+        scenario = "the ground shakes three times, more and more, while the chord grows";
+        {
+            char note_1[40];
+
+            snprintf(note_1, sizeof(note_1), "sound %d 0 start\n", 7765 + first);
+            CHECK((ticks_between(note_1, "shake 29\n") == 37) && (ticks_between(note_1, "shake 34\n") == 67) && (ticks_between(note_1, "shake 44\n") == 102));
+        }
+
+        scenario = "without the ending's rooms he is free in the pipe";
+        CHECK(!(gameTrackerX.gameFlags & 0x90) && (line_at(1, "ending raziel 283\n") < line_at(1, "post raziel 4000e 0\n")));
+
+        CHECK(levels[nine[last].unit]->fogFar == levels[nine[last].unit]->holdFogFar);
+        check_rising(last, first);
 
         scenario = "it sounds one time";
         trace[0] = 0;
         room_loads(nine[last].unit);
-        run(300);
+        play(300);
         CHECK(!heard("shake") && (chord(first, "start") == 0));
 
         burn_last("the eighth web burns: nothing happens", last, (last + 3) % CATHEDRAL_WEBS, 1);
@@ -756,22 +963,222 @@ static void test_organ(void)
         CHECK(!organ_sounded() && !heard("shake") && (chord(first, "start") == 0));
     }
 
-    start("a save with no web left: the organ sounds in the room with a web where he is");
-    valve_turned(1);
-
-    for (last = 0; last < CATHEDRAL_WEBS; last++)
+    /* in older saves the organ has sounded, and no ending followed */
+    for (sounded = 0; sounded < 2; sounded++)
     {
-        set_web(last, 1);
+        start("a save with no web left: the ending starts in the room with a web where he is");
+        valve_turned(1);
+        *far_variable("cathy56", 3, 0) = (char)sounded;
+
+        for (last = 0; last < CATHEDRAL_WEBS; last++)
+        {
+            set_web(last, 1);
+        }
+
+        raziel.currentStreamUnitID = 1;
+        room_loads(HALL_UNIT);
+        room_loads(GATE_UNIT);
+        play(20);
+        CHECK(!heard("ending raziel"));
+        raziel.currentStreamUnitID = levels[GATE_UNIT]->streamUnitID;
+        raziel_plane = 2;
+        play(20);
+        CHECK(!heard("ending raziel"));             /* a spirit */
+        raziel_plane = 1;
+        play(150);
+        CHECK(organ_sounded() && heard("ending raziel 280\n") && (chord(5, "start") == 4) && (chord(4, "start") == 0));
+    }
+}
+
+/* --- the blast --- */
+
+/* a place of the scene, from its web: along the pipe to its mouth, to the side, and up */
+static void from_web(int unit, int i, Position at, double out[3])
+{
+    const Intro *web = find_intro(unit, PIPE_WEB_ID + i);
+    const double turn = web->rotation.z * M_PI / 2048, x = at.x - web->position.x, y = at.y - web->position.y;
+
+    out[0] = x * sin(turn) - y * cos(turn);
+    out[1] = x * cos(turn) + y * sin(turn);
+    out[2] = at.z - web->position.z;
+}
+
+/* the first camera at a tick of its shot */
+static void camera_at(int unit, int i, int what, int frame, double out[3])
+{
+    SVector point;
+
+    CHECK((SplineSetDef2FrameNumber(find_intro(unit, BLAST_ID(i, what))->multiSpline->positional, &spline_def, frame) == 0) &&
+        (SplineGetData(find_intro(unit, BLAST_ID(i, what))->multiSpline->positional, &spline_def, &point) != 0));
+    from_web(unit, i, (Position){ point.x, point.y, point.z }, out);
+}
+
+static void check_first_shot(int unit, int i)
+{
+    const Intro *stand = find_intro(unit, BLAST_ID(i, SCENE_PLACE));
+    double he[3], eye[3], target[3], before = 0;
+    int frame;
+
+    from_web(unit, i, stand->position, he);
+    CHECK((he[0] > 800) && (he[0] < 1400) && (fabs(he[1]) < 2) && (he[2] < 0));       /* disc.c has the floor */
+    CHECK(stand->rotation.z == ((find_intro(unit, PIPE_WEB_ID + i)->rotation.z + 2048) & 4095));        /* he looks at the web */
+
+    for (frame = 0; frame <= 50; frame += 10)
+    {
+        camera_at(unit, i, SCENE_CAMERA, frame, eye);
+        camera_at(unit, i, SCENE_TARGET, frame, target);
+        CHECK((eye[0] > he[0] + 1000) && (eye[0] < he[0] + 3000) && (fabs(eye[1]) < 700));  /* behind him, in the pipe */
+        CHECK((target[0] > 0) && (target[0] < he[0]) && (fabs(target[1]) < 200));           /* to the web */
+        CHECK(eye[0] > before);                                                             /* and it goes back */
+        before = eye[0];
+    }
+}
+
+/* he burns web `i`. All other ones but one are there */
+static void burn_web(const char *name, int i)
+{
+    int u;
+
+    start(name);
+    valve_turned(1);
+    raziel.currentStreamUnitID = levels[nine[i].unit]->streamUnitID;
+    theCamera.mode = 13;
+    theCamera.stack = theCamera.targetStack = -1;
+    theCamera.focusInstance = &raziel;
+    theCamera.maxFocusDistance = 4096;
+    theCamera.minFocusDistance = 512;
+
+    for (u = 0; u < UNIT_COUNT; u++)
+    {
+        room_loads(u);
     }
 
-    raziel.currentStreamUnitID = 1;
+    play(5);
+    trace[0] = 0;
+    waited = step_count = 0;
+    props[nine[i].prop].flags |= 8;
+}
+
+static int count_heard(const char *line)
+{
+    const char *at;
+    int found = 0;
+
+    for (at = trace; (at = strstr(at, line)) != NULL; at++)
+    {
+        found++;
+    }
+
+    return found;
+}
+
+static void test_blast(void)
+{
+    static const int order[] = { BLOWS, LOOKS, HE_DIES, ALL_DIE };
+    char line[80];
+    int i, k;
+
+    hunted = someone = 1;
+
+    for (i = 2; i < CATHEDRAL_WEBS; i++)
+    {
+        static Instance stand_in;
+        const Intro *web;
+        const int unit = nine[i].unit, mark = BLAST_ID(i, SCENE_PLACE);
+        short *blast;
+
+        burn_web("the scene of a blast", i);
+        blast = find_event(unit, BLAST_EVENT)->eventVariables;
+        web = find_intro(unit, PIPE_WEB_ID + i);
+        play(40);
+        CHECK((blast[nine[i].variable] == BLAST_COMES) && !heard("post raziel"));       /* the game keeps those who wait for their return */
+
+        for (k = 0; blast[nine[i].variable] != BLAST_PLAYS; k++)
+        {
+            CHECK(k < 30);
+            play(1);
+        }
+
+        CHECK((tick == -2) && heard("post raziel 4000e 1") && !heard("position raziel"));
+        check_first_shot(unit, i);
+
+        play(2);
+        snprintf(line, sizeof(line), "position raziel %d %d %d\n", find_intro(unit, mark)->position.x, find_intro(unit, mark)->position.y, find_intro(unit, mark)->position.z);
+        CHECK((tick == 0) && heard(line) && heard("broadcast 42 4000e 1\n") && (theCamera.mode == 5));
+        CHECK(theCamera.data.Cinematic.posSpline == find_intro(unit, BLAST_ID(i, SCENE_CAMERA))->multiSpline);
+        CHECK(theCamera.data.Cinematic.targetSpline == find_intro(unit, BLAST_ID(i, SCENE_TARGET))->multiSpline);
+        play(49);
+        CHECK(theCamera.mode == 5);
+        play(1);                                /* the cut */
+        CHECK((theCamera.mode == 13) && (theCamera.stack == -1) && (theCamera.focusInstance == &raziel));
+        theCamera.focusInstance = &stand_in;    /* the game's camera on one of them */
+        play(94);
+        CHECK((theCamera.focusInstance == &stand_in) && !heard("4000e 0") && (blast[nine[i].variable] == BLAST_PLAYS));
+
+        scenario = "its end: the camera is behind him, and he and the others go on";
+        play(2);
+        CHECK((tick == 146) && (theCamera.focusInstance == &raziel) && (theCamera.mode == 13) && (theCamera.stack == -1) && (theCamera.smooth != 0));
+        CHECK((theCamera.signalFocusDistance == 1600) && (theCamera.signalRot.x == 20 * 4096 / 360));
+        k = (theCamera.signalRot.z - web->rotation.z) & 4095;
+        CHECK(((k < 16) || (k > 4080)) && heard("broadcast 10 4000e 0\n"));
+        play(6);
+        CHECK(heard("post raziel 4000e 0") && (blast[nine[i].variable] == NO_BLAST) && (blast[STEP_AT] == NO_STEP));
+
+        scenario = "its steps, and the second voice of the note";
+        CHECK(step_count == COUNT(order));
+
+        for (k = 0; k < COUNT(order); k++)
+        {
+            CHECK(steps[k][0] == order[k]);
+        }
+
+        CHECK((at_step(BLOWS) == 0) && (at_step(LOOKS) == 50) && (at_step(HE_DIES) == 54) && (at_step(ALL_DIE) == 59));
+        snprintf(line, sizeof(line), "sound %d 0 ", BLAST_ID(i, SCENE_SOUND));
+        CHECK(count_heard(line) == 2);
+
+        {
+            char on[40], off[40], note[40];
+
+            snprintf(on, sizeof(on), "sound %d 0 start\n", BLAST_ID(i, SCENE_SOUND));
+            snprintf(off, sizeof(off), "sound %d 0 stop\n", BLAST_ID(i, SCENE_SOUND));
+            snprintf(note, sizeof(note), "sound %d 0 start\n", PIPE_SOUND_ID + i);
+            CHECK(ticks_between(on, off) == 142 - 24);
+            CHECK(ticks_between("broadcast 42", on) == 24);
+            CHECK(ticks_between("broadcast 42", note) == 24);
+        }
+
+        scenario = "it plays one time";
+        trace[0] = 0;
+        play(300);
+        CHECK(!heard("post raziel") && (find_event(unit, BLAST_EVENT)->eventVariables[nine[i].variable] == NO_BLAST));
+    }
+
+    someone = 0;
+    burn_web("nobody is there: the scene ends after the dust", 4);
+    play(116);
+    CHECK((theCamera.mode == 13) && heard("post raziel 4000e 1") && heard("broadcast 10 4000e 0\n"));
+    play(10);
+    CHECK(heard("post raziel 4000e 0") && (at_step(HE_DIES) == NEVER) && (at_step(LOOKS) == 50));
+    snprintf(line, sizeof(line), "sound %d 0 ", BLAST_ID(4, SCENE_SOUND));
+    CHECK(count_heard(line) == 2);
+    CHECK(find_event(HALL_UNIT, BLAST_EVENT)->eventVariables[0] == NO_BLAST);
+    someone = 1;
+
+    burn_web("two webs of a room burn together: one scene after the other", 7);
+    play(10);
+    props[SOUTH_WEB].flags |= 8;
+    play(600);
+    CHECK((count_heard("post raziel 4000e 1") == 2) && (count_heard("post raziel 4000e 0") == 2) && hidden(NORTH_WEB) && hidden(SOUTH_WEB) && (theCamera.mode == 13));
+
+    burn_web("a save from the middle of a scene: the next visit has none", 4);
+    play(120);
+    EVENT_Init();                   /* a load ends all timers */
+    trace[0] = 0;
+    find_event(HALL_UNIT, BLAST_EVENT)->eventVariables[0] = BLAST_GOES;
     room_loads(HALL_UNIT);
-    room_loads(GATE_UNIT);
-    run(20);
-    CHECK(!organ_sounded());
-    raziel.currentStreamUnitID = levels[GATE_UNIT]->streamUnitID;
-    run(20);
-    CHECK(organ_sounded() && (chord(5, "start") == 4) && (chord(4, "start") == 0));
+    play(300);
+    CHECK(!heard("post raziel") && hidden(HALL_WEB) && (*variable(HALL_UNIT, 0) == 1));
+    hunted = 0;
 }
 
 #undef find_intro
@@ -781,6 +1188,61 @@ static void test_organ(void)
 
 /* the number of the sound, after its record */
 static int sfx_of(const ObjectEventSound *sound) { return *(const short *)(sound + 1); }
+
+/* the record of the sound in the bank's file of waves, or -1. All of them are read */
+static long wave_of(const Bank *b, int sfx, int *waves)
+{
+    long at = 0x10, found = -1;
+    int i;
+
+    for (i = *waves = 0; i < (int)get16(b->smf + 8); i++, at += 0x18 + (long)get32(b->smf + at + 0x14))
+    {
+        if ((int)get16(b->smf + at) == sfx)
+        {
+            found = at;
+            (*waves)++;
+        }
+    }
+
+    CHECK(at == b->smfSize);
+
+    return found;
+}
+
+static void test_web_sound(void)
+{
+    Drm *web = &level[WEB], before;
+    long clip, fx;
+    int i, k, waves, count = 0;
+
+    for (i = CATHY8; i <= CATHY19; i++)
+    {
+        const long at = wave_of(&sounds[i], WEB_BURNS_SFX, &waves);
+
+        CHECK((at >= 0) && (waves == 1) && bank_has(&sounds[i], WEB_BURNS_SFX) && !bank_has(&sounds[i], 164));
+        CHECK(((int)get16(sounds[i].smf + at + 2) == WEB_BURNS_SFX) && (wave_of(&sounds[i], 164, &waves) == -1));
+    }
+
+    web_object(&before, 164);
+
+    for (i = 0; i < web->size; i++)
+    {
+        count += web->body[i] != before.body[i];
+    }
+
+    CHECK(count == 5 * 2);          /* two bytes of each sound */
+    fx = ptr(web, ptr(web, ptr(web, offsetof(Object, animList))) + offsetof(G2AnimKeylist, fxList));
+
+    for (k = 0; k < 7; k++)
+    {
+        CHECK(g16(web, fx + 4) == ((k == 1) ? 164 : (k == 4) ? 165 : WEB_BURNS_SFX));
+        fx += (web->body[fx] & 0xF0) >> 2;
+    }
+
+    clip = ptr(web, ptr(web, offsetof(Object, animList)) + 4);
+    CHECK(g16(web, ptr(web, clip + offsetof(G2AnimKeylist, fxList)) + 4) == 164);
+    drm_free(&before);
+}
 
 static void test_objects(void)
 {
@@ -798,12 +1260,12 @@ static void test_objects(void)
     {
         Drm *d = &level[web_room[i]];
 
-        CHECK((intro_of(d, 7480 + i) != 0) && has_object(d, "WEB") && bank_has(&sounds[web_room[i]], STEAM_SFX));
-        CHECK(g32(d, L_SOUNDS) == ((web_room[i] == CATHY38) ? 5 : ((web_room[i] == CATHY8) || (web_room[i] == CATHY19)) ? 4 : 3));
+        CHECK((intro_of(d, 7480 + i) != 0) && has_object(d, "WEB") && bank_has(&sounds[web_room[i]], STEAM_SFX) && bank_has(&sounds[web_room[i]], WIND_SFX));
+        CHECK(g32(d, L_SOUNDS) == ((web_room[i] == CATHY38) ? 7 : ((web_room[i] == CATHY8) || (web_room[i] == CATHY19)) ? 7 : 5));
         CHECK((web_room[i] == CATHY38) || bank_has(&sounds[web_room[i]], OWN_SFX));     /* its own stay */
     }
 
-    scenario = "a pipe has its own note, two wavering sounds an octave lower when it chokes, and the flames of its web";
+    scenario = "a pipe has its own note, two wavering sounds an octave lower when it chokes, and a breath";
 
     for (i = 0; i < CATHEDRAL_WEBS; i++)
     {
@@ -827,10 +1289,11 @@ static void test_objects(void)
 
         for (k = 1; k <= 2; k++)
         {
-            CHECK((abs((1024 + sound[k]->pitch) * 2 - note[i]) <= 24) && (sound[k]->maxVolume < sound[0]->maxVolume) && (sfx_of(sound[k]) == STEAM_SFX));
+            CHECK((abs((1024 + sound[k]->pitch) * 2 - note[i]) <= 24) && (sound[k]->maxVolume > sound[0]->maxVolume) && (sfx_of(sound[k]) == STEAM_SFX));
+            CHECK(sound[k]->minVolDistance == PIPE_REACH);
         }
 
-        CHECK((sound[1]->pitch != sound[2]->pitch) && (sfx_of(sound[0]) == STEAM_SFX) && (sfx_of(sound[3]) == 46));
+        CHECK((sound[1]->pitch != sound[2]->pitch) && (sfx_of(sound[0]) == STEAM_SFX) && (sfx_of(sound[3]) == WIND_SFX) && (sound[0]->minVolDistance == PIPE_REACH));
 
         for (k = 0; k < i; k++)
         {
@@ -838,11 +1301,29 @@ static void test_objects(void)
         }
     }
 
+    scenario = "the scene of its blast has the same note a little lower, and two gusts of wind";
+
+    for (i = 0; i < CATHEDRAL_WEBS; i++)
+    {
+        Drm *d = &level[web_room[i]];
+        long marker = ptr(d, L_SOUND_LIST);
+        const ObjectEventSound *sound;
+
+        for (; g32(d, marker + SFXMKR_ID) != BLAST_ID(i, SCENE_SOUND); marker += SFXMKR_SIZE)
+        {
+            CHECK(marker < ptr(d, L_SOUND_LIST) + g32(d, L_SOUNDS) * SFXMKR_SIZE);
+        }
+
+        CHECK(d->body[ptr(d, marker) + 2] == 3);
+        sound = (const ObjectEventSound *)(d->body + ptr(d, marker) + 4);
+        CHECK((1024 + sound->pitch == note[i] - 39) && (sfx_of(sound) == STEAM_SFX));
+        CHECK((sfx_of((const ObjectEventSound *)((const char *)sound + 16)) == WIND_SFX) && (sfx_of((const ObjectEventSound *)((const char *)sound + 32)) == WIND_SFX));
+    }
+
     scenario = "the first web of each room has the four notes of the organ";
 
     for (i = 0; i < CATHEDRAL_WEBS; i++)
     {
-        static const short organ[4] = { -452, -344, -167, 120 };        /* A, C, E, A */
         Drm *d = &level[web_room[i]];
         long marker = ptr(d, L_SOUND_LIST);
         const long end = marker + g32(d, L_SOUNDS) * SFXMKR_SIZE;
@@ -857,9 +1338,13 @@ static void test_objects(void)
         {
             const ObjectEventSound *sound = (const ObjectEventSound *)(d->body + ptr(d, marker) + 4 + k * 16);
 
-            CHECK((d->body[ptr(d, marker) + 2] == 4) && (sound->pitch == organ[k]) && (sfx_of(sound) == STEAM_SFX) && (sound->maxVolume > 0));
+            CHECK((d->body[ptr(d, marker) + 2] == 4) && (abs((1024 + sound->pitch) * 2 - 1024 - organ_tone[k]) <= 1) && (sfx_of(sound) == STEAM_SFX) && (sound->maxVolume > 0));
+            CHECK(sound->minVolDistance == 0);       /* it is everywhere: he can stand at the other pipe of cathy19 */
         }
     }
+
+    scenario = "a burning web has April's sound with a number that the disc does not use, one time in each bank. Nothing else of it changes";
+    test_web_sound();
 
     scenario = "a web of a room that has moved since April moves with it";
     intro_place(&level[CATHY40], intro_of(&level[CATHY40], 7483), at);
@@ -929,6 +1414,9 @@ static void no_torch(void) { rename_object(APRIL_CATHY68, "hndtrch", 0); }
 static void no_holder(void) { p16(&level[TORCH_CATHY69], find_tree(&level[TORCH_CATHY69], 5) + TREE_ID, 9); }
 static void no_plate(void) { p16(&level[TORCH_CATHY69], find_tree(&level[TORCH_CATHY69], 3) + TREE_ID, 9); }
 static void no_held_torch(void) { rename_object(TORCH_CATHY69, "hndtrch", 0); }
+static void no_wind(void) { sounds[CATHY38].smf[0x10 + 0x18 + WAVE] = 1; }
+static void no_web_wave(void) { sounds[APRIL_CATHY69].smf[0x10] = 1; }
+static void other_clip(void) { drm_free(&level[WEB]); web_object(&level[WEB], 163); }
 static void no_gate(void) { memcpy(entry_at(&level[APRIL_CATHY68], 4), entry_at(&level[APRIL_CATHY68], 0), ENTRY_SIZE); }
 
 static void test_refusals(void)
@@ -936,7 +1424,8 @@ static void test_refusals(void)
     static const Spoiled row[] =
     {
         { "no pipe", no_wall, "wall" }, { "no trigger in a pipe", no_touch, "triggers" }, { "no doorway in the ring", no_ring, "doorway" }, { "another glass wall", no_corner, "walls round" },
-        { "another floor", other_floor, "floor" }, { "a web less", no_web, "web" }, { "no steam", no_steam, "sounds" }, { "no bricks", no_brick, "bricks" }, { "no torch", no_torch, "torch" },
+        { "another floor", other_floor, "floor" }, { "a web less", no_web, "web" }, { "no steam", no_steam, "sounds" }, { "no wind", no_wind, "sounds" },
+        { "no sound of a web", no_web_wave, "sounds" }, { "another web", other_clip, "sounds of April's web" }, { "no bricks", no_brick, "bricks" }, { "no torch", no_torch, "torch" },
         { "no holder", no_holder, "holder" }, { "no plate under the torch", no_plate, "holder" }, { "a holder with no torch", no_held_torch, "holder" },
         { "another gate", no_gate, "textures" }
     };
@@ -952,6 +1441,7 @@ int main(void)
     test_pictures();
     test_webs();
     test_organ();
+    test_blast();
     test_objects();
     test_refusals();
     free_units();
